@@ -14,6 +14,8 @@ export class FollowCam {
   /** 1 = normal distance; smaller is closer */
   zoom = 1;
   indoor = false;
+  /** keep the camera this close (inside the train car), or null */
+  cap: number | null = null;
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private dist = 7;
@@ -81,9 +83,9 @@ export class FollowCam {
     }
     const { head, dir, len } = this.want(target, far + Math.min(2, speed * 0.2));
     // pull in if something blocks the view (not indoors: the camera looks over the walls)
-    let d = len;
+    let d = this.cap != null ? Math.min(len, this.cap) : len;
     const hit = this.indoor ? null : this.probe?.(head, dir, len);
-    if (hit != null) d = Math.max(1.2, hit - 0.4);
+    if (hit != null) d = Math.min(d, Math.max(1.2, hit - 0.4));
     this.dist += (d - this.dist) * (1 - Math.exp(-(d < this.dist ? 20 : 4) * dt));
     const wantPos = head.clone().addScaledVector(dir, this.dist);
     this.pos.lerp(wantPos, 1 - Math.exp(-10 * dt));

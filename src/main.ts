@@ -84,6 +84,7 @@ async function main() {
   addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyR' && !learnUi.open) weather.toggle(); // start or stop a rain shower
+    if (e.code === 'KeyB' && !e.repeat) learnUi.toast(ghost.toggle() ? '👻 Boo is back! Boo will pop in with ideas.' : '👻 Boo is off. Press B to bring Boo back.', 2.6);
     if (e.code === 'KeyT') city.skipTime(120); // debug: jump ahead two minutes of the day
     if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
@@ -251,7 +252,51 @@ async function main() {
 
   // ---------- the sky train ----------
   // ride = sitting in the train; onTrain = anywhere from stepping into a lift to stepping out of one
-  let ride: { seat: number } | null = null, onTrain = false;
+  let ride: { seat: number; walk: { x: number; z: number; f: number } | null } | null = null, onTrain = false;
+  // inside the first car you can stand and walk about: the aisle, the space by the doors and the ends
+  const AISLE = 0.24, CAR_HALF = 4.25, SEAT_Z0 = 1.35, SEAT_Z1 = 3.45;
+  function trainWalk(dt: number, a: Actions) {
+    const w = ride!.walk!, g = train.cars[0], cy = g.rotation.y;
+    const fwd = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const wish = right.multiplyScalar(a.moveX).add(fwd.multiplyScalar(a.moveY));
+    const amt = Math.min(1, wish.length()); if (amt > 0.01) wish.normalize();
+    // into car space
+    const lx = wish.x * Math.cos(cy) - wish.z * Math.sin(cy), lz = wish.x * Math.sin(cy) + wish.z * Math.cos(cy);
+    const sp = 2.4 * amt;
+    let nx = w.x + lx * sp * dt, nz = w.z + lz * sp * dt;
+    nz = Math.max(-CAR_HALF, Math.min(CAR_HALF, nz));
+    nx = Math.max(-1.05, Math.min(1.05, nx));
+    if (Math.abs(nz) > SEAT_Z0 && Math.abs(nz) < SEAT_Z1 && Math.abs(nx) > AISLE) {
+      if (Math.abs(w.z) <= SEAT_Z0 || Math.abs(w.z) >= SEAT_Z1) { nz = w.z; nx = w.x - Math.sign(w.x) * Math.min(Math.abs(w.x) - AISLE * 0.9, sp * dt); } // a seat row: slide over to the aisle
+      if (Math.abs(nx) > AISLE && Math.abs(nz) > SEAT_Z0 && Math.abs(nz) < SEAT_Z1) nx = Math.sign(nx) * AISLE;
+    }
+    const vx = (nx - w.x) / dt, vz = (nz - w.z) / dt;
+    if (amt > 0.1) w.f = Math.atan2(lx, lz);
+    w.x = nx; w.z = nz;
+    const q = train.carToWorld(0, w.x, w.z);
+    // speed in the world for the walk animation
+    const wvx = vx * Math.cos(cy) + vz * Math.sin(cy), wvz = -vx * Math.sin(cy) + vz * Math.cos(cy);
+    player.seat = null;
+    player.carry = { x: q.x, y: q.y, z: q.z, facing: cy + w.f, vx: wvx, vz: wvz };
+  }
+  function standOnTrain() {
+    if (!ride || ride.walk) return;
+    const [sx, , sz] = train.seats[ride.seat];
+    ride.walk = { x: Math.sign(sx) * AISLE * 0.5, z: sz + 0.3, f: Math.sign(sx) > 0 ? -Math.PI / 2 : Math.PI / 2 };
+    train.openRoof(true); cam.pitch = Math.max(cam.pitch, 0.85); // look in from above, like a doll's house
+  }
+  function sitOnTrain(seat: number) {
+    if (!ride) return;
+    ride.walk = null; ride.seat = seat; player.carry = null; train.openRoof(false);
+  }
+  const RIDER_LINES = ['Hi! Isn\'t the view great?', 'Wheee! I love trains!', 'Look out the window! So high!', 'I\'m going to the park to eat clouds.', 'Shh, I\'m counting buildings. One, two, ten, a million!', 'Do you want to hear a joke? What has wheels and flies? A garbage truck!', 'Toot toot! That was the train. Or was it me?', 'My tummy goes woosh on the corners!', 'I ride this train every day. Every single day!', 'Next stop... hmm, I forgot. Ha ha!', 'Your pet is so cute!', 'Can you see my house? It\'s the one with the windows!'];
+  let riderLine = 0;
+  function talkTo(r: any) {
+    train.talk(r);
+    const line = RIDER_LINES[(riderLine++ + r.seed) % RIDER_LINES.length];
+    learnUi.toast(`${r.name}: ${line}`, 3.5);
+    speak(line, monsterVoice(r.seed, 0.62));
+  }
   const carryAt = () => player.carry ? new THREE.Vector3(player.carry.x, player.carry.y, player.carry.z) : player.position;
   /** Walk (carried, so it works up on the platform and in the train) straight to a point. */
   const glide = (to: () => THREE.Vector3, speed = 2.6): Step => {
@@ -301,7 +346,7 @@ async function main() {
       glide(() => { const k = train.kidSeat(st), sw = train.seatWorld(0, k); return new THREE.Vector3(sw.p.x, st.top, sw.p.z).add(new THREE.Vector3(Math.sin(sw.facing), 0, Math.cos(sw.facing)).multiplyScalar(0.45)); }, 2.2),
       doIt(() => {
         player.carry = null; onTrain = true;
-        ride = { seat: train.kidSeat(st) };
+        ride = { seat: train.kidSeat(st), walk: null };
         const sw = train.seatWorld(0, ride.seat); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing };
         train.hold = false;
         hud.title('All aboard!');
@@ -313,7 +358,7 @@ async function main() {
     if (!st || !ride || busy) return;
     train.hold = true;
     play(
-      doIt(() => { const sw = train.seatWorld(0, ride!.seat); ride = null; player.seat = null; player.carry = { x: sw.p.x, y: st.top, z: sw.p.z, facing: sw.facing }; }),
+      doIt(() => { train.openRoof(false); const w = ride!.walk, sw = train.seatWorld(0, ride!.seat); ride = null; player.seat = null; if (!w) player.carry = { x: sw.p.x, y: st.top, z: sw.p.z, facing: sw.facing }; else player.carry = { ...player.carry!, y: st.top, vx: 0, vz: 0 }; }),
       glide(() => train.doorSpots(st).inn, 2.4),
       glide(() => train.doorSpots(st).out, 2.4),
       glide(() => st.deckSpot, 2.4),
@@ -325,6 +370,8 @@ async function main() {
   const downUsable: Usable = { p: new THREE.Vector3(), reach: 1.8, verb: () => 'Go down', use: () => {} };
   const onUsable: Usable = { p: new THREE.Vector3(), reach: 3.0, verb: () => 'Get on', use: () => {} };
   const offUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get off', use: () => getOffTrain() };
+  const talkUsable: Usable = { p: new THREE.Vector3(), reach: 1.6, verb: () => 'Talk', use: () => {} };
+  const sitUsable: Usable = { p: new THREE.Vector3(), reach: 1.2, verb: () => 'Sit down', use: () => {} };
 
   // ---------- Boo the helper ghost: ideas for what to do next ----------
   const ghost = new Ghost(scene, sparkles);
@@ -332,17 +379,17 @@ async function main() {
     const p = player.position, out: Idea[] = [];
     const near = <T,>(list: T[], at: (x: T) => THREE.Vector3) => { let b: T | null = null, bd = Infinity; for (const x of list) { const q = at(x), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = x; } } return b; };
     const st = near(train.stations, (s) => s.lift);
-    if (st) out.push({ text: 'Want to ride the sky train? Follow me!', at: () => st.lift });
-    out.push({ text: 'Let\'s get something cool to wear at the market!', at: () => new THREE.Vector3(-13, 0, -5) });
+    if (st) out.push({ text: 'Want to ride the sky train? Follow me!', how: 'At the glass lift, press E to go up. When the train comes, press E to get on.', at: () => st.lift });
+    out.push({ text: 'Let\'s get something cool to wear at the market!', how: 'Walk up to the stall and press E to shop with your coins.', at: () => new THREE.Vector3(-13, 0, -5) });
     if (learner) {
       const w = near(crowd.all.filter((x) => Math.hypot(x.pos.x - p.x, x.pos.z - p.z) > 4), (x) => x.pos);
-      if (w) { const k = gameOf(w); out.push({ text: `${w.name} wants to play ${GAME_VERB[k]}! Go say hi!`, at: () => w.pos }); }
+      if (w) { const k = gameOf(w); out.push({ text: `${w.name} wants to play ${GAME_VERB[k]}!`, how: 'Walk up close and press E to play.', at: () => w.pos }); }
     }
     const b = near(buildings, (x: any) => new THREE.Vector3(x.door[0], 0, x.door[1]));
-    if (b) out.push({ text: `Let's peek inside ${b.name}!`, at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
-    if (weather.rain > 0.4) { const q = weather.nearestPuddle(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one! SPLASH!', at: () => q }); }
-    if (pet) out.push({ text: `Press P to feed and play with ${pet.name}!`, at: null });
-    out.push({ text: 'Let\'s splash in the fountain!', at: () => new THREE.Vector3(0, 0, 4.2) });
+    if (b) out.push({ text: `Let's peek inside ${b.name}!`, how: 'Go to the door and press E to go in.', at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
+    if (weather.rain > 0.4) { const q = weather.nearestPuddle(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one!', how: 'Run at it and press Space to jump. SPLASH!', at: () => q }); }
+    if (pet) out.push({ text: `${pet.name} wants some love!`, how: 'Press P to feed, wash and play with your pet.', at: null });
+    out.push({ text: 'Let\'s splash in the fountain!', how: 'Walk right into the water and jump.', at: () => new THREE.Vector3(0, 0, 4.2) });
     return out;
   }
 
@@ -367,7 +414,22 @@ async function main() {
   function current(): Usable | null {
     const p = player.position;
     if (drive) { outUsable.p.copy(drive.position).add(new THREE.Vector3(0, 2.6, 0)); return outUsable; }
-    if (ride) { if (!train.at || train.doors < 0.9) return null; offUsable.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); offUsable.name = train.at.name; return offUsable; }
+    if (ride) {
+      // on the train: talk to a monster close by, sit down, or get off at a stop
+      const me = player.mesh.position;
+      let best: Usable | null = null, bd = Infinity;
+      for (const r of train.riders) {
+        if (r.car !== 0) continue;
+        const q = r.m.g.position, d = Math.hypot(q.x - me.x, q.z - me.z);
+        if (d < talkUsable.reach && d < bd) { bd = d; talkUsable.p.copy(q).add(new THREE.Vector3(0, 1.6, 0)); talkUsable.name = r.name; talkUsable.use = () => talkTo(r); best = talkUsable; }
+      }
+      if (ride.walk) for (const k of [2, 3, 4]) {
+        const sw = train.seatWorld(0, k), d = Math.hypot(sw.p.x - me.x, sw.p.z - me.z) - 0.2;
+        if (d < sitUsable.reach && d < bd) { bd = d; sitUsable.p.copy(sw.p).add(new THREE.Vector3(0, 1.4, 0)); sitUsable.use = () => sitOnTrain(k); best = sitUsable; }
+      }
+      if (train.at && train.doors > 0.9 && (!best || !ride.walk || Math.abs(ride.walk.z) < 1.2)) { offUsable.p.copy(me).add(new THREE.Vector3(0, 2.2, 0)); offUsable.name = train.at.name; return offUsable; }
+      return best;
+    }
     if (onTrain) return null;
     if (player.seat) { standUsable.p.copy(p).add(new THREE.Vector3(0, 1.9, 0)); standUsable.use = standUp; return standUsable; }
     if (room?.held) { throwUsable.p.copy(p).add(new THREE.Vector3(0, 2.8, 0)); throwUsable.use = () => { room!.throwHeld(player); player.holding = false; }; return throwUsable; }
@@ -434,6 +496,7 @@ async function main() {
   function simulate(dt: number) {
     runScenes(dt);
     // a learning screen is up: the pad drives it, the world ignores the controls
+    if (actions.pause && ghost.active) { ghost.dismiss(); actions = { ...actions, pause: false }; }
     if (actions.pause && duel.active) duel.quit();
     else if (actions.pause && !learnUi.open) openCare();
     if (learnUi.open) {
@@ -457,14 +520,18 @@ async function main() {
       const pp = player.position;
       player.waterY = room || drive ? null : waterAt(pp.x, pp.z);
       const wasWading = player.wade;
-      train.update(STEP);
+      train.update(STEP); train.setKid(ride ? player.mesh.position : null);
       if (drive) {
         const hit = drive.step(STEP, busy ? { ...actions, moveX: 0, moveY: 0 } : actions);
         if (hit > 0.3) fx.dust(drive.position.clone().add(new THREE.Vector3(Math.sin(drive.heading) * 2.2, 0.6, Math.cos(drive.heading) * 2.2)), hit, 0xffffff);
         player.seat = drive.seat();
         player.update(STEP, actions, cam.yaw);
       } else {
-        if (ride) { const sw = train.seatWorld(0, ride.seat); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing }; }
+        if (ride && !busy) {
+          if (!ride.walk && Math.hypot(actions.moveX, actions.moveY) > 0.5) standOnTrain();
+          if (ride.walk) trainWalk(STEP, actions);
+          else { const sw = train.seatWorld(0, ride.seat); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing }; }
+        }
         player.update(STEP, busy || duel.active || care.active ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
       }
       world.step();
@@ -509,12 +576,13 @@ async function main() {
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
       if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), 1.5, true);
-      else if (ride) { const v = train.view(); cam.update(dt, player.mesh.position, v.h, train.speed, 1.5); }
+      else if (ride && !ride.walk) { const v = train.view(); cam.update(dt, player.mesh.position, v.h, train.speed, 1.5); }
+      else if (ride) cam.update(dt, player.mesh.position, player.facing, 0, -1.8);
       else if (onTrain) cam.update(dt, player.mesh.position, player.facing, 0, 1.0);
       else if (!duel.active && !care.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
       city.update(wdt, focus);
     }
-    ghost.g.visible = !room;
+    ghost.hidden = !!room;
     ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !learnUi.open && !!learner, ghostIdeas);
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room);
     windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);

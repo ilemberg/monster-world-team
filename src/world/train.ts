@@ -16,7 +16,8 @@ const PLAT_OFF = CAR_W / 2 + 0.15 + 1.25;   // platform centre, from the track c
 const LIFT_OFF = CAR_W / 2 + 0.15 + 2.5 + 1.0;
 
 export interface Station { name: string; s: number; p: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; lift: THREE.Vector3; cabin: THREE.Mesh; top: number; deckSpot: THREE.Vector3; bridgeSpot: THREE.Vector3 }
-interface Rider { m: any; car: number; seat: number; ph: number }
+export interface Rider { m: any; car: number; seat: number; ph: number; name: string; talkT: number; seed: number }
+const RIDER_NAMES = ['Bibble', 'Zorp', 'Mimsy', 'Grumbo', 'Tikka', 'Wobblo', 'Fizz', 'Noodle', 'Pip'];
 
 /** The loop, in travel order: down the east side of the boulevard, round the park, back up, round the plaza. */
 function loopPoints() {
@@ -42,7 +43,10 @@ export class Train {
   readonly cars: THREE.Group[] = [];
   /** seat spots in car space: x, y (seat surface), z, and facing (0 = forward) */
   readonly seats: [number, number, number][] = [];
-  private riders: Rider[] = [];
+  readonly riders: Rider[] = [];
+  private roofs: THREE.Object3D[][] = [];
+  /** Take the first car's roof off so the camera can look in from above (while the child walks about inside). */
+  openRoof(on: boolean) { for (const o of this.roofs[0]) o.visible = !on; }
   private len = 0;
   private samples: { p: THREE.Vector3; h: number }[] = [];
   private step = 0.5;
@@ -210,9 +214,10 @@ export class Train {
     // a glass dome roof, so you can see the sky and the buildings going by (and the camera can see in)
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(W / 2, W / 2, L, 24, 1, false, Math.PI / 2, Math.PI), glassM);
     roof.rotation.x = Math.PI / 2; roof.scale.set(1, 1, 0.42); roof.position.set(0, f + H - 0.55, 0); g.add(roof);
+    const roofParts: THREE.Object3D[] = [roof]; this.roofs.push(roofParts);
     for (let z = -L / 2 + 0.1; z <= L / 2; z += L / 6) {
       const rib = new THREE.Mesh(new THREE.TorusGeometry(W / 2, 0.06, 6, 20, Math.PI), whiteM);
-      rib.scale.set(1, 0.42, 1); rib.position.set(0, f + H - 0.55, z); g.add(rib);
+      rib.scale.set(1, 0.42, 1); rib.position.set(0, f + H - 0.55, z); g.add(rib); roofParts.push(rib);
     }
     // sides: a low panel, a window band, posts; a doorway in the middle of each side
     for (const sd of [-1, 1]) {
@@ -262,15 +267,19 @@ export class Train {
     return g;
   }
 
+  /** A rider is talking to the child: turn round, talk and laugh for a few seconds. */
+  talk(r: Rider, secs = 3.5) { r.talkT = secs; }
+  /** Car-space floor point to world space. */
+  carToWorld(car: number, x: number, z: number, out = new THREE.Vector3()) { return out.set(x, FLOOR + 0.05, z).applyMatrix4(this.cars[car].matrixWorld); }
   private addRiders() {
-    const cols = [0xff7a59, 0xb388ff, 0x9be15d, 0xffc44d, 0x5ce1e6, 0xff8fab, 0xa3e635];
+    const cols = [0xff7a59, 0xb388ff, 0x9be15d, 0xffc44d, 0x5ce1e6, 0xff8fab, 0xa3e635, 0xff5ca8, 0x7fd8ff];
     const shapes = ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], tops = ['horns', 'antenna', 'ears', 'tuft', 'fin', 'spikes', 'floppy', 'stalks'];
     // car 0 keeps a free seat by each door for the child; car 1 is fuller
-    const spots: [number, number][] = [[0, 0], [0, 5], [0, 6], [1, 0], [1, 3], [1, 4], [1, 7]];
+    const spots: [number, number][] = [[0, 0], [0, 1], [0, 5], [0, 6], [0, 7], [1, 0], [1, 3], [1, 4], [1, 7]];
     spots.forEach(([car, seat], i) => {
       const m = makeMonster({ color: cols[i % cols.length], shape: shapes[i % 6], eyes: 1 + (i % 3), top: tops[(i * 3 + 1) % 8], size: 0.62 });
       this.group.add(m.g);
-      this.riders.push({ m, car, seat, ph: i * 1.7 });
+      this.riders.push({ m, car, seat, ph: i * 1.7, name: RIDER_NAMES[i % RIDER_NAMES.length], talkT: 0, seed: i * 7 + 3 });
     });
   }
 
@@ -330,6 +339,10 @@ export class Train {
     this.place();
   }
 
+  private kid: THREE.Vector3 | null = null;
+  /** Where the child is (so talking riders look at them). */
+  setKid(p: THREE.Vector3 | null) { this.kid = p; }
+
   private place() {
     // car 0's middle sits at s; car 1 follows behind
     for (let k = 0; k < NCARS; k++) {
@@ -350,6 +363,12 @@ export class Train {
       // look out of the window now and then, wave when the doors open
       const look = Math.sin(this.t * 0.3 + r.ph) * 1.1;
       r.m.g.rotation.y = facing + look * 0.35;
+      if (r.talkT > 0) {
+        r.talkT -= 1 / 60;
+        if (this.kid) { let d = Math.atan2(this.kid.x - p.x, this.kid.z - p.z) - facing; d = Math.atan2(Math.sin(d), Math.cos(d)); r.m.g.rotation.y = facing + Math.max(-1.3, Math.min(1.3, d)); }
+        poseMonster(r.m, this.t + r.ph * 10, { emo: r.talkT < 1.2 ? 'laugh' : 'happy', talk: r.talkT > 1.2 ? 1 : 0, hop: r.talkT < 1.2 ? Math.abs(Math.sin(this.t * 9)) * 0.15 : 0, waveR: r.talkT > 2.5 ? 1 : 0 });
+        continue;
+      }
       poseMonster(r.m, this.t + r.ph * 10, { emo: this.at && this.doors > 0.5 ? 'happy' : Math.sin(this.t * 0.2 + r.ph) > 0.6 ? 'wow' : 'happy', waveR: this.at && this.doors > 0.5 ? Math.max(0, Math.sin(this.t * 3 + r.ph)) : 0 });
     }
   }
