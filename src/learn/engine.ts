@@ -53,6 +53,10 @@ export interface Profile {
   mission?: { phase: number; crew: number; gates: number; cave: boolean };
   /** the baby rescued on the mission, who follows as a second pet */
   pet2?: { name: string; i: number };
+  /** which hidden treasure chests have been opened (world/extras.ts) */
+  treasure?: number[];
+  /** monster friends made on the mission (actors/friends.ts) */
+  friends?: Record<string, { said: 'yes' | 'sorry' | 'no'; joined: boolean; with: boolean; hearts: number }>;
 }
 
 const KEY = (n: Kid) => `mw.profile.${n}`;

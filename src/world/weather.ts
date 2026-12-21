@@ -1,9 +1,11 @@
 // Rain showers that come and go (R starts or stops one). While it rains the sky dims,
 // streets get shiny, puddles fill up with rings of ripples, and the street monsters walk
 // about under umbrellas. Stepping in a puddle splashes; jumping into one makes a big
-// splash that soaks the monsters nearby. A rainbow comes out after a shower.
+// splash that soaks the monsters nearby. A rainbow comes out after a shower. Every other
+// shower is a thunderstorm. In the mountains it snows instead.
 import * as THREE from 'three';
 import type { Walker } from '../actors/crowd';
+import { Kit } from './kit';
 
 const UMB = [0xff5d9e, 0xffc928, 0x3d8bff, 0x7bdc6a, 0xb388ff, 0xff8a3c];
 
@@ -19,6 +21,13 @@ export class Weather {
   private ringS: { p: THREE.Vector3; t: number; r: number }[] = [];
   private umbrellas = new Map<Walker, THREE.Group>();
   private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)); private v = new THREE.Vector3(); private s = new THREE.Vector3();
+  /** is this shower a thunderstorm? */
+  storm = true;
+  private boltIn = 3; private flash = 0; private boomIn = -1;
+  private bolts: THREE.Mesh[] = [];
+  private flakes: THREE.Points; private flakeS: number[][] = [];
+  /** a clap of thunder (main shakes the camera and makes the monsters jump) */
+  onThunder: (() => void) | null = null;
   /** a rainbow after the rain (main shows it) */
   onRainbow: (() => void) | null = null;
 
@@ -29,7 +38,7 @@ export class Weather {
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     const soft = new THREE.CanvasTexture(c);
     this.puddleM = new THREE.MeshStandardMaterial({ color: 0xb8c8de, roughness: 0.02, metalness: 0.92, alphaMap: soft, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, envMapIntensity: 1.2 });
-    this.makeRings(); this.makeUmbrellas(crowd);
+    this.makeRings(); this.makeUmbrellas(crowd); this.makeBolts(); this.flakes = this.makeSnow();
   }
   /** puddles: on the plaza, the walking half of the ring and the boulevard (after physics is ready, to find the ground) */
   private makePuddles() {
@@ -53,6 +62,22 @@ export class Weather {
       scene.add(m);
       this.puddles.push({ p: new THREE.Vector3(x, y, z), r: r * 1.1, m });
     }
+  }
+  /** Three jagged bolts, shown one at a time, far off in the sky. */
+  private makeBolts() {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.3, 3), toneMapped: false, fog: false });
+    for (let b = 0; b < 3; b++) {
+      const k = new Kit(); let x = 0, y = 95;
+      const seg = (x0: number, y0: number, x1: number, y1: number, w: number) => { const l = Math.hypot(x1 - x0, y1 - y0); k.box(w, l + w * 0.6, w, 0xffffff, (x0 + x1) / 2, (y0 + y1) / 2, 0, { rz: Math.atan2(-(x1 - x0), y1 - y0) }); };
+      while (y > 0) { const nx = x + (Math.random() - 0.5) * 20, ny = y - 8 - Math.random() * 7; seg(x, y, nx, ny, 0.5 + y / 110); if (Math.random() < 0.35) { const bx = nx + (Math.random() - 0.5) * 34; seg(nx, ny, bx, ny - 14, 0.4); seg(bx, ny - 14, bx + (Math.random() - 0.5) * 14, ny - 26, 0.28); } x = nx; y = ny; }
+      const m = k.mesh(this.scene); (m.material as THREE.Material).dispose(); (m as THREE.Mesh).material = mat; m.scale.set(1.4, 1.9, 1.4); m.castShadow = m.receiveShadow = false; m.visible = false; m.frustumCulled = false; this.bolts.push(m);
+    }
+  }
+  private makeSnow() {
+    const n = 1400, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    for (let i = 0; i < n; i++) this.flakeS.push([Math.random(), Math.random(), Math.random(), 0.7 + Math.random() * 0.6]);
+    const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d')!, gr = x.createRadialGradient(16, 16, 2, 16, 16, 15); gr.addColorStop(0, '#fff'); gr.addColorStop(0.5, '#fffc'); gr.addColorStop(1, '#fff0'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: 0.17, transparent: true, depthWrite: false, opacity: 0, color: 0xffffff })); p.frustumCulled = false; p.visible = false; this.scene.add(p); return p;
   }
   private makeRings() {
     const scene = this.scene;
@@ -87,14 +112,14 @@ export class Weather {
   warm() {
     const S = this.S, tmp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.puddleM);
     this.scene.add(tmp);
-    const list: THREE.Object3D[] = [S.rain, this.rings, ...this.umbrellas.values()];
+    const list: THREE.Object3D[] = [S.rain, this.rings, this.flakes, ...this.bolts, ...this.umbrellas.values()];
     const was = list.map((o) => o.visible), op = [S.rainMat.opacity, this.puddleM.opacity];
     list.forEach((o) => { o.visible = true; }); S.rainMat.opacity = 0.01; this.puddleM.opacity = 0.01; tmp.position.y = -3;
     return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op[0]; this.puddleM.opacity = op[1]; this.scene.remove(tmp); tmp.geometry.dispose(); };
   }
 
   /** Start or stop a shower now. */
-  toggle() { this.want = this.want > 0.5 ? 0 : 1; this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
+  toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.storm = !this.storm; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
 
   /** The nearest puddle (for the ghost's ideas). */
   nearestPuddle(x: number, z: number) { let b: THREE.Vector3 | null = null, bd = Infinity; for (const p of this.puddles) { const d = Math.hypot(p.p.x - x, p.p.z - z); if (d < bd) { bd = d; b = p.p; } } return b; }
@@ -105,7 +130,7 @@ export class Weather {
     return null;
   }
 
-  update(dt: number, wt: number, around: THREE.Vector3, indoors: boolean) {
+  update(dt: number, wt: number, around: THREE.Vector3, indoors: boolean, cold = 0, look = 0) {
     if (!this.built) this.makePuddles();
     this.timer -= dt;
     if (this.timer <= 0) this.toggle();
@@ -114,13 +139,13 @@ export class Weather {
     if (was > 0.5 && this.rain <= 0.5) this.onRainbow?.();
     const r = this.rain, S = this.S;
     // the sky and the streets
-    S.dir.intensity *= 1 - 0.6 * r;
-    S.hemi.intensity *= 1 - 0.25 * r;
-    this.scene.fog!.color.lerp(new THREE.Color(0x8c97a8), 0.55 * r);
+    S.dir.intensity *= 1 - (this.storm ? 0.85 : 0.6) * r;
+    S.hemi.intensity *= 1 - (this.storm ? 0.45 : 0.25) * r;
+    this.scene.fog!.color.lerp(new THREE.Color(this.storm ? 0x5d6680 : 0x8c97a8), 0.55 * r);
     (this.scene.fog as THREE.FogExp2).density = 0.0015 * (1 + 0.9 * r);
     S.setWet(Math.min(1, r * 1.4));
     // drops: streaks falling around the camera's target
-    S.rainMat.opacity = 0.75 * r; S.rain.visible = r > 0.01 && !indoors;
+    S.rainMat.opacity = 0.75 * r * (1 - cold); S.rain.visible = r > 0.01 && cold < 0.95 && !indoors;
     if (S.rain.visible) {
       const p = S.rain.geometry.attributes.position.array as Float32Array;
       S.rainSeed.forEach((s: number[], i: number) => {
@@ -130,6 +155,28 @@ export class Weather {
       });
       S.rain.geometry.attributes.position.needsUpdate = true;
     }
+    // up in the mountains it snows: a little all the time, a lot when it would be raining
+    const snow = indoors ? 0 : cold * (0.45 + 0.55 * r);
+    this.flakes.visible = snow > 0.02;
+    if (this.flakes.visible) {
+      (this.flakes.material as THREE.PointsMaterial).opacity = Math.min(1, snow * 1.6);
+      const p = this.flakes.geometry.attributes.position.array as Float32Array, n = Math.floor(this.flakeS.length * Math.min(1, snow + 0.1));
+      this.flakes.geometry.setDrawRange(0, n);
+      const wrap = (v: number, c: number, size: number) => c + ((((v - c) / size + 0.5) % 1 + 1) % 1 - 0.5) * size; // flakes stay put in the world while you walk through them
+      for (let i = 0; i < n; i++) { const s = this.flakeS[i]; p[i * 3] = wrap(s[0] * 44 + Math.sin(wt * 0.9 * s[3] + i) * 1.2 + wt * 0.8, around.x, 44); p[i * 3 + 1] = wrap(s[1] * 24 - wt * 2.1 * s[3], around.y + 5, 24); p[i * 3 + 2] = wrap(s[2] * 44 + Math.cos(wt * 0.7 * s[3] + i) * 1.2, around.z, 44); }
+      this.flakes.geometry.attributes.position.needsUpdate = true;
+    }
+    // thunderstorm: a bolt somewhere in view and one soft flash, then the boom a moment later
+    if (this.storm && r > 0.75 && !indoors) {
+      this.boltIn -= dt;
+      if (this.boltIn <= 0) {
+        this.boltIn = 7 + Math.random() * 8; this.flash = 1; this.boomIn = 0.9;
+        const a = look + (Math.random() - 0.5) * 0.9, d = 130 + Math.random() * 60, b = this.bolts[(Math.random() * 3) | 0];
+        b.position.set(around.x + Math.sin(a) * d, around.y - 4, around.z + Math.cos(a) * d); b.rotation.y = a; b.visible = true;
+      }
+    }
+    if (this.boomIn > 0) { this.boomIn -= dt; if (this.boomIn <= 0) this.onThunder?.(); }
+    if (this.flash > 0) { this.flash = Math.max(0, this.flash - dt * 2.2); const f = this.flash * this.flash; S.hemi.intensity *= 1 + 0.9 * f; this.scene.fog!.color.lerp(new THREE.Color(0xc9d4ff), 0.35 * f); if (this.flash < 0.25) this.bolts.forEach((b) => { b.visible = false; }); }
     // puddles fill up; rings of ripples where drops land
     this.puddleM.opacity = Math.min(0.85, r * 1.3);
     let k = 0;

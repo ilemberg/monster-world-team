@@ -28,6 +28,8 @@ export interface Walker {
   /** what this monster does (life.ts props and poses) */
   act?: Act; prop?: THREE.Group; buddy?: Walker; dog?: { m: any; pos: THREE.Vector3; yaw: number };
   /** a silly moment in progress (fart, dance, wobble, flop, bounce), and seconds until the next one */
+  /** floating up in the spaceship's beam (metres) */
+  lift?: number;
   silly?: { kind: Silly; t: number; dur: number; puffed?: boolean } | null; sillyIn?: number;
 }
 export type Silly = 'fart' | 'dance' | 'wobble' | 'flop' | 'bounce';
@@ -177,6 +179,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
       let d = want - w.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       w.yaw += d * Math.min(1, dt * 6);
       w.m.g.position.copy(w.pos);
+      if (w.lift) { w.lift = Math.max(0, w.lift - dt * 2.5); w.m.g.position.y += w.lift; }
       w.m.g.rotation.y = w.yaw;
       // the silly moment's pose
       let sHop = 0, sSquash = 0, sLean = 0, sTilt = 0, sSpin = 0, sEmo: string | null = null, sCheer = 0;

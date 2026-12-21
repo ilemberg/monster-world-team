@@ -166,7 +166,7 @@ export function buildSquare(scene, S, R, C) {
     lamp(x, z, Math.atan2(-z, x) + PI);
   }
   for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2 + 0.11, r = 24.6, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x) < 7.5 || Math.abs(z) < 7.5 || (z > 6 && Math.abs(x) < 19)) continue; palm(x, z); }
-  for (const [x, z] of [[-30, 96], [-18, 97], [18, 97], [30, 96], [-36, 110], [36, 110], [-24, 124], [24, 124], [-13.5, 104], [13.5, 104], [-15, 118], [15, 118]]) palm(x, z);
+  for (const [x, z] of [[-30, 96], [-18, 97], [18, 97], [30, 96], [-36, 110], [36, 110], [-24, 124], [31, 126], [-13.5, 104], [13.5, 104], [-15, 118], [15, 118]]) palm(x, z);
   scatter(city, lampParts(S), lamps);
   const pp = palmParts(); scatter(city, pp(0x2bb673), palmsA); scatter(city, pp(0xe2569b), palmsB);
   S.lampPoolMat = new THREE.MeshBasicMaterial({ map: T.soft, color: 0xffb860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 });
@@ -278,7 +278,7 @@ export function buildSquare(scene, S, R, C) {
     if (!trees.has(key)) trees.set(key, []);
     trees.get(key).push({ x, y, z, s: s * (0.85 + R() * 0.3), sy: 0.8 + R() * 0.45, ry: R() * 6.28 });
   };
-  for (const [x, z] of [[-33, 101], [-25, 112], [-34, 121], [-17, 125], [33, 101], [25, 112], [34, 121], [17, 125], [-21, 99], [21, 99]]) S.tree(x, z, rr(1, 1.5));
+  for (const [x, z] of [[-33, 101], [-25, 112], [-34, 121], [-17, 125], [35, 101], [38.5, 112], [34, 121], [17, 125], [-21, 99], [21, 99]]) S.tree(x, z, rr(1, 1.5));
   S.finishTrees = () => trees.forEach((list, key) => { const sh = shapes[Math.floor(key / 100)]; scatter(scene, [[sh.leaf, leafMats[key % 100]], [sh.trunk, trunkM]], list); });
   const fc = [0xff6b9d, 0xfff06a, 0xffffff, 0xc59bff, 0xff9a4d, 0x7fd8ff];
   const flowers = instanced(G.sphLo, mat(0xffffff, { roughness: 0.7 }), 700, city);

@@ -38,6 +38,7 @@ const HOW: Record<string, [string, string]> = {
   car: ['Press W to go, A and D to turn, E to get out', 'Hold R2 to go, L2 to stop, ○ to get out'],
   boat: ['Press W to go, A and D to turn, E to get out', 'Hold R2 to go, stick to turn, ○ to get out'],
   plane: ['Hold W to take off, A and D to turn, E to land', 'Hold R2 to take off, stick to turn, □ to land'],
+  ufo: ['Press W to go, Space to go up, stop over a monster to beam it up', 'Stick to go, ✕ to go up, stop over a monster to beam it up'],
   bird: ['Press Space to flap, A and D to turn, E to land', 'Press ✕ to flap, stick to turn, □ to land'],
   animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
   swim: ['Press E to dive', 'Press □ to dive'],

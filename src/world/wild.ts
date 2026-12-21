@@ -11,7 +11,7 @@ import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { T as T0 } from './v2/tex.js';
 const T = T0 as any;
-import { WILD, heightAt, slopeAt, routeDist, mountainness, terrainMesh, MOUNTAIN_STATION, JUNGLE_STATION, trailNear } from './terrain';
+import { WILD, heightAt, slopeAt, routeDist, mountainness, terrainMesh, MOUNTAIN_STATION, JUNGLE_STATION, trailNear, inClearing } from './terrain';
 
 type World = InstanceType<R['World']>;
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o });
@@ -216,7 +216,7 @@ export class Wild {
     for (let k = 0; k < 60; k++) {
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       if (x > WILD.x1 - 6 || x < WILD.x0 + 40 || z < WILD.z0 + 40 || z > WILD.z1 - 40) continue;
-      if (slopeAt(x, z) > maxSlope || routeDist(x, z) < clearLine || trailNear(x, z).d < 7) continue;
+      if (slopeAt(x, z) > maxSlope || routeDist(x, z) < clearLine || trailNear(x, z).d < 7 || inClearing(x, z)) continue;
       if (Math.hypot(x - MOUNTAIN_STATION.x, z - MOUNTAIN_STATION.z) < 24 || Math.hypot(x - JUNGLE_STATION.x, z - JUNGLE_STATION.z) < 24) continue;
       return new THREE.Vector3(x, heightAt(x, z), z);
     }
@@ -284,7 +284,7 @@ export class Wild {
       const x = rr(WILD.x0 + 60, WILD.x1 - 4), z = rr(WILD.z0 + 60, WILD.z1 - 60);
       const y = heightAt(x, z), sl = slopeAt(x, z), m = mountainness(x, z), rd = routeDist(x, z);
       const ds = Math.min(Math.hypot(x - MOUNTAIN_STATION.x, z - MOUNTAIN_STATION.z), Math.hypot(x - JUNGLE_STATION.x, z - JUNGLE_STATION.z));
-      if (ds < 26 || sl > 0.5) continue;
+      if (ds < 26 || sl > 0.5 || inClearing(x, z)) continue;
       if (x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 6) continue; // keep the mission trail clear
       const jungle = m < 0.3 && z > -120;
       const o: Inst = { x, y, z, s: 1, ry: rnd() * 6.28 };

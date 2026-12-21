@@ -101,6 +101,14 @@ export function trailAt(s: number) {
   return { x, z, dir: Math.atan2(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1]) };
 }
 export const TRAIL_END = TRAIL_LEN[TRAIL_LEN.length - 1];
+// ---------- flat clearings ----------
+/** The child's cabin in the mountain woods, and the crop circle where the spaceship is parked. */
+export const CABIN = new THREE.Vector3(-450, 18.2 + LAND_Y, -280);
+export const UFO_SPOT = new THREE.Vector3(-1100, 13 + LAND_Y, 84);
+const PADS = [{ p: CABIN, r: 11, out: 32 }, { p: UFO_SPOT, r: 19, out: 46 }];
+/** Is this inside a clearing (no trees or animals)? */
+export const inClearing = (x: number, z: number) => PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+
 /** The trail's own height: a gentle climb from the station up to the high meadow, then level to the den. */
 const trailH = (s: number) => 3 + 54 * ss(10, 130, s) + 4 * ss(200, 280, s);
 
@@ -121,6 +129,7 @@ function shape(x: number, z: number) {
     const d = Math.hypot(x - st.x, z - st.z), f = ss(22, 55, d);
     h = 3 + (h - 3) * f;
   }
+  for (const { p, r, out } of PADS) h = (p.y - LAND_Y) + (h - p.y + LAND_Y) * ss(r, out, Math.hypot(x - p.x, z - p.z));
   // the trail is cut into the hillside: flat across, gently sloped along
   const t = trailNear(x, z);
   if (t.d < 26) { const k2 = ss(5, 26, t.d); h = trailH(t.s) + (h - trailH(t.s)) * k2; }
@@ -152,12 +161,17 @@ export function slopeAt(x: number, z: number) {
   return 1 - ny;
 }
 
+/** How snowy the ground is, 0 to 1: the mountains from half way up, and the dell round the cabin. */
+export function snowAt(x: number, z: number, y = heightAt(x, z), s = slopeAt(x, z), nz = fbm(x / 20, z / 20, 2)) {
+  return Math.max(ss(46, 72, y + nz * 26 - s * 34), 1 - ss(20, 55, Math.hypot(x - CABIN.x, z - CABIN.z) + nz * 14));
+}
+
 /** The ground mesh with vertex colours (jungle green, meadow, rock, snow) and its triangles for the collider. */
 export function terrainMesh(bump: THREE.Texture | null) {
   const g = ensureGrid();
   const n = (NX + 1) * (NZ + 1);
   const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-  const jungle = new THREE.Color(0x3f9a45), meadow = new THREE.Color(0x86c96c), dirt = new THREE.Color(0x9a8a62), rock = new THREE.Color(0x8c88a6), snow = new THREE.Color(0xf4f8ff), c = new THREE.Color();
+  const jungle = new THREE.Color(0x3f9a45), meadow = new THREE.Color(0x86c96c), dirt = new THREE.Color(0x9a8a62), rock = new THREE.Color(0x8c88a6), snow = new THREE.Color(0xbccae2), c = new THREE.Color();
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     const k = j * (NX + 1) + i, x = WILD.x0 + i * CELL, z = WILD.z0 + j * CELL, y = g[k];
     pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
@@ -166,7 +180,7 @@ export function terrainMesh(bump: THREE.Texture | null) {
     c.copy(jungle).lerp(meadow, Math.min(1, m * 1.6 + (nz - 0.5) * 0.6));
     c.lerp(dirt, ss(0.25, 0.4, s) * 0.6);
     c.lerp(rock, Math.max(ss(0.32, 0.5, s), ss(60, 95, y + nz * 20)));
-    c.lerp(snow, ss(125, 150, y + nz * 30 - s * 40));
+    c.lerp(snow, snowAt(x, z, y, s, nz));
     { const t = trailNear(x, z); if (t.d < 6) c.lerp(dirt, (1 - ss(2.5, 6, t.d)) * 0.85); }
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
   }
