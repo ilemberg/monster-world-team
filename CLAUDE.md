@@ -12,7 +12,9 @@ The plan lives in the "Monster world game plan" doc: https://claude.ai/artifact/
 
 ## Stack
 Three.js + TypeScript + Rapier (`@dimforge/rapier3d-compat`), built with Vite. Static site, deployed to Vercel.
-`preview-video/` holds the code that rendered the concept videos; its city, fountain, wildlife and character rig are ported into `src/`.
+`preview-video/` holds the code that rendered the concept videos (reference only). Its world, crowd and character rig are copied into `src/world/v2/` and used live by `src/world/monsterCity.ts`.
+
+Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup. `?q=fast` turns AO off at load.
 
 ## Layout
 - `src/engine` rendering, input, physics, camera

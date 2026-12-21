@@ -9,8 +9,8 @@ export class FollowCam {
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private dist = 7;
-  private ray = new THREE.Raycaster();
-  occluders: THREE.Object3D[] = [];
+  /** Returns the distance to the first solid thing along a ray, or null. */
+  probe: ((from: THREE.Vector3, dir: THREE.Vector3, len: number) => number | null) | null = null;
 
   constructor(public camera: THREE.PerspectiveCamera, start: THREE.Vector3) {
     this.pos.set(start.x, start.y + 3.5, start.z + 7);
@@ -37,12 +37,8 @@ export class FollowCam {
 
     // pull in if something blocks the view
     let d = len;
-    if (this.occluders.length) {
-      this.ray.set(head, dir);
-      this.ray.far = len;
-      const hit = this.ray.intersectObjects(this.occluders, true)[0];
-      if (hit) d = Math.max(1.5, hit.distance - 0.4);
-    }
+    const hit = this.probe?.(head, dir, len);
+    if (hit != null) d = Math.max(1.2, hit - 0.4);
     this.dist += (d - this.dist) * (1 - Math.exp(-(d < this.dist ? 20 : 3) * dt));
     const wantPos = head.clone().addScaledVector(dir, this.dist);
     this.pos.lerp(wantPos, 1 - Math.exp(-8 * dt));

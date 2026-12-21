@@ -11,41 +11,15 @@ const TURN = 12;
 const COYOTE = 0.12; // s of grace to jump after walking off a ledge
 const JUMP_BUFFER = 0.15; // s a jump press is remembered before landing
 
-/** Placeholder kid. The v2 character rig replaces this mesh. */
-function makeKidMesh() {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: '#f2c29b', roughness: 0.6 });
-  const shirt = new THREE.MeshStandardMaterial({ color: '#2f8cff', roughness: 0.7 });
-  const pants = new THREE.MeshStandardMaterial({ color: '#30365a', roughness: 0.8 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.45, 6, 16), shirt);
-  body.position.y = 0.85;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 16), skin);
-  head.position.y = 1.42;
-  const eyeM = new THREE.MeshStandardMaterial({ color: '#111' });
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), eyeM);
-    eye.position.set(0.09 * s, 1.46, 0.24);
-    g.add(eye);
-  }
-  const legs: THREE.Mesh[] = [];
-  for (const s of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.35, 4, 8), pants);
-    leg.geometry.translate(0, -0.25, 0);
-    leg.position.set(0.13 * s, 0.55, 0);
-    legs.push(leg);
-    g.add(leg);
-  }
-  g.add(body, head);
-  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
-  return { g, legs, body };
-}
+// @ts-ignore preview code is plain JS
+import { makeKid, poseKid } from '../world/v2/actors.js';
 
 export class Player {
   mesh: THREE.Group;
-  private legs: THREE.Mesh[];
-  private bodyMesh: THREE.Mesh;
+  private kid: any;
+  private t = 0;
   private body: InstanceType<R['RigidBody']>;
-  private collider: InstanceType<R['Collider']>;
+  collider: InstanceType<R['Collider']>;
   private ctrl: InstanceType<R['KinematicCharacterController']>;
   vel = new THREE.Vector3();
   facing = 0; // yaw, radians
@@ -55,8 +29,8 @@ export class Player {
   private stride = 0;
 
   constructor(private RAPIER: R, private world: InstanceType<R['World']>, scene: THREE.Scene, start: THREE.Vector3) {
-    const m = makeKidMesh();
-    this.mesh = m.g; this.legs = m.legs; this.bodyMesh = m.body;
+    this.kid = makeKid({ shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 });
+    this.mesh = this.kid.g;
     scene.add(this.mesh);
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, start.y + 0.8, start.z),
@@ -119,19 +93,16 @@ export class Player {
     }
   }
 
-  /** Copy physics state to the mesh, with a simple walk cycle and squash on landing. */
+  /** Copy physics state to the mesh and pose the kid rig from the video. */
   sync(dt: number) {
-    const p = this.position;
-    this.mesh.position.copy(p);
+    this.t += dt;
+    this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facing;
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    this.stride += dt * hs * 2.2;
-    const swing = this.grounded ? Math.sin(this.stride) * Math.min(1, hs / 4) * 0.7 : 0.35;
-    this.legs[0].rotation.x = swing;
-    this.legs[1].rotation.x = this.grounded ? -swing : -0.35;
-    const bob = this.grounded ? Math.abs(Math.sin(this.stride)) * 0.04 * Math.min(1, hs / 4) : 0;
-    this.bodyMesh.position.y = 0.85 + bob;
-    const sq = this.grounded ? 1 : 1 + Math.min(0.12, Math.abs(this.vel.y) * 0.015);
-    this.mesh.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+    const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
+    const walk = Math.min(1, hs / 3) * (1 - run);
+    this.stride += dt * hs * (run > 0.5 ? 1.55 : 2.3);
+    const hop = this.grounded ? 0 : Math.min(0.2, 0.05 + Math.abs(this.vel.y) * 0.02);
+    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: hs > 0.5 ? 'happy' : 'neutral' });
   }
 }

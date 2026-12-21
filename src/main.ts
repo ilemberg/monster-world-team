@@ -3,13 +3,17 @@ import { initPhysics } from './engine/physics';
 import { Input } from './engine/input';
 import { FollowCam } from './engine/camera';
 import { Player } from './actors/player';
-import { buildTestSquare } from './world/testSquare';
+import { buildMonsterCity } from './world/monsterCity';
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
 import { PadSetup } from './ui/padSetup';
 
 async function main() {
   const app = document.getElementById('app')!;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.info.autoReset = false;
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -17,35 +21,27 @@ async function main() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   app.appendChild(renderer.domElement);
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#8fd0ff');
-  scene.fog = new THREE.FogExp2('#a8dcff', 0.006);
-  const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 800);
-
-  scene.add(new THREE.HemisphereLight('#cfe8ff', '#5a7a3a', 1.1));
-  const sun = new THREE.DirectionalLight('#fff2d6', 3);
-  sun.position.set(30, 50, 20);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
-  const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -45; sc.right = sc.top = 45; sc.near = 1; sc.far = 150;
-  sun.shadow.bias = -0.0004;
-  scene.add(sun, sun.target);
-
   const { RAPIER, world } = await initPhysics();
-  const { solids } = buildTestSquare(RAPIER, world, scene);
-  const start = new THREE.Vector3(0, 0.2, 12);
+  const city = await buildMonsterCity(renderer, RAPIER, world);
+  const { scene, camera } = city;
+  const start = new THREE.Vector3(0, 0.5, 16);
   const player = new Player(RAPIER, world, scene, start);
   const cam = new FollowCam(camera, start);
-  cam.occluders = solids;
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  cam.probe = (from, dir, len) => {
+    ray.origin = { x: from.x, y: from.y, z: from.z }; ray.dir = { x: dir.x, y: dir.y, z: dir.z };
+    const hit = world.castRay(ray, len, true, undefined, undefined, player.collider);
+    return hit ? hit.timeOfImpact : null;
+  };
 
   const input = new Input();
   const padSetup = new PadSetup(input);
   const dbg = document.getElementById('debug')!;
   addEventListener('keydown', (e) => { if (e.code === 'Backquote') dbg.style.display = dbg.style.display === 'block' ? 'none' : 'block'; });
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
+  addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyT') city.skipTime(120); // debug: jump ahead two minutes of the day
+    if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
 
   // fixed-step physics, variable-rate rendering
@@ -53,7 +49,7 @@ async function main() {
   let acc = 0, last = performance.now(), fps = 60;
   let actions = input.read();
   function frame(now: number) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = Math.max(last, now);
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
     padSetup.update();
     const a = input.read();
@@ -69,16 +65,17 @@ async function main() {
     }
     player.sync(dt);
     const p = player.position;
-    sun.position.set(p.x + 30, 50, p.z + 20); sun.target.position.copy(p);
     cam.update(dt, p, player.facing, Math.hypot(player.vel.x, player.vel.z));
-    renderer.render(scene, camera);
+    city.update(dt, p);
+    renderer.info.reset();
+    city.composer.render(dt);
     if (dbg.style.display === 'block') {
-      dbg.textContent = `fps ${fps.toFixed(0)}\npos ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\ngrounded ${player.grounded}\ncalls ${renderer.info.render.calls}`;
+      dbg.textContent = `fps ${fps.toFixed(0)}\npos ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\ngrounded ${player.grounded}\ncalls ${renderer.info.render.calls}\ntime ${(city.timeOfDay * 24).toFixed(1)}h  AO ${city.ao.enabled ? 'on' : 'off'}`;
     }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  (window as any).game = { player, cam, scene, renderer };
+  (window as any).game = { player, cam, scene, renderer, city, world, THREE };
 }
 
 main();
