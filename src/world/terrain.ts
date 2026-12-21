@@ -1,0 +1,158 @@
+// The wild lands west of the city: rolling jungle hills to the south-west and big
+// snowy mountains to the north-west, with a valley the sky train runs along.
+// One height grid drives the ground mesh, its collider and every "how high is the
+// ground here?" question (animals, plants, the train's pillars).
+import * as THREE from 'three';
+
+/** The wild area (x0..x1, z0..z1). Outside it the flat land of the city carries on. */
+export const WILD = { x0: -1400, x1: -228, z0: -1000, z1: 900 };
+const CELL = 5;
+const NX = Math.round((WILD.x1 - WILD.x0) / CELL), NZ = Math.round((WILD.z1 - WILD.z0) / CELL);
+const LAND_Y = -0.27;
+
+/** Where the sky train goes once it leaves the city (in travel order), and its two wild stations. */
+export const WILD_OUT: [number, number][] = [[-290, 129.6], [-330, 100], [-352, 20], [-382, -80], [-450, -178], [-520, -236], [-620, -258], [-720, -182], [-762, -40], [-742, 100], [-682, 222], [-560, 300], [-440, 292], [-362, 222], [-312, 162], [-290, 134.4]];
+export const MOUNTAIN_STATION = new THREE.Vector3(-560, 0, -252);
+export const JUNGLE_STATION = new THREE.Vector3(-610, 0, 276);
+/** Which side of the track each wild station's platform sits on (a point off to that side). */
+export const MOUNTAIN_SIDE = new THREE.Vector3(-560, 0, -300);
+export const JUNGLE_SIDE = new THREE.Vector3(-610, 0, 330);
+
+export const inWild = (x: number, z: number) => x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
+
+// ---------- noise ----------
+function hash(i: number, j: number) {
+  let h = (i * 374761393 + j * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function vnoise(x: number, z: number) {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x: number, z: number, oct = 4) {
+  let s = 0, a = 0.5, f = 1, n = 0;
+  for (let o = 0; o < oct; o++) { s += vnoise(x * f + o * 17.3, z * f - o * 9.1) * a; n += a; a *= 0.5; f *= 2.03; }
+  return s / n;
+}
+function ridged(x: number, z: number, oct = 5) {
+  let s = 0, a = 0.5, f = 1, n = 0, w = 1;
+  for (let o = 0; o < oct; o++) {
+    let r = 1 - Math.abs(vnoise(x * f + o * 31.7, z * f + o * 11.9) * 2 - 1); r *= r; r *= w; w = Math.min(1, r * 1.6);
+    s += r * a; n += a; a *= 0.5; f *= 2.1;
+  }
+  return s / n;
+}
+const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ---------- distance to the train's valley, on a coarse grid ----------
+const DCELL = 10, DNX = Math.ceil((WILD.x1 - WILD.x0) / DCELL) + 1, DNZ = Math.ceil((WILD.z1 - WILD.z0) / DCELL) + 1;
+let distGrid: Float32Array | null = null;
+function routePoints() {
+  const pts = [[-228, 129.6] as [number, number], ...WILD_OUT, [-228, 134.4] as [number, number]];
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
+  return curve.getSpacedPoints(Math.ceil(curve.getLength() / 6)).map((v) => [v.x, v.z]);
+}
+function buildDist() {
+  const rp = routePoints();
+  distGrid = new Float32Array(DNX * DNZ);
+  for (let j = 0; j < DNZ; j++) for (let i = 0; i < DNX; i++) {
+    const x = WILD.x0 + i * DCELL, z = WILD.z0 + j * DCELL;
+    let d = 1e12; for (const p of rp) { const q = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (q < d) d = q; }
+    distGrid[j * DNX + i] = Math.sqrt(d);
+  }
+}
+/** Distance (metres) to the train's line through the wild. */
+export function routeDist(x: number, z: number) {
+  if (!distGrid) buildDist();
+  const fx = Math.max(0, Math.min(DNX - 1.001, (x - WILD.x0) / DCELL)), fz = Math.max(0, Math.min(DNZ - 1.001, (z - WILD.z0) / DCELL));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, g = distGrid!;
+  const a = g[j * DNX + i], b = g[j * DNX + i + 1], c = g[(j + 1) * DNX + i], d = g[(j + 1) * DNX + i + 1];
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+/** How wild the place is: 0 = jungle, 1 = mountains (in between, meadows). */
+export function mountainness(x: number, z: number) { return ss(80, -200, z) * ss(80, 320, -228 - x); }
+
+/** The shape of the land (before it is put on the grid). */
+function shape(x: number, z: number) {
+  const w = WILD.x1 - x;
+  const edge = ss(0, 80, w) * ss(0, 160, x - WILD.x0) * ss(0, 180, z - WILD.z0) * ss(0, 180, WILD.z1 - z);
+  const hills = 3 + 13 * fbm(x / 120, z / 120) + 4 * fbm(x / 35, z / 35, 3);
+  const m = mountainness(x, z);
+  const peaks = m * (230 * Math.pow(ridged(x / 300, z / 300), 1.5) + 40 * fbm(x / 60, z / 60, 3));
+  let h = hills + peaks;
+  // the valley the train runs along: low and gentle near the line, rising to the peaks
+  const low = 2 + 6 * fbm(x / 90, z / 90, 2);
+  const k = ss(16, 130, routeDist(x, z));
+  if (h > low) h = low + (h - low) * k;
+  // flat ground round the stations
+  for (const st of [MOUNTAIN_STATION, JUNGLE_STATION]) {
+    const d = Math.hypot(x - st.x, z - st.z), f = ss(22, 55, d);
+    h = 3 + (h - 3) * f;
+  }
+  return LAND_Y + h * edge;
+}
+
+// ---------- the height grid ----------
+let grid: Float32Array | null = null;
+function ensureGrid() {
+  if (grid) return grid;
+  grid = new Float32Array((NX + 1) * (NZ + 1));
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) grid[j * (NX + 1) + i] = shape(WILD.x0 + i * CELL, WILD.z0 + j * CELL);
+  return grid;
+}
+/** Ground height at (x, z): the terrain in the wild, the flat land elsewhere (0 in the city). Matches the mesh exactly. */
+export function heightAt(x: number, z: number) {
+  if (!inWild(x, z)) return x > -232 && x < 232 && z > -232 && z < 232 ? 0 : LAND_Y;
+  const g = ensureGrid();
+  const fx = (x - WILD.x0) / CELL, fz = (z - WILD.z0) / CELL;
+  const i = Math.min(NX - 1, Math.floor(fx)), j = Math.min(NZ - 1, Math.floor(fz)), u = fx - i, v = fz - j;
+  const a = g[j * (NX + 1) + i], b = g[j * (NX + 1) + i + 1], c = g[(j + 1) * (NX + 1) + i], d = g[(j + 1) * (NX + 1) + i + 1];
+  // two triangles per cell, split from b to c (same as the mesh)
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+/** Steepness: 0 flat, 1 a cliff. */
+export function slopeAt(x: number, z: number) {
+  const e = 2, dx = heightAt(x + e, z) - heightAt(x - e, z), dz = heightAt(x, z + e) - heightAt(x, z - e);
+  const ny = 1 / Math.hypot(dx / (2 * e), 1, dz / (2 * e));
+  return 1 - ny;
+}
+
+/** The ground mesh with vertex colours (jungle green, meadow, rock, snow) and its triangles for the collider. */
+export function terrainMesh(bump: THREE.Texture | null) {
+  const g = ensureGrid();
+  const n = (NX + 1) * (NZ + 1);
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const jungle = new THREE.Color(0x3f9a45), meadow = new THREE.Color(0x86c96c), dirt = new THREE.Color(0x9a8a62), rock = new THREE.Color(0x8c88a6), snow = new THREE.Color(0xf4f8ff), c = new THREE.Color();
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const k = j * (NX + 1) + i, x = WILD.x0 + i * CELL, z = WILD.z0 + j * CELL, y = g[k];
+    pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+    uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;
+    const s = slopeAt(x, z), m = mountainness(x, z), nz = fbm(x / 20, z / 20, 2);
+    c.copy(jungle).lerp(meadow, Math.min(1, m * 1.6 + (nz - 0.5) * 0.6));
+    c.lerp(dirt, ss(0.25, 0.4, s) * 0.6);
+    c.lerp(rock, Math.max(ss(0.32, 0.5, s), ss(60, 95, y + nz * 20)));
+    c.lerp(snow, ss(125, 150, y + nz * 30 - s * 40));
+    col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+  }
+  const idx = new Uint32Array(NX * NZ * 6);
+  let q = 0;
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const a = j * (NX + 1) + i, b = a + 1, c2 = a + NX + 1, d = c2 + 1;
+    idx[q++] = a; idx[q++] = c2; idx[q++] = b; idx[q++] = b; idx[q++] = c2; idx[q++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, bumpMap: bump ?? undefined, bumpScale: 0.6 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true; mesh.castShadow = false;
+  mesh.userData.noCollide = true; // it gets its own collider (built straight from these arrays)
+  return { mesh, verts: pos, idx };
+}

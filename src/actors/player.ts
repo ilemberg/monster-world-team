@@ -40,6 +40,8 @@ export class Player {
   private stride = 0;
   /** sitting on something: where, and which way the child faces */
   seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
+  /** riding an animal: it carries the child faster and jumps higher; height = the saddle above the ground */
+  mount: { speed: number; jump: number; height: number } | null = null;
   /** carrying something in both hands */
   holding = false;
   /** how big the carried thing is (radius), so the hands wrap round it */
@@ -151,7 +153,7 @@ export class Player {
     const wish = right.multiplyScalar(a.moveX).add(fwd.multiplyScalar(a.moveY));
     const amount = Math.min(1, wish.length());
     const slow = 1 - Math.min(0.55, this.wade * 0.7); // water drags at your legs
-    const speed = (a.run ? RUN : WALK) * amount * slow;
+    const speed = (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
     if (amount > 0.01) wish.normalize();
     const target = wish.multiplyScalar(speed);
     const k = 1 - Math.exp(-ACCEL * dt);
@@ -163,7 +165,7 @@ export class Player {
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     if (this.jumpBuf > 0 && this.airTime < COYOTE) {
       // in deep water the jump is a big scramble, so the child can always climb out
-      this.vel.y = this.wade > 0.4 ? 10 : JUMP_V; this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
+      this.vel.y = this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : JUMP_V; this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
     this.vel.y += GRAVITY * dt;
 
@@ -220,6 +222,14 @@ export class Player {
     const walk = Math.min(1, hs / 3) * (1 - run);
     this.stride += dt * hs * (run > 0.5 ? 1.55 : 2.3);
     const hop = this.grounded ? 0 : Math.min(0.2, 0.05 + Math.abs(this.vel.y) * 0.02);
+    if (this.mount) {
+      // astride the animal: legs apart round its back, hands forward holding on
+      poseKid(this.kid, this.t, { emo: hs > 2 ? 'laugh' : 'happy' });
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; this.kid.legs[i].rotation.set(-1.1, 0, -s * 0.55); this.kid.knees[i].rotation.x = 1.2; this.kid.arms[i].rotation.set(-1.0, 0, -s * 0.2); }
+      this.kid.inner.position.y = 0;
+      this.mesh.position.y += this.mount.height - 0.82 + (this.grounded ? Math.abs(Math.sin(this.stride * 1.6)) * 0.12 * Math.min(1, hs / 4) : 0);
+      return;
+    }
     if (this.seat) {
       poseKid(this.kid, this.t, { emo: 'happy' });
       // sit: thighs forward, shins down, hips on the seat

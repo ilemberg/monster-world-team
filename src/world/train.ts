@@ -7,23 +7,32 @@ import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
+import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE, heightAt } from './terrain';
 
 export const TRACK_Y = 7.2;                // top of the beam
 const FLOOR = 0.45;                          // the car's floor above the beam
 const CAR_LEN = 9, CAR_W = 2.7, CAR_H = 3.0, GAP = 0.8, NCARS = 2;
-const VMAX = 14, ACC = 2.6, DWELL = 7;
+const VMAX = 14, VWILD = 24, ACC = 2.6, DWELL = 7;
+const CLEAR = 6.5; // the beam's top above the ground out in the wild
 const PLAT_OFF = CAR_W / 2 + 0.15 + 1.25;   // platform centre, from the track centre
 const LIFT_OFF = CAR_W / 2 + 0.15 + 2.5 + 1.0;
 
-export interface Station { name: string; s: number; p: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; lift: THREE.Vector3; cabin: THREE.Mesh; top: number; deckSpot: THREE.Vector3; bridgeSpot: THREE.Vector3 }
+export interface Station { name: string; ground: number; s: number; p: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; lift: THREE.Vector3; cabin: THREE.Mesh; top: number; deckSpot: THREE.Vector3; bridgeSpot: THREE.Vector3 }
 export interface Rider { m: any; car: number; seat: number; ph: number; name: string; talkT: number; seed: number }
 const RIDER_NAMES = ['Bibble', 'Zorp', 'Mimsy', 'Grumbo', 'Tikka', 'Wobblo', 'Fizz', 'Noodle', 'Pip'];
 
-/** The loop, in travel order: down the east side of the boulevard, round the park, back up, round the plaza. */
+/**
+ * The loop, in travel order: up the east side of the boulevard, round the plaza, down the
+ * west side, out west along the park street to the wild lands (mountains, then jungle),
+ * and back in along the other side of the same street.
+ */
 function loopPoints() {
-  const P: [number, number][] = [[2.4, 40], [2.4, 70], [2.4, 88], [6.5, 99], [7.5, 108], [3.6, 115.5], [-3.6, 115.5], [-7.5, 108], [-6.5, 99], [-2.4, 88], [-2.4, 70], [-2.4, 40]];
-  for (const a of [110, 150, 180, 225, 270, 315, 360, 390, 430]) { const r = (a * Math.PI) / 180; P.push([Math.cos(r) * 25, Math.sin(r) * 25]); }
-  return P.map(([x, z]) => new THREE.Vector3(x, TRACK_Y, z));
+  const P: [number, number][] = [[2.4, 110], [2.4, 88], [2.4, 70], [2.4, 40]];
+  for (const a of [70, 30, 0, -45, -90, -135, -180, -210, -250]) { const r = (a * Math.PI) / 180; P.push([Math.cos(r) * 25, Math.sin(r) * 25]); }
+  P.push([-2.4, 40], [-2.4, 70], [-2.4, 100], [-2.4, 118], [-4.45, 127.55], [-9.4, 129.6], [-40, 129.6], [-120, 129.6], [-200, 129.6], [-240, 129.6]);
+  P.push(...WILD_OUT);
+  P.push([-240, 134.4], [-150, 134.4], [-60, 134.4], [-20, 134.4], [-9.6, 134.4], [-1.11, 130.89], [2.4, 122.4]);
+  return P.map(([x, z]) => new THREE.Vector3(x, 0, z));
 }
 
 function label(text: string) {
@@ -73,11 +82,24 @@ export class Train {
       const u = i / n, p = curve.getPointAt(u % 1), tg = curve.getTangentAt(u % 1);
       this.samples.push({ p, h: Math.atan2(tg.x, tg.z) });
     }
+    // height: 7.2 m over the city; out in the wild it follows the ground, smoothed so the ride is gentle
+    const N = this.samples.length, want = this.samples.map((q) => Math.max(TRACK_Y, heightAt(q.p.x, q.p.z) + CLEAR));
+    let y = want.slice();
+    const wrap = (i: number) => ((i % N) + N) % N;
+    const maxOver = (arr: number[], r: number) => arr.map((_, i) => { let m = -1e9; for (let k = -r; k <= r; k++) m = Math.max(m, arr[wrap(i + k)]); return m; });
+    const blur = (arr: number[], r: number) => arr.map((_, i) => { let s2 = 0; for (let k = -r; k <= r; k++) s2 += arr[wrap(i + k)]; return s2 / (2 * r + 1); });
+    y = maxOver(y, 40);
+    for (let k = 0; k < 3; k++) y = blur(y, 50);
+    y = y.map((v, i) => Math.max(v, want[i] - 1.5));
+    for (let k = 0; k < 2; k++) y = blur(y, 20);
+    this.samples.forEach((q, i) => { q.p.y = Math.abs(q.p.x) < 232 && Math.abs(q.p.z) < 232 && y[i] < TRACK_Y + 0.05 ? TRACK_Y : y[i]; });
     this.buildTrack(RAPIER, world);
     // stations: two on the plaza circle, one out at the park
     this.addStation('Plaza West', new THREE.Vector3(-23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
     this.addStation('Plaza East', new THREE.Vector3(23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
-    this.addStation('Park', new THREE.Vector3(0, 0, 115.5), new THREE.Vector3(0, 0, 106), RAPIER, world);
+    this.addStation('Park', new THREE.Vector3(-2.4, 0, 100), new THREE.Vector3(-30, 0, 100), RAPIER, world);
+    this.addStation('Mountains', MOUNTAIN_STATION, MOUNTAIN_SIDE, RAPIER, world);
+    this.addStation('Jungle', JUNGLE_STATION, JUNGLE_SIDE, RAPIER, world);
     this.stations.sort((a, b) => a.s - b.s);
     for (let k = 0; k < NCARS; k++) this.cars.push(this.buildCar(k));
     this.addRiders();
@@ -107,12 +129,12 @@ export class Train {
     const beamM = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.6 });
     const trimM = new THREE.MeshStandardMaterial({ color: 0x3d8bff, roughness: 0.45 });
     // the beam: a box tube along the loop, with a blue stripe on each side
-    const tube = (w: number, y0: number, y1: number, m: THREE.Material) => {
+    const tube = (w: number, d0: number, d1: number, m: THREE.Material) => {
       const pos: number[] = [], idx: number[] = [];
       const n = this.samples.length;
       for (const q of this.samples) {
         const rx = Math.cos(q.h), rz = -Math.sin(q.h);
-        for (const [sx, y] of [[-1, y0], [1, y0], [1, y1], [-1, y1]] as const) pos.push(q.p.x + rx * sx * w, y, q.p.z + rz * sx * w);
+        for (const [sx, d] of [[-1, d0], [1, d0], [1, d1], [-1, d1]] as const) pos.push(q.p.x + rx * sx * w, q.p.y + d, q.p.z + rz * sx * w);
       }
       for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) {
         const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = a + 4, d = b + 4;
@@ -121,17 +143,20 @@ export class Train {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
       const m2 = new THREE.Mesh(g, m); m2.castShadow = true; m2.receiveShadow = true; this.group.add(m2);
     };
-    tube(0.55, TRACK_Y - 0.95, TRACK_Y, beamM);
-    tube(0.57, TRACK_Y - 0.55, TRACK_Y - 0.35, trimM);
+    tube(0.55, -0.95, 0, beamM);
+    tube(0.57, -0.55, -0.35, trimM);
     // pillars, but never in a road
-    const onRoad = (x: number, z: number) => (Math.abs(x) < 6.5 && z < -20) || (Math.abs(z) < 6.5 && Math.abs(x) > 20) || (z < 0 && Math.hypot(x, z) < 23.5);
+    const onRoad = (x: number, z: number) => (Math.abs(x) < 6.5 && z < -20) || (Math.abs(z) < 6.5 && Math.abs(x) > 20) || (z < 0 && Math.hypot(x, z) < 23.5)
+      || (z > 120 && z < 140 && x > -232 && x < -12 && Math.abs(x - Math.round(x / 44) * 44) < 6.5); // street crossings along the park street
     const colG = new THREE.CylinderGeometry(0.42, 0.55, 1, 16), capG = new THREE.BoxGeometry(1.5, 0.5, 1.5);
     for (let s = 0; s < this.len; s += 13) {
       const { p, h } = this.at_(s);
       if (onRoad(p.x, p.z)) continue;
-      const col = new THREE.Mesh(colG, beamM); col.scale.y = TRACK_Y - 0.9; col.position.set(p.x, (TRACK_Y - 0.9) / 2, p.z); col.castShadow = true; this.group.add(col);
-      const cap = new THREE.Mesh(capG, trimM); cap.position.set(p.x, TRACK_Y - 1.05, p.z); cap.rotation.y = h; this.group.add(cap);
-      world.createCollider(RAPIER.ColliderDesc.cylinder((TRACK_Y - 0.9) / 2, 0.5).setTranslation(p.x, (TRACK_Y - 0.9) / 2, p.z));
+      const gy = heightAt(p.x, p.z) - 0.5, top = p.y - 0.9, ph = top - gy;
+      if (ph < 1) continue;
+      const col = new THREE.Mesh(colG, beamM); col.scale.y = ph; col.position.set(p.x, gy + ph / 2, p.z); col.castShadow = true; this.group.add(col);
+      const cap = new THREE.Mesh(capG, trimM); cap.position.set(p.x, p.y - 1.05, p.z); cap.rotation.y = h; this.group.add(cap);
+      world.createCollider(RAPIER.ColliderDesc.cylinder(ph / 2, 0.5).setTranslation(p.x, gy + ph / 2, p.z));
     }
   }
 
@@ -141,9 +166,11 @@ export class Train {
     const t = new THREE.Vector3(Math.sin(h), 0, Math.cos(h));
     const n = new THREE.Vector3(t.z, 0, -t.x);
     if (n.dot(inside.clone().sub(p)) < 0) n.multiplyScalar(-1);
-    const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(n.x, n.z); this.group.add(g);
+    // the station stands on the ground under the track (0 in the city, the hillside in the wild)
+    const gy = heightAt(p.x + n.x * LIFT_OFF, p.z + n.z * LIFT_OFF);
+    const g = new THREE.Group(); g.position.set(p.x, gy, p.z); g.rotation.y = Math.atan2(n.x, n.z); this.group.add(g);
     // in g: +z points away from the track (toward the lift), x runs along the track
-    const top = TRACK_Y + FLOOR;
+    const top = p.y + FLOOR - gy; // in the station's own space (its floor is the ground)
     const deckM = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.7 });
     const edgeM = new THREE.MeshStandardMaterial({ color: 0xffc928, roughness: 0.5 });
     const roofM = new THREE.MeshStandardMaterial({ color: 0xff7aa8, roughness: 0.5 });
@@ -174,11 +201,11 @@ export class Train {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshBasicMaterial({ map: label(name), side: THREE.DoubleSide }));
     ground.position.set(0, 3.4, lz + 1.05); g.add(ground);
     g.updateMatrixWorld(true);
-    const lift = new THREE.Vector3(0, 0, lz).applyMatrix4(g.matrixWorld); lift.y = 0;
+    const lift = new THREE.Vector3(0, 0, lz).applyMatrix4(g.matrixWorld); lift.y = gy;
     // the lift's glass is solid from outside (its door faces away from the track)
     const back = new THREE.Vector3(0, 0, lz - 0.9).applyMatrix4(g.matrixWorld);
-    world.createCollider(RAPIER.ColliderDesc.cylinder(1.3, 0.3).setTranslation(back.x, 1.3, back.z));
-    for (const x of [-4, 4]) { const q = new THREE.Vector3(x, 0, pz + 0.6).applyMatrix4(g.matrixWorld); world.createCollider(RAPIER.ColliderDesc.cylinder(top / 2, 0.3).setTranslation(q.x, top / 2, q.z)); }
+    world.createCollider(RAPIER.ColliderDesc.cylinder(1.3, 0.3).setTranslation(back.x, gy + 1.3, back.z));
+    for (const x of [-4, 4]) { const q = new THREE.Vector3(x, 0, pz + 0.6).applyMatrix4(g.matrixWorld); world.createCollider(RAPIER.ColliderDesc.cylinder(top / 2, 0.3).setTranslation(q.x, gy + top / 2, q.z)); }
     // you can walk about on the platform: a floor, glass walls round it, an invisible fence on the track side
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, g.rotation.y, 0));
     const solid = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => {
@@ -194,7 +221,7 @@ export class Train {
     solid(0.7, 0.8, 0.05, 0, top + 0.8, lz - 1.0); // the lift's door, shut unless you ride it
     const deckSpot = new THREE.Vector3(0, top, pz + 0.3).applyMatrix4(g.matrixWorld);
     const bridgeSpot = new THREE.Vector3(0, top, lz - 1.5).applyMatrix4(g.matrixWorld);
-    this.stations.push({ name, s, p: p.clone(), n, t, lift, cabin, top, deckSpot, bridgeSpot });
+    this.stations.push({ name, ground: gy, s, p: p.clone(), n, t, lift, cabin, top: top + gy, deckSpot, bridgeSpot });
   }
 
   // ---------- the cars ----------
@@ -314,7 +341,7 @@ export class Train {
     };
   }
   /** Raise or lower a lift's cabin floor (feet height). */
-  setCabin(st: Station, y: number) { st.cabin.position.y = y + 0.02 - 0.06; }
+  setCabin(st: Station, y: number) { st.cabin.position.y = y - st.ground + 0.02 - 0.06; }
 
   get running() { return !this.at; }
 
@@ -330,7 +357,8 @@ export class Train {
     } else {
       const st = this.stations[this.next];
       const d = this.wrap(st.s - this.s);
-      const want = Math.min(VMAX, Math.sqrt(2 * ACC * Math.max(0, d)) + 0.4);
+      const vmax = this.at_(this.s).p.x < -236 ? VWILD : VMAX;
+      const want = Math.min(vmax, Math.sqrt(2 * ACC * Math.max(0, d)) + 0.4);
       this.speed = Math.min(want, this.speed + ACC * dt);
       const move = Math.min(d, this.speed * dt);
       this.s = this.wrap(this.s + move);
@@ -350,7 +378,7 @@ export class Train {
       const a = this.at_(sc - CAR_LEN * 0.4), b = this.at_(sc + CAR_LEN * 0.4);
       const g = this.cars[k];
       g.position.copy(a.p).lerp(b.p, 0.5);
-      g.rotation.y = Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z);
+      g.rotation.set(-Math.atan2(b.p.y - a.p.y, Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z)), Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z), 0, 'YXZ');
       g.updateMatrixWorld(true);
       // doors: open only on the platform side
       const right = new THREE.Vector3(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y));

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WILD } from '../terrain';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube, instanced } from './core.js';
 import { canvas, tex, rep, T } from './tex.js';
 import { waterMat, fallMat, WU } from './water.js';
@@ -79,7 +80,9 @@ export function buildWorld(scene) {
 
   // ---------- land ----------
   const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 });
-  const g1 = mesh(landGeo(-2600, 3200, -2400, 2400, -0.27, 34), grassM, scene); g1.castShadow = false;
+  // flat land everywhere except the wild lands west of the city (terrain.ts builds those)
+  for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
+  const wildNear = (x, z, r) => x - r < WILD.x1 && x + r > WILD.x0 && z + r > WILD.z0 && z - r < WILD.z1;
   const asphaltM = mat(0xffffff, { map: T.asphalt, roughness: 0.92 }); S.wetMats.push([asphaltM, 0.92]);
   const g2 = mesh(landGeo(-226, 226, -228, 228, ROAD_Y - 0.01, 4), asphaltM, scene); g2.castShadow = false;
   const stoneM = mat(0xd9d4cc, { map: rep(T.stone, 1, 1), bumpMap: T.stoneBump, bumpScale: 1, roughness: 0.85, side: THREE.DoubleSide });
@@ -110,13 +113,13 @@ export function buildWorld(scene) {
   // ---------- trees around the city, hills, mountains ----------
   for (let i = 0; i < 260; i++) {
     const side = (R() * 4) | 0, t = rr(-262, 262), o = rr(232, 300), x = side < 2 ? t : (side === 2 ? -o : o), z = side < 2 ? (side ? o : -o) : t;
-    if (riverDist(x, z) < 16) continue; S.tree(x, z, rr(1.2, 2.4));
+    if (riverDist(x, z) < 16 || wildNear(x, z, 4)) continue; S.tree(x, z, rr(1.2, 2.4));
   }
-  for (let i = 0; i < 90; i++) { const a = R() * PI * 2, r = rr(300, 520), x = Math.cos(a) * r, z = Math.sin(a) * r; if (riverDist(x, z) > 18 && Math.hypot(x - 140, z + 300) > 60) S.tree(x, z, rr(1.6, 3)); }
+  for (let i = 0; i < 90; i++) { const a = R() * PI * 2, r = rr(300, 520), x = Math.cos(a) * r, z = Math.sin(a) * r; if (riverDist(x, z) > 18 && Math.hypot(x - 140, z + 300) > 60 && !wildNear(x, z, 4)) S.tree(x, z, rr(1.6, 3)); }
   const hillM = mat(0xffffff, { map: rep(T.grass, 6, 4), roughness: 1 });
   for (let i = 0; i < 22; i++) {
     const a = i / 22 * PI * 2 + rr(-0.12, 0.12), r = rr(380, 560), x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (riverDist(x, z) < 110) continue;
+    if (riverDist(x, z) < 110 || wildNear(x, z, 130)) continue;
     const h = mesh(G.sph, hillM, scene, x, -10, z); h.scale.set(rr(70, 130), rr(26, 52), rr(70, 130)); h.castShadow = false;
   }
   const peakGeo = (seed) => { const g = new THREE.ConeGeometry(1, 1, 28, 14, true), p = g.attributes.position, Rn = rng(seed), col = [], c = new THREE.Color();
@@ -127,7 +130,7 @@ export function buildWorld(scene) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; };
   const peakM = mat(0xffffff, { vertexColors: true, roughness: 0.95, map: rep(T.rock, 5, 5) });
   const peaks = [0, 1, 2].map(i => peakGeo(31 + i));
-  S.peak = (x, z, r, h, i = 0) => { const m = mesh(peaks[i % 3], peakM, scene, x, h / 2 - 6, z); m.scale.set(r, h, r); m.rotation.y = i * 1.7; m.castShadow = false; return m; };
+  S.peak = (x, z, r, h, i = 0) => { if (wildNear(x, z, r)) return null; const m = mesh(peaks[i % 3], peakM, scene, x, h / 2 - 6, z); m.scale.set(r, h, r); m.rotation.y = i * 1.7; m.castShadow = false; return m; };
   for (let i = 0; i < 26; i++) { const a = (150 + i * 9.2 + rr(-3, 3)) * PI / 180, r = rr(640, 900); S.peak(Math.cos(a) * r, Math.sin(a) * r, rr(120, 190), rr(190, 360), i); }
   for (let i = 0; i < 7; i++) S.peak(rr(-900, -500), rr(300, 900), rr(120, 180), rr(160, 260), i);
 
