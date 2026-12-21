@@ -15,6 +15,9 @@ import { Particles } from './fx/particles';
 import { Hud } from './ui/hud';
 import { buildRoom, type Room, type Usable } from './world/interiors';
 import { buildCars, Drive, seatOf, doorSpot } from './world/cars';
+import { LearnUi } from './ui/learnUi';
+import { Learner, whoIsPlaying, setWho } from './learn/engine';
+import { Duel } from './learn/duel';
 
 async function main() {
   const app = document.getElementById('app')!;
@@ -59,6 +62,18 @@ async function main() {
     if (e.code === 'KeyT') city.skipTime(120); // debug: jump ahead two minutes of the day
     if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
+
+  // ---------- learning: who's playing, and pie duels with monsters ----------
+  const learnUi = new LearnUi();
+  let learner: Learner | null = null;
+  const duel = new Duel(scene, player, learnUi, cam, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
+  async function choose() {
+    const k = await learnUi.pickKid();
+    setWho(k); learner = new Learner(k); learnUi.setBadge(k, learner.p.coins);
+  }
+  const saved = whoIsPlaying();
+  if (saved) { learner = new Learner(saved); learnUi.setBadge(saved, learner.p.coins); } else choose();
+  learnUi.badge.addEventListener('click', () => { if (!duel.active) choose(); });
 
   // ---------- little scripted scenes: walking through doors, climbing into cars ----------
   type Step = { begin?: () => void; tick?: (dt: number) => boolean };
@@ -188,6 +203,7 @@ async function main() {
   const carUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get in', name: 'car', use: () => {} };
   const standUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Stand up', use: () => {} };
   const throwUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Throw', use: () => {} };
+  const duelUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Pie duel', use: () => {} };
   const outUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get out', use: () => getOut() };
   function standUp() {
     const st = player.seat; if (!st) return;
@@ -222,6 +238,11 @@ async function main() {
       const q = new THREE.Vector3(b.door[0] + b.nx * 0.6, 0, b.door[1] + b.nz * 0.6), d = dist(q);
       if (d < doorUsable.reach && d < bd) { doorUsable.p.set(b.door[0] + b.nx * 0.3, 3.3, b.door[1] + b.nz * 0.3); doorUsable.name = b.name; doorUsable.use = () => enter(b); best = doorUsable; bd = d; }
     }
+    // monsters on the street: challenge one to a pie duel
+    if (learner && p.y < 2) for (const w of crowd.all) {
+      const d = dist(w.pos) - w.r;
+      if (d < duelUsable.reach && d < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); duelUsable.name = w.name; duelUsable.use = () => { duel.start(w); }; best = duelUsable; bd = d; }
+    }
     const car = cars.nearest(p, 1.3);
     if (car) { const d = cars.gap(car, p.x, p.z) + 0.6; if (d < bd) { carUsable.p.copy(car.g.position).add(new THREE.Vector3(0, 2.7, 0)); carUsable.use = () => getIn(car); best = carUsable; bd = d; } }
     return best;
@@ -246,10 +267,16 @@ async function main() {
   /** One frame of game logic without drawing. */
   function simulate(dt: number) {
     runScenes(dt);
+    // a learning screen is up: the pad drives it, the world ignores the controls
+    if (learnUi.open) {
+      if (input.usingPad) learnUi.nav(actions);
+      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0 };
+    }
+    learnUi.update(dt);
     cam.turn(actions.lookX, actions.lookY, actions.zoom);
     actions = { ...actions, lookX: 0, lookY: 0, zoom: 0 };
     // the action button and the car buttons
-    if (!busy) {
+    if (!busy && !duel.active) {
       if (actions.action) { usable = current(); usable?.use(); }
       if (drive) { if (actions.tool) drive.tool(actions.tool); if (actions.jump) drive.honk(); }
       // walking off a chair: any push on the stick stands the child up
@@ -268,7 +295,7 @@ async function main() {
         player.seat = drive.seat();
         player.update(STEP, actions, cam.yaw);
       } else {
-        player.update(STEP, busy ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
+        player.update(STEP, busy || duel.active ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
       }
       world.step();
       room?.step(player);
@@ -284,7 +311,10 @@ async function main() {
     const focus = drive ? drive.position : room ? FAR : player.position;
     const fvel = drive ? drive.vel : player.vel;
     const hs = Math.hypot(fvel.x, fvel.z);
-    crowd.update(dt, focus, fvel, (w, strength) => {
+    // in a duel the world holds still around the two of them
+    const wdt = duel.active ? 0 : dt;
+    duel.tick(dt);
+    if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
       // bounce off the monster a little
       const p = player.position;
@@ -292,9 +322,9 @@ async function main() {
       player.knock((dx / d) * 4 * strength, (dz / d) * 4 * strength);
       fx.dust(new THREE.Vector3(p.x - dx / d * 0.4, p.y, p.z - dz / d * 0.4), 0.3 * strength, 0xffffff);
     }, drive ? 1.6 : 0);
-    interact.update(dt, focus, hs, !drive && !room && focus.x * focus.x + focus.z * focus.z < 16 && player.wade > 0);
-    cars.update();
-    cars.tidy(dt, drive ? drive.position : room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : player.position, drive?.car ?? null);
+    if (!duel.active) interact.update(dt, focus, hs, !drive && !room && focus.x * focus.x + focus.z * focus.z < 16 && player.wade > 0);
+    if (!duel.active) cars.update();
+    cars.tidy(wdt, drive ? drive.position : room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : player.position, drive?.car ?? null);
     props.update(dt, room ? FAR : focus);
     fx.update(dt);
     if (room) {
@@ -304,14 +334,14 @@ async function main() {
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
       if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), 1.5, true);
-      else cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
-      city.update(dt, focus);
+      else if (!duel.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
+      city.update(wdt, focus);
     }
     hud.update(dt);
   }
 
   function drawUi() {
-    usable = busy || drive ? null : current();
+    usable = busy || drive || duel.active || learnUi.open ? null : current();
     hud.prompt(usable ? usable.p : null, usable ? usable.verb() : '', usable?.name ?? '', camera);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
@@ -319,7 +349,7 @@ async function main() {
       { id: 3, icon: '📣', label: 'Honk', on: drive.honkT > 0 },
       { id: 4, icon: '⬆️', label: 'Bounce', on: drive.hopT > 0 },
     ] : null);
-    hudText.style.display = drive ? 'none' : 'block';
+    hudText.style.display = drive || duel.active ? 'none' : 'block';
   }
 
   // fixed-step physics, variable-rate rendering
@@ -348,7 +378,7 @@ async function main() {
   (window as any).game = {
     player, cam, scene, renderer, city, world, THREE, crowd, fx, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
-    current, enter, leave, getIn, getOut,
+    current, enter, leave, getIn, getOut, duel, learnUi, get learner() { return learner; },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */
     draw() { drawUi(); renderer.info.reset(); city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing

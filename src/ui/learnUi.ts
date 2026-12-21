@@ -1,0 +1,373 @@
+// Screens for the learning side: who's playing, the duel card (question, number pad,
+// picture choices, letter tiles, help), the pie splat, and the hidden parent peek.
+// Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
+import type { Actions } from '../engine/input';
+import type { Asked, Kid } from '../learn/engine';
+import { KIDS, progressOf } from '../learn/engine';
+
+const css = `
+.mw-ov { position: fixed; inset: 0; display: none; place-items: center; font-family: Fredoka, system-ui, sans-serif; color: #23305a; z-index: 20; }
+.mw-ov.on { display: grid; }
+.mw-b { font: 600 24px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border: 0; border-radius: 18px; padding: 12px 20px; cursor: pointer;
+  box-shadow: 0 5px 0 #0002, inset 0 0 0 3px #e9e2cc; min-width: 64px; transition: transform .08s; }
+.mw-b:hover { background: #fff3c4; }
+.mw-b:active { transform: translateY(3px); box-shadow: 0 2px 0 #0002; }
+.mw-b.f { box-shadow: 0 5px 0 #0002, inset 0 0 0 4px #ffc928, 0 0 0 4px #ffc92877; }
+.mw-b.go { background: #7bdc6a; color: #fff; text-shadow: 0 2px 0 #0003; }
+.mw-b.no { background: #e9e6f2; }
+/* who's playing */
+#mw-who { background: radial-gradient(circle at 50% 30%, #2b3d7a, #0b1020); }
+#mw-who h1 { color: #fff; font-size: 54px; margin: 0 0 30px; text-align: center; text-shadow: 0 4px 0 #0005; }
+#mw-who .row { display: flex; gap: 40px; justify-content: center; }
+#mw-who .mw-b { width: 260px; height: 230px; font-size: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+#mw-who .mw-b small { font-size: 24px; font-weight: 500; color: #fff; padding: 4px 16px; border-radius: 99px; }
+#mw-who .face { font-size: 70px; line-height: 1; }
+/* badge with name and coins */
+#mw-badge { position: fixed; top: 14px; left: 14px; z-index: 10; font: 600 20px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef;
+  border-radius: 99px; padding: 6px 16px 6px 8px; box-shadow: 0 4px 0 #0003; cursor: pointer; display: none; align-items: center; gap: 10px; border: 0; }
+#mw-badge .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 16px; }
+/* duel */
+#mw-duel { place-items: center end; padding-right: 4vw; pointer-events: none; }
+#mw-duel > * { pointer-events: auto; }
+#mw-top { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: #fffbef; border-radius: 99px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; font-size: 22px; font-weight: 600; }
+#mw-meter { width: 260px; height: 22px; border-radius: 99px; background: #e9e6f2; overflow: hidden; box-shadow: inset 0 2px 0 #0002; }
+#mw-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff9ecb, #ff5d9e); border-radius: 99px; transition: width .5s; }
+#mw-card { background: #fffbef; border-radius: 30px; padding: 22px 30px 24px; box-shadow: 0 8px 0 #0003, 0 0 0 5px #ffc928; min-width: 460px; max-width: 46vw; max-height: 86vh; overflow: auto; box-sizing: border-box; text-align: center; position: relative; }
+#mw-card .tag { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); background: #ff5d73; color: #fff; padding: 4px 18px; border-radius: 99px; font-weight: 700; font-size: 20px; }
+#mw-card .q { font-size: 72px; font-weight: 700; letter-spacing: 2px; margin: 6px 0; }
+#mw-card .q.small { font-size: 46px; }
+#mw-card .pic { font-size: 110px; line-height: 1.1; }
+#mw-card .say { margin-left: 10px; font-size: 30px; padding: 6px 14px; vertical-align: middle; }
+#mw-card .pad { display: grid; grid-template-columns: repeat(3, 84px); gap: 10px; justify-content: center; margin-top: 10px; }
+#mw-card .pad .mw-b { font-size: 34px; height: 70px; }
+#mw-card .shown { font-size: 54px; font-weight: 700; min-height: 70px; min-width: 200px; display: inline-block; border-bottom: 5px solid #23305a33; margin: 4px 0 8px; }
+#mw-card .ch { display: flex; gap: 18px; justify-content: center; margin-top: 12px; }
+#mw-card .ch .mw-b { font-size: 54px; min-width: 120px; height: 120px; }
+#mw-card .ch .mw-b.picb { font-size: 80px; }
+#mw-card .slots { display: flex; gap: 10px; justify-content: center; margin: 8px 0; }
+#mw-card .slots span { width: 70px; height: 80px; border-radius: 14px; background: #f0ebda; font-size: 54px; font-weight: 700; display: grid; place-items: center; }
+#mw-card .tiles { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+#mw-card .tiles .mw-b { font-size: 46px; width: 84px; height: 84px; padding: 0; }
+#mw-card .tiles .mw-b.used { opacity: .25; }
+#mw-card .help { margin-top: 12px; background: #eef7ff; border-radius: 18px; padding: 10px 16px; font-size: 24px; display: none; }
+#mw-card .help.on { display: block; }
+#mw-card .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 12px; }
+#mw-card .foot .note { font-size: 20px; color: #6b6f86; }
+#mw-card .row2 { display: flex; gap: 16px; justify-content: center; margin-top: 16px; }
+#mw-card p { margin: 6px 0; font-size: 26px; }
+#mw-card .rows div { font-size: 26px; line-height: 1.15; }
+#mw-card .rows.many div { font-size: 15px; }
+#mw-card .area, #mw-card .area4 { display: flex; height: 70px; margin: 8px auto; max-width: 480px; gap: 4px; }
+#mw-card .area div { background: #ffd8a8; border-radius: 8px; display: grid; place-items: center; font-weight: 600; min-width: 70px; }
+#mw-card .area div + div { background: #a5d8ff; }
+#mw-card .area4 { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 2fr 1fr; height: 150px; max-width: 360px; }
+#mw-card .area4 div { display: grid; place-items: center; border-radius: 8px; background: #ffd8a8; font-weight: 600; }
+#mw-card .area4 div:nth-child(2) { background: #a5d8ff; } #mw-card .area4 div:nth-child(3) { background: #b2f2bb; } #mw-card .area4 div:nth-child(4) { background: #eebefa; }
+#mw-card .bar { display: flex; height: 34px; max-width: 420px; margin: 8px auto; border: 3px solid #23305a; border-radius: 8px; overflow: hidden; }
+#mw-card .bar span { flex: 1; border-right: 2px solid #23305a; } #mw-card .bar span:last-child { border-right: 0; }
+#mw-card .word { font-size: 54px; font-weight: 700; letter-spacing: 6px; }
+#mw-card .hl { color: #ff5d73; }
+#mw-card .ans { font-size: 64px; font-weight: 700; color: #2f9e44; }
+#mw-card .ok { color: #2f9e44; font-size: 40px; font-weight: 700; }
+#mw-card.shake { animation: mwshake .35s; }
+@keyframes mwshake { 25% { transform: translateX(-12px); } 75% { transform: translateX(12px); } }
+#mw-toast { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); font: 700 38px Fredoka, system-ui, sans-serif; color: #fff; text-shadow: 0 4px 0 #0006; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 21; white-space: nowrap; }
+/* pie in the face */
+#mw-splat { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .6s; z-index: 19; }
+#mw-splat.on { opacity: 1; transition: opacity .05s; }
+#mw-splat i { position: absolute; background: radial-gradient(circle at 38% 32%, #fff 0 20%, #fff8ea 50%, #f1dfba); box-shadow: inset -6px -8px 0 #0000000d; opacity: .96; }
+/* parent peek */
+#mw-peek { background: #0b1020ee; color: #fff; place-items: start center; overflow: auto; padding: 30px; }
+#mw-peek .wrap { max-width: 980px; width: 100%; }
+#mw-peek h1 { margin: 0 0 4px; } #mw-peek h2 { margin: 26px 0 8px; }
+#mw-peek .note { color: #aab; font-size: 15px; }
+#mw-peek .kid { background: #1a2347; border-radius: 18px; padding: 16px 20px; margin-top: 18px; }
+#mw-peek table { border-collapse: collapse; font-size: 16px; width: 100%; }
+#mw-peek td, #mw-peek th { padding: 5px 8px; text-align: left; border-bottom: 1px solid #ffffff14; }
+#mw-peek .st { display: flex; height: 14px; border-radius: 99px; overflow: hidden; background: #ffffff1a; min-width: 240px; }
+#mw-peek .st b { background: #7bdc6a; } #mw-peek .st s { background: #ffc928; }
+`;
+
+/** Chrome's built-in voice, for the reading track. */
+export function say(text: string) {
+  const s = window.speechSynthesis; if (!s || !text) return;
+  s.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = s.getVoices().find((x) => /en-US/i.test(x.lang) && /Google/i.test(x.name)) ?? s.getVoices().find((x) => /^en/i.test(x.lang));
+  if (v) u.voice = v;
+  u.rate = 0.85; u.pitch = 1.1;
+  s.speak(u);
+}
+const plain = (html: string) => { const d = document.createElement('div'); d.innerHTML = html.replace(/<\/(p|div)>/g, '. </$1>'); return (d.textContent ?? '').replace(/\p{Extended_Pictographic}|\uFE0F|…/gu, ' ').replace(/\s+/g, ' ').trim(); };
+
+export interface Answer { right: boolean; helped: boolean; ms: number; given: string }
+
+export class LearnUi {
+  private who: HTMLDivElement; private duel: HTMLDivElement; private peek: HTMLDivElement;
+  private top: HTMLDivElement; private card: HTMLDivElement; private toastEl: HTMLDivElement; private splatEl: HTMLDivElement;
+  badge: HTMLButtonElement;
+  private focusI = 0;
+  private navPrev = { x: 0, y: 0 };
+  private onKey: ((e: KeyboardEvent) => void) | null = null;
+  private onHelp: (() => void) | null = null;
+  private onRepeat: (() => void) | null = null;
+  private toastT = 0;
+  /** true while a screen wants the controls (the world ignores them) */
+  get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on'); }
+  /** true while the duel card waits for the child */
+  get carding() { return this.card.style.display !== 'none' && this.duel.classList.contains('on'); }
+
+  constructor() {
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    const mk = (id: string, cls = 'mw-ov') => { const d = document.createElement('div'); d.id = id; d.className = cls; document.body.appendChild(d); return d; };
+    this.who = mk('mw-who'); this.duel = mk('mw-duel'); this.peek = mk('mw-peek');
+    this.toastEl = mk('mw-toast', ''); this.splatEl = mk('mw-splat', '');
+    this.top = document.createElement('div'); this.top.id = 'mw-top'; this.duel.appendChild(this.top);
+    this.card = document.createElement('div'); this.card.id = 'mw-card'; this.duel.appendChild(this.card);
+    this.badge = document.createElement('button'); this.badge.id = 'mw-badge'; document.body.appendChild(this.badge);
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyP' && e.shiftKey) { this.togglePeek(); return; }
+      if (this.peek.classList.contains('on')) { if (e.code === 'Escape') this.togglePeek(); return; }
+      if (!this.open) return;
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code) && !e.repeat) {
+        this.move(e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0, e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0);
+        e.preventDefault(); return;
+      }
+      if (e.code === 'KeyH' && this.onHelp) { this.onHelp(); return; }
+      this.onKey?.(e);
+    });
+  }
+
+  // ---------- focus moving with a stick or the arrow keys ----------
+  private buttons() { return [...(this.who.classList.contains('on') ? this.who : this.card).querySelectorAll<HTMLButtonElement>('.mw-b:not([disabled])')].filter((b) => b.offsetParent); }
+  private setFocus(i: number) {
+    const bs = this.buttons(); if (!bs.length) return;
+    this.focusI = Math.max(0, Math.min(bs.length - 1, i));
+    bs.forEach((b, k) => b.classList.toggle('f', k === this.focusI));
+  }
+  private focusOn(b: HTMLButtonElement | null) { const i = this.buttons().indexOf(b as HTMLButtonElement); if (i >= 0) this.setFocus(i); }
+  private move(dx: number, dy: number) {
+    const bs = this.buttons(); if (!bs.length) return;
+    const cur = bs[this.focusI]?.getBoundingClientRect() ?? bs[0].getBoundingClientRect();
+    const cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
+    let best = -1, bd = Infinity;
+    bs.forEach((b, i) => {
+      if (i === this.focusI) return;
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
+      const along = x * dx + y * dy; if (along <= 4) return;
+      const d = along + Math.abs(x * dy - y * dx) * 2.5;
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best >= 0) this.setFocus(best);
+  }
+  /** Gamepad: the stick moves the focus, the action button presses, help asks for help, jump repeats the voice. */
+  nav(a: Actions) {
+    const x = Math.abs(a.moveX) > 0.55 ? Math.sign(a.moveX) : 0, y = Math.abs(a.moveY) > 0.55 ? -Math.sign(a.moveY) : 0;
+    if ((x && x !== this.navPrev.x) || (y && y !== this.navPrev.y)) this.move(x !== this.navPrev.x ? x : 0, y !== this.navPrev.y ? y : 0);
+    this.navPrev = { x, y };
+    if (a.tool) this.move(a.tool === 3 ? -1 : a.tool === 4 ? 1 : 0, a.tool === 1 ? -1 : a.tool === 2 ? 1 : 0);
+    if (a.action) this.buttons()[this.focusI]?.click();
+    if (a.help) this.onHelp?.();
+    if (a.jump) this.onRepeat?.();
+  }
+
+  // ---------- who's playing ----------
+  pickKid(): Promise<Kid> {
+    this.who.innerHTML = `<div><h1>Who's playing?</h1><div class="row">${KIDS.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.name === 'Logan' ? '🧡' : '💚'}</span>${k.name}<small style="background:${k.color}">${k.blurb}</small></button>`).join('')}</div></div>`;
+    this.who.classList.add('on'); this.setFocus(0);
+    return new Promise((res) => {
+      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k as Kid); }));
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); if (e.code === 'Digit1') this.buttons()[0].click(); if (e.code === 'Digit2') this.buttons()[1].click(); };
+    });
+  }
+  setBadge(name: string, coins: number) {
+    const k = KIDS.find((x) => x.name === name)!;
+    this.badge.style.display = 'flex';
+    this.badge.innerHTML = `<span class="dot" style="background:${k.color}">${name[0]}</span>${name} <span>🪙 ${coins}</span>`;
+  }
+
+  // ---------- duel ----------
+  startDuel(name: string) { this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>😆</span>`; this.card.style.display = 'none'; }
+  endDuel() { this.duel.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; window.speechSynthesis?.cancel(); }
+  meter(v: number) { const i = this.top.querySelector<HTMLElement>('#mw-meter i'); if (i) i.style.width = `${Math.round(Math.min(1, v) * 100)}%`; }
+  hideCard() { this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
+
+  private showCard(html: string) {
+    this.card.style.display = 'block'; this.card.classList.remove('shake'); this.card.innerHTML = html;
+    this.focusI = 0;
+  }
+
+  /** "X wants a pie duel!" Yes / No. */
+  invite(name: string): Promise<boolean> {
+    this.duel.classList.add('on'); this.top.innerHTML = '';
+    this.showCard(`<div class="pic">🥧</div><p style="font-size:34px;font-weight:700">${name} wants a pie duel!</p><div class="row2"><button class="mw-b go" data-v="1">Yes!</button><button class="mw-b no" data-v="0">No thanks</button></div>`);
+    this.setFocus(0);
+    return new Promise((res) => {
+      const done = (v: boolean) => { this.hideCard(); if (!v) this.duel.classList.remove('on'); res(v); };
+      this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => done(b.dataset.v === '1')));
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE') this.buttons()[this.focusI]?.click(); if (e.code === 'Escape' || e.code === 'KeyN') done(false); if (e.code === 'KeyY') done(true); };
+    });
+  }
+
+  /** A worked example for something new: about 20 seconds, then "Got it!". */
+  example(a: Asked, reading: boolean): Promise<void> {
+    this.showCard(`<div class="tag">New!</div>${a.q.example}<div class="row2"><button class="mw-b go">Got it!</button>${reading ? '<button class="mw-b say">🔊</button>' : ''}</div>`);
+    const speak = () => reading && say(plain(a.q.example));
+    speak();
+    this.onRepeat = speak;
+    this.setFocus(0);
+    return new Promise((res) => {
+      const go = this.card.querySelector<HTMLButtonElement>('.go')!;
+      go.addEventListener('click', () => { this.onKey = null; res(); });
+      this.card.querySelector('.say')?.addEventListener('click', speak);
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') go.click(); };
+    });
+  }
+
+  /** Ask one question and wait for the child's answer. */
+  ask(a: Asked, reading: boolean, note = ''): Promise<Answer> {
+    const q = a.q, t0 = performance.now();
+    let help = a.guided ? 1 : 0, helped = false;
+    const helpHtml = () => (help >= 2 ? q.example : help >= 1 ? q.hint : '');
+    const sayBtn = reading && q.say ? `<button class="mw-b say">🔊</button>` : '';
+    let head = '';
+    if (q.picture) head += `<div class="pic">${q.picture}</div>`;
+    if (q.prompt) head += `<div class="q${q.prompt.length > 9 ? ' small' : ''}">${q.prompt}${!q.picture ? sayBtn : ''}</div>`;
+    if (q.picture && sayBtn) head = head.replace('</div>', `${sayBtn}</div>`);
+    if (!q.prompt && !q.picture && sayBtn) head += sayBtn;
+    let body = '';
+    if (q.kind === 'number') body = `<div class="shown">&nbsp;</div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="mw-b k" data-n="${n}">${n}</button>`).join('')}<button class="mw-b k" data-n="del">⌫</button><button class="mw-b k" data-n="0">0</button><button class="mw-b k go" data-n="ok">✓</button></div>`;
+    if (q.kind === 'choice') body = `<div class="ch">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}" data-i="${i}">${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<br>${c.label}` : c.label}</button>`).join('')}</div>`;
+    if (q.kind === 'tiles') body = `<div class="slots">${q.answer.split('').map(() => '<span></span>').join('')}</div><div class="tiles">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
+    this.showCard(`${note ? `<p class="note" style="color:#ff5d73;font-weight:700">${note}</p>` : ''}${head}${body}<div class="help${help ? ' on' : ''}">${helpHtml()}</div><div class="foot"><span class="note">${a.guided ? 'Let’s do it together' : ''}</span><button class="mw-b no hb">💡 Help <small>(H)</small></button></div>`);
+    const speak = () => { if (reading && q.say) say(q.say); };
+    speak();
+    this.onRepeat = speak;
+    this.card.querySelector('.say')?.addEventListener('click', speak);
+    const helpEl = this.card.querySelector<HTMLDivElement>('.help')!;
+    this.onHelp = () => { if (help >= 2) return; help++; helped = true; helpEl.innerHTML = helpHtml(); helpEl.classList.add('on'); };
+    this.card.querySelector('.hb')!.addEventListener('click', () => this.onHelp?.());
+    // start on the first answer button
+    this.setFocus(this.buttons().findIndex((b) => !b.classList.contains('say')));
+
+    return new Promise((res) => {
+      const finish = (given: string) => {
+        this.onKey = null; this.onHelp = null;
+        res({ right: given.trim().toLowerCase() === q.answer.toLowerCase(), helped: helped && !a.guided, ms: performance.now() - t0, given });
+      };
+      if (q.kind === 'number') {
+        let typed = '';
+        const shown = this.card.querySelector<HTMLDivElement>('.shown')!;
+        const put = (k: string) => {
+          if (k === 'del') typed = typed.slice(0, -1);
+          else if (k === 'ok') { if (typed) finish(typed); return; }
+          else if (typed.length < 5) typed += k;
+          shown.innerHTML = typed || '&nbsp;';
+        };
+        this.card.querySelectorAll<HTMLButtonElement>('.k').forEach((b) => b.addEventListener('click', () => { put(b.dataset.n!); this.focusOn(b); }));
+        this.onKey = (e) => {
+          const d = /^(Digit|Numpad)(\d)$/.exec(e.code);
+          if (d) put(d[2]); else if (e.code === 'Backspace') put('del'); else if (e.code === 'Enter' || e.code === 'NumpadEnter') put('ok');
+        };
+      } else if (q.kind === 'choice') {
+        const bs = this.card.querySelectorAll<HTMLButtonElement>('.ch .mw-b');
+        bs.forEach((b) => b.addEventListener('click', () => { const c = q.choices![Number(b.dataset.i)]; if (reading && c.say) say(c.say); finish(c.label); }));
+        this.onKey = (e) => {
+          const d = /^Digit(\d)$/.exec(e.code); if (d && bs[Number(d[1]) - 1]) bs[Number(d[1]) - 1].click();
+          if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click();
+          // typing the letter picks it too
+          const L = /^Key([A-Z])$/.exec(e.code); if (L && e.code !== 'KeyE' && e.code !== 'KeyH') { const i = q.choices!.findIndex((c) => c.label === L[1].toLowerCase()); if (i >= 0) bs[i].click(); }
+        };
+      } else {
+        const built: number[] = [];
+        const slots = [...this.card.querySelectorAll<HTMLSpanElement>('.slots span')];
+        const tiles = [...this.card.querySelectorAll<HTMLButtonElement>('.tiles .mw-b')];
+        const redraw = () => { slots.forEach((s, i) => (s.textContent = built[i] != null ? q.tiles![built[i]] : '')); tiles.forEach((t, i) => t.classList.toggle('used', built.includes(i))); };
+        const tap = (i: string) => {
+          if (i === 'del') built.pop();
+          else { const n = Number(i); if (built.includes(n)) return; built.push(n); }
+          redraw();
+          if (built.length === q.answer.length) setTimeout(() => finish(built.map((b) => q.tiles![b]).join('')), 250);
+        };
+        tiles.forEach((b) => b.addEventListener('click', () => { tap(b.dataset.i!); this.focusOn(b); }));
+        this.onKey = (e) => {
+          if (e.code === 'Backspace') tap('del');
+          else if (e.code === 'Enter' || e.code === 'Space') this.buttons()[this.focusI]?.click();
+          else { const L = /^Key([A-Z])$/.exec(e.code); if (L && e.code !== 'KeyH') { const i = q.tiles!.findIndex((t, k) => t === L[1].toLowerCase() && !built.includes(k)); if (i >= 0) tap(String(i)); } }
+        };
+      }
+    });
+  }
+
+  /** A right answer: a quick tick on the card. */
+  right(text = 'Yes!') { this.showCard(`<div class="ok">✔ ${text}</div>`); }
+
+  /** Pie in the face: show the right answer with its picture, then OK. */
+  splat(a: Asked, given: string, reading: boolean): Promise<void> {
+    const bl = this.splatEl; bl.innerHTML = '';
+    // lumpy cream blobs with drips and crumbs of crust
+    const r = () => 35 + Math.random() * 30;
+    for (let i = 0; i < 7; i++) {
+      const s = 120 + Math.random() * 220, x = 8 + Math.random() * 60, y = Math.random() * 80;
+      bl.innerHTML += `<i style="width:${s}px;height:${s * (0.75 + Math.random() * 0.4)}px;left:calc(${x}% - ${s / 2}px);top:calc(${y}% - ${s / 2}px);border-radius:${r()}% ${r()}% ${r()}% ${r()}% / ${r()}% ${r()}% ${r()}% ${r()}%"></i>`;
+      bl.innerHTML += `<i style="width:${s * 0.16}px;height:${s * 0.5}px;left:calc(${x}% - ${s * 0.1}px);top:calc(${y}% + ${s * 0.2}px);border-radius:40% 40% 50% 50% / 20% 20% 80% 80%"></i>`;
+      bl.innerHTML += `<b style="position:absolute;width:${10 + Math.random() * 16}px;height:${8 + Math.random() * 10}px;left:calc(${x + (Math.random() - 0.5) * 14}%);top:calc(${y + (Math.random() - 0.5) * 14}%);background:#d99a4e;border-radius:40%"></b>`;
+    }
+    bl.classList.add('on');
+    setTimeout(() => bl.classList.remove('on'), 900);
+    const q = a.q;
+    const ans = q.kind === 'choice' && q.choices?.find((c) => c.label === q.answer)?.pic && (q.choices.find((c) => c.label === q.answer) as any).hideLabel
+      ? q.choices.find((c) => c.label === q.answer)!.pic : q.answer;
+    this.showCard(`<p style="font-size:30px;font-weight:700">Splat! 🥧</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div><div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
+    this.card.classList.add('shake');
+    if (reading) say(`It's ${q.answer.length === 1 ? q.answer : q.answer}.`);
+    this.setFocus(0);
+    return new Promise((res) => {
+      const go = this.card.querySelector<HTMLButtonElement>('.go')!;
+      go.addEventListener('click', () => { this.onKey = null; res(); });
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') go.click(); };
+    });
+  }
+
+  win(name: string, coins: number): Promise<void> {
+    this.showCard(`<div class="pic">😂</div><p style="font-size:34px;font-weight:700">${name} can't stop giggling!</p><p style="font-size:30px">You win 🪙 ${coins}</p><div class="row2"><button class="mw-b go">Yay!</button></div>`);
+    this.setFocus(0);
+    return new Promise((res) => {
+      const go = this.card.querySelector<HTMLButtonElement>('.go')!;
+      go.addEventListener('click', () => { this.onKey = null; res(); });
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') go.click(); };
+    });
+  }
+
+  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.style.opacity = '1'; this.toastT = secs; }
+  update(dt: number) { if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
+
+  // ---------- parent peek (Shift+P) ----------
+  togglePeek() {
+    if (this.peek.classList.toggle('on')) this.drawPeek();
+  }
+  private drawPeek() {
+    const name = (id: string) => {
+      const [k, r] = id.split(':');
+      return ({ x: () => r.replace('x', ' × '), d: () => r.replace('/', ' ÷ '), first: () => `first letter ${r}`, last: () => `missing letter in ${r}`, read: () => `read “${r}”`, spell: () => `spell “${r}”` } as any)[k]?.() ?? id;
+    };
+    const stepName: Record<string, string[]> = {
+      math: ['', 'Times tables to 12 × 12', 'Division facts', 'Multiply big by one digit', 'Two digits × two digits', 'Remainders and long division', 'Fractions'],
+      reading: ['', 'First letter of a word', 'Missing letter in a short word', 'Read a short word', 'Spell a short word'],
+    };
+    let html = `<div class="wrap"><h1>Progress</h1><div class="note">Only for grown-ups. Shift+P or Esc closes. Mastered means right without help on 3 different days.</div>`;
+    for (const k of KIDS) {
+      const pr = progressOf(k.name);
+      html += `<div class="kid"><h2 style="margin-top:0">${k.name} · ${k.blurb}</h2>`;
+      if (!pr) { html += `<div class="note">Hasn't played yet.</div></div>`; continue; }
+      const t = pr.days[0];
+      html += `<div>Working on step ${pr.p.level} · 🪙 ${pr.p.coins}${pr.p.placed ? '' : ' · placement not finished'}</div>`;
+      html += `<table><tr><th>Step</th><th></th><th>Mastered</th><th>Learning</th><th>Not yet</th></tr>${pr.steps.map((s) => `<tr><td>${s.step}. ${stepName[k.track][s.step]}</td><td><div class="st"><b style="flex:${s.mastered}"></b><s style="flex:${s.learning}"></s><i style="flex:${s.fresh}"></i></div></td><td>${s.mastered}</td><td>${s.learning}</td><td>${s.fresh}</td></tr>`).join('')}</table>`;
+      html += `<h3>Last days</h3><table><tr><th>Day</th><th>Questions</th><th>Right</th><th>Minutes answering</th></tr>${pr.days.map(([d, v]) => `<tr><td>${d}</td><td>${v.q}</td><td>${Math.round((v.right / Math.max(1, v.q)) * 100)}%</td><td>${Math.round(v.secs / 60)}</td></tr>`).join('') || '<tr><td colspan=4>none yet</td></tr>'}</table>`;
+      if (pr.struggling.length) html += `<h3>Tricky right now</h3><div>${pr.struggling.map((s) => `${name(s.id)} (${s.right} right, ${s.wrong} missed)`).join(' · ')}</div>`;
+      void t;
+      html += `</div>`;
+    }
+    this.peek.innerHTML = html + '</div>';
+  }
+}

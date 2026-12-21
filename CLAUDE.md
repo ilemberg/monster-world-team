@@ -15,6 +15,7 @@ Three.js + TypeScript + Rapier (`@dimforge/rapier3d-compat`), built with Vite. S
 `preview-video/` holds the code that rendered the concept videos (reference only). Its world, crowd and character rig are copied into `src/world/v2/` and used live by `src/world/monsterCity.ts`.
 
 Play keys: E / Enter (or the pad's action button) uses the nearest thing: doors, cars, chairs, lights, things to pick up and throw. In a car: 1-4 or the d-pad for lights, wipers, honk, bounce; Space also honks.
+Learning (plan wave 1 and 2 basics): on first load "Who's playing?" picks Logan (math) or Caleb (reading); the badge top left switches. E near a street monster starts a pie duel (`src/learn/duel.ts`): questions come from `src/learn/engine.ts` (placement, spacing, mastery; saved per kid in localStorage `mw.profile.<name>`) and `src/learn/skills.ts` (both ladders). Screens are in `src/ui/learnUi.ts`. H or the pad's help button gives a hint, then a worked example. Shift+P opens the hidden parent progress screen. Tests: set `localStorage['mw.who']` before load to skip the picker; `game.duel.cur` is the question on screen.
 Rooms are built on entry far from the city (`src/world/interiors.ts`, origin 4000,0,4000) and drawn instead of the city; cars are in `src/world/cars.ts`. Tests: set `window.__noLoop = true` before load and call `game.sim()` / `game.draw()`.
 
 Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup. `?q=fast` turns AO off at load.

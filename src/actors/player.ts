@@ -44,6 +44,8 @@ export class Player {
   holdR = 0.25;
   /** scripted moves for walking through doors and climbing into cars */
   script: { kind: 'walk'; x: number; z: number; speed: number } | { kind: 'hop'; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; h: number } | null = null;
+  /** a pie duel is posing the child: face, pie on the face, throwing arm (rotation, null = normal) */
+  act: { emo?: string; cream?: number; throwArm?: number | null } | null = null;
   /** where to put the child back if they ever fall out of the world */
   home = new THREE.Vector3(0, 3, 16);
 
@@ -202,7 +204,8 @@ export class Player {
       this.mesh.position.y = this.seat.y - 0.82;
       return;
     }
-    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: hs > 0.5 || this.holding ? 'happy' : 'neutral' });
+    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: this.act?.emo ?? (hs > 0.5 || this.holding ? 'happy' : 'neutral'), cream: this.act?.cream ?? 0 });
+    if (this.act?.throwArm != null) { this.kid.arms[0].rotation.x = this.act.throwArm; this.kid.arms[0].rotation.z = -0.25; this.kid.elbows[0].rotation.set(0, 0, 0); }
     if (this.holding) {
       // both arms reach forward, hands pressed on the sides of the thing carried in front
       const reach = Math.max(-0.1, 0.3 - (this.holdR + 0.06)), th = Math.asin(Math.min(0.9, reach / 0.6));

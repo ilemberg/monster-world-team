@@ -9,8 +9,11 @@ import type { R } from '../engine/physics';
 
 type World = InstanceType<R['World']>;
 
-interface Walker {
+export interface Walker {
   m: any; r: number; // body radius
+  name: string;
+  /** in a pie duel: stands still and the duel poses it */
+  duel?: boolean;
   kind: 'ring' | 'line';
   // ring walkers circle the fountain; line walkers pace a sidewalk
   ring?: { r: number; a: number; dir: number; sp: number };
@@ -27,13 +30,14 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
   const accs = [undefined, 'scarf', 'cap', undefined, 'bowtie', 'headband', undefined], teeth = ['one', 'under', undefined, 'fang', 'grin'], iris = [0x3a2a1a, 0x1c7ed6, 0x2f9e44, 0xe8590c, 0x7048e8];
   const randomMonster = (c: number, i: number, sz: number): any => makeMonster({ color: c, shape: shapes[i % 6], eyes: 1 + (i % 3), top: tops[(i * 3 + 1) % 8], pattern: pats[i % 5], tail: tails[(i * 2) % 5], acc: tops[(i * 3 + 1) % 8] === 'stalks' ? 'bowtie' : accs[i % 7], fur: i % 3 === 0, gloss: i % 3 === 1, teeth: teeth[i % 5], iris: iris[i % 5], size: sz });
 
+  const NAMES = ['Bloop', 'Wobble', 'Fizz', 'Snorkel', 'Muffin', 'Pickle', 'Noodle', 'Zuzu', 'Bonk', 'Jelly', 'Mumble', 'Squish', 'Doodle', 'Puddles', 'Gloop', 'Waffle', 'Biscuit', 'Sprout', 'Tumble', 'Boing', 'Nibbles', 'Gumdrop', 'Fuzzle'];
   const all: Walker[] = [];
   const add = (m: any, w: Partial<Walker>) => {
     scene.add(m.g);
     const r = 0.62 * m.size;
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     world.createCollider(RAPIER.ColliderDesc.capsule(0.35 * m.size, r), body);
-    const it = { m, r, body, pos: new THREE.Vector3(), yaw: 0, go: 1, bump: 0, hop: 0, ph: cr() * 9, ...w } as Walker;
+    const it = { m, r, name: NAMES[all.length % NAMES.length], body, pos: new THREE.Vector3(), yaw: 0, go: 1, bump: 0, hop: 0, ph: cr() * 9, ...w } as Walker;
     all.push(it);
   };
   cols.forEach((c, i) => {
@@ -51,6 +55,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
   function update(dt: number, player: THREE.Vector3, playerVel: THREE.Vector3, onBump: (w: Walker, strength: number) => void, reach = 0) {
     t += dt;
     for (const w of all) {
+      if (w.duel) continue;
       // where it wants to go next
       let nx: number, nz: number, yaw: number;
       if (w.kind === 'ring') {

@@ -1,0 +1,221 @@
+// The learning engine from the plan. It keeps one record per child on this PC
+// (localStorage), picks the next question, spaces reviews over days and decides
+// when a skill is mastered. The child never sees any of this; the parent peek does.
+import { ITEMS, makeQuestion, type Question, type Track } from './skills';
+
+export type Kid = 'Logan' | 'Caleb';
+export const KIDS: { name: Kid; track: Track; color: string; blurb: string }[] = [
+  { name: 'Logan', track: 'math', color: '#ff8a1f', blurb: 'Math' },
+  { name: 'Caleb', track: 'reading', color: '#2ec4b6', blurb: 'Reading' },
+];
+
+interface ItemState {
+  box: number;          // 0 learning, 1 later this session, 2 next session, 3 two days, 4 a week, 5 three weeks
+  dueTurn: number;      // in-session due (turn counter)
+  dueSession: number;   // due from this session on
+  dueAt: number;        // due from this time on (ms)
+  days: string[];       // days answered right without help (mastery needs 3)
+  seen: number;
+  right: number;
+  wrong: number;
+  last: number;         // turn last asked
+  mastered: boolean;
+}
+
+export interface Profile {
+  name: Kid;
+  track: Track;
+  coins: number;
+  level: number;        // highest step unlocked
+  placed: boolean;      // placement check done
+  session: number;
+  lastActive: number;
+  turn: number;
+  items: Record<string, ItemState>;
+  log: Record<string, { q: number; right: number; secs: number }>; // per day
+  firstTryRun: number;  // new items right first time in a row (steps the level up early)
+  intro: Record<string, number>; // per kind of question: guided questions left after its worked example
+  recent: { right: boolean; ms: number }[];
+}
+
+const KEY = (n: Kid) => `mw.profile.${n}`;
+const WHO = 'mw.who';
+const DAY = 86400000;
+const today = () => new Date().toISOString().slice(0, 10);
+const MAX_STEP = (t: Track) => Math.max(...ITEMS(t).map((i) => i.step));
+const isFact = (id: string) => id.startsWith('x:') || id.startsWith('d:');
+/** A new kind of question gets the worked example and two guided questions; facts and words share one per kind. */
+const family = (id: string) => (/^(x|d|first|last|read|spell):/.test(id) ? id.split(':')[0] : id);
+
+export function loadProfile(name: Kid): Profile {
+  const kid = KIDS.find((k) => k.name === name)!;
+  const raw = localStorage.getItem(KEY(name));
+  const p: Profile = raw ? JSON.parse(raw) : { name, track: kid.track, coins: 0, level: 1, placed: kid.track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, firstTryRun: 0, recent: [], intro: {} };
+  p.intro ??= {};
+  // a new session after an hour away
+  if (Date.now() - p.lastActive > 3600000) p.session++;
+  return p;
+}
+export const saveProfile = (p: Profile) => { p.lastActive = Date.now(); localStorage.setItem(KEY(p.name), JSON.stringify(p)); };
+export const whoIsPlaying = (): Kid | null => (localStorage.getItem(WHO) as Kid) || null;
+export const setWho = (k: Kid) => localStorage.setItem(WHO, k);
+
+export interface Asked {
+  q: Question;
+  isNew: boolean;     // first time: show the worked example first
+  guided: boolean;    // show the hint from the start (and it doesn't count)
+  placement: boolean;
+}
+
+export class Learner {
+  p: Profile;
+  private placementQ: string[] = [];
+  private placementRight = 0;
+  private slow = 0; // questions left with "take your time" and the hint showing
+
+  constructor(name: Kid) {
+    this.p = loadProfile(name);
+    // Logan: quickly confirm steps 1 and 2, then start at step 3
+    if (!this.p.placed && this.p.track === 'math') {
+      const pick = (step: number, n: number) => ITEMS('math').filter((i) => i.step === step).sort(() => Math.random() - 0.5).slice(0, n).map((i) => i.id);
+      this.placementQ = [...pick(1, 4), ...pick(2, 4)];
+    }
+    saveProfile(this.p);
+  }
+
+  get track() { return this.p.track; }
+
+  private st(id: string): ItemState {
+    return (this.p.items[id] ??= { box: 0, dueTurn: 0, dueSession: 0, dueAt: 0, days: [], seen: 0, right: 0, wrong: 0, last: -99, mastered: false });
+  }
+  private due(id: string) {
+    const s = this.p.items[id];
+    return !!s && !s.mastered && s.dueTurn <= this.p.turn && s.dueSession <= this.p.session && s.dueAt <= Date.now();
+  }
+  private accuracy() {
+    const r = this.p.recent.slice(-5);
+    return r.length < 3 ? 1 : r.filter((x) => x.right).length / r.length;
+  }
+
+  /** The next question: 3 in 4 at the edge or due, 1 in 4 something already known. */
+  next(): Asked {
+    if (this.placementQ.length) {
+      const id = this.placementQ[0];
+      return { q: makeQuestion(this.track, id), isNew: false, guided: false, placement: true };
+    }
+    const all = ITEMS(this.track), items = this.p.items, turn = this.p.turn;
+    const fresh = (id: string) => turn - (items[id]?.last ?? -99) > 2; // don't repeat the last two
+    const seen = all.filter((i) => items[i.id]);
+    const known = seen.filter((i) => items[i.id].box >= 2 || items[i.id].mastered).map((i) => i.id).filter(fresh);
+    // a missed question comes back within a few turns
+    const missed = seen.filter((i) => items[i.id].box === 0 && items[i.id].wrong > 0 && this.due(i.id)).map((i) => i.id).filter(fresh);
+    let id: string | undefined = missed[0];
+    // below the current step, unseen things were confirmed by placement and count as known
+    const below = all.filter((i) => i.step < this.p.level && !items[i.id]);
+    if (below.length) known.push(below[Math.floor(Math.random() * below.length)].id);
+    if (!id && known.length && Math.random() < 0.25) {
+      const dueK = known.filter((k) => this.due(k));
+      id = (dueK.length ? dueK : known)[Math.floor(Math.random() * (dueK.length || known.length))];
+    }
+    if (!id) {
+      const learning = seen.filter((i) => items[i.id].box <= 1 && !items[i.id].mastered).map((i) => i.id);
+      const dueL = learning.filter((k) => this.due(k) && fresh(k));
+      const dueLong = seen.filter((i) => items[i.id].box >= 2 && this.due(i.id) && fresh(i.id)).map((i) => i.id);
+      // only take on something new while the child is getting about 4 of 5 right and has few things in the air
+      const canNew = this.accuracy() >= 0.6 && learning.length < 4;
+      const unseen = all.filter((i) => i.step <= this.p.level && !items[i.id]);
+      // the current step goes first, then anything left below it
+      const low = unseen.some((i) => i.step === this.p.level) ? this.p.level : unseen.length ? Math.min(...unseen.map((i) => i.step)) : 0;
+      const newOnes = unseen.filter((i) => i.step === low).map((i) => i.id);
+      if (dueL.length) id = dueL[0];
+      else if (dueLong.length) id = dueLong[0];
+      else if (canNew && newOnes.length) id = newOnes[Math.floor(Math.random() * newOnes.length)];
+      else {
+        // nothing due: the least recently seen thing still being learned, else anything known
+        const pool = (learning.filter(fresh).length ? learning.filter(fresh) : known.length ? known : seen.map((i) => i.id).filter(fresh));
+        id = pool.sort((a, b) => (items[a]?.last ?? -99) - (items[b]?.last ?? -99))[0] ?? newOnes[0] ?? all[0].id;
+      }
+    }
+    const fam = family(id), isNew = this.p.intro[fam] == null;
+    if (isNew) this.p.intro[fam] = 2;
+    const guided = this.p.intro[fam] > 0 || this.slow > 0;
+    return { q: makeQuestion(this.track, id), isNew, guided, placement: false };
+  }
+
+  /** Record an answer. Returns a flag when the child seems to be guessing. */
+  answer(a: Asked, right: boolean, helped: boolean, ms: number): { slowDown: boolean; mastered: boolean; levelUp: boolean } {
+    const p = this.p, id = a.q.item, day = today();
+    const log = (p.log[day] ??= { q: 0, right: 0, secs: 0 });
+    log.q++; if (right) log.right++; log.secs += Math.min(ms, 60000) / 1000;
+    p.recent.push({ right, ms }); if (p.recent.length > 12) p.recent.shift();
+    let mastered = false, levelUp = false;
+    if (a.placement) {
+      this.placementQ.shift();
+      const s = this.st(id); s.seen++; s.last = p.turn;
+      p.intro[family(id)] = 0; // checked in placement: no worked example needed
+      if (right) { this.placementRight++; s.right++; s.box = 3; s.dueAt = Date.now() + 2 * DAY; }
+      else { s.wrong++; s.box = 0; s.dueTurn = p.turn + 2; }
+      if (!this.placementQ.length) {
+        // most right: start at step 3; else start at step 1 or 2
+        p.level = this.placementRight >= 7 ? 3 : this.placementRight >= 4 ? 2 : 1;
+        p.placed = true;
+      }
+      p.turn++; saveProfile(p);
+      return { slowDown: false, mastered, levelUp };
+    }
+    const s = this.st(id);
+    const first = s.seen === 0;
+    s.seen++; s.last = p.turn;
+    const fam = family(id);
+    if (a.guided && this.p.intro[fam] > 0) this.p.intro[fam]--;
+    if (this.slow > 0) this.slow--;
+    if (right && !helped && !a.guided) {
+      s.right++;
+      s.box = Math.min(5, s.box + 1);
+      if (s.box === 1) s.dueTurn = p.turn + 4;
+      if (s.box === 2) s.dueSession = p.session + 1;
+      if (s.box === 3) s.dueAt = Date.now() + 2 * DAY;
+      if (s.box === 4) s.dueAt = Date.now() + 7 * DAY;
+      if (s.box === 5) s.dueAt = Date.now() + 21 * DAY;
+      // facts also need to be quick (about 3 seconds) to count toward mastery
+      if ((!isFact(id) || ms <= 3000) && !s.days.includes(day)) s.days.push(day);
+      if (s.days.length >= 3 && !s.mastered) { s.mastered = true; mastered = true; }
+      // a run of new things right first time: step up early
+      if (first || s.seen <= 3) p.firstTryRun++;
+    } else if (right) {
+      s.right++; s.dueTurn = p.turn + 3;
+    } else {
+      s.wrong++; s.box = 0; s.dueTurn = p.turn + 2; s.dueSession = 0; s.dueAt = 0;
+      p.firstTryRun = 0;
+    }
+    // unlock the next step when most of this one is learned, or after a quick run of rights
+    const step = ITEMS(p.track).filter((i) => i.step === p.level);
+    const learned = step.filter((i) => (p.items[i.id]?.box ?? 0) >= 2).length;
+    if (p.level < MAX_STEP(p.track) && (learned >= Math.ceil(step.length * 0.8) || p.firstTryRun >= 8)) { p.level++; p.firstTryRun = 0; levelUp = true; }
+    // guessing: several fast wrong answers in a row
+    const last4 = p.recent.slice(-4), fastWrong = last4.filter((r) => !r.right && r.ms < 2500).length;
+    const slowDown = fastWrong >= 3;
+    if (slowDown) { this.slow = 2; p.recent = []; }
+    p.turn++;
+    saveProfile(p);
+    return { slowDown, mastered, levelUp };
+  }
+
+  addCoins(n: number) { this.p.coins += n; saveProfile(this.p); }
+}
+
+/** Numbers for the parent peek. */
+export function progressOf(name: Kid) {
+  const raw = localStorage.getItem(KEY(name));
+  if (!raw) return null;
+  const p: Profile = JSON.parse(raw);
+  const steps = [...new Set(ITEMS(p.track).map((i) => i.step))].map((step) => {
+    const ids = ITEMS(p.track).filter((i) => i.step === step).map((i) => i.id);
+    const m = ids.filter((id) => p.items[id]?.mastered).length;
+    const l = ids.filter((id) => p.items[id] && !p.items[id].mastered).length;
+    return { step, total: ids.length, mastered: m, learning: l, fresh: ids.length - m - l };
+  });
+  const days = Object.entries(p.log).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 7);
+  const struggling = Object.entries(p.items).filter(([, s]) => !s.mastered && s.wrong >= 2).sort(([, a], [, b]) => b.wrong - a.wrong).slice(0, 8).map(([id, s]) => ({ id, wrong: s.wrong, right: s.right }));
+  return { p, steps, days, struggling };
+}
