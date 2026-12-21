@@ -589,6 +589,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       // carried thing follows the hands
       if (room.held) { const hp = player.handPoint(v3); room.held.body.setNextKinematicTranslation({ x: hp.x, y: hp.y, z: hp.z }); room.held.body.setNextKinematicRotation({ x: 0, y: Math.sin(player.facing / 2), z: 0, w: Math.cos(player.facing / 2) }); }
       for (const it of items) {
+        if (it === room.held) { const hp = player.handPoint(v3); it.mesh.position.set(hp.x - O.x, hp.y - O.y, hp.z - O.z); it.mesh.quaternion.set(0, Math.sin(player.facing / 2), 0, Math.cos(player.facing / 2)); continue; }
         const p = it.body.translation(), q = it.body.rotation();
         it.mesh.position.set(p.x - O.x, p.y - O.y, p.z - O.z); it.mesh.quaternion.set(q.x, q.y, q.z, q.w);
         if (p.y < -5) { it.body.setTranslation({ x: O.x, y: O.y + 1, z: O.z }, true); it.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }

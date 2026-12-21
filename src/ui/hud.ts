@@ -57,6 +57,9 @@ export class Hud {
     }
   }
 
+  /** Black screen on or off (it eases over a quarter second). */
+  setFade(on: boolean) { this.fadeEl.style.opacity = on ? '1' : '0'; }
+
   /** Fade to black, run the swap, fade back in. */
   async fade(swap: () => void) {
     this.fadeEl.style.opacity = '1';

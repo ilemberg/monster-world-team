@@ -11,6 +11,10 @@ export interface Actions {
   pause: boolean; // pressed this frame
   /** car buttons 1-4 (keys 1-4, d-pad, or a click on the panel); 0 when none */
   tool: number;
+  /** camera: turn (radians this frame) and zoom steps (>0 out), from mouse drag, wheel or the right stick */
+  lookX: number;
+  lookY: number;
+  zoom: number;
 }
 
 // Default button indices for a standard-mapped pad. PS3-style pads often differ,
@@ -24,6 +28,10 @@ export class Input {
   private pressed = new Set<string>();
   private prevPad: boolean[] = [];
   private queued = 0;
+  private dragX = 0;
+  private dragY = 0;
+  private wheel = 0;
+  private dragging = false;
   /** what the child last touched, so prompts can show the right button */
   usingPad = false;
   padMap: PadMap;
@@ -37,7 +45,13 @@ export class Input {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => { this.keys.clear(); this.dragging = false; });
+    // mouse: hold any button on the game and drag to look around, wheel to zoom
+    addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).tagName === 'CANVAS') { this.dragging = true; this.usingPad = false; } });
+    addEventListener('pointerup', () => { this.dragging = false; });
+    addEventListener('pointermove', (e) => { if (this.dragging) { this.dragX += e.movementX; this.dragY += e.movementY; } });
+    addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   savePadMap(m: PadMap) {
@@ -47,6 +61,8 @@ export class Input {
 
   /** A click on an on-screen button counts as that button. */
   press(tool: number) { this.queued = tool; }
+
+  private lastRead = performance.now();
 
   private k(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
   private p(...codes: string[]) { return codes.some((c) => this.pressed.has(c)); }
@@ -63,6 +79,9 @@ export class Input {
     let tool = this.p('Digit1', 'Numpad1') ? 1 : this.p('Digit2', 'Numpad2') ? 2 : this.p('Digit3', 'Numpad3') ? 3 : this.p('Digit4', 'Numpad4') ? 4 : this.queued;
     if (this.pressed.size) this.usingPad = false;
     this.pressed.clear(); this.queued = 0;
+    let lookX = this.dragX * 0.006, lookY = this.dragY * 0.005, zoom = this.wheel;
+    this.dragX = this.dragY = this.wheel = 0;
+    const dt = Math.min(0.1, (performance.now() - this.lastRead) / 1000); this.lastRead = performance.now();
 
     const pad = navigator.getGamepads?.().find((g) => g && g.connected);
     if (pad) {
@@ -77,11 +96,15 @@ export class Input {
       pause ||= edge(this.padMap.pause);
       // d-pad: up, down, left, right on a standard-mapped pad
       if (!tool) tool = edge(12) ? 1 : edge(13) ? 2 : edge(14) ? 3 : edge(15) ? 4 : 0;
-      if (sx || sy || pad.buttons.some((b) => b.pressed)) this.usingPad = true;
+      // right stick turns the camera, shoulder buttons zoom
+      const rx = dz(pad.axes[2] ?? 0), ry = dz(pad.axes[3] ?? 0);
+      lookX += rx * 2.6 * dt; lookY += ry * 1.6 * dt;
+      if (btn(4)) zoom -= 4 * dt; if (btn(5)) zoom += 4 * dt;
+      if (sx || sy || rx || ry || pad.buttons.some((b) => b.pressed)) this.usingPad = true;
       this.prevPad = pad.buttons.map((b) => b.pressed);
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause, tool };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, tool, lookX, lookY, zoom };
   }
 }

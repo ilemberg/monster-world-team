@@ -181,7 +181,7 @@ export function buildCity(scene, S, R) {
       const ph = mesh(new THREE.CircleGeometry(0.3, 20), doorGlass, null); onFace(df, 0, 2.15, -0.25 + 0.245, ph);
       const step = mesh(box(2.4, 0.12, 0.8), trim, null); onFace(df, 0, 0.06, 0.15, step);
       const [fx, fz, ry] = FACE[df], half = fx ? w / 2 : d / 2;
-      S.buildings.push({ x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
+      S.buildings.push({ panelM: dm, x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
     }
     if (o.billboard) { const bb = sign(SIGNS[signN % SIGNS.length], Math.min(w * 0.8, 12), 4); bb.position.set(0, H + 4.2, 0); bb.rotation.y = o.billboard; g.add(bb); const fr = mesh(box(Math.min(w * 0.8, 12) + 0.5, 4.5, 0.3), dark, g, 0, H + 4.2, 0); fr.rotation.y = o.billboard; fr.position.x -= Math.sin(o.billboard) * 0.2; fr.position.z -= Math.cos(o.billboard) * 0.2; for (const s of [-1, 1]) mesh(box(0.25, 2.4, 0.25), dark, g, Math.cos(o.billboard) * s * 3, H + 1.4, -Math.sin(o.billboard) * s * 3); }
     return { g, H };

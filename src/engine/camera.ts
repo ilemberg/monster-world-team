@@ -1,14 +1,23 @@
 import * as THREE from 'three';
 
 /**
- * Follow camera. The child never controls it: it trails behind the player,
- * swings slowly behind the direction of travel, and pulls in when a wall is in the way.
+ * Follow camera. It trails behind the player and swings slowly behind the direction
+ * of travel. The mouse (drag to turn, wheel to zoom) or the pad's right stick and
+ * shoulder buttons can turn it around and zoom; after a little while of walking it
+ * eases back behind the child. Outdoors it pulls in when a wall is in the way;
+ * indoors it looks down into the room like a doll's house.
  */
 export class FollowCam {
   yaw = 0;
+  /** height angle, radians above the horizon */
+  pitch = 0.36;
+  /** 1 = normal distance; smaller is closer */
+  zoom = 1;
+  indoor = false;
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private dist = 7;
+  private manualT = 0; // seconds since the camera was turned by hand
   /** Returns the distance to the first solid thing along a ray, or null. */
   probe: ((from: THREE.Vector3, dir: THREE.Vector3, len: number) => number | null) | null = null;
 
@@ -17,39 +26,64 @@ export class FollowCam {
     this.look.copy(start);
   }
 
+  private limits() { return this.indoor ? { p0: 0.6, p1: 1.3, z0: 0.45, z1: 1.6 } : { p0: 0.05, p1: 1.2, z0: 0.3, z1: 2.6 }; }
+
+  /** Turn and zoom by hand: dx, dy in radians, zoomSteps > 0 zooms out. */
+  turn(dx: number, dy: number, zoomSteps: number) {
+    if (!dx && !dy && !zoomSteps) return;
+    const L = this.limits();
+    this.yaw -= dx;
+    if (this.indoor) this.yaw = Math.max(-1.0, Math.min(1.0, this.yaw)); // keep looking in over the low front wall
+    this.pitch = Math.max(L.p0, Math.min(L.p1, this.pitch + dy));
+    this.zoom = Math.max(L.z0, Math.min(L.z1, this.zoom * Math.pow(1.12, zoomSteps)));
+    if (dx || dy) this.manualT = 0;
+  }
+
+  /** Switch between the street camera and the room camera. */
+  setIndoor(on: boolean) {
+    this.indoor = on;
+    this.pitch = on ? 0.8 : 0.36;
+    this.zoom = 1;
+  }
+
   /** Jump straight to a spot behind the target (after a door or getting out of a car). */
   snap(target: THREE.Vector3, yaw: number) {
-    this.yaw = yaw; this.dist = 7;
-    this.pos.set(target.x + Math.sin(yaw) * 6.5, target.y + 3.8, target.z + Math.cos(yaw) * 6.5);
-    this.look.copy(target).add(new THREE.Vector3(0, 1.4, 0));
+    this.yaw = yaw; this.manualT = 0;
+    const { pos, head } = this.want(target, 0);
+    this.dist = pos.distanceTo(head);
+    this.pos.copy(pos); this.look.copy(head);
     this.camera.position.copy(this.pos); this.camera.lookAt(this.look);
   }
 
-  update(dt: number, target: THREE.Vector3, facing: number, speed: number, far = 0) {
-    // swing behind the player only while moving, faster when running
-    if (speed > 0.5) {
+  private want(target: THREE.Vector3, far: number) {
+    const base = this.indoor ? 10.5 : 7.0 + far;
+    const head = target.clone().add(new THREE.Vector3(0, this.indoor ? 0.9 : 1.4, 0));
+    const d = base * this.zoom, cp = Math.cos(this.pitch);
+    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    return { head, dir, len: d, pos: head.clone().addScaledVector(dir, d) };
+  }
+
+  update(dt: number, target: THREE.Vector3, facing: number, speed: number, far = 0, chase = false) {
+    this.manualT += dt;
+    // swing behind the player only while moving, and not right after a hand turn
+    if ((speed > 0.5 || chase) && !this.indoor && this.manualT > 2.5) {
       let d = facing + Math.PI - this.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      // ignore near-reverse so walking toward the camera doesn't spin it
+      // ignore near-reverse so walking toward the camera doesn't spin it;
       // strafing sideways doesn't swing the camera, so the child doesn't circle
       const along = Math.abs(Math.cos(d));
-      const rate = Math.abs(d) > 2.6 ? 0 : 1.6 * Math.min(1, speed / 6) * along * along;
+      const back = Math.min(1, (this.manualT - 2.5) / 2);
+      const rate = chase ? 4.0 * back : Math.abs(d) > 2.6 ? 0 : 1.6 * Math.min(1, speed / 6) * along * along * back;
       this.yaw += d * (1 - Math.exp(-rate * dt));
     }
-    const wantDist = 6.5 + Math.min(2, speed * 0.2) + far;
-    const head = target.clone().add(new THREE.Vector3(0, 1.4, 0));
-    const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    const dir = back.clone().multiplyScalar(wantDist).add(new THREE.Vector3(0, 2.4 + far * 0.35, 0));
-    const len = dir.length();
-    dir.normalize();
-
-    // pull in if something blocks the view
+    const { head, dir, len } = this.want(target, far + Math.min(2, speed * 0.2));
+    // pull in if something blocks the view (not indoors: the camera looks over the walls)
     let d = len;
-    const hit = this.probe?.(head, dir, len);
+    const hit = this.indoor ? null : this.probe?.(head, dir, len);
     if (hit != null) d = Math.max(1.2, hit - 0.4);
-    this.dist += (d - this.dist) * (1 - Math.exp(-(d < this.dist ? 20 : 3) * dt));
+    this.dist += (d - this.dist) * (1 - Math.exp(-(d < this.dist ? 20 : 4) * dt));
     const wantPos = head.clone().addScaledVector(dir, this.dist);
-    this.pos.lerp(wantPos, 1 - Math.exp(-8 * dt));
+    this.pos.lerp(wantPos, 1 - Math.exp(-10 * dt));
     this.look.lerp(head, 1 - Math.exp(-12 * dt));
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);

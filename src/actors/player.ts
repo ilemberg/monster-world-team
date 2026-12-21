@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { R } from '../engine/physics';
 import type { Actions } from '../engine/input';
 
-const WALK = 4.2; // m/s
-const RUN = 8.5;
+const WALK = 5.2; // m/s
+const RUN = 9.5;
 const JUMP_V = 6.8;
 const GRAVITY = -22; // snappier than real gravity, feels better for kids
 const ACCEL = 14;
@@ -40,6 +40,10 @@ export class Player {
   seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
   /** carrying something in both hands */
   holding = false;
+  /** how big the carried thing is (radius), so the hands wrap round it */
+  holdR = 0.25;
+  /** scripted moves for walking through doors and climbing into cars */
+  script: { kind: 'walk'; x: number; z: number; speed: number } | { kind: 'hop'; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; h: number } | null = null;
   /** where to put the child back if they ever fall out of the world */
   home = new THREE.Vector3(0, 3, 16);
 
@@ -83,7 +87,31 @@ export class Player {
   /** A shove from bumping into something. */
   knock(x: number, z: number) { this.push.x += x; this.push.z += z; this.squash = Math.max(this.squash, 0.6); }
 
+  /** Walk straight to a point, ignoring walls (for doorways). Done when script is null again. */
+  walkTo(x: number, z: number, speed = WALK) { this.script = { kind: 'walk', x, z, speed }; }
+  /** Jump in an arc from here to a point (into or out of a car seat). */
+  hopTo(to: THREE.Vector3, dur = 0.55, h = 0.9) { this.script = { kind: 'hop', from: this.position, to: to.clone(), t: 0, dur, h }; }
+
+  private runScript(dt: number) {
+    const sc = this.script!, t = this.body.translation();
+    if (sc.kind === 'walk') {
+      const dx = sc.x - t.x, dz = sc.z - t.z, d = Math.hypot(dx, dz), step = sc.speed * dt;
+      if (d > 1e-3) this.facing = Math.atan2(dx, dz);
+      if (d <= step) { this.body.setNextKinematicTranslation({ x: sc.x, y: t.y, z: sc.z }); this.script = null; this.vel.set(0, 0, 0); }
+      else { this.body.setNextKinematicTranslation({ x: t.x + (dx / d) * step, y: t.y, z: t.z + (dz / d) * step }); this.vel.set((dx / d) * sc.speed, 0, (dz / d) * sc.speed); }
+      this.grounded = true; this.landed = 0;
+    } else {
+      sc.t += dt; const u = Math.min(1, sc.t / sc.dur);
+      const p = sc.from.clone().lerp(sc.to, u); p.y += 4 * u * (1 - u) * sc.h;
+      const dx = sc.to.x - sc.from.x, dz = sc.to.z - sc.from.z; if (Math.hypot(dx, dz) > 0.05) this.facing = Math.atan2(dx, dz);
+      this.body.setNextKinematicTranslation({ x: p.x, y: p.y + 0.75, z: p.z });
+      this.vel.set(0, (1 - 2 * u) * 6, 0); this.grounded = u >= 1; this.landed = 0;
+      if (u >= 1) { this.script = null; this.vel.set(0, 0, 0); }
+    }
+  }
+
   update(dt: number, a: Actions, camYaw: number) {
+    if (this.script) { this.runScript(dt); return; }
     if (this.seat) {
       // sitting still; spinning chairs turn slowly
       const st = this.seat;
@@ -176,14 +204,22 @@ export class Player {
     }
     poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: hs > 0.5 || this.holding ? 'happy' : 'neutral' });
     if (this.holding) {
-      // both arms forward and up, carrying
-      for (let i = 0; i < 2; i++) { this.kid.arms[i].rotation.x = -1.25; this.kid.arms[i].rotation.z = (i ? 1 : -1) * 0.12; this.kid.elbows[i].rotation.x = -0.5; }
+      // both arms reach forward, hands pressed on the sides of the thing carried in front
+      const reach = Math.max(-0.1, 0.3 - (this.holdR + 0.06)), th = Math.asin(Math.min(0.9, reach / 0.6));
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1; // arms[0] is on the child's right (x -0.3)
+        this.kid.arms[i].rotation.set(-1.42 + Math.sin(this.stride * 2) * 0.05 * Math.min(1, hs / 3), 0, -s * th);
+        this.kid.elbows[i].rotation.set(0, 0, 0);
+      }
+      this.kid.torso.rotation.x = Math.min(this.kid.torso.rotation.x, 0.02) - 0.06; // lean back a touch under the weight
     }
   }
 
-  /** Where a carried thing sits: in front of the chest. */
+  /** Where a carried thing sits: between the hands, over the head. Call after sync(). */
   handPoint(out: THREE.Vector3) {
-    const p = this.position;
-    return out.set(p.x + Math.sin(this.facing) * 0.55, p.y + 1.25, p.z + Math.cos(this.facing) * 0.55);
+    if (!this.holding) { const p = this.position; return out.set(p.x + Math.sin(this.facing) * 0.5, p.y + 1.4, p.z + Math.cos(this.facing) * 0.5); }
+    this.mesh.updateMatrixWorld(true);
+    const a = this.kid.elbows[0].localToWorld(new THREE.Vector3(0, -0.29, 0)), b = this.kid.elbows[1].localToWorld(new THREE.Vector3(0, -0.29, 0));
+    return out.copy(a).add(b).multiplyScalar(0.5).add(new THREE.Vector3(Math.sin(this.facing) * this.holdR * 0.3, 0, Math.cos(this.facing) * this.holdR * 0.3));
   }
 }

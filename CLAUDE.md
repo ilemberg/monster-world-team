@@ -8,7 +8,7 @@ The plan lives in the "Monster world game plan" doc: https://claude.ai/artifact/
 - No optional ideas: scope something in or out, never "maybe".
 - No music or sound effects for now. Chrome's built-in voice is allowed for the reading track.
 - Target: Chrome on a powerful PC, 60 fps at 1080p. Keyboard + mouse or a PS3-style gamepad.
-- The child never controls the camera.
+- Camera follows on its own, and the player can also turn it (mouse drag / right stick) and zoom (wheel / L1 R1); ilya asked for this 2026-12-21.
 
 ## Stack
 Three.js + TypeScript + Rapier (`@dimforge/rapier3d-compat`), built with Vite. Static site, deployed to Vercel.

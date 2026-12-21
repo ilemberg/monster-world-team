@@ -14,7 +14,7 @@ import { buildInteract, waterAt } from './world/interact';
 import { Particles } from './fx/particles';
 import { Hud } from './ui/hud';
 import { buildRoom, type Room, type Usable } from './world/interiors';
-import { buildCars, Drive } from './world/cars';
+import { buildCars, Drive, seatOf, doorSpot } from './world/cars';
 
 async function main() {
   const app = document.getElementById('app')!;
@@ -60,60 +60,125 @@ async function main() {
     if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
 
+  // ---------- little scripted scenes: walking through doors, climbing into cars ----------
+  type Step = { begin?: () => void; tick?: (dt: number) => boolean };
+  let scene_: Step[] = [], started = false, busy = false;
+  const play = (...steps: Step[]) => { scene_.push(...steps); busy = true; };
+  const wait = (secs: number): Step => { let t = 0; return { begin: () => { t = 0; }, tick: (dt) => (t += dt) >= secs }; };
+  const doIt = (fn: () => void): Step => ({ begin: fn });
+  const walk = (x: number, z: number, speed = 3.2): Step => ({ begin: () => player.walkTo(x, z, speed), tick: () => !player.script });
+  const fade = (on: boolean): Step => ({ begin: () => hud.setFade(on), tick: (() => { let t = 0; return (dt: number) => (t += dt) >= 0.28; })() });
+  function runScenes(dt: number) {
+    while (scene_.length) {
+      const st = scene_[0];
+      if (!started) { st.begin?.(); started = true; }
+      if (st.tick && !st.tick(dt)) break;
+      scene_.shift(); started = false;
+    }
+    busy = scene_.length > 0;
+  }
+
+  // a front door that swings open, drawn over the building's own door while we use it
+  function doorAnim(b: any) {
+    const ry = b.ry, tx = Math.cos(ry), tz = -Math.sin(ry), out = 0.25;
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 2.72), new THREE.MeshBasicMaterial({ color: 0x15121f }));
+    hole.position.set(b.door[0] + b.nx * out, 1.38, b.door[1] + b.nz * out); hole.rotation.y = ry;
+    const hinge = new THREE.Group(); hinge.position.set(b.door[0] - tx * 0.8 + b.nx * (out + 0.08), 0, b.door[1] - tz * 0.8 + b.nz * (out + 0.08)); hinge.rotation.y = ry;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.7, 0.12), b.panelM); panel.position.set(0.8, 1.38, 0); panel.castShadow = true; hinge.add(panel);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 0.8, roughness: 0.25 })); knob.position.set(1.3, 1.25, 0.1); hinge.add(knob);
+    scene.add(hole, hinge);
+    let a = 0, want = 0;
+    return {
+      open: (on: boolean): Step => ({ begin: () => { want = on ? 1 : 0; }, tick: (dt) => { a += Math.sign(want - a) * dt / 0.35; a = Math.max(0, Math.min(1, a)); hinge.rotation.y = ry - a * 1.75; return a === want; } }),
+      set(v: number) { a = want = v; hinge.rotation.y = ry - a * 1.75; },
+      remove() { scene.remove(hole, hinge); hole.geometry.dispose(); panel.geometry.dispose(); },
+    };
+  }
+
   // ---------- going in and out of buildings ----------
-  let busy = false; // during a fade
   const buildings: any[] = city.S.buildings;
+  let door: ReturnType<typeof doorAnim> | null = null;
   function enter(b: any) {
-    if (busy) return; busy = true;
-    hud.fade(() => {
-      const i = buildings.indexOf(b);
-      room = buildRoom(RAPIER, world, b, i, scene.environment as THREE.Texture);
-      roomDoor = b;
-      room.onExit = () => leave();
-      room.scene.add(player.mesh);
-      const s = room.spawn;
-      player.teleport(s.x, s.y, s.z, Math.PI);
-      player.home.set(s.x, s.y + 1, s.z);
-      city.show(room.scene);
-      room.camera(0, s, camera, true);
-      hud.title(b.name);
-    }).then(() => { busy = false; });
+    if (busy || room) return;
+    const front = [b.door[0] + b.nx * 1.1, b.door[1] + b.nz * 1.1];
+    door = doorAnim(b);
+    play(
+      walk(front[0], front[1]),
+      door.open(true),
+      walk(b.door[0] + b.nx * 0.3, b.door[1] + b.nz * 0.3, 2.6),
+      fade(true),
+      doIt(() => {
+        const i = buildings.indexOf(b);
+        room = buildRoom(RAPIER, world, b, i, scene.environment as THREE.Texture);
+        roomDoor = b;
+        room.onExit = () => leave();
+        room.scene.add(player.mesh);
+        const s = room.spawn;
+        player.teleport(s.x, s.y, s.z + 2.6, Math.PI);
+        player.home.set(s.x, s.y + 1, s.z);
+        city.show(room.scene);
+        door!.remove(); door = null;
+        cam.setIndoor(true); cam.snap(s, 0);
+        hud.title(b.name);
+      }),
+      fade(false),
+      { begin: () => { const s = room!.spawn; player.walkTo(s.x, s.z, 3.2); }, tick: () => !player.script },
+    );
   }
   function leave() {
-    if (busy || !room) return; busy = true;
-    hud.fade(() => {
-      const b = roomDoor, r = room!;
-      if (r.held) r.held = null;
-      player.holding = false; player.seat = null;
-      r.dispose(); room = null;
-      scene.add(player.mesh);
-      city.show(null);
-      const x = b.door[0] + b.nx * 1.5, z = b.door[1] + b.nz * 1.5, f = Math.atan2(b.nx, b.nz);
-      player.teleport(x, 0.3, z, f);
-      player.home.set(0, 3, 16);
-      cam.snap(new THREE.Vector3(x, 0.3, z), f + Math.PI);
-    }).then(() => { busy = false; });
+    if (busy || !room) return;
+    const s = room.spawn;
+    play(
+      doIt(() => { if (room!.held) { room!.throwHeld(player); } player.seat = null; }),
+      walk(s.x, s.z + 1.3),
+      { begin: () => { player.walkTo(s.x, s.z + 2.8, 2.6); hud.setFade(true); }, tick: () => !player.script },
+      doIt(() => {
+        const b = roomDoor, r = room!;
+        r.dispose(); room = null;
+        scene.add(player.mesh);
+        city.show(null);
+        cam.setIndoor(false);
+        door = doorAnim(b); door.set(1);
+        const f = Math.atan2(b.nx, b.nz);
+        player.teleport(b.door[0] + b.nx * 0.3, 0.05, b.door[1] + b.nz * 0.3, f);
+        player.home.set(0, 3, 16);
+        cam.snap(new THREE.Vector3(b.door[0] + b.nx * 1.6, 0, b.door[1] + b.nz * 1.6), f + 0.5);
+      }),
+      fade(false),
+      { begin: () => { const b = roomDoor; player.walkTo(b.door[0] + b.nx * 1.7, b.door[1] + b.nz * 1.7, 2.8); }, tick: () => !player.script },
+      { begin: () => {}, tick: (dt) => door!.open(false).tick!(dt) },
+      doIt(() => { door?.remove(); door = null; }),
+    );
   }
 
   // ---------- getting in and out of cars ----------
   function getIn(car: any) {
-    if (drive) return;
-    drive = new Drive(RAPIER, world, car);
-    player.setSolid(false);
-    player.seat = drive.seat();
-    player.holding = false;
-    city.S.life.playerR = 1.2;
+    if (drive || busy) return;
+    if (car.traffic) car.traffic.taken = true; // it stops where it is while the child climbs in
+    const spot = doorSpot(car, player.position);
+    play(
+      walk(spot.x, spot.z, 3.4),
+      { begin: () => { player.setSolid(false); const st = seatOf(car); player.hopTo(new THREE.Vector3(st.x, st.y, st.z), 0.55, 0.8); }, tick: () => !player.script },
+      doIt(() => {
+        drive = new Drive(RAPIER, world, car);
+        player.seat = drive.seat();
+        city.S.life.playerR = 1.2;
+      }),
+    );
   }
   function getOut() {
-    if (!drive) return;
+    if (!drive || busy) return;
     const d = drive, spot = d.exitSpot();
     d.leave();
     const g = d.car.g.position;
     if (!city.S.life.blockers.includes(g)) city.S.life.blockers.push(g);
     drive = null;
-    player.seat = null; player.setSolid(true);
-    player.teleport(spot.x, spot.y, spot.z, Math.atan2(spot.x - g.x, spot.z - g.z));
+    player.seat = null;
     city.S.life.playerR = 0;
+    play(
+      { begin: () => player.hopTo(spot, 0.55, 0.9), tick: () => !player.script },
+      doIt(() => { player.setSolid(true); player.mesh.scale.setScalar(1); }),
+    );
   }
 
   // ---------- the action button: use whatever is nearest ----------
@@ -134,7 +199,7 @@ async function main() {
     const p = player.position;
     if (drive) { outUsable.p.copy(drive.position).add(new THREE.Vector3(0, 2.6, 0)); return outUsable; }
     if (player.seat) { standUsable.p.copy(p).add(new THREE.Vector3(0, 1.9, 0)); standUsable.use = standUp; return standUsable; }
-    if (room?.held) { throwUsable.p.copy(p).add(new THREE.Vector3(0, 2.1, 0)); throwUsable.use = () => { room!.throwHeld(player); player.holding = false; }; return throwUsable; }
+    if (room?.held) { throwUsable.p.copy(p).add(new THREE.Vector3(0, 2.8, 0)); throwUsable.use = () => { room!.throwHeld(player); player.holding = false; }; return throwUsable; }
     usableNow.length = 0;
     let best: Usable | null = null, bd = Infinity;
     const consider = (u: Usable, d: number) => { if (d <= u.reach && d < bd && u.verb()) { best = u; bd = d; } };
@@ -180,6 +245,9 @@ async function main() {
   let usable: Usable | null = null;
   /** One frame of game logic without drawing. */
   function simulate(dt: number) {
+    runScenes(dt);
+    cam.turn(actions.lookX, actions.lookY, actions.zoom);
+    actions = { ...actions, lookX: 0, lookY: 0, zoom: 0 };
     // the action button and the car buttons
     if (!busy) {
       if (actions.action) { usable = current(); usable?.use(); }
@@ -200,7 +268,7 @@ async function main() {
         player.seat = drive.seat();
         player.update(STEP, actions, cam.yaw);
       } else {
-        player.update(STEP, busy ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, room ? 0 : cam.yaw);
+        player.update(STEP, busy ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
       }
       world.step();
       room?.step(player);
@@ -209,6 +277,7 @@ async function main() {
       if (!drive) feel(STEP, wasWading);
     }
     player.holding = !!room?.held;
+    if (room?.held) player.holdR = room.held.r;
     player.sync(dt);
     if (drive) { drive.lean(actions.moveX); drive.sync(dt); player.mesh.scale.setScalar(0.85); }
     // who the city reacts to: the child, the car they drive, or nobody while indoors
@@ -231,10 +300,10 @@ async function main() {
     if (room) {
       const k = city.S.skyK;
       room.update(dt, player, k ? k.top : new THREE.Color(0x9fd4ff), k ? k.night : 0);
-      room.camera(dt, player.position, camera);
+      cam.update(dt, player.position, player.facing, 0);
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
-      if (drive) cam.update(dt, drive.position, drive.speed >= -0.5 ? drive.heading : drive.heading, Math.abs(drive.speed), 2.5);
+      if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), 1.5, true);
       else cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
       city.update(dt, focus);
     }
@@ -262,9 +331,9 @@ async function main() {
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
     padSetup.update();
     const a = input.read();
-    if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = false; a.tool = 0; }
+    if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = false; a.tool = 0; a.lookX = a.lookY = a.zoom = 0; }
     // keep one-shot presses alive until a physics step consumes them
-    actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action, tool: a.tool || actions.tool };
+    actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action, tool: a.tool || actions.tool, lookX: a.lookX + actions.lookX, lookY: a.lookY + actions.lookY, zoom: a.zoom + actions.zoom };
     simulate(dt);
     drawUi();
     renderer.info.reset();
@@ -284,7 +353,7 @@ async function main() {
     draw() { drawUi(); renderer.info.reset(); city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing
     sim(secs: number, a: Partial<Actions>) {
-      for (let i = 0; i < secs * 60; i++) { actions = { ...actions, moveX: 0, moveY: 0, run: false, ...a, jump: !!a.jump && i === 0, action: !!a.action && i === 0, tool: i === 0 ? (a.tool ?? 0) : 0 }; simulate(1 / 60); }
+      for (let i = 0; i < secs * 60; i++) { actions = { ...actions, moveX: 0, moveY: 0, run: false, ...a, jump: !!a.jump && i === 0, action: !!a.action && i === 0, tool: i === 0 ? (a.tool ?? 0) : 0, lookX: i === 0 ? (a.lookX ?? 0) : 0, lookY: i === 0 ? (a.lookY ?? 0) : 0, zoom: i === 0 ? (a.zoom ?? 0) : 0 }; simulate(1 / 60); }
       drawUi();
     },
   };

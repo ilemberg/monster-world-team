@@ -24,7 +24,7 @@ export interface Car {
 }
 
 const HALF = { x: 0.98, y: 0.5, z: 2.2 };
-const MAX_F = 13, MAX_BOOST = 20, MAX_R = 5;
+const MAX_F = 16, MAX_BOOST = 24, MAX_R = 7;
 
 export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   const L = S.life;
@@ -86,11 +86,26 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   return { cars, nearest, update, tidy, gap };
 }
 
+/** The driver's seat of a car, in world space. */
+export function seatOf(car: Car, at = car.g.position, h = car.g.rotation.y) {
+  const lx = car.van ? 0.42 : 0.4, lz = car.van ? 0.3 : -0.15;
+  return { x: at.x + lx * Math.cos(h) + lz * Math.sin(h), y: at.y + 0.62, z: at.z - lx * Math.sin(h) + lz * Math.cos(h), facing: h, legsOut: true };
+}
+/** Where the child stands to climb in: beside the driver's door. */
+export function doorSpot(car: Car, from?: THREE.Vector3) {
+  const g = car.g, h = g.rotation.y, lz = -0.15;
+  // the side the child is standing on, so they never walk through the car
+  const side = from ? Math.sign((from.x - g.position.x) * Math.cos(h) - (from.z - g.position.z) * Math.sin(h)) || 1 : 1, lx = 1.6 * side;
+  return new THREE.Vector3(g.position.x + lx * Math.cos(h) + lz * Math.sin(h), g.position.y + 0.2, g.position.z - lx * Math.sin(h) + lz * Math.cos(h));
+}
+
 /** The car the child is driving right now. */
 export class Drive {
   heading: number;
   speed = 0;
   vy = 0;
+  steer = 0;
+  private wheels: THREE.Mesh[] = [];
   grounded = true;
   lights = false;
   wipers = false;
@@ -119,7 +134,8 @@ export class Drive {
     if (car.traffic) car.traffic.taken = true;
     car.moved = true;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(g.position.x, g.position.y + HALF.y + 0.05, g.position.z));
-    this.col = world.createCollider(RAPIER.ColliderDesc.cuboid(HALF.x, HALF.y, HALF.z), this.body);
+    // rounded edges glide over seams and kerbs instead of catching on them
+    this.col = world.createCollider(RAPIER.ColliderDesc.roundCuboid(HALF.x - 0.2, HALF.y - 0.2, HALF.z - 0.2, 0.2), this.body);
     this.setRot(this.heading);
     this.ctrl = world.createCharacterController(0.05);
     this.ctrl.enableAutostep(0.35, 0.3, true);
@@ -136,10 +152,14 @@ export class Drive {
       if (Array.isArray(mm)) return;
       if ((mm as any).isMeshPhysicalMaterial && mm.metalness === 0.4 && mm.roughness === 0.22) {
         this.swapped.push([m, mm]); this.swapped[this.swapped.length - 1][0].material = new THREE.MeshStandardMaterial({ color: 0xcfe6ff, roughness: 0.15, transparent: true, opacity: 0.22, depthWrite: false });
+      } else if ((mm as any).isMeshPhysicalMaterial && (mm as any).clearcoat > 0.5) {
+        // softer shine on our own car: the chase camera sits right where the sun's glint blooms
+        this.swapped.push([m, mm]); const c = (mm as THREE.MeshPhysicalMaterial).clone(); c.clearcoat = 0.25; c.clearcoatRoughness = 0.7; c.roughness = Math.max(c.roughness, 0.5); m.material = c;
       } else if (mm.emissive && mm.emissive.getHex() === 0xfff0c0) {
         this.swapped.push([m, mm]); const c = mm.clone(); m.material = c; this.headM.push(c);
       }
     });
+    g.traverse((o) => { const m = o as THREE.Mesh; const gp = (m.geometry as any)?.parameters; if (m.isMesh && gp && (gp.radiusTop === 0.4 || gp.radiusTop === 0.22) && m.position.z > 0) { m.rotation.order = 'YXZ'; this.wheels.push(m); } });
     this.spot = new THREE.SpotLight(0xfff2d0, 0, 40, 0.55, 0.5, 1.2);
     this.spot.position.set(0, 0.9, 2.7); this.spot.target.position.set(0, 0, 14);
     g.add(this.spot, this.spot.target); this.extras.push(this.spot, this.spot.target);
@@ -177,19 +197,22 @@ export class Drive {
 
   /** One fixed physics step of driving. Returns how hard we hit something (0 = nothing). */
   step(dt: number, a: Actions) {
-    const thr = a.moveY, steer = a.moveX, max = a.run ? MAX_BOOST : MAX_F;
+    const thr = a.moveY, max = a.run ? MAX_BOOST : MAX_F;
+    // smooth the stick a little so keyboard steering isn't twitchy
+    this.steer += (a.moveX - this.steer) * Math.min(1, dt * 10);
     const target = thr > 0 ? thr * max : thr * MAX_R;
     const braking = Math.sign(target) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.3 && Math.abs(target) > 0.05;
-    const rate = braking ? 18 : Math.abs(target) < 0.05 ? 4 : 7;
+    const rate = braking ? 24 : Math.abs(target) < 0.05 ? 6 : Math.abs(target) > Math.abs(this.speed) ? 12 : 8;
     this.speed += Math.max(-rate * dt, Math.min(rate * dt, target - this.speed));
-    // steering: only while rolling, gentler at speed
-    const turn = -steer * 1.9 * Math.max(-1, Math.min(1, this.speed / 5)) / (1 + Math.abs(this.speed) * 0.03);
-    const nh = this.heading + turn * dt;
+    // steering works from a crawl, and gets gentler at speed
+    const sp = Math.abs(this.speed), turn = -this.steer * 1.7 * Math.min(1, sp / 2.5) * Math.sign(this.speed) / (1 + sp * 0.035);
     const t = this.body.translation();
     if (turn !== 0) {
-      const q = { x: 0, y: Math.sin(nh / 2), z: 0, w: Math.cos(nh / 2) };
-      const hit = this.world.intersectionWithShape({ x: t.x, y: t.y + 0.25, z: t.z }, q, this.shape, undefined, undefined, this.col, this.body);
-      if (!hit) { this.heading = nh; this.setRot(nh); }
+      // turn unless the car's nose would go into a wall; then try half as much
+      for (const k of [1, 0.5, 0.2]) {
+        const nh = this.heading + turn * dt * k, q = { x: 0, y: Math.sin(nh / 2), z: 0, w: Math.cos(nh / 2) };
+        if (!this.world.intersectionWithShape({ x: t.x, y: t.y + 0.25, z: t.z }, q, this.shape, undefined, undefined, this.col, this.body)) { this.heading = nh; this.setRot(nh); break; }
+      }
     }
     this.vy += -22 * dt;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
@@ -201,12 +224,17 @@ export class Drive {
     this.grounded = this.ctrl.computedGrounded();
     if (this.grounded && this.vy < 0) { if (!wasGrounded && this.vy < -4) this.squash = Math.min(1, -this.vy / 8); this.vy = -1; }
     if (t.y < -30) { this.body.setNextKinematicTranslation({ x: this.car.home.x || 0, y: 3, z: this.car.home.z || 16 }); this.vy = 0; }
-    // hit something: lose speed and wobble
+    // hitting something: keep the speed we actually made (so we slide along walls);
+    // a hard head-on hit gives a little bounce back and a wobble
     const along = (mv.x * fx + mv.z * fz) / dt;
     let hit = 0;
-    if (Math.abs(this.speed) > 2.5 && Math.abs(along) < Math.abs(this.speed) * 0.5) {
-      hit = Math.min(1, Math.abs(this.speed) / 12);
-      this.speed = -this.speed * 0.15; this.bump = 0.5; this.squash = Math.max(this.squash, hit);
+    // only a real wall counts (not the little seams in the road surface)
+    let wall = false;
+    for (let k = 0; k < this.ctrl.numComputedCollisions(); k++) { const c = this.ctrl.computedCollision(k); if (c && Math.abs(c.normal1.y) < 0.5) { wall = true; break; } }
+    if (wall && sp > 2 && Math.abs(along) < sp * 0.85) {
+      const lost = sp - Math.abs(along);
+      if (Math.abs(along) < sp * 0.25 && sp > 6) { hit = Math.min(1, sp / 16); this.speed = -this.speed * 0.12; this.bump = 0.5; this.squash = Math.max(this.squash, hit); }
+      else this.speed = Math.sign(this.speed) * Math.max(Math.abs(along), sp - lost * 0.5);
     }
     return hit;
   }
@@ -240,10 +268,11 @@ export class Drive {
     const k = this.honkT > 0 ? Math.min(1, (0.9 - this.honkT) * 8) : 0;
     this.bubble.scale.set(2.6 * k, 1.3 * k, 1);
     this.hopT = Math.max(0, this.hopT - dt);
+    for (const w of this.wheels) w.rotation.y = -this.steer * 0.45;
   }
 
   /** Steering lean, set from the stick each frame. */
-  lean(steer: number) { this.car.g.userData.turn = -steer * Math.min(1, Math.abs(this.speed) / 10) * 0.06; }
+  lean(_steer: number) { this.car.g.userData.turn = -this.steer * Math.min(1, Math.abs(this.speed) / 12) * 0.07; }
 
   /** Where the child can stand when getting out: driver side first, then the other side, back, front. */
   exitSpot(): THREE.Vector3 {
@@ -260,15 +289,13 @@ export class Drive {
   }
 
   /** Seat for the child, in world space. */
-  seat() {
-    const p = this.position, h = this.heading, lx = this.car.van ? 0.42 : 0.4, lz = this.car.van ? 0.3 : -0.15;
-    return { x: p.x + lx * Math.cos(h) + lz * Math.sin(h), y: p.y + 0.62 + (this.car.g.scale.y - 1), z: p.z - lx * Math.sin(h) + lz * Math.cos(h), facing: h, legsOut: true };
-  }
+  seat() { const s = seatOf(this.car, this.position, this.heading); s.y += this.car.g.scale.y - 1; return s; }
 
   /** Park it: back to a plain solid box, our extras removed. */
   leave() {
     const g = this.car.g;
     g.rotation.x = 0; g.rotation.z = 0; g.scale.set(1, 1, 1);
+    for (const w of this.wheels) w.rotation.y = 0;
     for (const [m, orig] of this.swapped) { (m.material as THREE.Material).dispose(); m.material = orig; }
     for (const o of this.extras) g.remove(o);
     this.world.removeCharacterController(this.ctrl);
