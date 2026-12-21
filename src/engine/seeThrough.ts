@@ -71,6 +71,18 @@ export class SeeThrough {
     }
   }
 
+  /** Take away the trees standing in the way of a track through `pts`; returns where they stood. */
+  clear(pts: THREE.Vector3[], r: number) {
+    const gone: THREE.Vector3[] = [];
+    for (const p of pts) for (let i = Math.floor((p.x - r) / CELL); i <= Math.floor((p.x + r) / CELL); i++) for (let j = Math.floor((p.z - r) / CELL); j <= Math.floor((p.z + r) / CELL); j++) for (const map of [this.stands, this.cells]) {
+      const k = i + ',' + j, l = map.get(k); if (!l) continue;
+      map.set(k, l.filter((t) => { if (t.y1 < p.y - 2.5 || t.y0 > p.y + 4 || Math.hypot(t.x - p.x, t.z - p.z) > r + t.r) return true; t.im.setMatrixAt(t.id, this.zero); t.im.instanceMatrix.needsUpdate = true; gone.push(new THREE.Vector3(t.x, t.y0, t.z)); return false; }));
+    }
+    // the trunk goes with its crown
+    for (const q of gone.slice()) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const map of [this.stands, this.cells]) for (const t of map.get(Math.floor(q.x / CELL) + i + ',' + (Math.floor(q.z / CELL) + j)) ?? []) if (Math.hypot(t.x - q.x, t.z - q.z) < 2.2) { t.im.setMatrixAt(t.id, this.zero); t.im.instanceMatrix.needsUpdate = true; gone.push(new THREE.Vector3(t.x, t.y0, t.z)); }
+    return gone;
+  }
+
   /** A car drives through here: lamps, trees, benches and posts bend away from it like rubber, then wobble back. */
   push(p: THREE.Vector3, dx: number, dz: number) {
     const i0 = Math.floor(p.x / CELL), j0 = Math.floor(p.z / CELL);

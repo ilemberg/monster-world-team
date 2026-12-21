@@ -70,8 +70,23 @@ export class FollowCam {
     return { head, dir, len: d, pos: head.clone().addScaledVector(dir, d) };
   }
 
+  private fov0 = 0; private rq = new THREE.Quaternion(); private rideOn = false;
+  private static TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  /** On the roller coaster: right behind the car, turning over with it, the view stretching with speed. */
+  ride(dt: number, p: THREE.Vector3, q: THREE.Quaternion, fast: number) {
+    const c = this.camera, want = q.clone().multiply(FollowCam.TURN);
+    if (!this.rideOn) { this.rideOn = true; this.rq.copy(c.quaternion); this.fov0 = c.fov; }
+    this.rq.slerp(want, 1 - Math.exp(-7 * dt));
+    const back = 6.2 * Math.max(0.6, Math.min(2.5, this.zoom)), at = p.clone().add(new THREE.Vector3(0, 0.42 * back, back).applyQuaternion(this.rq));
+    const j = fast * fast * 0.05, t = performance.now() / 1000;
+    this.pos.lerp(at, 1 - Math.exp(-(this.pos.distanceTo(at) > 14 ? 4 : 30) * dt)); c.position.copy(this.pos).add(new THREE.Vector3(Math.sin(t * 43) * j, Math.sin(t * 57) * j, 0)); c.quaternion.copy(this.rq); c.rotateX(-0.2);
+    c.fov += (this.fov0 + fast * 20 - c.fov) * Math.min(1, dt * 3); c.updateProjectionMatrix();
+    const e = new THREE.Vector3(0, 0, 1).applyQuaternion(want); if (Math.hypot(e.x, e.z) > 0.3) this.yaw = Math.atan2(e.x, e.z); this.look.copy(p); this.dist = back;
+  }
+
   update(dt: number, target: THREE.Vector3, facing: number, speed: number, far = 0, chase = false) {
     this.manualT += dt;
+    if (this.rideOn) { this.rideOn = false; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); }
     // swing behind the player only while moving, and not right after a hand turn
     if ((speed > 0.5 || chase) && !this.indoor && this.manualT > 2.5) {
       let d = facing + Math.PI - this.yaw;

@@ -335,9 +335,11 @@ async function main() {
   home.onSplash = (p) => { fx.splash(p, p.y, 1); fx.splash(p.clone().add(new THREE.Vector3(0.6, 0, 0.4)), p.y, 0.8); cam.kick(0.1, 0.3); };
   home.coaster.onMoment = (m) => {
     if (home.ride?.kind !== 'coaster') return;
-    const line = ({ climb: 'Click, click, click. Up we go!', top: 'Look! You can see the whole world!', drop: 'Hold on! Wheeeeeee!', twist: 'We are upside down! Waaah!' } as Record<string, string>)[m];
+    const line = ({ climb: 'Click, click, click. Up we go!', top: 'Look! You can see the whole world!', drop: 'Hold on! Wheeeeeee!', splash: 'SPLASH! Ha ha! We are soaked!', loop: 'We are upside down! Waaah!', mouth: 'Aaah! It is going to eat us!', twist: 'Round and round and round! Whoooa!', loop2: 'Again! Again!', twist2: 'My tummy is doing flips!' } as Record<string, string>)[m];
     if (line) speak(line, monsterVoice(71, 0.5));
     if (m === 'drop') cam.kick(0.12, 0.6);
+    if (m === 'splash') setTimeout(() => { for (let i = 0; i < 6; i++) fx.splash(home.coaster.pond.clone().add(new THREE.Vector3((i % 3 - 1) * 4, 0, (i > 2 ? 1 : -1) * 3)), home.coaster.pond.y, 1.6); }, 250);
+    if (m === 'mouth' || m === 'loop') sparkles.burst(home.coaster.seat.clone(), 40, undefined, 6, 0.16, 0.5);
   };
   home.coaster.onDone = () => sparkles.burst(home.coaster.seat.clone().add(new THREE.Vector3(0, 1, 0)), 50, undefined, 4, 0.12, 1);
 
@@ -989,6 +991,8 @@ async function main() {
   mission.load();
 
   const seeThrough = new SeeThrough(scene, [train.group]);
+  // no trees where the roller coaster runs
+  { const gone = seeThrough.clear(home.coaster.samples.filter((p, i) => i % 3 === 0 && p.z > 222), 4.5); if (gone.length) world.forEachCollider((c) => { const t = c.translation(); if (gone.some((g) => Math.abs(g.x - t.x) < 0.6 && Math.abs(g.z - t.z) < 0.6)) c.setEnabled(false); }); }
   const ground = new GroundDetail(scene);
   // only draw what is near (monsters, cars and animals by themselves; places by area)
   const culler = new Culler();
@@ -1154,7 +1158,8 @@ async function main() {
       cam.update(dt, player.position, player.facing, 0);
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
-      if (home.ride) { const v = home.view(); cam.update(dt, v.p, v.h, v.v, v.far, home.ride.kind === 'coaster'); }
+      if (home.ride?.kind === 'coaster') cam.ride(dt, home.coaster.seat, home.coaster.q, Math.max(0, Math.min(1, (home.coaster.speed - 14) / 44)));
+      else if (home.ride) { const v = home.view(); cam.update(dt, v.p, v.h, v.v, v.far, false); }
       else if (jetRide) { const v = airport.view(); cam.update(dt, v.p.clone().add(new THREE.Vector3(0, 4, 0)), v.h, v.v, 24, !airport.parked); }
       else if (flight) {
         if (flight.plane && !flight.ground) cam.pitch += (Math.max(0.08, 0.3 - flight.pitch * 0.6) - cam.pitch) * Math.min(1, dt * 1.5);
