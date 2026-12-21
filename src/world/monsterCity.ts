@@ -73,8 +73,50 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     renderer.getDrawingBufferSize(size);
     composer.setSize(innerWidth, innerHeight);
     ao.setSize(size.x, size.y);
+    reflRT.setSize(Math.max(2, size.x >> 1), Math.max(2, size.y >> 1));
   };
   addEventListener('resize', resize);
+
+  // ---------- water mirror ----------
+  // One extra half-size picture of the world, seen from under the water surface nearest the
+  // camera (the fountain basin on the plaza, otherwise the river), so the water reflects
+  // the real buildings, trees and monsters. Water at another height uses the sky colours.
+  const reflRT = new THREE.WebGLRenderTarget(Math.max(2, size.x >> 1), Math.max(2, size.y >> 1), { type: THREE.HalfFloatType });
+  WU.tRefl.value = reflRT.texture as any;
+  const mirrorCam = new THREE.PerspectiveCamera();
+  const waters: THREE.Mesh[] = [];
+  scene.traverse((o: any) => { if (o.isMesh && o.material?.uniforms?.uDeep) waters.push(o); });
+  const basin = waters.filter((w) => S.fWater?.includes(w.material)).map((w) => { w.updateWorldMatrix(true, false); const p = new THREE.Vector3().setFromMatrixPosition(w.matrixWorld); return { p, r: (w.geometry as any).parameters?.radius ?? 1 }; }).sort((x, y) => y.r - x.r)[0];
+  const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3();
+  function reflect() {
+    WU.uReflOn.value = 0;
+    if (renderPass.scene !== scene) return;
+    const cp = camera.position;
+    const h = basin && Math.hypot(cp.x - basin.p.x, cp.z - basin.p.z) < 40 ? basin.p.y : -1.25;
+    if (cp.y < h + 0.1) return;
+    // mirror the camera through the water plane
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(vA);
+    mirrorCam.copy(camera);
+    mirrorCam.position.set(cp.x, 2 * h - cp.y, cp.z);
+    vB.copy(cp).add(vA); vB.y = 2 * h - vB.y;
+    mirrorCam.up.set(0, 1, 0); mirrorCam.lookAt(vB);
+    mirrorCam.far = 400; mirrorCam.updateProjectionMatrix(); mirrorCam.updateMatrixWorld();
+    WU.uTexMat.value.copy(bias).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
+    WU.uReflY.value = h;
+    clip.constant = -h + 0.02;
+    for (const w of waters) w.visible = false;
+    const oldClip = renderer.clippingPlanes, oldShadow = renderer.shadowMap.autoUpdate, oldTarget = renderer.getRenderTarget();
+    renderer.clippingPlanes = [clip]; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mirrorCam);
+    renderer.setRenderTarget(oldTarget); renderer.clippingPlanes = oldClip; renderer.shadowMap.autoUpdate = oldShadow;
+    for (const w of waters) w.visible = true;
+    WU.uReflOn.value = 1;
+  }
+  const composerRender = composer.render.bind(composer);
+  composer.render = (dt?: number) => { reflect(); composerRender(dt); };
 
   // ---------- sky light probe, rebuilt only when the sky changes ----------
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -148,7 +190,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   }
 
   return {
-    scene, camera, composer, ao, update, S, renderPass,
+    scene, camera, composer, ao, update, S, renderPass, reflRT,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
     show(other: THREE.Scene | null) { renderPass.scene = other ?? scene; ao.scene = other ?? scene; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },

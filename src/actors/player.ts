@@ -45,6 +45,8 @@ export class Player {
   /** how big the carried thing is (radius), so the hands wrap round it */
   holdR = 0.25;
   /** scripted moves for walking through doors and climbing into cars */
+  /** carried along by something that moves (the train, a lift): stands (or walks, with vx/vz) exactly here */
+  carry: { x: number; y: number; z: number; facing: number; vx?: number; vz?: number } | null = null;
   script: { kind: 'walk'; x: number; z: number; speed: number } | { kind: 'hop'; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; h: number } | null = null;
   /** a pie duel is posing the child: face, pie on the face, throwing arm (rotation, null = normal) */
   act: { emo?: string; cream?: number; throwArm?: number | null; cheer?: number; hop?: number; scale?: number; spin?: number } | null = null;
@@ -126,6 +128,12 @@ export class Player {
   }
 
   update(dt: number, a: Actions, camYaw: number) {
+    if (this.carry) {
+      const c = this.carry;
+      this.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.75, z: c.z });
+      this.vel.set(c.vx ?? 0, 0, c.vz ?? 0); this.facing = c.facing; this.grounded = true; this.landed = 0;
+      return;
+    }
     if (this.script) { this.runScript(dt); return; }
     if (this.seat) {
       // sitting still; spinning chairs turn slowly
@@ -198,6 +206,9 @@ export class Player {
   sync(dt: number) {
     this.t += dt;
     this.mesh.position.copy(this.position);
+    // on a moving train the body lags a step behind; draw the child exactly where it is carried
+    if (this.carry) this.mesh.position.set(this.carry.x, this.carry.y, this.carry.z);
+    else if (this.seat) this.mesh.position.set(this.seat.x, this.seat.y - 0.82, this.seat.z);
     // squash on landing and bumps, springing back
     this.squash = Math.max(0, this.squash - dt * 4);
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;

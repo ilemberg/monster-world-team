@@ -5,6 +5,8 @@ import { T } from './tex.js';
 export const WU = {
   uTime: { value: 0 }, uSky: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunCol: { value: new THREE.Color() }, uLight: { value: new THREE.Color(1, 1, 1) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0.002 },
+  // GAME: a mirror picture of the world for the water nearest the camera (see monsterCity.ts)
+  tRefl: { value: null }, uTexMat: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uReflY: { value: -1.25 },
 };
 const VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }';
 const FOG = 'float fd=length(cameraPosition-vW); c=mix(c,fogColor,1.0-exp(-fogDensity*fogDensity*fd*fd));';
@@ -17,16 +19,28 @@ export function waterMat(o = {}) {
       uFoam: { value: o.foam ?? 0.0 }, uGlow: { value: new THREE.Color(o.glow ?? 0x000000) }, uGlowAmt: { value: 0 }, uWorldUv: { value: o.worldUv ? 1 : 0 },
     },
     vertexShader: VS,
-    fragmentShader: `uniform sampler2D tN; uniform float uTime,uBump,uFoam,fogDensity,uGlowAmt,uWorldUv; uniform vec2 uvScale,uFlow; uniform vec3 uSky,uHorizon,uSunDir,uSunCol,uLight,fogColor,uDeep,uShallow,uGlow; varying vec2 vUv; varying vec3 vW;
+    fragmentShader: `uniform sampler2D tN; uniform sampler2D tRefl; uniform mat4 uTexMat; uniform float uReflOn,uReflY; uniform float uTime,uBump,uFoam,fogDensity,uGlowAmt,uWorldUv; uniform vec2 uvScale,uFlow; uniform vec3 uSky,uHorizon,uSunDir,uSunCol,uLight,fogColor,uDeep,uShallow,uGlow; varying vec2 vUv; varying vec3 vW;
+    vec3 nrm(vec2 uv){ return texture2D(tN,uv).xyz*2.0-1.0; }
     void main(){ vec2 uv=mix(vUv,vW.xz,uWorldUv)*uvScale;
-      vec3 a=texture2D(tN,uv+uTime*uFlow).xyz*2.0-1.0; vec3 b=texture2D(tN,uv*1.9+vec2(0.37,0.11)+uTime*uFlow*1.7+vec2(uTime*0.02,0.0)).xyz*2.0-1.0;
-      vec3 Vd=normalize(cameraPosition-vW); float gz=mix(0.3,1.0,smoothstep(0.03,0.45,Vd.y)); vec3 N=normalize(vec3((a.x+b.x)*uBump*gz,1.0,(a.y+b.y)*uBump*gz));
-      float fr=pow(1.0-max(dot(N,Vd),0.0),4.0)*0.62+0.04; vec3 R=reflect(-Vd,N);
-      vec3 sky=mix(mix(uHorizon,uSky,pow(max(R.y,0.0),0.5)),uShallow*uLight,0.3); float spec=pow(max(dot(R,uSunDir),0.0),160.0);
-      float m=clamp((a.x+b.y)*0.55*gz+0.42,0.0,1.0); vec3 base=mix(uDeep,uShallow,m)*uLight;
-      float caust=smoothstep(0.55,0.95,abs(a.x*b.y)*6.0); base+=uShallow*caust*0.16*gz*uLight;
-      vec3 c=mix(base,sky,fr)+uSunCol*spec*2.5+uGlow*uGlowAmt*(0.6+0.4*m);
-      float e=min(vUv.x,1.0-vUv.x); float foam=smoothstep(uFoam,0.0,e+a.x*0.02)*step(0.0001,uFoam); c=mix(c,vec3(1.0)*uLight,foam*0.75);
+      // three layers of ripples moving different ways: big slow swells, medium waves, fine chop
+      vec3 a=nrm(uv+uTime*uFlow); vec3 b=nrm(uv*1.9+vec2(0.37,0.11)+uTime*uFlow*1.7+vec2(uTime*0.02,0.0)); vec3 f=nrm(uv*4.3+vec2(0.71,0.29)-uTime*uFlow.yx*2.3+vec2(0.0,uTime*0.05));
+      vec3 Vd=normalize(cameraPosition-vW); float dist=length(cameraPosition-vW);
+      float gz=mix(0.3,1.0,smoothstep(0.03,0.45,Vd.y)); float far=1.0-smoothstep(25.0,140.0,dist);
+      vec2 slope=((a.xy+b.xy)*uBump+f.xy*uBump*0.25*far)*gz; vec3 N=normalize(vec3(slope.x,1.0,slope.y));
+      // Fresnel: looking straight down you see into the water; at a low angle it is a mirror
+      float fr=0.02+0.98*pow(1.0-max(dot(N,Vd),0.0),5.0); fr=clamp(0.12+fr*1.3,0.0,1.0);
+      vec3 R=reflect(-Vd,N);
+      vec3 sky=mix(uHorizon,uSky,pow(max(R.y,0.0),0.5));
+      // the real mirror picture of the city where there is one, wobbled by the ripples
+      float useR=uReflOn*(1.0-step(0.35,abs(vW.y-uReflY)));
+      if(useR>0.5){ vec4 rc=uTexMat*vec4(vW,1.0); vec2 ruv=rc.xy/rc.w+N.xz*0.045*gz; vec3 rl=texture2D(tRefl,clamp(ruv,0.002,0.998)).rgb; sky=mix(sky,rl,0.92); }
+      float spec=pow(max(dot(R,uSunDir),0.0),600.0)*2.5+pow(max(dot(R,uSunDir),0.0),80.0)*0.25;
+      // colour of the water itself: deep blue-green, lighter where waves face the light
+      float m=clamp((a.x+b.y)*0.55*gz+0.42,0.0,1.0); vec3 base=mix(uDeep,uShallow,m*0.7)*uLight;
+      float sss=pow(max(dot(-Vd,uSunDir),0.0)*0.5+0.5,3.0)*max(slope.x+slope.y,0.0)*1.5; base+=uShallow*sss*0.12*uLight;
+      float caust=smoothstep(0.55,0.95,abs(a.x*b.y)*6.0); base+=uShallow*caust*0.12*gz*uLight*(1.0-fr);
+      vec3 c=mix(base,sky*(0.85+0.15*uLight),fr)+uSunCol*spec*1.8+uGlow*uGlowAmt*(0.6+0.4*m);
+      float e=min(vUv.x,1.0-vUv.x); float foam=smoothstep(uFoam,0.0,e+a.x*0.02+f.y*0.015)*step(0.0001,uFoam); float fn=texture2D(tN,uv*3.0+uTime*0.05).z; c=mix(c,vec3(0.95)*uLight,foam*(0.45+0.4*fn));
       ${FOG} gl_FragColor=vec4(c,1.0); }`,
   });
 }

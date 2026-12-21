@@ -1,0 +1,344 @@
+// The sky train: an elevated loop on pillars. Two stations on the plaza circle (west and
+// east) and one a little way out, at the park end of the boulevard. The train runs all
+// the time and stops at every station; a glass lift at each station takes the child up
+// to the platform. Monsters ride along in the seats. Later the line will reach new parts
+// of the world.
+import * as THREE from 'three';
+// @ts-ignore preview code is plain JS
+import { makeMonster, poseMonster } from './v2/actors.js';
+import type { R } from '../engine/physics';
+
+export const TRACK_Y = 7.2;                // top of the beam
+const FLOOR = 0.45;                          // the car's floor above the beam
+const CAR_LEN = 9, CAR_W = 2.7, CAR_H = 3.0, GAP = 0.8, NCARS = 2;
+const VMAX = 14, ACC = 2.6, DWELL = 7;
+const PLAT_OFF = CAR_W / 2 + 0.15 + 1.25;   // platform centre, from the track centre
+const LIFT_OFF = CAR_W / 2 + 0.15 + 2.5 + 1.0;
+
+export interface Station { name: string; s: number; p: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; lift: THREE.Vector3; cabin: THREE.Mesh; top: number }
+interface Rider { m: any; car: number; seat: number; ph: number }
+
+/** The loop, in travel order: down the east side of the boulevard, round the park, back up, round the plaza. */
+function loopPoints() {
+  const P: [number, number][] = [[2.4, 40], [2.4, 70], [2.4, 88], [6.5, 99], [7.5, 108], [3.6, 115.5], [-3.6, 115.5], [-7.5, 108], [-6.5, 99], [-2.4, 88], [-2.4, 70], [-2.4, 40]];
+  for (const a of [110, 150, 180, 225, 270, 315, 360, 390, 430]) { const r = (a * Math.PI) / 180; P.push([Math.cos(r) * 25, Math.sin(r) * 25]); }
+  return P.map(([x, z]) => new THREE.Vector3(x, TRACK_Y, z));
+}
+
+function label(text: string) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#23305a'; x.beginPath(); x.roundRect(4, 4, 504, 120, 30); x.fill();
+  x.fillStyle = '#ffc928'; x.beginPath(); x.arc(64, 64, 34, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#23305a'; x.font = '700 44px Fredoka, system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🚝', 64, 66);
+  x.fillStyle = '#fff'; x.font = '700 58px Fredoka, system-ui'; x.fillText(text, 300, 68);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+export class Train {
+  readonly group = new THREE.Group();
+  readonly stations: Station[] = [];
+  readonly cars: THREE.Group[] = [];
+  /** seat spots in car space: x, y (seat surface), z, and facing (0 = forward) */
+  readonly seats: [number, number, number][] = [];
+  private riders: Rider[] = [];
+  private len = 0;
+  private samples: { p: THREE.Vector3; h: number }[] = [];
+  private step = 0.5;
+  /** where the front of the train is along the loop (metres) */
+  s = 0;
+  speed = 0;
+  /** stopped at this station (doors open when doors = 1) */
+  at: Station | null = null;
+  doors = 0;
+  /** keep the doors open (the child is getting on or off) */
+  hold = false;
+  private dwell = 0;
+  private next = 0;
+  private doorPanels: { m: THREE.Mesh; dir: number; side: number }[][] = [];
+  private t = 0;
+
+  constructor(scene: THREE.Scene, RAPIER: R, world: InstanceType<R['World']>) {
+    scene.add(this.group);
+    const curve = new THREE.CatmullRomCurve3(loopPoints(), true, 'centripetal');
+    this.len = curve.getLength();
+    const n = Math.ceil(this.len / this.step);
+    this.step = this.len / n;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, p = curve.getPointAt(u % 1), tg = curve.getTangentAt(u % 1);
+      this.samples.push({ p, h: Math.atan2(tg.x, tg.z) });
+    }
+    this.buildTrack(RAPIER, world);
+    // stations: two on the plaza circle, one out at the park
+    this.addStation('Plaza West', new THREE.Vector3(-23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
+    this.addStation('Plaza East', new THREE.Vector3(23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
+    this.addStation('Park', new THREE.Vector3(0, 0, 115.5), new THREE.Vector3(0, 0, 106), RAPIER, world);
+    this.stations.sort((a, b) => a.s - b.s);
+    for (let k = 0; k < NCARS; k++) this.cars.push(this.buildCar(k));
+    this.addRiders();
+    // start stopped at the first plaza station
+    const st = this.stations.find((x) => x.name === 'Plaza West')!;
+    this.s = st.s; this.at = st; this.doors = 1; this.dwell = 4; this.next = (this.stations.indexOf(st) + 1) % this.stations.length;
+    this.place();
+  }
+
+  // ---------- the loop ----------
+  private wrap(s: number) { return ((s % this.len) + this.len) % this.len; }
+  /** A point and heading on the loop. */
+  at_(s: number, out = new THREE.Vector3()) {
+    const f = this.wrap(s) / this.step, i = Math.floor(f), u = f - i;
+    const a = this.samples[i], b = this.samples[Math.min(this.samples.length - 1, i + 1)];
+    out.lerpVectors(a.p, b.p, u);
+    let dh = b.h - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    return { p: out, h: a.h + dh * u };
+  }
+  private nearestS(x: number, z: number) {
+    let best = 0, bd = Infinity;
+    this.samples.forEach((q, i) => { const d = (q.p.x - x) ** 2 + (q.p.z - z) ** 2; if (d < bd) { bd = d; best = i * this.step; } });
+    return best;
+  }
+
+  private buildTrack(RAPIER: R, world: InstanceType<R['World']>) {
+    const beamM = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.6 });
+    const trimM = new THREE.MeshStandardMaterial({ color: 0x3d8bff, roughness: 0.45 });
+    // the beam: a box tube along the loop, with a blue stripe on each side
+    const tube = (w: number, y0: number, y1: number, m: THREE.Material) => {
+      const pos: number[] = [], idx: number[] = [];
+      const n = this.samples.length;
+      for (const q of this.samples) {
+        const rx = Math.cos(q.h), rz = -Math.sin(q.h);
+        for (const [sx, y] of [[-1, y0], [1, y0], [1, y1], [-1, y1]] as const) pos.push(q.p.x + rx * sx * w, y, q.p.z + rz * sx * w);
+      }
+      for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) {
+        const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = a + 4, d = b + 4;
+        idx.push(a, c, b, b, c, d);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m2 = new THREE.Mesh(g, m); m2.castShadow = true; m2.receiveShadow = true; this.group.add(m2);
+    };
+    tube(0.55, TRACK_Y - 0.95, TRACK_Y, beamM);
+    tube(0.57, TRACK_Y - 0.55, TRACK_Y - 0.35, trimM);
+    // pillars, but never in a road
+    const onRoad = (x: number, z: number) => (Math.abs(x) < 6.5 && z < -20) || (Math.abs(z) < 6.5 && Math.abs(x) > 20) || (z < 0 && Math.hypot(x, z) < 23.5);
+    const colG = new THREE.CylinderGeometry(0.42, 0.55, 1, 16), capG = new THREE.BoxGeometry(1.5, 0.5, 1.5);
+    for (let s = 0; s < this.len; s += 13) {
+      const { p, h } = this.at_(s);
+      if (onRoad(p.x, p.z)) continue;
+      const col = new THREE.Mesh(colG, beamM); col.scale.y = TRACK_Y - 0.9; col.position.set(p.x, (TRACK_Y - 0.9) / 2, p.z); col.castShadow = true; this.group.add(col);
+      const cap = new THREE.Mesh(capG, trimM); cap.position.set(p.x, TRACK_Y - 1.05, p.z); cap.rotation.y = h; this.group.add(cap);
+      world.createCollider(RAPIER.ColliderDesc.cylinder((TRACK_Y - 0.9) / 2, 0.5).setTranslation(p.x, (TRACK_Y - 0.9) / 2, p.z));
+    }
+  }
+
+  private addStation(name: string, near: THREE.Vector3, inside: THREE.Vector3, RAPIER: R, world: InstanceType<R['World']>) {
+    const s = this.nearestS(near.x, near.z);
+    const { p, h } = this.at_(s, new THREE.Vector3());
+    const t = new THREE.Vector3(Math.sin(h), 0, Math.cos(h));
+    const n = new THREE.Vector3(t.z, 0, -t.x);
+    if (n.dot(inside.clone().sub(p)) < 0) n.multiplyScalar(-1);
+    const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(n.x, n.z); this.group.add(g);
+    // in g: +z points away from the track (toward the lift), x runs along the track
+    const top = TRACK_Y + FLOOR;
+    const deckM = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.7 });
+    const edgeM = new THREE.MeshStandardMaterial({ color: 0xffc928, roughness: 0.5 });
+    const roofM = new THREE.MeshStandardMaterial({ color: 0xff7aa8, roughness: 0.5 });
+    const canopyM = new THREE.MeshStandardMaterial({ color: 0xff9ec4, roughness: 0.3, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+    const glassM = new THREE.MeshPhysicalMaterial({ color: 0xbfeaff, roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const box = (w: number, hh: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+    const pz = PLAT_OFF;
+    box(11, 0.4, 2.5, deckM, 0, top - 0.2, pz);
+    box(11, 0.06, 0.3, edgeM, 0, top + 0.01, pz - 1.1);           // the yellow line by the edge
+    box(11, 0.06, 0.05, roofM, 0, top + 1.0, pz + 1.22);             // a rail at the back
+    box(11, 1.0, 0.04, glassM, 0, top + 0.5, pz + 1.22);
+    for (const x of [-5.3, 5.3]) box(0.12, 3.2, 0.12, deckM, x, top + 1.6, pz + 1.0);
+    box(11.6, 0.12, 3.0, canopyM, 0, top + 3.25, pz - 0.1).castShadow = false;
+    box(0.5, top - 0.4, 0.5, deckM, -4, (top - 0.4) / 2, pz + 0.6);
+    box(0.5, top - 0.4, 0.5, deckM, 4, (top - 0.4) / 2, pz + 0.6);
+    // the name, on both faces of a sign under the roof
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: label(name), side: THREE.DoubleSide }));
+    sign.position.set(0, top + 2.7, pz - 0.4); g.add(sign);
+    // the glass lift: a tube from the ground, with a cabin floor that rides up and down
+    const lz = LIFT_OFF;
+    const tubeM = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, top + 2.6, 28, 1, true, 0.5, Math.PI * 2 - 1.0), glassM);
+    tubeM.position.set(0, (top + 2.6) / 2, lz); tubeM.rotation.y = Math.PI; g.add(tubeM);
+    const ring = (y: number) => { const r = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 8, 32), edgeM); r.rotation.x = Math.PI / 2; r.position.set(0, y, lz); g.add(r); };
+    ring(0.05); ring(top); ring(top + 2.6);
+    const lidM = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.2, 28), roofM); lidM.position.set(0, top + 2.7, lz); g.add(lidM);
+    box(1.3, 0.4, 1.4, deckM, 0, top - 0.2, (pz + lz) / 2 + 0.45); // a little bridge from the lift to the platform
+    const cabin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.12, 28), edgeM); cabin.position.set(0, 0.08, lz); g.add(cabin);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshBasicMaterial({ map: label(name), side: THREE.DoubleSide }));
+    ground.position.set(0, 3.4, lz + 1.05); g.add(ground);
+    g.updateMatrixWorld(true);
+    const lift = new THREE.Vector3(0, 0, lz).applyMatrix4(g.matrixWorld); lift.y = 0;
+    // the lift's glass is solid from outside (its door faces away from the track)
+    const back = new THREE.Vector3(0, 0, lz - 0.9).applyMatrix4(g.matrixWorld);
+    world.createCollider(RAPIER.ColliderDesc.cylinder(1.3, 0.3).setTranslation(back.x, 1.3, back.z));
+    for (const x of [-4, 4]) { const q = new THREE.Vector3(x, 0, pz + 0.6).applyMatrix4(g.matrixWorld); world.createCollider(RAPIER.ColliderDesc.cylinder(top / 2, 0.3).setTranslation(q.x, top / 2, q.z)); }
+    this.stations.push({ name, s, p: p.clone(), n, t, lift, cabin, top });
+  }
+
+  // ---------- the cars ----------
+  private buildCar(k: number) {
+    const g = new THREE.Group(); this.group.add(g);
+    const bodyM = new THREE.MeshPhysicalMaterial({ color: k ? 0x7fd8ff : 0xff9ecb, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+    const whiteM = new THREE.MeshStandardMaterial({ color: 0xfffbef, roughness: 0.5 });
+    const floorM = new THREE.MeshStandardMaterial({ color: 0x8a7fd0, roughness: 0.8 });
+    const seatM = new THREE.MeshStandardMaterial({ color: 0xffc928, roughness: 0.6 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0xcff0ff, roughness: 0.15, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.15 });
+    const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
+    const L = CAR_LEN, W = CAR_W, H = CAR_H, f = FLOOR;
+    // the skirt that hugs the beam, the floor, the roof
+    box(W - 0.2, 0.5, L - 0.6, bodyM, 0, 0.05, 0);
+    box(1.2, 0.7, L - 1.0, bodyM, 0, -0.35, 0);
+    box(W, 0.1, L, floorM, 0, f, 0);
+    // a glass dome roof, so you can see the sky and the buildings going by (and the camera can see in)
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(W / 2, W / 2, L, 24, 1, false, Math.PI / 2, Math.PI), glassM);
+    roof.rotation.x = Math.PI / 2; roof.scale.set(1, 1, 0.42); roof.position.set(0, f + H - 0.55, 0); g.add(roof);
+    for (let z = -L / 2 + 0.1; z <= L / 2; z += L / 6) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(W / 2, 0.06, 6, 20, Math.PI), whiteM);
+      rib.scale.set(1, 0.42, 1); rib.position.set(0, f + H - 0.55, z); g.add(rib);
+    }
+    // sides: a low panel, a window band, posts; a doorway in the middle of each side
+    for (const sd of [-1, 1]) {
+      const x = sd * (W / 2 - 0.05);
+      for (const [z0, z1] of [[-L / 2, -0.8], [0.8, L / 2]]) {
+        const zl = z1 - z0, zm = (z0 + z1) / 2;
+        box(0.1, 0.95, zl, bodyM, x, f + 0.5, zm);
+        box(0.08, 1.45, zl, glassM, x, f + 1.7, zm);
+        box(0.12, 0.3, zl, bodyM, x, f + 2.55, zm);
+        for (let zz = z0 + 0.06; zz <= z1; zz += zl / 3) box(0.14, 1.5, 0.12, whiteM, x, f + 1.7, zz);
+      }
+      box(0.12, 0.3, 1.6, bodyM, x, f + 2.55, 0); // over the door
+    }
+    // the two ends: the front one is a big round nose on the first car
+    for (const e of [-1, 1]) {
+      box(W, 0.95, 0.1, bodyM, 0, f + 0.5, e * (L / 2 - 0.05));
+      box(W - 0.1, 1.45, 0.08, glassM, 0, f + 1.7, e * (L / 2 - 0.05));
+      box(W, 0.3, 0.12, bodyM, 0, f + 2.55, e * (L / 2 - 0.05));
+    }
+    if (k === 0) {
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), bodyM);
+      nose.scale.set(W / 2, 1.3, 1.3); nose.rotation.x = Math.PI / 2; nose.position.set(0, f + 1.0, L / 2); g.add(nose);
+      const eyeM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }), pupM = new THREE.MeshStandardMaterial({ color: 0x1b1b2f, roughness: 0.2 });
+      for (const sx of [-0.55, 0.55]) {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), eyeM); e.position.set(sx, f + 1.65, L / 2 + 0.75); g.add(e);
+        const pp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), pupM); pp.position.set(sx, f + 1.65, L / 2 + 1.03); g.add(pp);
+      }
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 24, Math.PI), pupM); smile.rotation.z = Math.PI; smile.position.set(0, f + 1.0, L / 2 + 1.08); g.add(smile);
+    }
+    // forward-facing seats in pairs on each side of the aisle, two rows either side of the doors
+    for (const z of [-3.1, -1.75, 1.75, 3.1]) for (const sx of [-0.72, 0.72]) {
+      box(0.95, 0.12, 0.6, seatM, sx, f + 0.45, z);
+      box(0.95, 0.7, 0.12, seatM, sx, f + 0.8, z - 0.3);
+      box(0.12, 0.45, 0.5, whiteM, sx, f + 0.22, z);
+      if (k === 0) this.seats.push([sx, f + 0.52, z]);
+    }
+    // grab poles by the doors, glowing lights in the roof
+    for (const z of [-0.9, 0.9]) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, H - 0.6, 8), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.8, roughness: 0.25 })); pl.position.set(0, f + (H - 0.6) / 2, z); g.add(pl); }
+    // sliding doors: two panels each side
+    const panels: { m: THREE.Mesh; dir: number; side: number }[] = [];
+    for (const sd of [-1, 1]) for (const dir of [-1, 1]) {
+      const d = box(0.07, 2.4, 0.8, glassM, sd * (W / 2 - 0.02), f + 1.25, dir * 0.4);
+      const frame = box(0.09, 2.4, 0.08, whiteM, 0, 0, dir * 0.38, d); frame.position.set(0, 0, dir * 0.38);
+      panels.push({ m: d, dir, side: sd });
+    }
+    this.doorPanels.push(panels);
+    return g;
+  }
+
+  private addRiders() {
+    const cols = [0xff7a59, 0xb388ff, 0x9be15d, 0xffc44d, 0x5ce1e6, 0xff8fab, 0xa3e635];
+    const shapes = ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], tops = ['horns', 'antenna', 'ears', 'tuft', 'fin', 'spikes', 'floppy', 'stalks'];
+    // car 0 keeps a free seat by each door for the child; car 1 is fuller
+    const spots: [number, number][] = [[0, 0], [0, 5], [0, 6], [1, 0], [1, 3], [1, 4], [1, 7]];
+    spots.forEach(([car, seat], i) => {
+      const m = makeMonster({ color: cols[i % cols.length], shape: shapes[i % 6], eyes: 1 + (i % 3), top: tops[(i * 3 + 1) % 8], size: 0.62 });
+      this.group.add(m.g);
+      this.riders.push({ m, car, seat, ph: i * 1.7 });
+    });
+  }
+
+  /** A seat (0-7) in a car, in the world: position of the seat surface and the way it faces. */
+  seatWorld(car: number, seat: number, out = new THREE.Vector3()) {
+    const [x, y, z] = this.seats[seat];
+    const g = this.cars[car];
+    out.set(x, y, z).applyMatrix4(g.matrixWorld);
+    return { p: out, facing: g.rotation.y };
+  }
+  /** The seat the child takes: the free one nearest the platform side door. */
+  kidSeat(st: Station) {
+    const g = this.cars[0], right = new THREE.Vector3(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y));
+    return st.n.dot(right) > 0 ? 3 : 2; // seats 2/3 are the row just behind the door (left / right)
+  }
+  /** Points for walking in: on the platform by the door, just inside the door. */
+  doorSpots(st: Station) {
+    const g = this.cars[0], c = g.position;
+    const top = st.top;
+    const out = new THREE.Vector3(c.x, top, c.z).addScaledVector(st.n, PLAT_OFF - 0.55);
+    const inn = new THREE.Vector3(c.x, top, c.z).addScaledVector(st.n, 0.1);
+    return { out, inn };
+  }
+  /** Lift points: at the bottom outside its door, inside at the bottom, at the top, and on the platform. */
+  liftSpots(st: Station) {
+    const L = st.lift, n = st.n;
+    return {
+      front: L.clone().addScaledVector(n, 1.7),
+      inside: L.clone(),
+      top: new THREE.Vector3(L.x, st.top, L.z),
+      deck: new THREE.Vector3(L.x, st.top, L.z).addScaledVector(n, -(LIFT_OFF - PLAT_OFF) - 0.2),
+    };
+  }
+  /** Raise or lower a lift's cabin floor (feet height). */
+  setCabin(st: Station, y: number) { st.cabin.position.y = y + 0.02 - 0.06; }
+
+  get running() { return !this.at; }
+
+  /** Each frame: drive the train along the loop, stop at stations, open the doors, pose the riders. */
+  update(dt: number) {
+    this.t += dt;
+    if (this.at) {
+      this.dwell -= dt;
+      const closing = this.dwell <= 1.2 && !this.hold;
+      this.doors = Math.max(0, Math.min(1, this.doors + (closing ? -dt : dt) / 0.9));
+      if (this.dwell <= 0 && !this.hold && this.doors === 0) this.at = null; // `next` already points past this station
+      if (this.hold) this.dwell = Math.max(this.dwell, 2);
+    } else {
+      const st = this.stations[this.next];
+      const d = this.wrap(st.s - this.s);
+      const want = Math.min(VMAX, Math.sqrt(2 * ACC * Math.max(0, d)) + 0.4);
+      this.speed = Math.min(want, this.speed + ACC * dt);
+      const move = Math.min(d, this.speed * dt);
+      this.s = this.wrap(this.s + move);
+      if (d - move < 0.02) { this.s = st.s; this.speed = 0; this.at = st; this.dwell = DWELL; this.next = (this.next + 1) % this.stations.length; }
+    }
+    this.place();
+  }
+
+  private place() {
+    // car 0's middle sits at s; car 1 follows behind
+    for (let k = 0; k < NCARS; k++) {
+      const sc = this.s - k * (CAR_LEN + GAP);
+      const a = this.at_(sc - CAR_LEN * 0.4), b = this.at_(sc + CAR_LEN * 0.4);
+      const g = this.cars[k];
+      g.position.copy(a.p).lerp(b.p, 0.5);
+      g.rotation.y = Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z);
+      g.updateMatrixWorld(true);
+      // doors: open only on the platform side
+      const right = new THREE.Vector3(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y));
+      const side = this.at ? Math.sign(this.at.n.dot(right)) : 0;
+      for (const d of this.doorPanels[k]) d.m.position.z = d.dir * (0.4 + (d.side === side ? this.doors * 0.78 : 0));
+    }
+    for (const r of this.riders) {
+      const { p, facing } = this.seatWorld(r.car, r.seat, new THREE.Vector3());
+      r.m.g.position.set(p.x, p.y - 0.28, p.z);
+      // look out of the window now and then, wave when the doors open
+      const look = Math.sin(this.t * 0.3 + r.ph) * 1.1;
+      r.m.g.rotation.y = facing + look * 0.35;
+      poseMonster(r.m, this.t + r.ph * 10, { emo: this.at && this.doors > 0.5 ? 'happy' : Math.sin(this.t * 0.2 + r.ph) > 0.6 ? 'wow' : 'happy', waveR: this.at && this.doors > 0.5 ? Math.max(0, Math.sin(this.t * 3 + r.ph)) : 0 });
+    }
+  }
+
+  /** The middle of the first car and the way the train is going (for the camera while riding). */
+  view() { const g = this.cars[0]; return { p: g.position, h: g.rotation.y }; }
+}

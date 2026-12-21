@@ -85,7 +85,7 @@ export function buildWorld(scene) {
   const stoneM = mat(0xd9d4cc, { map: rep(T.stone, 1, 1), bumpMap: T.stoneBump, bumpScale: 1, roughness: 0.85, side: THREE.DoubleSide });
   for (const s of [-1, 1]) mesh(bankGeo(s, -260, 900), stoneM, scene);
   const rpts = RIVER.slice(); { const a = RIVER[RIVER.length - 2], b = RIVER[RIVER.length - 1]; for (let k = 1; k <= 60; k++) rpts.push([b[0] + (b[0] - a[0]) * k * 2.5, b[1] + (b[1] - a[1]) * k * 2.5]); }
-  S.riverMat = waterMat({ uvScale: [3.4, 1.7], flow: [0, -0.09], bump: 0.4, foam: 0.07, deep: 0x0f6aa8, shallow: 0x3fc0dc });
+  S.riverMat = waterMat({ uvScale: [1.5, 0.75], flow: [0, -0.05], bump: 0.26, foam: 0.07, deep: 0x0f6aa8, shallow: 0x3fc0dc });
   const river = new THREE.Mesh(ribbon(rpts, RIVER_W + 5, { y: -1.25, uv: 14 }), S.riverMat); scene.add(river);
   // parapets along the banks, broken where streets cross
   const nearStreet = (x, z) => { if (Math.abs(x) > 232 || Math.abs(z) > 232) return false; for (let k = -5; k <= 5; k++) if (Math.abs(x - k * 44) < hw(k) + 2.5 || Math.abs(z - k * 44) < hw(k) + 2.5) return true; return false; };

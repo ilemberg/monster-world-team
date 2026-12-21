@@ -67,16 +67,18 @@ export function buildLife(scene, S, R, C) {
   // ---------- birds ----------
   const wingG = new THREE.BufferGeometry(); wingG.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0.72, 0, 0.02, 0.45, 0, -0.2, 0, 0, 0.18, 0.45, 0, -0.2, 0, 0, -0.2], 3)); wingG.computeVertexNormals();
   const birdBody = new THREE.SphereGeometry(1, 10, 8); birdBody.scale(0.13, 0.12, 0.34);
-  const NB = 96, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
+  const NB = 108, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
   const bm = mat(0xffffff, { roughness: 0.7, side: THREE.DoubleSide });
   const bBody = new THREE.InstancedMesh(birdBody, bm, NB), bWL = new THREE.InstancedMesh(wingG, bm, NB), bWR = new THREE.InstancedMesh(wingG, bm, NB);
   for (const im of [bBody, bWL, bWR]) { im.frustumCulled = false; im.castShadow = true; scene.add(im); for (let i = 0; i < NB; i++) im.setColorAt(i, bc.set(BC[i % BC.length])); }
   const flocks = [
     { n: 30, c: t => [Math.cos(t * 0.2) * 62, 34 + Math.sin(t * 0.33) * 9, Math.sin(t * 0.2) * 48 - 10] },
     { n: 22, c: t => [-110 + Math.cos(-t * 0.24 + 2) * 55, 70 + Math.sin(t * 0.3) * 14, -110 + Math.sin(-t * 0.24 + 2) * 50] },
-    { n: 14, c: t => [Math.cos(t * 0.3 + 1) * 15, 13.5 + Math.sin(t * 0.5) * 2.2, Math.sin(t * 0.3 + 1) * 15 - 8] },
+    { n: 14, c: t => [Math.cos(t * 0.3 + 1) * 15, 7.5 + Math.sin(t * 0.5) * 2.2, Math.sin(t * 0.3 + 1) * 15 - 8] },
     { n: 16, c: t => [64 + Math.sin(t * 0.21) * 12, 9 + Math.sin(t * 0.4) * 3, Math.cos(t * 0.21) * 120] },
     { n: 14, c: t => [Math.sin(t * 0.25) * 24, 12 + Math.sin(t * 0.45) * 2.5, 96 + Math.cos(t * 0.25) * 16] },
+    // GAME: a little flock that keeps near the child, swooping down past them and back up
+    { n: 12, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 2.4 + 2.8 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
   ];
   L.flocks = flocks;
   const bseed = Array.from({ length: NB }, () => [R(), R(), R(), R(), R()]);
@@ -140,9 +142,10 @@ export function buildLife(scene, S, R, C) {
     }
     L.hero.visible = L.heroS >= 0; if (L.heroS >= 0) { const p = L.heroAt(L.heroS); L.hero.position.set(p[0], p[1], p[2]); L.hero.rotation.y = p[3]; for (const c of L.cars) if (c.path === routes[0] && Math.abs(c.g.position.z) < 6 && c.g.position.x < 0 && Math.abs(c.g.position.x - p[0]) < 60) c.g.position.y = -50; }
     { const a = wt * 0.035 + 2.2; L.blimp.position.set(Math.cos(a) * 150 - 30, 96 + Math.sin(wt * 0.3) * 2, Math.sin(a) * 120 - 40); L.blimp.rotation.y = -a + PI; L.blimp.rotation.z = Math.sin(wt * 0.4) * 0.03; }
+    if (L.player) { if (!L.home) L.home = { x: L.player.x, y: L.player.y, z: L.player.z }; const e = Math.min(1, dtw * 0.6), h = L.home; if (Math.hypot(L.player.x - h.x, L.player.z - h.z) > 120) { h.x = L.player.x; h.z = L.player.z; } h.x += (L.player.x - h.x) * e; h.y += (Math.min(1, Math.max(0, L.player.y)) - h.y) * e; h.z += (L.player.z - h.z) * e; }
     let k = 0; const day = night < 0.7;
     for (const f of flocks) for (let i = 0; i < f.n; i++, k++) {
-      const s = bseed[k], t = wt + s[0] * 5.5 - i * 0.07, a = f.c(t), b = f.c(t + 0.1), spread = f.n > 20 ? 7 : 3.2;
+      const s = bseed[k], t = wt + s[0] * 5.5 - i * 0.07, a = f.c(t), b = f.c(t + 0.1), spread = f.near ? 2.2 : f.n > 20 ? 7 : 3.2;
       const x = a[0] + (s[1] - 0.5) * spread * 2 + Math.sin(wt * 0.7 + s[4] * 9) * 1.2, y = a[1] + (s[2] - 0.5) * spread * 0.8 + Math.sin(wt * 0.9 + s[3] * 9) * 0.6, z = a[2] + (s[3] - 0.5) * spread * 2;
       const ry = Math.atan2(b[0] - a[0], b[2] - a[2]), cyc = (wt * 0.35 + s[4]) % 1, flap = cyc < 0.7 ? Math.sin(wt * (11 + s[1] * 4) + s[2] * 9) * 0.75 : 0.12, sc = day ? 1 : 0.0001, pitch = -(b[1] - a[1]) * 1.2;
       setI(bBody, k, x, y, z, ry, pitch, 0, sc); setI(bWR, k, x, y, z, ry, pitch, flap, sc); setI(bWL, k, x, y, z, ry, pitch, -flap, sc, -1);
