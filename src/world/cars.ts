@@ -24,7 +24,7 @@ export interface Car {
 }
 
 const HALF = { x: 0.98, y: 0.5, z: 2.2 };
-const MAX_F = 16, MAX_BOOST = 24, MAX_R = 7;
+const MAX_F = 28, MAX_BOOST = 42, MAX_R = 8;
 
 export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   const L = S.life;
@@ -202,7 +202,7 @@ export class Drive {
     this.steer += (a.moveX - this.steer) * Math.min(1, dt * 10);
     const target = thr > 0 ? thr * max : thr * MAX_R;
     const braking = Math.sign(target) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.3 && Math.abs(target) > 0.05;
-    const rate = braking ? 24 : Math.abs(target) < 0.05 ? 6 : Math.abs(target) > Math.abs(this.speed) ? 12 : 8;
+    const rate = braking ? 24 : Math.abs(target) < 0.05 ? 6 : Math.abs(target) > Math.abs(this.speed) ? 17 : 8;
     this.speed += Math.max(-rate * dt, Math.min(rate * dt, target - this.speed));
     // steering works from a crawl, and gets gentler at speed
     const sp = Math.abs(this.speed), turn = -this.steer * 1.7 * Math.min(1, sp / 2.5) * Math.sign(this.speed) / (1 + sp * 0.035);

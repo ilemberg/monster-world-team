@@ -260,10 +260,26 @@ export function buildSquare(scene, S, R, C) {
   const blob = new THREE.IcosahedronGeometry(1, 2); { const p = blob.attributes.position, Rn = rng(8); const seen = new Map(); for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join(); if (!seen.has(key)) seen.set(key, 1 + (Rn() - 0.5) * 0.22); const s = seen.get(key); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s); } blob.computeVertexNormals(); }
   const treeGeo = merge([tf(blob, 0, 4.0, 0, 0, 0, 0, 2.0, 1.7, 2.0), tf(blob, 1.2, 3.1, 0.5, 0, 1, 0, 1.3), tf(blob, -1.1, 3.3, -0.4, 0, 2, 0, 1.4), tf(blob, 0.2, 5.2, -0.3, 0, 3, 0, 1.2)]);
   const trunkGeo = taperTube([[0, 0, 0], [0.1, 1.4, 0], [-0.05, 2.8, 0.05], [0, 3.6, 0]], 0.38, 0.2, 8, 8);
-  const trees = leafC.map(() => []);
-  S.tree = (x, z, s, y = 0) => trees[(R() * (R() < 0.8 ? 3 : 5)) | 0].push({ x, y, z, s, ry: R() * 6.28 });
+  // many kinds of tree: round, cone, lollipop, umbrella, weeping and tall thin, in greens and now and then a bright monster colour
+  const cone = new THREE.ConeGeometry(1, 1.6, 10, 1);
+  const shapes = [
+    { leaf: treeGeo, trunk: trunkGeo },
+    { leaf: merge([tf(cone, 0, 2.6, 0, 0, 0, 0, 2.1, 1.7, 2.1), tf(cone, 0, 3.8, 0, 0, 0.5, 0, 1.65, 1.5, 1.65), tf(cone, 0, 4.9, 0, 0, 1, 0, 1.15, 1.4, 1.15)]), trunk: taperTube([[0, 0, 0], [0, 1.2, 0], [0, 2.4, 0]], 0.3, 0.18, 8, 4) },
+    { leaf: merge([tf(blob, 0, 5.6, 0, 0, 0, 0, 1.6)]), trunk: taperTube([[0, 0, 0], [0.05, 2, 0], [-0.05, 4, 0.05], [0, 5, 0]], 0.22, 0.14, 8, 8) },
+    { leaf: merge([tf(blob, 0, 4.4, 0, 0, 0, 0, 3.0, 0.75, 3.0), tf(blob, 1.6, 4.1, 0.8, 0, 1, 0, 1.6, 0.6, 1.6), tf(blob, -1.5, 4.2, -0.9, 0, 2, 0, 1.7, 0.6, 1.7)]), trunk: taperTube([[0, 0, 0], [0.3, 1.5, 0], [-0.2, 3, 0.1], [0, 4.1, 0]], 0.34, 0.2, 8, 8) },
+    { leaf: merge([tf(blob, 0, 4.4, 0, 0, 0, 0, 2.2, 1.5, 2.2), ...[0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6].map(a => tf(new THREE.CylinderGeometry(0.28, 0.08, 3, 5), Math.cos(a) * 1.9, 2.9, Math.sin(a) * 1.9, Math.cos(a) * 0.15, 0, -Math.sin(a) * 0.15))]), trunk: trunkGeo },
+    { leaf: merge([tf(blob, 0, 5.2, 0, 0, 0, 0, 1.15, 3.0, 1.15)]), trunk: taperTube([[0, 0, 0], [0, 1.5, 0], [0, 3, 0]], 0.26, 0.16, 8, 4) },
+  ];
+  const greens = [0x35b56b, 0x2aa59a, 0x6ad06f, 0x4f9e3a, 0x8bcf4a, 0x2f8f55], brights = [0xff8fc0, 0xffc24d, 0xff7a3d, 0xb07cff, 0xe94b5a, 0x5ce1e6];
+  const allC = [...greens, ...brights], leafMats = allC.map(c => mat(c, { roughness: 0.85, map: rep(T.fine, 3, 3) }));
+  const trees = new Map();
+  S.tree = (x, z, s, y = 0) => {
+    const shape = (R() * shapes.length) | 0, col = R() < 0.8 || shape === 1 || shape === 5 ? (R() * greens.length) | 0 : greens.length + ((R() * brights.length) | 0), key = shape * 100 + col;
+    if (!trees.has(key)) trees.set(key, []);
+    trees.get(key).push({ x, y, z, s: s * (0.85 + R() * 0.3), sy: 0.8 + R() * 0.45, ry: R() * 6.28 });
+  };
   for (const [x, z] of [[-33, 101], [-25, 112], [-34, 121], [-17, 125], [33, 101], [25, 112], [34, 121], [17, 125], [-21, 99], [21, 99]]) S.tree(x, z, rr(1, 1.5));
-  S.finishTrees = () => trees.forEach((list, i) => { if (list.length) scatter(scene, [[treeGeo, mat(leafC[i], { roughness: 0.85, map: rep(T.fine, 3, 3) })], [trunkGeo, trunkM]], list); });
+  S.finishTrees = () => trees.forEach((list, key) => { const sh = shapes[Math.floor(key / 100)]; scatter(scene, [[sh.leaf, leafMats[key % 100]], [sh.trunk, trunkM]], list); });
   const fc = [0xff6b9d, 0xfff06a, 0xffffff, 0xc59bff, 0xff9a4d, 0x7fd8ff];
   const flowers = instanced(G.sphLo, mat(0xffffff, { roughness: 0.7 }), 700, city);
   for (let i = 0; i < 700; i++) { const s = R() < 0.5 ? -1 : 1, x = s * rr(6, 39), z = rr(93.5, 127); flowers.setAt(i, x, 0.12, z, rr(0.07, 0.13), fc[(R() * 6) | 0]); }

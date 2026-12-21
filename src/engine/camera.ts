@@ -31,7 +31,7 @@ export class FollowCam {
     this.look.copy(start);
   }
 
-  private limits() { return this.indoor ? { p0: 0.6, p1: 1.3, z0: 0.45, z1: 1.6 } : { p0: 0.05, p1: 1.2, z0: 0.3, z1: 2.6 }; }
+  private limits() { return this.indoor ? { p0: 0.6, p1: 1.3, z0: 0.45, z1: 1.6 } : { p0: 0.05, p1: 1.45, z0: 0.3, z1: 40 }; }
 
   /** Turn and zoom by hand: dx, dy in radians, zoomSteps > 0 zooms out. */
   turn(dx: number, dy: number, zoomSteps: number) {
@@ -40,7 +40,7 @@ export class FollowCam {
     this.yaw -= dx;
     if (this.indoor) this.yaw = Math.max(-1.0, Math.min(1.0, this.yaw)); // keep looking in over the low front wall
     this.pitch = Math.max(L.p0, Math.min(L.p1, this.pitch + dy));
-    this.zoom = Math.max(L.z0, Math.min(L.z1, this.zoom * Math.pow(1.12, zoomSteps)));
+    this.zoom = Math.max(L.z0, Math.min(L.z1, this.zoom * Math.pow(this.zoom > 2.5 ? 1.2 : 1.12, zoomSteps)));
     if (dx || dy) this.manualT = 0;
   }
 
@@ -63,8 +63,10 @@ export class FollowCam {
   private want(target: THREE.Vector3, far: number) {
     const base = this.indoor ? 10.5 : 7.0 + far;
     const head = target.clone().add(new THREE.Vector3(0, this.indoor ? 0.9 : 1.4, 0));
-    const d = base * this.zoom, cp = Math.cos(this.pitch);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    // zoomed far out the camera rises over the world and looks down on it
+    const pitch = this.zoom > 3 ? Math.max(this.pitch, Math.min(1.4, 0.4 + (this.zoom - 3) * 0.035)) : this.pitch;
+    const d = base * this.zoom, cp = Math.cos(pitch);
+    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
     return { head, dir, len: d, pos: head.clone().addScaledVector(dir, d) };
   }
 

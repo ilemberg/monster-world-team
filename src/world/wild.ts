@@ -2,6 +2,7 @@
 // pine forests and rocks on the mountains, bouncy mushrooms, made-up monster animals to
 // pet and ride (and a big bird to fly), and plant monsters with surprises.
 import * as THREE from 'three';
+import { thin } from '../engine/thin';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { R } from '../engine/physics';
 import type { Sparkles } from '../fx/sparkles';
@@ -169,7 +170,7 @@ function makePlant(kind: PlantKind): PlantMon['parts'] & { root: THREE.Group } {
 }
 
 // ---------- flora: merged shapes drawn as instances ----------
-type Inst = { x: number; y: number; z: number; s: number; ry: number; c?: number };
+type Inst = { x: number; y: number; z: number; s: number; ry: number; c?: number; sy?: number };
 function leafGeo(len: number, wid: number, bend: number) {
   const g = new THREE.PlaneGeometry(wid, len, 2, 6); g.translate(0, len / 2, 0);
   const p = g.attributes.position;
@@ -226,7 +227,7 @@ export class Wild {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     for (const [geo, mat, tint] of parts) {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((o, i) => { m4.compose(p.set(o.x, o.y, o.z), q.setFromEuler(e.set(0, o.ry, 0)), s.setScalar(o.s)); im.setMatrixAt(i, m4); if (tint && o.c != null) im.setColorAt(i, c.set(o.c)); });
+      list.forEach((o, i) => { m4.compose(p.set(o.x, o.y, o.z), q.setFromEuler(e.set(0, o.ry, 0)), s.set(o.s, o.s * (o.sy ?? 1), o.s)); im.setMatrixAt(i, m4); if (tint && o.c != null) im.setColorAt(i, c.set(o.c)); });
       im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere();
       this.group.add(im);
     }
@@ -239,6 +240,16 @@ export class Wild {
     const trunk = mergeGeometries([new THREE.CylinderGeometry(0.55, 1.0, 13, 10).translate(0, 6.5, 0), ...[0, 1.6, 3.2, 4.8].map((a) => tilt(new THREE.ConeGeometry(0.45, 3, 6), 0.9, a, 0.9).translate(Math.sin(a) * 0.8, 0, Math.cos(a) * 0.8))]);
     const canopy = mergeGeometries([[0, 14, 0, 4.5], [3, 13, 1.5, 3.2], [-2.8, 13.2, -1.2, 3.4], [0.8, 12.6, -3, 3], [-1.2, 15.2, 2.2, 2.8]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 1).scale(1, 0.62, 1).translate(x, y, z)));
     const vines = mergeGeometries([[2.5, 0.5], [-2, 1.8], [0.5, -2.6], [-3, -1]].map(([x, z]) => new THREE.CylinderGeometry(0.05, 0.05, 6, 4).translate(x, 9.5, z)));
+    // jungle palms: a leaning ringed trunk and a crown of long drooping fronds, with coconuts
+    const palmT = mergeGeometries([0, 1, 2, 3, 4, 5].map((k) => new THREE.CylinderGeometry(0.32 - k * 0.02, 0.36 - k * 0.02, 1.85, 8).translate(0, 0.9 + k * 1.8, 0).rotateZ(k * 0.035)));
+    const palmL = mergeGeometries([0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6].map((a, k) => tilt(leafGeo(4.2 + (k % 3) * 0.6, 1.1, 0.55), -1.15 - (k % 2) * 0.2, a, 0).translate(0.38, 11.0, 0)));
+    const nuts = mergeGeometries([0, 2.1, 4.2].map((a) => new THREE.SphereGeometry(0.3, 8, 6).translate(0.38 + Math.cos(a) * 0.35, 10.6, Math.sin(a) * 0.35)));
+    // umbrella trees: a tall bare trunk that forks, then one wide flat canopy
+    const umbT = mergeGeometries([new THREE.CylinderGeometry(0.4, 0.7, 10, 9).translate(0, 5, 0), new THREE.CylinderGeometry(0.22, 0.34, 4.5, 7).rotateZ(0.6).translate(1.3, 11, 0), new THREE.CylinderGeometry(0.22, 0.34, 4.5, 7).rotateZ(-0.6).translate(-1.3, 11, 0)]);
+    const umbC = mergeGeometries([[0, 13.2, 0, 6.5], [3.5, 12.8, 2, 3.8], [-3.6, 12.9, -1.5, 4], [1, 13.6, -3.4, 3.6]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 1).scale(1, 0.28, 1).translate(x, y, z)));
+    // round bushy trees, smaller, in bright colours
+    const bushT = new THREE.CylinderGeometry(0.3, 0.5, 4.5, 8).translate(0, 2.25, 0);
+    const bushC = mergeGeometries([[0, 5.4, 0, 2.6], [1.6, 4.6, 0.6, 1.8], [-1.5, 4.8, -0.5, 1.9], [0.2, 6.8, -0.3, 1.6]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 1).translate(x, y, z)));
     // big-leaf plants, ferns, giant flowers
     const bigLeaf = mergeGeometries([new THREE.CylinderGeometry(0.08, 0.12, 1.2, 6).translate(0, 0.6, 0), ...[0, 1.05, 2.1, 3.15, 4.2, 5.25].map((a, k) => tilt(leafGeo(2.4 + (k % 2) * 0.5, 1.1, 0.35), -0.6 - (k % 2) * 0.25, a, 1.0))]);
     const fern = mergeGeometries([0, 0.9, 1.8, 2.7, 3.6, 4.5, 5.4].map((a, k) => tilt(leafGeo(1.3 + (k % 3) * 0.2, 0.45, 0.5), -0.95, a + k * 0.1, 0)));
@@ -256,6 +267,7 @@ export class Wild {
     const shCap = new THREE.SphereGeometry(1.9, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1).translate(0, 2.1, 0);
     const shDots = mergeGeometries([0, 1, 2, 3, 4, 5, 6].map((k) => new THREE.SphereGeometry(0.28, 8, 6).scale(1, 0.4, 1).translate(Math.cos(k * 0.9) * (k ? 1.2 : 0), 2.1 + (k ? 0.75 : 1.05), Math.sin(k * 0.9) * (k ? 1.2 : 0))));
 
+    const palms: Inst[] = [], umbs: Inst[] = [], bushes: Inst[] = [];
     const trees: Inst[] = [], leaves: Inst[] = [], ferns: Inst[] = [], flowers: Inst[] = [], pines: Inst[] = [], snowy: Inst[] = [], rocks: Inst[] = [], shrooms: Inst[] = [];
     const FLOWER = [0xff5ca8, 0xffc928, 0xb388ff, 0xff7a59, 0x7fd8ff, 0xffffff];
     const tries = 150000;
@@ -268,26 +280,38 @@ export class Wild {
       const o: Inst = { x, y, z, s: 1, ry: rnd() * 6.28 };
       if (jungle) {
         const r = rnd();
-        if (r < 0.05 && rd > 12 && trees.length < 3600) { o.s = rr(0.8, 1.7); o.y -= 0.3; o.c = pick([0x2f8f3f, 0x3a9e48, 0x27803a, 0x4aa84a]); trees.push(o); world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.9 * o.s).setTranslation(x, y + 4, z)); }
+        if (r < 0.05 && rd > 12 && trees.length + palms.length + umbs.length + bushes.length < 3600) {
+          // four kinds of jungle tree, each a little different in size, height and colour
+          const kind = rnd();
+          if (kind < 0.45) { o.s = rr(0.8, 1.7); o.sy = rr(0.8, 1.35); o.y -= 0.3; o.c = pick([0x2f8f3f, 0x3a9e48, 0x27803a, 0x4aa84a, 0x5fb83a, 0x1f7a4a]); trees.push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.9 * o.s).setTranslation(x, y + 4, z)).handle); }
+          else if (kind < 0.7) { o.s = rr(0.8, 1.3); o.sy = rr(0.85, 1.25); o.c = pick([0x3c9e3a, 0x58b84a, 0x7cc94a]); palms.push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.4 * o.s).setTranslation(x, y + 4, z)).handle); }
+          else if (kind < 0.85) { o.s = rr(0.8, 1.4); o.sy = rr(0.85, 1.2); o.c = pick([0x4a8f2f, 0x6aa53a, 0x2f7f55]); umbs.push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.65 * o.s).setTranslation(x, y + 4, z)).handle); }
+          else { o.s = rr(0.7, 1.3); o.sy = rr(0.85, 1.3); o.c = pick([0x3fae4a, 0x9fd65a, 0xff8fc0, 0xffb347, 0xc39bff, 0xff6b6b]); bushes.push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(2.2, 0.45 * o.s).setTranslation(x, y + 2.2, z)).handle); }
+        }
         else if (r < 0.13 && rd > 6 && leaves.length < 5200) { o.s = rr(0.9, 2.0); leaves.push(o); }
         else if (r < 0.24 && rd > 4 && ferns.length < 6000) { o.s = rr(0.8, 1.6); ferns.push(o); }
         else if (r < 0.27 && rd > 4 && flowers.length < 1600) { o.s = rr(0.9, 1.6); o.c = pick(FLOWER); flowers.push(o); }
         else if (r < 0.2715 && rd > 14 && shrooms.length < 90) { o.s = rr(0.9, 1.4); o.c = pick([0xff4d6d, 0xb388ff, 0xff7a59, 0x5ce1e6]); shrooms.push(o); }
       } else {
         const r = rnd();
-        if (r < 0.05 && rd > 10 && y < 150 && sl < 0.42 && pines.length + snowy.length < 2600) { o.s = rr(1.0, 2.2); (y > 60 ? snowy : pines).push(o); world.createCollider(RAPIER.ColliderDesc.cylinder(1.5 * o.s, 0.35 * o.s).setTranslation(x, y + 1.5 * o.s, z)); }
+        if (r < 0.05 && rd > 10 && y < 150 && sl < 0.42 && pines.length + snowy.length < 2600) { o.s = rr(1.0, 2.2); o.sy = rr(0.75, 1.5); o.c = pick([0x2a8a72, 0x237a5e, 0x3b9a6a, 0x2f7f4f, 0x4a9a5a]); (y > 60 ? snowy : pines).push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(1.5 * o.s, 0.35 * o.s).setTranslation(x, y + 1.5 * o.s, z)).handle); }
         else if (r < 0.062 && rd > 6 && rocks.length < 800) { o.s = rr(0.6, 2.6); o.y -= o.s * 0.35; rocks.push(o); if (o.s > 1.2) world.createCollider(RAPIER.ColliderDesc.ball(o.s * 0.8).setTranslation(x, o.y + o.s * 0.3, z)); }
         else if (r < 0.09 && m < 0.75 && y < 70 && flowers.length < 1600) { o.s = rr(0.7, 1.1); o.c = pick(FLOWER); flowers.push(o); }
       }
     }
     const canM = std(0xffffff, { roughness: 0.8 });
     this.inst([[trunk, bark], [canopy, canM, true], [vines, leafA]], trees);
+    const palmBark = std(0x9b7a52, { roughness: 0.95 });
+    this.inst([[palmT, palmBark], [palmL, std(0xffffff, { roughness: 0.75, side: THREE.DoubleSide }), true], [nuts, std(0x6b4a2b, { roughness: 0.7 })]], palms);
+    this.inst([[umbT, bark], [umbC, canM, true]], umbs);
+    this.inst([[bushT, bark], [bushC, canM, true]], bushes);
     this.inst([[bigLeaf, leafB]], leaves);
     this.inst([[fern, fernM]], ferns, false);
     this.inst([[fStem, fernM], [petals, std(0xffffff, { roughness: 0.5, side: THREE.DoubleSide }), true], [centre, std(0xffd23f, { roughness: 0.5 })]], flowers);
     const pineM = std(0x2a8a72, { roughness: 0.9 }), snowM = std(0xffffff, { roughness: 0.6 });
-    this.inst([[pineT, bark], [pineL, pineM]], pines);
-    this.inst([[pineT, bark], [pineL, pineM], [pineS, snowM]], snowy);
+    const pineTint = std(0xffffff, { roughness: 0.9 });
+    this.inst([[pineT, bark], [pineL, pineTint, true]], pines);
+    this.inst([[pineT, bark], [pineL, pineTint, true], [pineS, snowM]], snowy);
     this.inst([[rockG, std(0x9aa0c4, { roughness: 0.95, map: T.rock ?? null })]], rocks);
     this.inst([[shStem, std(0xfff6e0, { roughness: 0.6 })], [shCap, std(0xffffff, { roughness: 0.45 }), true], [shDots, white]], shrooms);
     for (const o of shrooms) {

@@ -63,19 +63,34 @@ export class Weather {
     for (let i = 0; i < 160; i++) { this.ringS.push({ p: new THREE.Vector3(), t: Math.random(), r: 0.2 }); this.rings.setMatrixAt(i, this.m4.makeScale(0, 0, 0)); }
   }
   private makeUmbrellas(crowd: Walker[]) {
-    // an umbrella for every street monster
+    // an umbrella for every street monster (one material per colour, shared)
+    const tops = UMB.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, side: THREE.DoubleSide }));
+    const stickM = new THREE.MeshStandardMaterial({ color: 0x333344 }), tipM = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const topG = new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), stickG = new THREE.CylinderGeometry(0.025, 0.025, 1.1, 6), tipG = new THREE.SphereGeometry(0.05, 8, 6);
     crowd.forEach((w, i) => {
       const g = new THREE.Group();
-      const col = UMB[i % UMB.length];
-      const top = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, side: THREE.DoubleSide }));
-      top.scale.set(0.95, 0.45, 0.95); top.castShadow = true; g.add(top);
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 6), new THREE.MeshStandardMaterial({ color: 0x333344 }));
+      const top = new THREE.Mesh(topG, tops[i % UMB.length]);
+      top.scale.set(0.95, 0.45, 0.95); top.castShadow = false; g.add(top);
+      const stick = new THREE.Mesh(stickG, stickM);
       stick.position.y = -0.1; g.add(stick);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff })); tip.position.y = 0.47; g.add(tip);
+      const tip = new THREE.Mesh(tipG, tipM); tip.position.y = 0.47; g.add(tip);
       g.position.set(0.25, w.m.top + 0.75, 0); g.visible = false;
       w.m.g.add(g);
       this.umbrellas.set(w, g);
     });
+  }
+
+  /**
+   * Show everything rain uses for a moment so the graphics card can get ready for it
+   * at load, instead of stalling the first time a shower starts. Returns a function that puts it back.
+   */
+  warm() {
+    const S = this.S, tmp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.puddleM);
+    this.scene.add(tmp);
+    const list: THREE.Object3D[] = [S.rain, this.rings, ...this.umbrellas.values()];
+    const was = list.map((o) => o.visible), op = [S.rainMat.opacity, this.puddleM.opacity];
+    list.forEach((o) => { o.visible = true; }); S.rainMat.opacity = 0.01; this.puddleM.opacity = 0.01; tmp.position.y = -3;
+    return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op[0]; this.puddleM.opacity = op[1]; this.scene.remove(tmp); tmp.geometry.dispose(); };
   }
 
   /** Start or stop a shower now. */

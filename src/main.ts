@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { thin } from './engine/thin';
+import { SeeThrough } from './engine/seeThrough';
+import { GroundDetail } from './world/groundDetail';
 import { initPhysics } from './engine/physics';
 import { Input, type Actions } from './engine/input';
 import { FollowCam } from './engine/camera';
@@ -19,6 +22,8 @@ import { Wild, type Critter } from './world/wild';
 import { heightAt } from './world/terrain';
 import { Airport, type Plane } from './world/airport';
 import { Ocean, OCEAN_Y, SEA, seaFloor, oceanAt } from './world/ocean';
+import { WorldMap, type Place } from './ui/map';
+import { MOUNTAIN_STATION, JUNGLE_STATION } from './world/terrain';
 import { Ghost, type Idea } from './actors/ghost';
 import { say as speak, monsterVoice } from './audio/voice';
 import { Hud } from './ui/hud';
@@ -81,7 +86,7 @@ async function main() {
   let drive: Drive | null = null;
   cam.probe = (from, dir, len) => {
     ray.origin = { x: from.x, y: from.y, z: from.z }; ray.dir = { x: dir.x, y: dir.y, z: dir.z };
-    const hit = world.castRay(ray, len, true, undefined, undefined, player.collider, drive?.body);
+    const hit = world.castRay(ray, len, true, undefined, undefined, player.collider, drive?.body, (c) => !thin.has(c.handle));
     return hit ? hit.timeOfImpact : null;
   };
 
@@ -339,7 +344,7 @@ async function main() {
     if (busy || ride || onTrain) return;
     const L = train.liftSpots(st);
     play(walk(L.front.x, L.front.z, 3.2), grab(), glide(() => L.inside, 2.2), lift(st, st.ground + 0.05, st.top), glide(() => L.top, 2.2), glide(() => st.bridgeSpot, 2.4), release(() => st.bridgeSpot),
-      doIt(() => { train.setCabin(st, st.ground + 0.05); if (train.at !== st) learnUi.toast('🚝 Wait on the platform. The train is coming!', 2.8); }));
+      doIt(() => { train.setCabin(st, st.ground + 0.05); if (train.at !== st) { train.call(st); learnUi.toast('🚝 You called the train! It\'s hurrying over.', 2.8); } }));
   }
   function liftDown(st: Station) {
     if (busy || ride || onTrain) return;
@@ -376,6 +381,7 @@ async function main() {
       doIt(() => { train.hold = false; hud.title(st.name); }),
     );
   }
+  const callUsable: Usable = { p: new THREE.Vector3(), reach: 3.2, verb: () => 'Call the train', use: () => {} };
   const liftUsable: Usable = { p: new THREE.Vector3(), reach: 2.4, verb: () => 'Go up to the train', use: () => {} };
   const downUsable: Usable = { p: new THREE.Vector3(), reach: 1.8, verb: () => 'Go down', use: () => {} };
   const onUsable: Usable = { p: new THREE.Vector3(), reach: 3.0, verb: () => 'Get on', use: () => {} };
@@ -461,9 +467,17 @@ async function main() {
     if (pl && a.jump) { f.speed = Math.min(f.speed + 8, 40); }
     if (c && a.jump) { f.vy = Math.min(f.vy + 7, 12); f.flapT = 0.7; }
     f.flapT = Math.max(0, f.flapT - dt);
-    f.yaw -= a.moveX * 1.4 * dt;
-    const wantPitch = f.landing ? -0.4 : a.moveY * 0.55;
-    f.pitch += (wantPitch - f.pitch) * Math.min(1, dt * 2.5);
+    if (pl) {
+      // a plane turns by banking: roll into the turn, the nose swings round smoothly, roll back out
+      bankP += (a.moveX * 0.8 - bankP) * Math.min(1, dt * 2.4);
+      f.yaw -= bankP * 1.3 * dt * Math.min(1, f.speed / 20);
+      const wantP = f.landing ? -0.2 : a.moveY * 0.6 - Math.abs(bankP) * 0.08;
+      f.pitch += (wantP - f.pitch) * Math.min(1, dt * 1.8);
+    } else {
+      f.yaw -= a.moveX * 1.4 * dt;
+      const wantPitch = f.landing ? -0.4 : a.moveY * 0.55;
+      f.pitch += (wantPitch - f.pitch) * Math.min(1, dt * 2.5);
+    }
     const wantSpeed = pl ? (f.landing ? 24 : a.run ? 40 : 28) : f.landing ? 11 : a.run ? 26 : 17;
     f.speed += (wantSpeed - f.speed) * Math.min(1, dt * (pl ? 0.6 : 1.2));
     if (pl && f.landing) f.pitch = Math.min(f.pitch, -0.12);
@@ -471,8 +485,13 @@ async function main() {
     const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
     // something ahead (a building, a mountain)? pull up hard
     ray2.origin = { x: f.pos.x, y: f.pos.y + 1.5, z: f.pos.z }; ray2.dir = { x: fx * Math.cos(f.pitch), y: Math.sin(f.pitch), z: fz * Math.cos(f.pitch) };
-    const hit = world.castRay(ray2, f.speed * 0.8 + 6, true, undefined, undefined, player.collider);
-    if (hit && !f.landing) { f.pitch = Math.max(f.pitch, 0.7); f.vy = Math.max(f.vy, 8); }
+    const look = f.speed * (pl ? 1.6 : 0.8) + 6, hit = world.castRay(ray2, look, true, undefined, undefined, player.collider);
+    if (hit && !f.landing) {
+      // the closer it is, the harder it pulls up (planes see further ahead, so it is gentle)
+      const k = 1 - hit.timeOfImpact / look;
+      if (pl) { f.pitch += (0.75 - f.pitch) * Math.min(1, dt * (2 + k * 8)); f.vy = Math.max(f.vy, k * 6); }
+      else { f.pitch = Math.max(f.pitch, 0.7); f.vy = Math.max(f.vy, 8); }
+    }
     f.pos.x += fx * Math.cos(f.pitch) * f.speed * dt; f.pos.z += fz * Math.cos(f.pitch) * f.speed * dt;
     f.pos.y += (Math.sin(f.pitch) * f.speed + f.vy - (pl ? 0.4 : 1.2)) * dt;
     f.pos.y = Math.min(f.pos.y, 420);
@@ -484,8 +503,10 @@ async function main() {
     if (!f.landing && f.pos.y < gy + 2) { f.pos.y = gy + 2; f.pitch = Math.max(f.pitch, 0.05); }
     if (pl) {
       f.g.position.copy(f.pos);
-      bankP += (a.moveX * 0.7 - bankP) * Math.min(1, dt * 3);
       f.g.rotation.set(-f.pitch, f.yaw, -bankP, 'YXZ');
+      // wingtip trails when going fast
+      trailT -= dt;
+      if (f.speed > 30 && trailT <= 0) { trailT = 0.05; f.g.updateMatrixWorld(true); for (const sx of [-4.9, 4.9]) sparkles.burst(new THREE.Vector3(sx, 1.5, 0.4).applyMatrix4(f.g.matrixWorld), 1, [0xffffff], 0.1, 0.12, 0); }
       pl.prop.rotation.z += dt * (10 + f.speed * 2);
       seatOn(f); return;
     }
@@ -496,7 +517,7 @@ async function main() {
     c!.moveSpeed = f.speed; c!.facing = f.yaw;
     seatOn(f);
   }
-  let bankP = 0;
+  let bankP = 0, trailT = 0;
   /** The child's seat on the bird's back or in the plane's cockpit. */
   function seatOn(f: NonNullable<typeof flight>) {
     if (f.plane) { f.g.updateMatrixWorld(true); const q = f.plane.seat.clone().applyMatrix4(f.g.matrixWorld); player.seat = { x: q.x, y: q.y, z: q.z, facing: f.yaw }; }
@@ -677,6 +698,7 @@ async function main() {
       if (p.y < st.ground + 2) { const d = dist(st.lift); if (d < liftUsable.reach && d < bd) { liftUsable.p.copy(st.lift).add(new THREE.Vector3(0, 3.0, 0)); liftUsable.name = st.name; liftUsable.use = () => liftUp(st); best = liftUsable; bd = d; } }
       else if (Math.abs(p.y - st.top) < 1.2) {
         const d = dist(st.bridgeSpot); if (d < downUsable.reach && d < bd) { downUsable.p.copy(st.bridgeSpot).add(new THREE.Vector3(0, 2.2, 0)); downUsable.name = st.name; downUsable.use = () => liftDown(st); best = downUsable; bd = d; }
+        if (train.at !== st && train.called !== st) { const d3 = dist(st.deckSpot); if (d3 < callUsable.reach && d3 < bd) { callUsable.p.copy(st.deckSpot).add(new THREE.Vector3(0, 2.2, 0)); callUsable.name = st.name; callUsable.use = () => { train.call(st); learnUi.toast('🚝 The train is on its way!', 2.4); }; best = callUsable; bd = d3; } }
         if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o); if (d2 < onUsable.reach && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
       }
     }
@@ -731,6 +753,28 @@ async function main() {
   /** before the city sets up the sky and fog for the frame, put the air back */
   function surfaceFog() { if (under) { scene.fog = airFog; under = false; } }
 
+  // ---------- the world map ----------
+  const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+  const mapPlaces: Place[] = [
+    { name: 'Fountain plaza', icon: '⛲', p: V(0, 6), group: 'City' },
+    { name: 'Market stall', icon: '🛒', p: V(-13, -5), group: 'City' },
+    ...train.stations.map((st): Place => ({ name: `${st.name} station`, icon: '🚉', p: st.lift.clone(), group: 'Sky train' })),
+    { name: 'Airport', icon: '✈️', p: airport.terminal.clone().add(V(-30, 0)), group: 'Places' },
+    { name: 'Beach and dock', icon: '🏖️', p: ocean.dockBase.clone(), group: 'Places' },
+    { name: 'Boat', icon: '🚤', p: ocean.boat.pos.clone().setY(0), group: 'Places' },
+    { name: 'Coral reef', icon: '🐠', p: V(70, 640), group: 'Places' },
+    { name: 'Snowy mountains', icon: '🏔️', p: V(MOUNTAIN_STATION.x - 150, MOUNTAIN_STATION.z - 200), group: 'Places' },
+    { name: 'Jungle', icon: '🌴', p: V(JUNGLE_STATION.x - 120, JUNGLE_STATION.z + 150), group: 'Places' },
+    ...buildings.filter((b, i, all) => b.name && b.name !== 'MONSTER FLATS' && all.findIndex((o) => o.name === b.name) === i).map((b): Place => ({ name: b.name, icon: '🏬', p: V(b.door[0] + b.nx * 2, b.door[1] + b.nz * 2), group: 'Shops' })),
+  ];
+  const S0: any = city.S;
+  const worldMap = new WorldMap(renderer, scene, mapPlaces, [S0.sky, S0.stars, S0.mist, S0.rain, S0.snow, ocean.underside].filter(Boolean), (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
+  worldMap.bake(S0.skyK?.night ?? 0);
+  worldMap.onArrive = (name) => { hud.title(`You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); };
+
+  const seeThrough = new SeeThrough(scene, [train.group]);
+  const ground = new GroundDetail(scene);
+  let warmed = false, unwarm: (() => void) | null = null;
   const FAR = new THREE.Vector3(1e5, -100, 1e5);
   let usable: Usable | null = null;
   /** One frame of game logic without drawing. */
@@ -738,6 +782,14 @@ async function main() {
     surfaceFog();
     runScenes(dt);
     // a learning screen is up: the pad drives it, the world ignores the controls
+    // the world map: Tab or Select opens and closes it; Esc closes it too
+    if (actions.map && !learnUi.open && !duel.active) worldMap.toggle();
+    if (worldMap.open) {
+      if (actions.pause) worldMap.toggle(false);
+      else if (input.usingPad) worldMap.nav(actions, dt);
+      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, tool: 0, lookX: 0, lookY: 0, zoom: 0 };
+    }
+    actions = { ...actions, map: false };
     if (actions.pause && ghost.active) { ghost.dismiss(); actions = { ...actions, pause: false }; }
     if (actions.pause && duel.active) duel.quit();
     else if (actions.pause && !learnUi.open) openCare();
@@ -831,7 +883,10 @@ async function main() {
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
       if (jetRide) { const v = airport.view(); cam.update(dt, v.p.clone().add(new THREE.Vector3(0, 4, 0)), v.h, v.v, 24, !airport.parked); }
-      else if (flight) cam.update(dt, flight.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), flight.yaw, flight.speed, flight.plane ? 7 : 9, true);
+      else if (flight) {
+        if (flight.plane && !flight.ground) cam.pitch += (Math.max(0.08, 0.3 - flight.pitch * 0.6) - cam.pitch) * Math.min(1, dt * 1.5);
+        cam.update(dt, flight.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), flight.yaw, flight.speed, flight.plane ? 9 : 9, true);
+      }
       else if (boat) cam.update(dt, ocean.boat.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), ocean.boat.yaw, Math.abs(ocean.boat.speed), 3, true);
       else if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), 1.5, true);
       else if (ride && !ride.walk) { const v = train.view(); cam.update(dt, player.mesh.position, v.h, train.speed, 1.5); }
@@ -839,11 +894,21 @@ async function main() {
       else if (onTrain) cam.update(dt, player.mesh.position, player.facing, 0, 1.0);
       else if (!duel.active && !care.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
       city.update(wdt, focus);
+      // trees, pillars and the train line fade out of the way between the camera and the child (or the car)
+      ground.update(dt, focus, true);
+      const viewOf = drive ? drive.position : boat ? ocean.boat.pos : player.mesh.position;
+      seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && !flight && !mounted);
     }
     ghost.hidden = !!room;
     ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !learnUi.open && !!learner, ghostIdeas);
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room);
     underwater();
+    // once the sky and lights are set up: get the graphics card ready for rain now, so a shower never stalls the game
+    if (unwarm) { unwarm(); unwarm = null; }
+    if (!warmed && scene.environment && !room) { warmed = true; unwarm = weather.warm(); } // drawn once this frame, put back next frame
+    { const at = room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : focus, f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
+      worldMap.hideMini = duel.active || learnUi.open || care.active;
+      worldMap.update(dt, at, f, cam.yaw, !room, drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.mesh.position); }
     windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt);
   }
@@ -884,14 +949,14 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
-    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, train, weather, ghost, wild, airport, ocean, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
+    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */
     draw() { drawUi(); renderer.info.reset(); city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing
     sim(secs: number, a: Partial<Actions>) {
-      for (let i = 0; i < secs * 60; i++) { actions = { ...actions, moveX: 0, moveY: 0, run: false, ...a, jump: !!a.jump && i === 0, action: !!a.action && i === 0, tool: i === 0 ? (a.tool ?? 0) : 0, lookX: i === 0 ? (a.lookX ?? 0) : 0, lookY: i === 0 ? (a.lookY ?? 0) : 0, zoom: i === 0 ? (a.zoom ?? 0) : 0 }; simulate(1 / 60); }
+      for (let i = 0; i < secs * 60; i++) { actions = { ...actions, moveX: 0, moveY: 0, run: false, ...a, jump: !!a.jump && i === 0, action: !!a.action && i === 0, map: !!a.map && i === 0, tool: i === 0 ? (a.tool ?? 0) : 0, lookX: i === 0 ? (a.lookX ?? 0) : 0, lookY: i === 0 ? (a.lookY ?? 0) : 0, zoom: i === 0 ? (a.zoom ?? 0) : 0 }; simulate(1 / 60); }
       drawUi();
     },
   };

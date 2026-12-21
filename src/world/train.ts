@@ -4,6 +4,7 @@
 // to the platform. Monsters ride along in the seats. Later the line will reach new parts
 // of the world.
 import * as THREE from 'three';
+import { thin } from '../engine/thin';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
@@ -145,18 +146,34 @@ export class Train {
     };
     tube(0.55, -0.95, 0, beamM);
     tube(0.57, -0.55, -0.35, trimM);
-    // pillars, but never in a road
-    const onRoad = (x: number, z: number) => (Math.abs(x) < 6.5 && z < -20) || (Math.abs(z) < 6.5 && Math.abs(x) > 20) || (z < 0 && Math.hypot(x, z) < 23.5)
-      || (z > 120 && z < 140 && x > -232 && x < -12 && Math.abs(x - Math.round(x / 44) * 44) < 6.5); // street crossings along the park street
-    const colG = new THREE.CylinderGeometry(0.42, 0.55, 1, 16), capG = new THREE.BoxGeometry(1.5, 0.5, 1.5);
+    // pillars never stand in a road: where the track runs over a street, the pillar steps out onto
+    // the sidewalk and holds the track up with an arm; over a crossing there is no pillar at all
+    const hw = (k: number) => (k === 0 ? 5 : 4) + 1.4;
+    const street = (v: number) => { const k = Math.round(v / 44); return Math.abs(k) <= 5 ? { c: k * 44, w: hw(k), d: v - k * 44 } : null; };
+    const inCity = (x: number, z: number) => Math.abs(x) < 234 && Math.abs(z) < 234;
+    const ring = (x: number, z: number) => z < 0 && Math.hypot(x, z) < 23.5;
+    const colG = new THREE.CylinderGeometry(0.42, 0.55, 1, 16), capG = new THREE.BoxGeometry(1.5, 0.5, 1.5), armG = new THREE.BoxGeometry(1, 0.55, 0.9);
     for (let s = 0; s < this.len; s += 13) {
       const { p, h } = this.at_(s);
-      if (onRoad(p.x, p.z)) continue;
-      const gy = heightAt(p.x, p.z) - 0.5, top = p.y - 0.9, ph = top - gy;
+      if (ring(p.x, p.z)) continue;
+      let bx = p.x, bz = p.z;
+      if (inCity(p.x, p.z)) {
+        const sx = street(p.x), sz = street(p.z);
+        const onX = sx && Math.abs(sx.d) < sx.w, onZ = sz && Math.abs(sz.d) < sz.w;
+        if (onX && onZ) continue; // a crossing
+        if (onX) bx = sx!.c + Math.sign(sx!.d || 1) * (sx!.w + 0.6);
+        if (onZ) bz = sz!.c + Math.sign(sz!.d || 1) * (sz!.w + 0.6);
+        if (ring(bx, bz)) continue;
+        const nx = street(bx), nz = street(bz);
+        if ((nx && Math.abs(nx.d) < nx.w) || (nz && Math.abs(nz.d) < nz.w)) continue; // moved into another street
+      }
+      const gy = heightAt(bx, bz) - 0.5, top = p.y - 0.9, ph = top - gy;
       if (ph < 1) continue;
-      const col = new THREE.Mesh(colG, beamM); col.scale.y = ph; col.position.set(p.x, gy + ph / 2, p.z); col.castShadow = true; this.group.add(col);
+      const col = new THREE.Mesh(colG, beamM); col.scale.y = ph; col.position.set(bx, gy + ph / 2, bz); col.castShadow = true; this.group.add(col);
       const cap = new THREE.Mesh(capG, trimM); cap.position.set(p.x, p.y - 1.05, p.z); cap.rotation.y = h; this.group.add(cap);
-      world.createCollider(RAPIER.ColliderDesc.cylinder(ph / 2, 0.5).setTranslation(p.x, gy + ph / 2, p.z));
+      const off = Math.hypot(bx - p.x, bz - p.z);
+      if (off > 0.3) { const arm = new THREE.Mesh(armG, beamM); arm.scale.x = off + 1; arm.position.set((bx + p.x) / 2, p.y - 1.05, (bz + p.z) / 2); arm.rotation.y = -Math.atan2(bz - p.z, bx - p.x); arm.castShadow = true; this.group.add(arm); }
+      thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(ph / 2, 0.5).setTranslation(bx, gy + ph / 2, bz)).handle);
     }
   }
 
@@ -344,6 +361,14 @@ export class Train {
   setCabin(st: Station, y: number) { st.cabin.position.y = y - st.ground + 0.02 - 0.06; }
 
   get running() { return !this.at; }
+  /** a station that called the train: it skips the other stops and hurries there */
+  called: Station | null = null;
+  call(st: Station) {
+    if (this.at === st) return;
+    this.called = st;
+    this.next = this.stations.indexOf(st);
+    if (this.at && !this.hold) this.dwell = Math.min(this.dwell, 1.2); // close the doors and go
+  }
 
   /** Each frame: drive the train along the loop, stop at stations, open the doors, pose the riders. */
   update(dt: number) {
@@ -357,12 +382,13 @@ export class Train {
     } else {
       const st = this.stations[this.next];
       const d = this.wrap(st.s - this.s);
-      const vmax = this.at_(this.s).p.x < -236 ? VWILD : VMAX;
-      const want = Math.min(vmax, Math.sqrt(2 * ACC * Math.max(0, d)) + 0.4);
-      this.speed = Math.min(want, this.speed + ACC * dt);
+      const rush = this.called === st, acc = rush ? ACC * 2.5 : ACC;
+      const vmax = rush ? 45 : this.at_(this.s).p.x < -236 ? VWILD : VMAX;
+      const want = Math.min(vmax, Math.sqrt(2 * acc * Math.max(0, d)) + 0.4);
+      this.speed = Math.min(want, this.speed + acc * dt);
       const move = Math.min(d, this.speed * dt);
       this.s = this.wrap(this.s + move);
-      if (d - move < 0.02) { this.s = st.s; this.speed = 0; this.at = st; this.dwell = DWELL; this.next = (this.next + 1) % this.stations.length; }
+      if (d - move < 0.02) { if (this.called === st) this.called = null; this.s = st.s; this.speed = 0; this.at = st; this.dwell = DWELL; this.next = (this.next + 1) % this.stations.length; }
     }
     this.place();
   }

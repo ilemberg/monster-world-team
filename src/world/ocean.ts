@@ -3,6 +3,7 @@
 // waves, and under the water a reef with coral, seaweed, fish schools, jellyfish,
 // a big friendly whale and a treasure chest.
 import * as THREE from 'three';
+import { thin } from '../engine/thin';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { R } from '../engine/physics';
 import type { Sparkles } from '../fx/sparkles';
@@ -190,7 +191,7 @@ export class Ocean {
       const x = rr(-100, 700), z = rr(SEA.z0 + 4, SEA.z0 + 30);
       if (Math.abs(x - 40) < 8 || riverD(x, z) < 22) continue;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, sandY(x, z) - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3().setScalar(rr(0.9, 1.3)));
-      palms.push(m); world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.4).setTranslation(x, sandY(x, z) + 2, z));
+      palms.push(m); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.4).setTranslation(x, sandY(x, z) + 2, z)).handle);
     }
     const frondM = std(0x3fae4a, { side: THREE.DoubleSide, roughness: 0.7 });
     frondM.onBeforeCompile = (sh) => { sh.uniforms.uSway = this.sway; sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float h = max(0.0, position.y - 6.5); float ph = instanceMatrix[3][0] * 0.3 + instanceMatrix[3][2] * 0.2; transformed.x += sin(uSway * 1.4 + ph) * 0.08 * h * h; transformed.z += cos(uSway * 1.1 + ph) * 0.05 * h * h; }'); };
