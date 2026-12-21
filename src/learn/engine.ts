@@ -34,7 +34,9 @@ export interface Profile {
   items: Record<string, ItemState>;
   log: Record<string, { q: number; right: number; secs: number }>; // per day
   firstTryRun: number;  // new items right first time in a row (steps the level up early)
-  intro: Record<string, number>; // per kind of question: guided questions left after its worked example
+  intro: Record<string, number>;
+  owned: string[];                 // things bought in the shop
+  wear: Record<string, string>;    // what's being worn, by slot // per kind of question: guided questions left after its worked example
   recent: { right: boolean; ms: number }[];
 }
 
@@ -51,7 +53,7 @@ export function loadProfile(name: Kid): Profile {
   const kid = KIDS.find((k) => k.name === name)!;
   const raw = localStorage.getItem(KEY(name));
   const p: Profile = raw ? JSON.parse(raw) : { name, track: kid.track, coins: 0, level: 1, placed: kid.track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, firstTryRun: 0, recent: [], intro: {} };
-  p.intro ??= {};
+  p.intro ??= {}; p.owned ??= []; p.wear ??= {};
   // a new session after an hour away
   if (Date.now() - p.lastActive > 3600000) p.session++;
   return p;
@@ -71,7 +73,10 @@ export class Learner {
   p: Profile;
   private placementQ: string[] = [];
   private placementRight = 0;
-  private slow = 0; // questions left with "take your time" and the hint showing
+  private slow = 0;
+  /** how often each thing came up in the current game */
+  private inGame: Record<string, number> = {};
+  startGame() { this.inGame = {}; } // questions left with "take your time" and the hint showing
 
   constructor(name: Kid) {
     this.p = loadProfile(name);
@@ -104,11 +109,12 @@ export class Learner {
       return { q: makeQuestion(this.track, id), isNew: false, guided: false, placement: true };
     }
     const all = ITEMS(this.track), items = this.p.items, turn = this.p.turn;
-    const fresh = (id: string) => turn - (items[id]?.last ?? -99) > 2; // don't repeat the last two
+    // nothing comes back within 5 turns, and nothing more than twice in one game
+    const fresh = (id: string) => turn - (items[id]?.last ?? -99) > 5 && (this.inGame[id] ?? 0) < 2;
     const seen = all.filter((i) => items[i.id]);
     const known = seen.filter((i) => items[i.id].box >= 2 || items[i.id].mastered).map((i) => i.id).filter(fresh);
     // a missed question comes back within a few turns
-    const missed = seen.filter((i) => items[i.id].box === 0 && items[i.id].wrong > 0 && this.due(i.id)).map((i) => i.id).filter(fresh);
+    const missed = seen.filter((i) => items[i.id].box === 0 && items[i.id].wrong > 0 && this.due(i.id)).map((i) => i.id).filter((id) => (this.inGame[id] ?? 0) < 2);
     let id: string | undefined = missed[0];
     // below the current step, unseen things were confirmed by placement and count as known
     const below = all.filter((i) => i.step < this.p.level && !items[i.id]);
@@ -122,7 +128,7 @@ export class Learner {
       const dueL = learning.filter((k) => this.due(k) && fresh(k));
       const dueLong = seen.filter((i) => items[i.id].box >= 2 && this.due(i.id) && fresh(i.id)).map((i) => i.id);
       // only take on something new while the child is getting about 4 of 5 right and has few things in the air
-      const canNew = this.accuracy() >= 0.6 && learning.length < 4;
+      const canNew = this.accuracy() >= 0.6 && learning.length < 6;
       const unseen = all.filter((i) => i.step <= this.p.level && !items[i.id]);
       // the current step goes first, then anything left below it
       const low = unseen.some((i) => i.step === this.p.level) ? this.p.level : unseen.length ? Math.min(...unseen.map((i) => i.step)) : 0;
@@ -133,9 +139,11 @@ export class Learner {
       else {
         // nothing due: the least recently seen thing still being learned, else anything known
         const pool = (learning.filter(fresh).length ? learning.filter(fresh) : known.length ? known : seen.map((i) => i.id).filter(fresh));
-        id = pool.sort((a, b) => (items[a]?.last ?? -99) - (items[b]?.last ?? -99))[0] ?? newOnes[0] ?? all[0].id;
+        const fb = pool.length ? pool : all.map((i) => i.id).filter((i) => i in items && (this.inGame[i] ?? 0) < 2);
+        id = fb.sort((a, b) => (items[a]?.last ?? -99) - (items[b]?.last ?? -99))[0] ?? newOnes[0] ?? all[0].id;
       }
     }
+    this.inGame[id] = (this.inGame[id] ?? 0) + 1;
     const fam = family(id), isNew = this.p.intro[fam] == null;
     if (isNew) this.p.intro[fam] = 2;
     const guided = this.p.intro[fam] > 0 || this.slow > 0;
@@ -154,7 +162,7 @@ export class Learner {
       const s = this.st(id); s.seen++; s.last = p.turn;
       p.intro[family(id)] = 0; // checked in placement: no worked example needed
       if (right) { this.placementRight++; s.right++; s.box = 3; s.dueAt = Date.now() + 2 * DAY; }
-      else { s.wrong++; s.box = 0; s.dueTurn = p.turn + 2; }
+      else { s.wrong++; s.box = 0; s.dueTurn = p.turn + 3; }
       if (!this.placementQ.length) {
         // most right: start at step 3; else start at step 1 or 2
         p.level = this.placementRight >= 7 ? 3 : this.placementRight >= 4 ? 2 : 1;
@@ -185,7 +193,7 @@ export class Learner {
     } else if (right) {
       s.right++; s.dueTurn = p.turn + 3;
     } else {
-      s.wrong++; s.box = 0; s.dueTurn = p.turn + 2; s.dueSession = 0; s.dueAt = 0;
+      s.wrong++; s.box = 0; s.dueTurn = p.turn + 3; s.dueSession = 0; s.dueAt = 0;
       p.firstTryRun = 0;
     }
     // unlock the next step when most of this one is learned, or after a quick run of rights
@@ -202,6 +210,17 @@ export class Learner {
   }
 
   addCoins(n: number) { this.p.coins += n; saveProfile(this.p); }
+  /** Buy something: false when there aren't enough coins. */
+  buy(id: string, price: number) {
+    if (this.p.owned.includes(id)) return true;
+    if (this.p.coins < price) return false;
+    this.p.coins -= price; this.p.owned.push(id); saveProfile(this.p); return true;
+  }
+  /** Put it on, or take it off if it's already on. */
+  toggleWear(slot: string, id: string) {
+    if (this.p.wear[slot] === id) delete this.p.wear[slot]; else this.p.wear[slot] = id;
+    saveProfile(this.p);
+  }
 }
 
 /** Numbers for the parent peek. */

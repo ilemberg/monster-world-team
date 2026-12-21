@@ -180,3 +180,18 @@ export function readingQuestion(item: string): Question {
 
 export function makeQuestion(track: Track, item: string) { return track === 'math' ? mathQuestion(item) : readingQuestion(item); }
 export const ITEMS = (t: Track) => (t === 'math' ? MATH_ITEMS : READ_ITEMS);
+
+/** The same question with three answers to pick from (Balloon pop). */
+export function asChoices(q: Question): Question {
+  if (q.kind === 'choice') return q;
+  if (q.kind === 'tiles') {
+    const near = (NEAR[q.answer] ?? pickOther(STEP_WORDS, [q.answer], 2)).slice(0, 2);
+    return { ...q, kind: 'choice', say: `${q.answer}. Find the word ${q.answer}.`, choices: shuffle([q.answer, ...near]).map((w) => ({ label: w })), tiles: undefined };
+  }
+  const n = Number(q.answer), m = /(\d+) × (\d+)/.exec(q.prompt);
+  const cands = m ? [Number(m[1]) * (Number(m[2]) + 1), (Number(m[1]) - 1) * Number(m[2]), n + Number(m[1]), n - Number(m[2])] : [];
+  cands.push(n + 1, n - 1, n + 2, n + 10, n - 10);
+  const opts = [...new Set(cands.filter((v) => v > 0 && v !== n))];
+  const picked = shuffle(opts.slice(0, 4)).slice(0, 2);
+  return { ...q, kind: 'choice', choices: shuffle([n, ...picked]).map((v) => ({ label: String(v) })) };
+}

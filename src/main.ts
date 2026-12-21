@@ -13,11 +13,12 @@ import { buildCrowd } from './actors/crowd';
 import { buildInteract, waterAt } from './world/interact';
 import { Particles } from './fx/particles';
 import { Hud } from './ui/hud';
-import { buildRoom, type Room, type Usable } from './world/interiors';
+import { buildRoom, roomHooks, type Room, type Usable } from './world/interiors';
 import { buildCars, Drive, seatOf, doorSpot } from './world/cars';
 import { LearnUi } from './ui/learnUi';
+import { buildWindows } from './world/windows';
 import { Learner, whoIsPlaying, setWho } from './learn/engine';
-import { Duel } from './learn/duel';
+import { Duel, GAME_VERB, type GameKind } from './learn/duel';
 
 async function main() {
   const app = document.getElementById('app')!;
@@ -39,6 +40,7 @@ async function main() {
   const interact = buildInteract(scene, city.S, RAPIER, world);
   const cars = buildCars(scene, city.S, RAPIER, world);
   const fx = new Particles(scene);
+  const windows = buildWindows(scene, city.S.buildings, renderer, RAPIER, world);
   const start = new THREE.Vector3(0, 0.5, 16);
   const player = new Player(RAPIER, world, scene, start);
   const cam = new FollowCam(camera, start);
@@ -66,13 +68,23 @@ async function main() {
   // ---------- learning: who's playing, and pie duels with monsters ----------
   const learnUi = new LearnUi();
   let learner: Learner | null = null;
-  const duel = new Duel(scene, player, learnUi, cam, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
+  const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
+  const dress = () => { if (learner) { player.restyle(learner.p.wear as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
     const k = await learnUi.pickKid();
-    setWho(k); learner = new Learner(k); learnUi.setBadge(k, learner.p.coins);
+    setWho(k); learner = new Learner(k); dress();
   }
   const saved = whoIsPlaying();
-  if (saved) { learner = new Learner(saved); learnUi.setBadge(saved, learner.p.coins); } else choose();
+  if (saved) { learner = new Learner(saved); dress(); } else choose();
+  // the shop: the market stall by the fountain, and the till in every shop
+  let shopping = false;
+  async function openShop(name: string) {
+    if (!learner || shopping) return;
+    shopping = true;
+    await learnUi.openShop(learner, name, dress);
+    shopping = false;
+  }
+  roomHooks.onShop = () => openShop(room?.name ?? 'Shop');
   learnUi.badge.addEventListener('click', () => { if (!duel.active) choose(); });
 
   // ---------- little scripted scenes: walking through doors, climbing into cars ----------
@@ -204,6 +216,9 @@ async function main() {
   const standUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Stand up', use: () => {} };
   const throwUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Throw', use: () => {} };
   const duelUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Pie duel', use: () => {} };
+  // each monster plays one game: fountain monsters pie duels and balloon pop, sidewalk monsters races and pie duels
+  const gameOf = (w: any): GameKind => { const i = crowd.all.indexOf(w); return w.kind === 'line' ? (i % 2 ? 'duel' : 'race') : (i % 2 ? 'balloon' : 'duel'); };
+  const stallUsable: Usable = { p: new THREE.Vector3(-13, 2.2, -5.0), reach: 2.4, verb: () => 'Shop', name: 'spend coins', use: () => openShop('Market stall') };
   const outUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get out', use: () => getOut() };
   function standUp() {
     const st = player.seat; if (!st) return;
@@ -238,10 +253,11 @@ async function main() {
       const q = new THREE.Vector3(b.door[0] + b.nx * 0.6, 0, b.door[1] + b.nz * 0.6), d = dist(q);
       if (d < doorUsable.reach && d < bd) { doorUsable.p.set(b.door[0] + b.nx * 0.3, 3.3, b.door[1] + b.nz * 0.3); doorUsable.name = b.name; doorUsable.use = () => enter(b); best = doorUsable; bd = d; }
     }
-    // monsters on the street: challenge one to a pie duel
+    { const d = dist(new THREE.Vector3(-13, 0, -5.0)); if (learner && d < stallUsable.reach && d < bd) { best = stallUsable; bd = d; } }
+    // monsters on the street: challenge one to a game
     if (learner && p.y < 2) for (const w of crowd.all) {
       const d = dist(w.pos) - w.r;
-      if (d < duelUsable.reach && d < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); duelUsable.name = w.name; duelUsable.use = () => { duel.start(w); }; best = duelUsable; bd = d; }
+      if (d < duelUsable.reach && d < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); const k = gameOf(w); duelUsable.verb = () => GAME_VERB[k]; duelUsable.name = w.name; duelUsable.use = () => { duel.start(w, k); }; best = duelUsable; bd = d; }
     }
     const car = cars.nearest(p, 1.3);
     if (car) { const d = cars.gap(car, p.x, p.z) + 0.6; if (d < bd) { carUsable.p.copy(car.g.position).add(new THREE.Vector3(0, 2.7, 0)); carUsable.use = () => getIn(car); best = carUsable; bd = d; } }
@@ -337,6 +353,7 @@ async function main() {
       else if (!duel.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
       city.update(wdt, focus);
     }
+    windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt);
   }
 

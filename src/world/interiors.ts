@@ -86,6 +86,9 @@ function monsterPic(x: CanvasRenderingContext2D, W: number, H: number, col: stri
   x.strokeStyle = '#1b1b2f'; x.lineWidth = r * 0.08; x.beginPath(); x.arc(cx, cy + r * 0.25, r * 0.35, 0.2, Math.PI - 0.2); x.stroke();
 }
 
+/** The game hooks in here: the shop till opens the shop screen. */
+export const roomHooks: { onShop: null | (() => void) } = { onShop: null };
+
 export interface Room {
   scene: THREE.Scene;
   name: string; theme: Theme;
@@ -390,7 +393,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       const tray = mesh(rbox(0.5, 0.1, 0.35, 0.02), metalM, tg, 0, 0.03, 0); let ring = 0;
       for (let i = 0; i < 4; i++) { const c = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12), pmat(0xffc928, { metalness: 0.9, roughness: 0.25 }), tray, (i - 1.5) * 0.1, 0.06, 0); void c; }
       anims.push((dt) => { ring = Math.max(0, ring - dt); tray.position.z = ring > 0 ? -Math.min(0.3, (1.5 - ring) * 2) * (ring > 0.2 ? 1 : ring / 0.2) : 0; tg.position.y = 1.08 + (ring > 1.3 ? Math.sin((1.5 - ring) * 30) * 0.03 : 0); });
-      usables.push({ p: at(3.0, 1.7, 2.6), reach: 1.6, verb: () => 'Ring the till', use: () => { ring = 1.5; } });
+      usables.push({ p: at(3.0, 1.7, 2.6), reach: 1.8, verb: () => 'Shop', name: 'spend coins', use: () => { ring = 1.5; roomHooks.onShop?.(); } });
       makeItem('box', 4.6, 1.4, 3.2); plant(-7.2, 4.6);
       break;
     }

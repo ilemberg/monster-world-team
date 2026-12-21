@@ -13,6 +13,8 @@ const JUMP_BUFFER = 0.15; // s a jump press is remembered before landing
 
 // @ts-ignore preview code is plain JS
 import { makeKid, poseKid } from '../world/v2/actors.js';
+import { accessory, item, type Slot } from './outfit';
+const BASE_LOOK = { shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 };
 
 export class Player {
   mesh: THREE.Group;
@@ -50,7 +52,7 @@ export class Player {
   home = new THREE.Vector3(0, 3, 16);
 
   constructor(private RAPIER: R, private world: InstanceType<R['World']>, scene: THREE.Scene, start: THREE.Vector3) {
-    this.kid = makeKid({ shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 });
+    this.kid = makeKid(BASE_LOOK);
     this.mesh = this.kid.g;
     scene.add(this.mesh);
     this.body = world.createRigidBody(
@@ -65,6 +67,17 @@ export class Player {
     this.ctrl.setMinSlopeSlideAngle((35 * Math.PI) / 180);
     this.ctrl.setApplyImpulsesToDynamicBodies(true);
     (this.ctrl as any).setCharacterMass?.(45); // heavy enough to knock a bin over
+  }
+
+  /** Put on what the child bought: shirt, shoes and backpack colours, a hat, glasses. */
+  restyle(wear: Partial<Record<Slot, string>>) {
+    const col = (slot: Slot) => item(wear[slot])?.color;
+    const kid = makeKid({ ...BASE_LOOK, shirt: col('shirt') ?? BASE_LOOK.shirt, shoes: col('shoes') ?? 0xff5a4d, pack: col('pack') ?? BASE_LOOK.pack });
+    for (const slot of ['hat', 'glasses'] as const) { const a = wear[slot] && accessory(wear[slot]!); if (a) kid.head.add(a); }
+    const parent = this.mesh.parent, old = this.mesh;
+    kid.g.position.copy(old.position); kid.g.rotation.copy(old.rotation);
+    parent?.remove(old); parent?.add(kid.g);
+    this.kid = kid; this.mesh = kid.g;
   }
 
   get position() {

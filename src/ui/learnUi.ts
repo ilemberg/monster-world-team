@@ -3,7 +3,8 @@
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
-import { KIDS, progressOf } from '../learn/engine';
+import { KIDS, progressOf, type Learner } from '../learn/engine';
+import { CATALOG } from '../actors/outfit';
 
 const css = `
 .mw-ov { position: fixed; inset: 0; display: none; place-items: center; font-family: Fredoka, system-ui, sans-serif; color: #23305a; z-index: 20; }
@@ -76,6 +77,23 @@ const css = `
 #mw-splat { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .6s; z-index: 19; }
 #mw-splat.on { opacity: 1; transition: opacity .05s; }
 #mw-splat i { position: absolute; background: radial-gradient(circle at 38% 32%, #fff 0 20%, #fff8ea 50%, #f1dfba); box-shadow: inset -6px -8px 0 #0000000d; opacity: .96; }
+/* balloon pop answers */
+#mw-card .ch.bal .mw-b { border-radius: 50% 50% 48% 48% / 56% 56% 44% 44%; background: radial-gradient(circle at 35% 30%, #fff8 0 12%, var(--bc) 40%); color: #fff; text-shadow: 0 3px 0 #0005; width: 120px; height: 140px; position: relative; }
+#mw-card .ch.bal .mw-b::after { content: ''; position: absolute; left: 50%; bottom: -14px; width: 2px; height: 16px; background: #555; }
+#mw-splat.water i { background: radial-gradient(circle at 38% 32%, #fff 0 10%, #9fe2ffcc 45%, #3d9be9aa); }
+/* shop */
+#mw-shop { background: #0b1020aa; }
+#mw-shop .box { background: #fffbef; border-radius: 30px; padding: 20px 26px; box-shadow: 0 8px 0 #0003, 0 0 0 5px #ffc928; max-width: 1000px; max-height: 88vh; overflow: auto; }
+#mw-shop .head { display: flex; align-items: center; gap: 20px; font-size: 34px; font-weight: 700; }
+#mw-shop .head .coins { margin-left: auto; }
+#mw-shop .msg { min-height: 30px; font-size: 22px; color: #ff5d73; font-weight: 600; margin: 6px 0; }
+#mw-shop .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+#mw-shop .it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; font-size: 16px; }
+#mw-shop .it .ic { font-size: 46px; position: relative; }
+#mw-shop .it .sw { position: absolute; right: -6px; bottom: 2px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #fff; }
+#mw-shop .it .pr { font-size: 18px; color: #6b6f86; }
+#mw-shop .it.on { background: #d9f7d0; } #mw-shop .it.on .pr { color: #2f9e44; }
+#mw-shop .it.poor { opacity: .55; }
 /* parent peek */
 #mw-peek { background: #0b1020ee; color: #fff; place-items: start center; overflow: auto; padding: 30px; }
 #mw-peek .wrap { max-width: 980px; width: 100%; }
@@ -100,10 +118,12 @@ export function say(text: string) {
 }
 const plain = (html: string) => { const d = document.createElement('div'); d.innerHTML = html.replace(/<\/(p|div)>/g, '. </$1>'); return (d.textContent ?? '').replace(/\p{Extended_Pictographic}|\uFE0F|…/gu, ' ').replace(/\s+/g, ' ').trim(); };
 
+export const BALLOON_CSS = ['#ff4d6d', '#3d8bff', '#ffb000'];
+export const BALLOON_HEX = [0xff4d6d, 0x3d8bff, 0xffb000];
 export interface Answer { right: boolean; helped: boolean; ms: number; given: string }
 
 export class LearnUi {
-  private who: HTMLDivElement; private duel: HTMLDivElement; private peek: HTMLDivElement;
+  private who: HTMLDivElement; private duel: HTMLDivElement; private peek: HTMLDivElement; private shop: HTMLDivElement;
   private top: HTMLDivElement; private card: HTMLDivElement; private toastEl: HTMLDivElement; private splatEl: HTMLDivElement;
   badge: HTMLButtonElement;
   private focusI = 0;
@@ -113,14 +133,14 @@ export class LearnUi {
   private onRepeat: (() => void) | null = null;
   private toastT = 0;
   /** true while a screen wants the controls (the world ignores them) */
-  get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on'); }
+  get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on') || this.shop.classList.contains('on'); }
   /** true while the duel card waits for the child */
   get carding() { return this.card.style.display !== 'none' && this.duel.classList.contains('on'); }
 
   constructor() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const mk = (id: string, cls = 'mw-ov') => { const d = document.createElement('div'); d.id = id; d.className = cls; document.body.appendChild(d); return d; };
-    this.who = mk('mw-who'); this.duel = mk('mw-duel'); this.peek = mk('mw-peek');
+    this.who = mk('mw-who'); this.duel = mk('mw-duel'); this.peek = mk('mw-peek'); this.shop = mk('mw-shop');
     this.toastEl = mk('mw-toast', ''); this.splatEl = mk('mw-splat', '');
     this.top = document.createElement('div'); this.top.id = 'mw-top'; this.duel.appendChild(this.top);
     this.card = document.createElement('div'); this.card.id = 'mw-card'; this.duel.appendChild(this.card);
@@ -139,7 +159,7 @@ export class LearnUi {
   }
 
   // ---------- focus moving with a stick or the arrow keys ----------
-  private buttons() { return [...(this.who.classList.contains('on') ? this.who : this.card).querySelectorAll<HTMLButtonElement>('.mw-b:not([disabled])')].filter((b) => b.offsetParent); }
+  private buttons() { return [...(this.who.classList.contains('on') ? this.who : this.shop.classList.contains('on') ? this.shop : this.card).querySelectorAll<HTMLButtonElement>('.mw-b:not([disabled])')].filter((b) => b.offsetParent); }
   private setFocus(i: number) {
     const bs = this.buttons(); if (!bs.length) return;
     this.focusI = Math.max(0, Math.min(bs.length - 1, i));
@@ -187,7 +207,7 @@ export class LearnUi {
   }
 
   // ---------- duel ----------
-  startDuel(name: string) { this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>😆</span>`; this.card.style.display = 'none'; }
+  startDuel(name: string, icon = '😆') { this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>${icon}</span>`; this.card.style.display = 'none'; }
   endDuel() { this.duel.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; window.speechSynthesis?.cancel(); }
   meter(v: number) { const i = this.top.querySelector<HTMLElement>('#mw-meter i'); if (i) i.style.width = `${Math.round(Math.min(1, v) * 100)}%`; }
   hideCard() { this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
@@ -198,9 +218,9 @@ export class LearnUi {
   }
 
   /** "X wants a pie duel!" Yes / No. */
-  invite(name: string): Promise<boolean> {
+  invite(name: string, icon = '🥧', text = 'wants a pie duel!'): Promise<boolean> {
     this.duel.classList.add('on'); this.top.innerHTML = '';
-    this.showCard(`<div class="pic">🥧</div><p style="font-size:34px;font-weight:700">${name} wants a pie duel!</p><div class="row2"><button class="mw-b go" data-v="1">Yes!</button><button class="mw-b no" data-v="0">No thanks</button></div>`);
+    this.showCard(`<div class="pic">${icon}</div><p style="font-size:34px;font-weight:700">${name} ${text}</p><div class="row2"><button class="mw-b go" data-v="1">Yes!</button><button class="mw-b no" data-v="0">No thanks</button></div>`);
     this.setFocus(0);
     return new Promise((res) => {
       const done = (v: boolean) => { this.hideCard(); if (!v) this.duel.classList.remove('on'); res(v); };
@@ -225,7 +245,7 @@ export class LearnUi {
   }
 
   /** Ask one question and wait for the child's answer. */
-  ask(a: Asked, reading: boolean, note = ''): Promise<Answer> {
+  ask(a: Asked, reading: boolean, note = '', balloons = false): Promise<Answer> {
     const q = a.q, t0 = performance.now();
     let help = a.guided ? 1 : 0, helped = false;
     const helpHtml = () => (help >= 2 ? q.example : help >= 1 ? q.hint : '');
@@ -237,7 +257,7 @@ export class LearnUi {
     if (!q.prompt && !q.picture && sayBtn) head += sayBtn;
     let body = '';
     if (q.kind === 'number') body = `<div class="shown">&nbsp;</div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="mw-b k" data-n="${n}">${n}</button>`).join('')}<button class="mw-b k" data-n="del">⌫</button><button class="mw-b k" data-n="0">0</button><button class="mw-b k go" data-n="ok">✓</button></div>`;
-    if (q.kind === 'choice') body = `<div class="ch">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}" data-i="${i}">${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<br>${c.label}` : c.label}</button>`).join('')}</div>`;
+    if (q.kind === 'choice') body = `<div class="ch${balloons ? ' bal' : ''}">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}" data-i="${i}"${balloons ? ` style="--bc:${BALLOON_CSS[i % 3]}"` : ''}>${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<br>${c.label}` : c.label}</button>`).join('')}</div>`;
     if (q.kind === 'tiles') body = `<div class="slots">${q.answer.split('').map(() => '<span></span>').join('')}</div><div class="tiles">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
     this.showCard(`${note ? `<p class="note" style="color:#ff5d73;font-weight:700">${note}</p>` : ''}${head}${body}<div class="help${help ? ' on' : ''}">${helpHtml()}</div><div class="foot"><span class="note">${a.guided ? 'Let’s do it together' : ''}</span><button class="mw-b no hb">💡 Help <small>(H)</small></button></div>`);
     const speak = () => { if (reading && q.say) say(q.say); };
@@ -303,8 +323,9 @@ export class LearnUi {
   right(text = 'Yes!') { this.showCard(`<div class="ok">✔ ${text}</div>`); }
 
   /** Pie in the face: show the right answer with its picture, then OK. */
-  splat(a: Asked, given: string, reading: boolean): Promise<void> {
-    const bl = this.splatEl; bl.innerHTML = '';
+  splat(a: Asked, given: string, reading: boolean, how: 'pie' | 'water' | 'race' = 'pie', who = ''): Promise<void> {
+    const water = how === 'water';
+    const bl = this.splatEl; bl.innerHTML = ''; bl.classList.toggle('water', water);
     // lumpy cream blobs with drips and crumbs of crust
     const r = () => 35 + Math.random() * 30;
     for (let i = 0; i < 7; i++) {
@@ -313,12 +334,12 @@ export class LearnUi {
       bl.innerHTML += `<i style="width:${s * 0.16}px;height:${s * 0.5}px;left:calc(${x}% - ${s * 0.1}px);top:calc(${y}% + ${s * 0.2}px);border-radius:40% 40% 50% 50% / 20% 20% 80% 80%"></i>`;
       bl.innerHTML += `<b style="position:absolute;width:${10 + Math.random() * 16}px;height:${8 + Math.random() * 10}px;left:calc(${x + (Math.random() - 0.5) * 14}%);top:calc(${y + (Math.random() - 0.5) * 14}%);background:#d99a4e;border-radius:40%"></b>`;
     }
-    bl.classList.add('on');
+    if (how !== 'race') bl.classList.add('on');
     setTimeout(() => bl.classList.remove('on'), 900);
     const q = a.q;
     const ans = q.kind === 'choice' && q.choices?.find((c) => c.label === q.answer)?.pic && (q.choices.find((c) => c.label === q.answer) as any).hideLabel
       ? q.choices.find((c) => c.label === q.answer)!.pic : q.answer;
-    this.showCard(`<p style="font-size:30px;font-weight:700">Splat! 🥧</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div><div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
+    this.showCard(`<p style="font-size:30px;font-weight:700">${water ? 'Splash! 💦' : how === 'race' ? `${who} zooms ahead! 💨` : 'Splat! 🥧'}</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div><div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
     this.card.classList.add('shake');
     if (reading) say(`It's ${q.answer.length === 1 ? q.answer : q.answer}.`);
     this.setFocus(0);
@@ -329,8 +350,8 @@ export class LearnUi {
     });
   }
 
-  win(name: string, coins: number): Promise<void> {
-    this.showCard(`<div class="pic">😂</div><p style="font-size:34px;font-weight:700">${name} can't stop giggling!</p><p style="font-size:30px">You win 🪙 ${coins}</p><div class="row2"><button class="mw-b go">Yay!</button></div>`);
+  win(name: string, coins: number, text = "can't stop giggling!", icon = '😂'): Promise<void> {
+    this.showCard(`<div class="pic">${icon}</div><p style="font-size:34px;font-weight:700">${name} ${text}</p><p style="font-size:30px">You win 🪙 ${coins}</p><div class="row2"><button class="mw-b go">Yay!</button></div>`);
     this.setFocus(0);
     return new Promise((res) => {
       const go = this.card.querySelector<HTMLButtonElement>('.go')!;
@@ -341,6 +362,41 @@ export class LearnUi {
 
   toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.style.opacity = '1'; this.toastT = secs; }
   update(dt: number) { if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
+
+  // ---------- shop ----------
+  /** The shop: buy things with coins, and choose what to wear. Resolves when closed. */
+  openShop(L: Learner, name: string, onChange: () => void): Promise<void> {
+    const sh = this.shop;
+    sh.classList.add('on');
+    let msg = '';
+    return new Promise((res) => {
+      const close = () => { sh.classList.remove('on'); this.onKey = null; res(); };
+      const draw = (focusId?: string) => {
+        const p = L.p;
+        sh.innerHTML = `<div class="box"><div class="head"><span>🛍️ ${name}</span><span class="coins">🪙 ${p.coins}</span><button class="mw-b no x" data-a="close">Done</button></div>
+          <div class="msg">${msg}</div>
+          <div class="grid">${CATALOG.map((it) => {
+            const own = p.owned.includes(it.id), on = p.wear[it.slot] === it.id;
+            const sw = it.color ? `<i class="sw" style="background:#${it.color.toString(16).padStart(6, '0')}"></i>` : '';
+            return `<button class="mw-b it${on ? ' on' : ''}${!own && p.coins < it.price ? ' poor' : ''}" data-id="${it.id}"><span class="ic">${it.icon}${sw}</span><span class="nm">${it.name}</span><span class="pr">${on ? 'Wearing ✔' : own ? 'Wear' : `🪙 ${it.price}`}</span></button>`;
+          }).join('')}</div></div>`;
+        sh.querySelector('[data-a="close"]')!.addEventListener('click', close);
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => b.addEventListener('click', () => {
+          const it = CATALOG.find((i) => i.id === b.dataset.id)!;
+          if (!L.p.owned.includes(it.id)) {
+            if (!L.buy(it.id, it.price)) { msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters to get more!`; draw(it.id); return; }
+            msg = `You bought the ${it.name}!`;
+            if (L.p.wear[it.slot] !== it.id) L.toggleWear(it.slot, it.id);
+          } else { L.toggleWear(it.slot, it.id); msg = ''; }
+          onChange(); draw(it.id);
+        }));
+        const bs = this.buttons(), i = focusId ? bs.findIndex((b) => b.dataset.id === focusId) : 1;
+        this.setFocus(Math.max(0, i));
+      };
+      draw();
+      this.onKey = (e) => { if (e.code === 'Escape') close(); else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
+    });
+  }
 
   // ---------- parent peek (Shift+P) ----------
   togglePeek() {

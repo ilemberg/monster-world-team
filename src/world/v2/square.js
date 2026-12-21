@@ -67,7 +67,7 @@ export function buildSquare(scene, S, R, C) {
   }));
   plazaTex.wrapS = plazaTex.wrapT = THREE.ClampToEdgeWrapping; plazaTex.anisotropy = 16;
   const plazaM = C.wet(mat(0xffffff, { map: plazaTex, roughness: 0.82 }), 0.82);
-  const plaza = mesh(new THREE.CylinderGeometry(15.5, 15.5, 0.2, 96), [mat(0xcfc6b8, { roughness: 0.9 }), plazaM, plazaM], city, 0, -0.1, 0); plaza.castShadow = false;
+  const plaza = mesh(new THREE.CylinderGeometry(15.5, 15.5, 0.2, 96), [mat(0xcfc6b8, { roughness: 0.9 }), plazaM, plazaM], city, 0, -0.085, 0); plaza.castShadow = false; // GAME: a touch above the pavement slab so the two don't flicker
 
   // ---------- fountain ----------
   const F = new THREE.Group(); city.add(F); S.fountain = F;
