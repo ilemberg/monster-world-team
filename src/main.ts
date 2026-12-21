@@ -12,6 +12,7 @@ import { buildProps } from './world/props';
 import { buildCrowd } from './actors/crowd';
 import { buildInteract, waterAt } from './world/interact';
 import { Particles } from './fx/particles';
+import { Sparkles } from './fx/sparkles';
 import { Hud } from './ui/hud';
 import { buildRoom, roomHooks, type Room, type Usable } from './world/interiors';
 import { buildCars, Drive, seatOf, doorSpot } from './world/cars';
@@ -43,6 +44,7 @@ async function main() {
   const interact = buildInteract(scene, city.S, RAPIER, world);
   const cars = buildCars(scene, city.S, RAPIER, world);
   const fx = new Particles(scene);
+  const sparkles = new Sparkles(scene);
   const windows = buildWindows(scene, city.S.buildings, renderer, RAPIER, world);
   const start = new THREE.Vector3(0, 0.5, 16);
   const player = new Player(RAPIER, world, scene, start);
@@ -73,7 +75,7 @@ async function main() {
   let learner: Learner | null = null;
   let pet: Pet | null = null;
   let room: Room | null = null, roomDoor: any = null;
-  const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins), () => pet);
+  const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins), () => pet, sparkles);
   const care = new Care(() => (room ? room.scene : scene), player, () => pet, learnUi, () => learner, cam, fx);
   /** The kid's pet: choose a starter the first time, then it rides along. */
   async function ensurePet() {
@@ -158,7 +160,7 @@ async function main() {
         roomDoor = b;
         room.onExit = () => leave();
         room.scene.add(player.mesh);
-        pet?.moveTo(room.scene);
+        pet?.moveTo(room.scene); sparkles.moveTo(room.scene);
         const s = room.spawn;
         player.teleport(s.x, s.y, s.z + 2.6, Math.PI);
         player.home.set(s.x, s.y + 1, s.z);
@@ -182,7 +184,7 @@ async function main() {
         const b = roomDoor, r = room!;
         r.dispose(); room = null;
         scene.add(player.mesh);
-        pet?.moveTo(scene);
+        pet?.moveTo(scene); sparkles.moveTo(scene);
         city.show(null);
         cam.setIndoor(false);
         door = doorAnim(b); door.set(1);
@@ -237,7 +239,7 @@ async function main() {
   const throwUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Throw', use: () => {} };
   const duelUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Pie duel', use: () => {} };
   // each monster plays one game: fountain monsters pie duels and balloon pop, sidewalk monsters races and pie duels
-  const gameOf = (w: any): GameKind => { const i = crowd.all.indexOf(w); return w.kind === 'line' ? (i % 2 ? 'duel' : 'race') : (i % 2 ? 'balloon' : 'duel'); };
+  const gameOf = (w: any): GameKind => { const i = crowd.all.indexOf(w); return w.kind === 'line' ? (['race', 'duel', 'spell'] as const)[i % 3] : (['duel', 'balloon', 'spell'] as const)[i % 3]; };
   const stallUsable: Usable = { p: new THREE.Vector3(-13, 2.2, -5.0), reach: 2.4, verb: () => 'Shop', name: 'spend coins', use: () => openShop('Market stall') };
   const outUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get out', use: () => getOut() };
   function standUp() {
@@ -304,7 +306,8 @@ async function main() {
   function simulate(dt: number) {
     runScenes(dt);
     // a learning screen is up: the pad drives it, the world ignores the controls
-    if (actions.pause && !learnUi.open) openCare();
+    if (actions.pause && duel.active) duel.quit();
+    else if (actions.pause && !learnUi.open) openCare();
     if (learnUi.open) {
       if (input.usingPad) learnUi.nav(actions);
       actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0 };
@@ -367,6 +370,7 @@ async function main() {
     cars.tidy(wdt, drive ? drive.position : room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : player.position, drive?.car ?? null);
     props.update(dt, room ? FAR : focus);
     fx.update(dt);
+    sparkles.update(dt, cam.camera.quaternion);
     if (room) {
       const k = city.S.skyK;
       room.update(dt, player, k ? k.top : new THREE.Color(0x9fd4ff), k ? k.night : 0);
@@ -417,7 +421,7 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
-    player, cam, scene, renderer, city, world, THREE, crowd, fx, props, cars, buildings, hud,
+    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */

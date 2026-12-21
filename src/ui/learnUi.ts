@@ -1,6 +1,7 @@
 // Screens for the learning side: who's playing, the duel card (question, number pad,
 // picture choices, letter tiles, help), the pie splat, and the hidden parent peek.
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
+import { say as speak } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
 import { KIDS, progressOf, type Learner } from '../learn/engine';
@@ -32,6 +33,7 @@ const css = `
 #mw-duel { place-items: center end; padding-right: 4vw; pointer-events: none; }
 #mw-duel > * { pointer-events: auto; }
 #mw-top { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: #fffbef; border-radius: 99px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; font-size: 22px; font-weight: 600; }
+#mw-top .quit { font-size: 18px; padding: 6px 14px; background: #e9e6f2; margin-left: 6px; }
 #mw-meter { width: 260px; height: 22px; border-radius: 99px; background: #e9e6f2; overflow: hidden; box-shadow: inset 0 2px 0 #0002; }
 #mw-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff9ecb, #ff5d9e); border-radius: 99px; transition: width .5s; }
 #mw-card { background: #fffbef; border-radius: 30px; padding: 22px 30px 24px; box-shadow: 0 8px 0 #0003, 0 0 0 5px #ffc928; min-width: 460px; max-width: 46vw; max-height: 86vh; overflow: auto; box-sizing: border-box; text-align: center; position: relative; }
@@ -81,6 +83,8 @@ const css = `
 /* balloon pop answers */
 #mw-card .ch.bal .mw-b { border-radius: 50% 50% 48% 48% / 56% 56% 44% 44%; background: radial-gradient(circle at 35% 30%, #fff8 0 12%, var(--bc) 40%); color: #fff; text-shadow: 0 3px 0 #0005; width: 120px; height: 140px; position: relative; }
 #mw-card .ch.bal .mw-b::after { content: ''; position: absolute; left: 50%; bottom: -14px; width: 2px; height: 16px; background: #555; }
+#mw-splat.goo i { background: radial-gradient(circle at 38% 32%, #f4ffe0 0 12%, #a8f06acc 45%, #5cc23caa); }
+#mw-splat.zap i { background: radial-gradient(circle at 38% 32%, #fff 0 12%, #e0c8ffcc 45%, #a36bffaa); border-radius: 50% !important; }
 #mw-splat.water i { background: radial-gradient(circle at 38% 32%, #fff 0 10%, #9fe2ffcc 45%, #3d9be9aa); }
 /* shop */
 #mw-shop { background: #0b1020aa; }
@@ -107,18 +111,12 @@ const css = `
 #mw-peek .st b { background: #7bdc6a; } #mw-peek .st s { background: #ffc928; }
 `;
 
-/** Chrome's built-in voice, for the reading track. */
-export function say(text: string) {
-  const s = window.speechSynthesis; if (!s || !text) return;
-  s.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const v = s.getVoices().find((x) => /en-US/i.test(x.lang) && /Google/i.test(x.name)) ?? s.getVoices().find((x) => /^en/i.test(x.lang));
-  if (v) u.voice = v;
-  u.rate = 0.85; u.pitch = 1.1;
-  s.speak(u);
-}
+/** The reading track's voice: a little slower, so every sound is clear. */
+export function say(text: string) { return speak(text, { rate: 0.85, pitch: 1.1 }); }
 const plain = (html: string) => { const d = document.createElement('div'); d.innerHTML = html.replace(/<\/(p|div)>/g, '. </$1>'); return (d.textContent ?? '').replace(/\p{Extended_Pictographic}|\uFE0F|…/gu, ' ').replace(/\s+/g, ' ').trim(); };
 
+export type SplatKind = 'pie' | 'water' | 'race' | 'zap' | 'sneeze' | 'goo';
+const SPLAT_TITLE: Record<SplatKind, string> = { pie: 'Splat! 🥧', water: 'Splash! 💦', race: '# zooms ahead! 💨', zap: 'Zap! You went tiny! ✨', sneeze: 'Ah-CHOO! 🤧', goo: 'Gloop! Slime! 🟢' };
 export const BALLOON_CSS = ['#ff4d6d', '#3d8bff', '#ffb000'];
 export const BALLOON_HEX = [0xff4d6d, 0x3d8bff, 0xffb000];
 export interface Answer { right: boolean; helped: boolean; ms: number; given: string }
@@ -250,8 +248,13 @@ export class LearnUi {
   }
 
   // ---------- duel ----------
-  startDuel(name: string, icon = '😆') { this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>${icon}</span>`; this.card.style.display = 'none'; }
-  endDuel() { this.duel.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; window.speechSynthesis?.cancel(); }
+  /** Called when the child presses Quit (or Esc, or the pad's Start) during a game. */
+  onQuit: (() => void) | null = null;
+  startDuel(name: string, icon = '😆') {
+    this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>${icon}</span><button class="mw-b quit">✕ Quit <small>(Esc)</small></button>`; this.card.style.display = 'none';
+    this.top.querySelector('.quit')!.addEventListener('click', () => this.onQuit?.());
+  }
+  endDuel() { this.duel.classList.remove('on'); this.top.innerHTML = ''; this.onQuit = null; this.splatEl.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; window.speechSynthesis?.cancel(); }
   meter(v: number) { const i = this.top.querySelector<HTMLElement>('#mw-meter i'); if (i) i.style.width = `${Math.round(Math.min(1, v) * 100)}%`; }
   hideCard() { this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
 
@@ -366,9 +369,9 @@ export class LearnUi {
   right(text = 'Yes!') { this.showCard(`<div class="ok">✔ ${text}</div>`); }
 
   /** Pie in the face: show the right answer with its picture, then OK. */
-  splat(a: Asked, given: string, reading: boolean, how: 'pie' | 'water' | 'race' = 'pie', who = ''): Promise<void> {
-    const water = how === 'water';
-    const bl = this.splatEl; bl.innerHTML = ''; bl.classList.toggle('water', water);
+  splat(a: Asked, given: string, reading: boolean, how: SplatKind = 'pie', who = ''): Promise<void> {
+    const water = how === 'water' || how === 'sneeze';
+    const bl = this.splatEl; bl.innerHTML = ''; bl.classList.toggle('water', water); bl.classList.toggle('goo', how === 'goo'); bl.classList.toggle('zap', how === 'zap');
     // lumpy cream blobs with drips and crumbs of crust
     const r = () => 35 + Math.random() * 30;
     for (let i = 0; i < 7; i++) {
@@ -382,7 +385,7 @@ export class LearnUi {
     const q = a.q;
     const ans = q.kind === 'choice' && q.choices?.find((c) => c.label === q.answer)?.pic && (q.choices.find((c) => c.label === q.answer) as any).hideLabel
       ? q.choices.find((c) => c.label === q.answer)!.pic : q.answer;
-    this.showCard(`<p style="font-size:30px;font-weight:700">${water ? 'Splash! 💦' : how === 'race' ? `${who} zooms ahead! 💨` : 'Splat! 🥧'}</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div><div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
+    this.showCard(`<p style="font-size:30px;font-weight:700">${SPLAT_TITLE[how].replace('#', who)}</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div><div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
     this.card.classList.add('shake');
     if (reading) say(`It's ${q.answer.length === 1 ? q.answer : q.answer}.`);
     this.setFocus(0);

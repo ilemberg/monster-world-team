@@ -3,6 +3,10 @@
 //  - Pie duel: the monster winds up a pie; right = the child's pie hits it, wrong = the child gets it.
 //  - Race: right = the child dashes ahead; wrong = the monster dashes. First to the flag.
 //  - Balloon pop: three answer balloons; right = it pops in confetti, wrong = a water balloon splash.
+//  - Magic spell: the monster is a wizard; right = your pet's zap turns it tiny, giant, a pancake...;
+//    wrong = it zaps you tiny for a moment.
+// Monsters talk in their own voices, and right answers sometimes bring a magical surprise.
+// Quit (Esc, the pad's Start) ends a game at any time and keeps the coins won so far.
 import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { poseMonster } from '../world/v2/actors.js';
@@ -14,9 +18,31 @@ import { asChoices } from './skills';
 import type { FollowCam } from '../engine/camera';
 import type { Particles } from '../fx/particles';
 import type { Pet } from '../actors/pet';
+import type { Sparkles } from '../fx/sparkles';
+import { say, isSpeaking, monsterVoice, PET_VOICE, stopVoice, type VoiceStyle } from '../audio/voice';
+import type { SplatKind } from '../ui/learnUi';
 
-export type GameKind = 'duel' | 'race' | 'balloon';
-export const GAME_VERB: Record<GameKind, string> = { duel: 'Pie duel', race: 'Race', balloon: 'Balloon pop' };
+export type GameKind = 'duel' | 'race' | 'balloon' | 'spell';
+export const GAME_VERB: Record<GameKind, string> = { duel: 'Pie duel', race: 'Race', balloon: 'Balloon pop', spell: 'Magic spell' };
+const QUIT = Symbol('quit');
+const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
+type Attack = 'pie' | 'water' | 'sneeze' | 'goo';
+type Spell = 'tiny' | 'giant' | 'spin' | 'float' | 'flip' | 'pancake';
+type Surprise = 'gold' | 'rainbow' | 'fireworks' | 'candy' | 'backflip';
+const LINES = {
+  invite: { duel: ['Pie duel? Pie duel!', 'Want to throw some pies?'], race: ['Race you to the flag!', 'Bet you can\'t catch me!'], balloon: ['Let\'s pop some balloons!', 'Balloons! Pop pop pop!'], spell: ['I know magic! Want to see?', 'Abracadabra! Let\'s do spells!'] },
+  windup: { pie: ['Here comes a pie!', 'Ready? Catch!', 'Hee hee, get ready!'], water: ['Water balloon time!', 'Splishy splashy!'], sneeze: ['Ah... ah... ahhh...', 'My nose is tickly...'], goo: ['I made slime!', 'Gloopy goo, coming for you!'] },
+  hit: ['Hee hee! That tickles!', 'Oh no, cream in my eyes!', 'Yum, banana cream!', 'You got me!', 'Ooh, my nose!', 'So sticky!'],
+  miss: { pie: ['Splat! Got you!', 'Pie face!'], water: ['Splish splash!', 'Now you\'re all wet!'], sneeze: ['Ah-CHOO! Oops, sorry!', 'Bless me!'], goo: ['Gloop! Slime time!', 'Gooey!'] },
+  raceKid: ['Whoa, you\'re fast!', 'Hey, wait for me!', 'Zoom! Look at you go!'],
+  raceMon: ['Zoom zoom!', 'Catch me if you can!', 'Wheee!'],
+  pop: ['Pop!', 'Hooray!', 'Kaboom!', 'Pop goes the balloon!'],
+  splash: ['Splish splash!', 'Oops, that one had water!'],
+  wand: ['Hocus pocus...', 'Magic time...', 'Watch my wand...'],
+  spell: { tiny: 'Hey! I\'m teeny tiny!', giant: 'Whoa! I\'m huge!', spin: 'Wheee! I\'m so dizzy!', float: 'Help! I\'m floating!', flip: 'Woah! A backflip!', pancake: 'I\'m a pancake!' } as Record<Spell, string>,
+  zapKid: ['Zap! Now you\'re tiny!', 'Abracadabra, shrinky dink!'],
+  win: { duel: ['I can\'t stop giggling!', 'You win! Hee hee!'], race: ['You win the race!', 'You\'re so fast!'], balloon: ['All popped! Yay!', 'You popped them all!'], spell: ['You\'re a real wizard!', 'Best magic ever!'] },
+};
 const WIN_RIGHTS = 5, MAX_QUESTIONS = 6, WIN_COINS = 5;
 const RACE_LEN = 15;
 
@@ -67,34 +93,90 @@ function makeFlag() {
   return g;
 }
 
+function makeBlob(color: number, r = 0.2) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), new THREE.MeshPhysicalMaterial({ color, roughness: 0.15, clearcoat: 0.8, transparent: true, opacity: 0.9 }));
+  m.castShadow = true;
+  return m;
+}
+function makeWizardHat() {
+  const g = new THREE.Group();
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d')!;
+  x.fillStyle = '#5b3cc4'; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#ffe14d'; x.font = '700 30px system-ui'; for (let i = 0; i < 9; i++) x.fillText('★', (i * 47) % 128, 20 + ((i * 31) % 110));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 24), m); cone.position.y = 0.45; cone.rotation.z = 0.15;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.05, 28), m);
+  g.add(cone, brim);
+  g.traverse((o) => { (o as THREE.Mesh).castShadow = true; });
+  return g;
+}
+function makeWand() {
+  const g = new THREE.Group();
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.7, 8), new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.6 }));
+  const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe14d).multiplyScalar(2) }));
+  tip.position.y = 0.4; g.add(stick, tip);
+  return g;
+}
+
 export class Duel {
   active = false;
   kind: GameKind = 'duel';
   /** the question on screen (tests read it) */
   cur: Asked | null = null;
   w: Walker | null = null;
-  private anims: { t: number; dur: number; fn: (u: number) => void; done: () => void }[] = [];
+  /** the surprises shown this game (tests read it) */
+  surprises: Surprise[] = [];
+  private playing = false;
+  private quitting = false;
+  private anims: { t: number; dur: number; fn: (u: number) => void; done: () => void; fail: (e: unknown) => void }[] = [];
   private t = 0;
-  private mPose = { emo: 'happy', cream: 0, lean: 0, hop: 0, waveR: 0, step: 0 };
+  private mPose = { emo: 'happy', cream: 0, lean: 0, hop: 0, waveR: 0, step: 0, talk: 0, spin: 0, scale: 1, lift: 0, flip: 0, squash: 0, tilt: 0, cheer: 0 };
   private extras: THREE.Object3D[] = [];      // pies, balloons, the flag
-  private held: THREE.Group | null = null;    // the monster's pie
+  private held: THREE.Object3D | null = null; // what the monster is about to throw
+  private attack: Attack = 'pie';
+  private hat: THREE.Object3D | null = null;
+  private wand: THREE.Object3D | null = null;
   private balloons: THREE.Group[] = [];
   private raceDir = new THREE.Vector3();
   private raceStart = new THREE.Vector3();
   private side = new THREE.Vector3();
   private petJump: { from: THREE.Vector3; to: THREE.Vector3 } | null = null;
+  private voice: VoiceStyle = {};
+  private reading = false;
 
-  constructor(private scene: THREE.Scene, private player: Player, private ui: LearnUi, private cam: FollowCam, private fx: Particles, private learner: () => Learner, private onCoins: () => void, private pet: () => Pet | null = () => null) {}
+  constructor(private scene: THREE.Scene, private player: Player, private ui: LearnUi, private cam: FollowCam, private fx: Particles, private learner: () => Learner, private onCoins: () => void, private pet: () => Pet | null = () => null, private sp: Sparkles | null = null) {}
 
+  /** Wait for a while (with something happening each frame). Throws QUIT if the child quits. */
   private anim(dur: number, fn: (u: number) => void = () => {}) {
-    return new Promise<void>((done) => this.anims.push({ t: 0, dur, fn, done }));
+    if (this.quitting) return Promise.reject(QUIT);
+    return new Promise<void>((done, fail) => this.anims.push({ t: 0, dur, fn, done, fail }));
   }
+  /** Wait for the child on a card. Throws QUIT if the child quits instead. */
+  private card<T>(p: Promise<T>): Promise<T> {
+    if (this.quitting) return Promise.reject(QUIT);
+    return new Promise<T>((res, rej) => {
+      p.then((v) => (this.quitting ? rej(QUIT) : res(v)));
+      this.cardFail = () => rej(QUIT);
+    });
+  }
+  private cardFail: (() => void) | null = null;
   private add<T extends THREE.Object3D>(o: T) { this.scene.add(o); this.extras.push(o); return o; }
-  private drop(o: THREE.Object3D | null) { if (!o) return; this.scene.remove(o); this.extras = this.extras.filter((x) => x !== o); }
+  private drop(o: THREE.Object3D | null) { if (!o) return; o.parent?.remove(o); this.extras = this.extras.filter((x) => x !== o); }
+
+  /** The monster says something in its own voice (mouth moving). The reading track waits for it, so the question's voice doesn't cut it off. */
+  private async talk(text: string, wait = this.reading) {
+    const p = say(text, this.voice);
+    if (!wait) return;
+    const t = this.anim(2.2); t.catch(() => {});
+    await Promise.race([p, t]);
+  }
+  private petSay(text: string) { if (this.pet()) say(text, PET_VOICE); }
 
   private kidHead() { const p = this.player.position; return new THREE.Vector3(p.x, p.y + 1.35, p.z); }
   private monFace(w: Walker) { const m = w.m; return new THREE.Vector3(w.pos.x, w.pos.y + (m.eyeY - 0.1) * m.g.scale.y, w.pos.z).add(new THREE.Vector3(Math.sin(w.yaw), 0, Math.cos(w.yaw)).multiplyScalar(0.45 * m.size)); }
   private monTop(w: Walker) { const m = w.m; return new THREE.Vector3(w.pos.x, w.pos.y + (m.top + 0.35) * m.g.scale.y, w.pos.z).add(new THREE.Vector3(Math.sin(w.yaw + 0.9), 0, Math.cos(w.yaw + 0.9)).multiplyScalar(0.35 * m.size)); }
+  private monHead(w: Walker) { const m = w.m; return new THREE.Vector3(w.pos.x, w.pos.y + (m.top + 0.2) * m.size * this.mPose.scale + this.mPose.lift, w.pos.z); }
 
   private face() {
     const w = this.w!, p = this.player.position;
@@ -103,19 +185,20 @@ export class Duel {
   }
   private async walkKid(x: number, z: number, speed: number) {
     this.player.walkTo(x, z, speed);
-    for (let i = 0; i < 40 && this.player.script; i++) await this.anim(0.1);
-    this.player.script = null;
+    try { for (let i = 0; i < 40 && this.player.script; i++) await this.anim(0.1); } finally { this.player.script = null; }
   }
 
-  private async throwPie(from: () => THREE.Vector3, to: () => THREE.Vector3, size: number, dur = 0.55) {
-    const pie = this.add(makePie(size));
+  private async throwThing(thing: THREE.Object3D, from: () => THREE.Vector3, to: () => THREE.Vector3, dur = 0.55, arc = 0.9) {
+    const o = this.add(thing);
     const a = from(), b = to();
-    await this.anim(dur, (u) => {
-      pie.position.lerpVectors(a, b, u); pie.position.y += Math.sin(u * Math.PI) * 0.9;
-      pie.rotation.set(-u * 1.2, Math.atan2(b.x - a.x, b.z - a.z), 0);
-    });
-    this.drop(pie);
+    try {
+      await this.anim(dur, (u) => {
+        o.position.lerpVectors(a, b, u); o.position.y += Math.sin(u * Math.PI) * arc;
+        o.rotation.set(-u * 1.2, Math.atan2(b.x - a.x, b.z - a.z), 0);
+      });
+    } finally { this.drop(o); }
   }
+  private throwPie(from: () => THREE.Vector3, to: () => THREE.Vector3, size: number, dur = 0.55) { return this.throwThing(makePie(size), from, to, dur); }
 
   // ---------- setting up each game ----------
   private async setup(w: Walker) {
@@ -139,7 +222,7 @@ export class Duel {
       return;
     }
     // stand where the camera gets a clear look at both of you (stalls and lamp posts get in the way)
-    const gap = (this.kind === 'balloon' ? 3.4 : 2.8) + w.r, base = Math.atan2(p.x - w.pos.x, p.z - w.pos.z);
+    const gap = (this.kind === 'balloon' ? 3.4 : this.kind === 'spell' ? 3.2 : 2.8) + w.r, base = Math.atan2(p.x - w.pos.x, p.z - w.pos.z);
     let best = base, bestScore = -1;
     for (let k = 0; k < 8; k++) {
       const a = base + (k * Math.PI) / 4, kx = w.pos.x + Math.sin(a) * gap, kz = w.pos.z + Math.cos(a) * gap;
@@ -162,86 +245,146 @@ export class Duel {
     return Math.atan2(from.x, from.z) - Math.PI;
   }
 
+  /** Quit the game now (Quit button, Esc, the pad's Start). Coins won so far are kept. */
+  quit() {
+    if (!this.playing || this.quitting) return;
+    this.quitting = true;
+    stopVoice();
+    this.cardFail?.(); this.cardFail = null;
+    for (const a of this.anims.splice(0)) a.fail(QUIT);
+  }
+
   async start(w: Walker, kind: GameKind) {
     if (this.active) return;
-    this.active = true; this.w = w; this.kind = kind; w.duel = true;
-    this.mPose = { emo: 'happy', cream: 0, lean: 0, hop: 0, waveR: 0.6, step: 0 };
-    await this.setup(w);
-    this.mPose.waveR = 0;
-    const inv = kind === 'duel' ? ['🥧', 'wants a pie duel!'] : kind === 'race' ? ['🏁', 'wants to race you!'] : ['🎈', 'wants to play Balloon pop!'];
-    const yes = await this.ui.invite(w.name, inv[0], inv[1]);
-    if (!yes) { this.stop(); return; }
-    const L = this.learner(), reading = L.track === 'reading';
-    L.startGame();
+    this.active = true; this.w = w; this.kind = kind; w.duel = true; this.quitting = false; this.playing = false;
+    this.surprises = [];
+    this.voice = monsterVoice(w.m.seed, w.m.size);
+    this.mPose = { emo: 'happy', cream: 0, lean: 0, hop: 0, waveR: 0.6, step: 0, talk: 0, spin: 0, scale: 1, lift: 0, flip: 0, squash: 0, tilt: 0, cheer: 0 };
+    const L = this.learner(); this.reading = L.track === 'reading';
+    this.earned = 0;
+    try {
+      await this.setup(w);
+      this.mPose.waveR = 0;
+      const inv = kind === 'duel' ? ['🥧', 'wants a pie duel!'] : kind === 'race' ? ['🏁', 'wants to race you!'] : kind === 'spell' ? ['🪄', 'wants to do Magic spells!'] : ['🎈', 'wants to play Balloon pop!'];
+      if (kind === 'spell') this.dressWizard(w);
+      say(pick(LINES.invite[kind]), this.voice);
+      const yes = await this.ui.invite(w.name, inv[0], inv[1]);
+      if (!yes) { stopVoice(); this.stop(); return; }
+      this.playing = true;
+      this.ui.onQuit = () => this.quit();
+      L.startGame();
+      await this.petOut();
+      this.ui.startDuel(w.name, kind === 'race' ? '🏁' : kind === 'balloon' ? '🎈' : kind === 'spell' ? '🪄' : '😆');
+      await this.play(w, L);
+      // the end: nobody loses
+      this.drop(this.held); this.held = null;
+      this.ui.hideCard();
+      if (kind === 'race') await this.dash(true, RACE_LEN + 1.5);
+      const won = this.earned + WIN_COINS;
+      L.addCoins(won); this.earned = 0;
+      if (L.petAfterGame()) { this.pet()?.grow(); this.ui.toast(`⭐ ${this.pet()?.name} grew up! ⭐`, 3); }
+      const pt = this.pet(); if (pt) pt.mood = L.petMood;
+      this.onCoins();
+      this.mPose.emo = 'laugh';
+      this.player.act = { emo: 'laugh', cheer: 1 };
+      this.fx.dust(this.kidHead().add(new THREE.Vector3(0, 0.8, 0)), 1, 0xffd23f);
+      this.celebrate();
+      say(pick(LINES.win[kind]), this.voice);
+      const winText = kind === 'race' ? ['🏆', 'You win the race!'] : kind === 'balloon' ? ['🎉', 'All popped!'] : kind === 'spell' ? ['🧙', 'says you are a real wizard!'] : ['😂', "can't stop giggling!"];
+      const done = this.ui.win(kind === 'duel' || kind === 'spell' ? w.name : '', won, winText[1], winText[0]);
+      let stop = false; done.then(() => { stop = true; });
+      let n = 0;
+      while (!stop) {
+        if (n++ % 3 === 0) this.sp?.firework(this.mid().add(new THREE.Vector3((Math.random() - 0.5) * 4, 4 + Math.random() * 2, (Math.random() - 0.5) * 4)));
+        await this.anim(0.6, (u) => { this.mPose.lean = -0.6 * Math.sin(u * Math.PI); this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 2)) * 0.2; this.player.act!.hop = Math.abs(Math.sin(u * Math.PI * 2)) * 0.25; });
+      }
+    } catch (e) {
+      if (e !== QUIT) throw e;
+      // quit: keep what was won so far
+      const got = this.earned; this.earned = 0;
+      if (got > 0) { L.addCoins(got); this.onCoins(); }
+      this.ui.toast(got > 0 ? `See you next time! You keep 🪙 ${got}` : 'See you next time!', 2.4);
+    }
+    this.stop();
+  }
+  /** coins won this game and not paid yet (paid at the end, or on quitting) */
+  private earned = 0;
+
+  /** The rounds. Coins won go into `earned`. Throws QUIT. */
+  private async play(w: Walker, L: Learner) {
+    const kind = this.kind, reading = this.reading;
     let superMove = L.petBonus;
-    await this.petOut();
-    this.ui.startDuel(w.name, kind === 'race' ? '🏁' : kind === 'balloon' ? '🎈' : '😆');
-    let rights = 0, asked = 0, streak = 0, coins = 0, note = '', kidAt = 0, monAt = 0;
+    let rights = 0, asked = 0, streak = 0, note = '', kidAt = 0, monAt = 0;
     while (rights < WIN_RIGHTS && asked < MAX_QUESTIONS) {
       // the monster gets ready
-      if (kind === 'duel') {
-        this.held = this.add(makePie(1.5));
-        this.mPose.emo = 'smug';
-        await this.anim(0.7, (u) => { this.mPose.waveR = u; this.mPose.lean = -0.15 * u; });
-      } else if (kind === 'race') {
+      if (kind === 'duel') await this.windup(w);
+      else if (kind === 'race') {
         this.mPose.emo = 'brave';
         this.player.act = { emo: 'brave' };
         await this.anim(0.4, (u) => { this.mPose.lean = 0.2 * u; });
+      } else if (kind === 'spell') {
+        this.mPose.emo = 'smug';
+        this.talk(pick(LINES.wand), false);
+        await this.anim(0.8, (u) => { this.mPose.waveR = Math.sin(u * Math.PI); if (Math.random() < 0.4) this.sp?.burst(this.wandTip(), 3, [0xb98cff, 0xffe14d], 1, 0.07, 0); });
+        this.mPose.waveR = 0.3;
       }
       let a = L.next(); this.cur = a;
-      if (a.isNew) await this.ui.example(a, reading);
+      if (a.isNew) await this.card(this.ui.example(a, reading));
       if (kind === 'balloon') {
         a = { ...a, q: asChoices(a.q) }; this.cur = a;
         await this.showBalloons(a);
       }
-      const ans = await this.ui.ask(a, reading, note, kind === 'balloon');
+      const ans = await this.card(this.ui.ask(a, reading, note, kind === 'balloon'));
       note = '';
       asked++;
       const res = L.answer(a, ans.right, ans.helped, ans.ms);
       if (ans.right) {
         rights++; streak++;
-        coins += streak >= 3 ? 2 : 1;
+        this.earned += streak >= 3 ? 2 : 1;
         // care before the game: the pet's first move is a super move worth two
-        const sup = superMove; if (sup) { rights = Math.min(WIN_RIGHTS, rights + 1); superMove = false; }
+        const sup = superMove; if (sup) { rights = Math.min(WIN_RIGHTS, rights + 1); superMove = false; this.petSay('Super move!'); }
         this.ui.right(sup ? `Super move from ${this.pet()?.name ?? 'your pet'}!` : streak >= 3 ? `Yes! ${streak} in a row!` : 'Yes!');
+        this.player.act = { emo: 'laugh', cheer: 1 };
         if (kind === 'duel') await this.hitMonster(w, sup ? 3 : streak);
-        if (kind === 'race') { kidAt = rights >= WIN_RIGHTS ? RACE_LEN + 1.5 : Math.min(RACE_LEN - 1, kidAt + RACE_LEN / WIN_RIGHTS); await this.dash(true, kidAt); }
+        if (kind === 'race') { kidAt = rights >= WIN_RIGHTS ? RACE_LEN + 1.5 : Math.min(RACE_LEN - 1, kidAt + RACE_LEN / WIN_RIGHTS); this.talk(pick(LINES.raceKid), false); await this.dash(true, kidAt); }
         if (kind === 'balloon') await this.popBalloon(a, ans.given, true);
+        if (kind === 'spell') await this.castSpell(w, sup);
         this.ui.meter(rights / WIN_RIGHTS);
+        // a magical surprise now and then (at least one each game)
+        const owed = this.surprises.length === 0 && rights >= 4;
+        if (rights < WIN_RIGHTS && (owed || Math.random() < 0.3)) this.earned += await this.surprise();
       } else {
         streak = 0;
         this.ui.hideCard();
-        if (kind === 'duel') await this.hitKid(w);
-        if (kind === 'race') { monAt = Math.min(RACE_LEN - 1.5, monAt + 2.5); await this.dash(false, monAt); }
-        if (kind === 'balloon') await this.popBalloon(a, ans.given, false);
-        await this.ui.splat(a, ans.given, reading, kind === 'balloon' ? 'water' : kind === 'race' ? 'race' : 'pie', w.name);
+        let how: SplatKind = 'pie';
+        if (kind === 'duel') { how = this.attack; await this.hitKid(w); }
+        if (kind === 'race') { how = 'race'; monAt = Math.min(RACE_LEN - 1.5, monAt + 2.5); this.talk(pick(LINES.raceMon), false); await this.dash(false, monAt); }
+        if (kind === 'balloon') { how = 'water'; await this.popBalloon(a, ans.given, false); }
+        if (kind === 'spell') { how = 'zap'; await this.zapKid(w); }
+        await this.card(this.ui.splat(a, ans.given, reading, how, w.name));
+        this.player.act = { emo: 'happy', cream: 0 };
+        if (kind === 'spell') await this.anim(0.4, (u) => { this.player.act!.scale = 0.5 + 0.5 * u; });
         this.player.act = { emo: 'happy', cream: 0 };
       }
       this.clearBalloons();
-      this.mPose.cream = 0; this.mPose.emo = 'happy'; this.mPose.lean = 0; this.mPose.hop = 0;
+      Object.assign(this.mPose, { cream: 0, emo: 'happy', lean: 0, hop: 0, spin: 0, scale: 1, lift: 0, flip: 0, squash: 0, tilt: 0, talk: 0 });
       if (res.levelUp) this.ui.toast('⭐ New level! ⭐');
       if (res.slowDown) note = 'Take your time!';
     }
-    // the end: nobody loses
-    this.drop(this.held); this.held = null;
-    this.ui.hideCard();
-    if (kind === 'race' && kidAt < RACE_LEN) await this.dash(true, RACE_LEN + 1.5);
-    coins += WIN_COINS;
-    L.addCoins(coins);
-    if (L.petAfterGame()) { this.pet()?.grow(); this.ui.toast(`⭐ ${this.pet()?.name} grew up! ⭐`, 3); }
-    const pt = this.pet(); if (pt) pt.mood = L.petMood;
-    this.onCoins();
-    this.mPose.emo = 'laugh';
-    this.player.act = { emo: 'laugh' };
-    this.fx.dust(this.kidHead().add(new THREE.Vector3(0, 0.8, 0)), 1, 0xffd23f);
-    const winText = kind === 'race' ? ['🏆', 'You win the race!'] : kind === 'balloon' ? ['🎉', 'All popped!'] : ['😂', "can't stop giggling!"];
-    const done = this.ui.win(kind === 'duel' ? w.name : '', coins, winText[1], winText[0]);
-    let stop = false; done.then(() => { stop = true; });
-    while (!stop) await this.anim(0.6, (u) => { this.mPose.lean = -0.6 * Math.sin(u * Math.PI); this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 2)) * 0.2; });
-    this.stop();
   }
 
   // ---------- pie duel ----------
+  /** The monster gets something ready to throw: a pie, a water balloon, a slime ball, or a big sneeze. */
+  private async windup(w: Walker) {
+    this.attack = pick<Attack>(['pie', 'pie', 'water', 'sneeze', 'goo']);
+    this.held = this.attack === 'pie' ? this.add(makePie(1.5)) : this.attack === 'water' ? this.add(makeBlob(0x5ab8ff, 0.24)) : this.attack === 'goo' ? this.add(makeBlob(0x7be04a, 0.22)) : null;
+    this.mPose.emo = this.attack === 'sneeze' ? 'wow' : 'smug';
+    this.talk(pick(LINES.windup[this.attack]));
+    await this.anim(0.7, (u) => {
+      if (this.attack === 'sneeze') { this.mPose.lean = -0.3 * u; this.mPose.tilt = Math.sin(u * 9) * 0.05; }
+      else { this.mPose.waveR = u; this.mPose.lean = -0.15 * u; }
+    });
+  }
   private async hitMonster(w: Walker, streak: number) {
     const pet = this.pet();
     if (pet) {
@@ -250,7 +393,7 @@ export class Duel {
       await this.anim(0.3, (u) => { pet.pose.hop = Math.sin(u * Math.PI) * 0.4; });
       pet.pose = { emo: 'laugh', cheer: 1 };
       const pf = () => pet.pos.clone().add(new THREE.Vector3(Math.sin(pet.yaw) * 0.3, pet.m.top * pet.m.g.scale.y + 0.2, Math.cos(pet.yaw) * 0.3));
-      this.player.act = { emo: 'happy' };
+      this.player.act = { emo: 'happy', cheer: 0.6 };
       await this.throwPie(pf, () => this.monFace(w), streak >= 3 ? 1.6 : 1.1);
     } else {
       this.player.act = { emo: 'happy', throwArm: -2.6 };
@@ -258,18 +401,44 @@ export class Duel {
       this.player.act.throwArm = -1.1;
       await this.throwPie(() => this.kidHead().add(new THREE.Vector3(Math.sin(this.player.facing) * 0.4, 0.3, Math.cos(this.player.facing) * 0.4)), () => this.monFace(w), streak >= 3 ? 1.6 : 1.1);
     }
-    this.player.act = { emo: 'laugh' };
+    this.player.act = { emo: 'laugh', cheer: 1 };
     this.drop(this.held); this.held = null;
-    this.mPose = { ...this.mPose, emo: 'laugh', cream: 1, waveR: 0 };
-    await this.anim(1.1, (u) => { this.mPose.lean = -0.55 * Math.sin(u * Math.PI); this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 3)) * 0.15; });
+    this.cam.kick(0.12);
+    const face = this.monFace(w);
+    this.sp?.burst(face, 26, [0xfffaf0, 0xffffff, 0xffe9a8], 3.5, 0.08, -4);
+    this.sp?.dizzy(this.monHead(w), 1.5);
+    this.talk(pick(LINES.hit), false);
+    Object.assign(this.mPose, { emo: 'laugh', cream: 1, waveR: 0, lean: 0, tilt: 0 });
+    // knocked into a wobbly spin, then a giggle
+    const spins = streak >= 3 ? 2 : 1;
+    await this.anim(0.6, (u) => { this.mPose.spin = (1 - Math.pow(1 - u, 2)) * Math.PI * 2 * spins; this.mPose.squash = Math.sin(u * Math.PI) * 0.15; });
+    this.mPose.spin = 0;
+    await this.anim(0.8, (u) => { this.mPose.lean = -0.55 * Math.sin(u * Math.PI); this.mPose.tilt = Math.sin(u * 20) * 0.12 * (1 - u); this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 3)) * 0.15; this.player.act!.hop = Math.abs(Math.sin(u * Math.PI * 2)) * 0.2; });
   }
   private async hitKid(w: Walker) {
-    const from = this.held ? this.held.position.clone() : this.monTop(w);
-    this.drop(this.held); this.held = null;
-    this.mPose.waveR = 0;
-    await this.throwPie(() => from, () => this.kidHead().add(new THREE.Vector3(Math.sin(this.player.facing) * 0.3, 0.05, Math.cos(this.player.facing) * 0.3)), 1.1, 0.45);
-    this.player.act = { emo: 'wow', cream: 1 };
-    this.mPose.emo = 'laugh';
+    const to = () => this.kidHead().add(new THREE.Vector3(Math.sin(this.player.facing) * 0.3, 0.05, Math.cos(this.player.facing) * 0.3));
+    this.talk(pick(LINES.miss[this.attack]), false);
+    if (this.attack === 'sneeze') {
+      // AH-CHOO: a spray of sparkly droplets across to the child
+      await this.anim(0.18, (u) => { this.mPose.lean = -0.3 + u * 0.75; this.mPose.squash = u * 0.2; });
+      const from = this.monFace(w), dir = to().sub(from);
+      for (let k = 0; k < 3; k++) this.sp?.burst(from.clone().addScaledVector(dir, 0.15 + k * 0.1), 12, [0xd8f7ff, 0xffffff, 0xb6f0a0], 2, 0.07, -3);
+      await this.anim(0.3, (u) => { if (Math.random() < 0.7) this.sp?.burst(from.clone().addScaledVector(dir, u), 4, [0xd8f7ff, 0xffffff], 1.2, 0.07, -3); });
+      this.fx.splash(to(), to().y - 0.3, 0.7);
+    } else {
+      const from = this.held ? this.held.position.clone() : this.monTop(w);
+      const thing = this.attack === 'pie' ? makePie(1.1) : this.attack === 'water' ? makeBlob(0x5ab8ff, 0.24) : makeBlob(0x7be04a, 0.22);
+      this.drop(this.held); this.held = null;
+      this.mPose.waveR = 0;
+      await this.throwThing(thing, () => from, to, 0.45);
+      if (this.attack === 'water') this.fx.splash(to(), to().y - 0.3, 0.8);
+      if (this.attack === 'goo') this.sp?.burst(to(), 20, [0x7be04a, 0xb6f78a], 2.5, 0.09, -5);
+    }
+    this.cam.kick(0.1);
+    this.player.act = { emo: 'wow', cream: this.attack === 'pie' ? 1 : 0 };
+    Object.assign(this.mPose, { emo: 'laugh', lean: 0, squash: 0 });
+    await this.anim(0.4, (u) => { this.player.act!.spin = Math.sin(u * Math.PI * 2) * 0.4; });
+    this.player.act.spin = 0;
   }
 
   // ---------- race ----------
@@ -278,10 +447,12 @@ export class Duel {
     const w = this.w!, to = this.raceStart.clone().addScaledVector(this.raceDir, at);
     if (kid) {
       this.player.act = { emo: 'happy' };
-      await this.walkKid(to.x + this.side.x * 2.0, to.z + this.side.z * 2.0, 8.5);
+      this.trail = true;
+      try { await this.walkKid(to.x + this.side.x * 2.0, to.z + this.side.z * 2.0, 8.5); } finally { this.trail = false; }
       this.player.facing = Math.atan2(this.raceDir.x, this.raceDir.z);
       this.mPose.emo = 'wow';
       this.fx.dust(this.player.position, 0.4);
+      this.player.act = { emo: 'laugh', cheer: 1 };
     } else {
       const from = w.pos.clone();
       this.mPose.emo = 'smug';
@@ -291,6 +462,7 @@ export class Duel {
       this.fx.dust(w.pos, 0.4);
     }
   }
+  private trail = false;
 
   // ---------- balloon pop ----------
   private async showBalloons(a: Asked) {
@@ -318,25 +490,143 @@ export class Duel {
         await this.anim(0.35, (u) => { pet.pos.lerpVectors(a, top, u); pet.pos.y = a.y + (top.y - a.y) * Math.sin(u * Math.PI / 2); });
         this.petJump = { from: top, to: a };
       } else { this.player.act = { emo: 'happy', throwArm: -2.6 }; await this.anim(0.2); }
-      this.player.act = { emo: 'laugh' };
+      this.player.act = { emo: 'laugh', cheer: 1 };
       this.fx.dust(b.position, 0.9, BALLOON_HEX[i % 3]);
-      this.fx.dust(b.position, 0.6, 0xffd23f);
+      this.sp?.burst(b.position, 36, [BALLOON_HEX[i % 3], 0xffe14d, 0xffffff], 4, 0.1, -3);
+      this.cam.kick(0.05, 0.2);
       this.drop(b);
       this.mPose.emo = 'laugh';
+      this.talk(pick(LINES.pop), false);
       const jump = this.petJump; this.petJump = null;
-      await this.anim(0.9, (u) => { this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 3)) * 0.15; if (jump && pet) { const k = Math.min(1, u * 2); pet.pos.lerpVectors(jump.from, jump.to, k); pet.pos.y = jump.to.y + (jump.from.y - jump.to.y) * (1 - k * k); } });
-      if (pet) pet.pose = {};
+      try {
+        await this.anim(0.9, (u) => { this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 3)) * 0.15; this.player.act!.hop = Math.abs(Math.sin(u * Math.PI * 2)) * 0.2; if (jump && pet) { const k = Math.min(1, u * 2); pet.pos.lerpVectors(jump.from, jump.to, k); pet.pos.y = jump.to.y + (jump.from.y - jump.to.y) * (1 - k * k); } });
+      } finally { if (pet) { pet.pose = {}; if (jump) pet.pos.copy(jump.to); } }
     } else {
       // the wrong balloon was full of water: it flies at the child and bursts
       const from = b.position.clone(), to = this.kidHead();
+      this.talk(pick(LINES.splash), false);
       await this.anim(0.4, (u) => { b.position.lerpVectors(from, to, u); });
       this.fx.splash(to, to.y - 0.3, 0.8);
+      this.cam.kick(0.08);
       this.drop(b);
       this.player.act = { emo: 'wow' };
       this.mPose.emo = 'laugh';
     }
   }
   private clearBalloons() { this.balloons.forEach((b) => this.drop(b)); this.balloons = []; }
+
+  // ---------- magic spell ----------
+  private dressWizard(w: Walker) {
+    const hat = makeWizardHat(); hat.position.y = w.m.top - 0.05;
+    w.m.inner.add(hat); this.hat = hat;
+    const wand = makeWand(); this.wand = this.add(wand);
+  }
+  private wandTip() { return this.wand ? this.wand.localToWorld(new THREE.Vector3(0, 0.42, 0)) : this.monTop(this.w!); }
+  private async castSpell(w: Walker, big: boolean) {
+    const pet = this.pet();
+    // the pet (or the child) zaps the monster with a sparkle beam
+    const from = pet ? pet.pos.clone().add(new THREE.Vector3(0, pet.m.top * pet.m.g.scale.y * 0.7, 0)) : this.kidHead().add(new THREE.Vector3(0, 0.3, 0));
+    if (pet) pet.pose = { emo: 'brave', waveR: 1, waveL: 1 };
+    else this.player.act = { emo: 'brave', throwArm: -1.6 };
+    const target = this.monFace(w);
+    for (let k = 0; k < 3; k++) { this.sp?.zap(from, target, big ? 0xffe14d : 0xb98cff); await this.anim(0.12); }
+    if (pet) pet.pose = { emo: 'laugh', cheer: 1 };
+    this.player.act = { emo: 'laugh', cheer: 1 };
+    this.sp?.burst(target, 40, [0xb98cff, 0xffe14d, 0xffffff, 0x7fd8ff], 3, 0.1, -1);
+    this.cam.kick(0.08);
+    const spell = pick<Spell>(['tiny', 'giant', 'spin', 'float', 'flip', 'pancake']);
+    this.mPose.emo = 'wow';
+    this.talk(LINES.spell[spell], false);
+    const mp = this.mPose;
+    const shape = (u: number) => {
+      // u 0..1: in, hold, back out
+      const e = u < 0.2 ? u / 0.2 : u > 0.8 ? (1 - u) / 0.2 : 1, s = e * e * (3 - 2 * e);
+      if (spell === 'tiny') mp.scale = 1 - 0.65 * s;
+      if (spell === 'giant') mp.scale = 1 + 0.7 * s;
+      if (spell === 'spin') { mp.spin = u * Math.PI * 8; mp.lift = s * 0.3; }
+      if (spell === 'float') { mp.lift = s * (1.6 + Math.sin(u * 12) * 0.15); mp.tilt = Math.sin(u * 7) * 0.2 * s; }
+      if (spell === 'flip') { mp.lift = Math.sin(Math.min(1, u * 1.6) * Math.PI) * 1.8; mp.flip = Math.min(1, u * 1.6) * Math.PI * 2; }
+      if (spell === 'pancake') { mp.squash = 0.75 * s; }
+      mp.hop = 0;
+    };
+    try {
+      await this.anim(2.4, (u) => { shape(u); if (Math.random() < 0.25) this.sp?.burst(this.monHead(w), 2, [0xb98cff, 0xffe14d], 0.8, 0.06, 0); });
+    } finally { Object.assign(mp, { scale: 1, spin: 0, lift: 0, flip: 0, squash: 0, tilt: 0 }); if (pet) pet.pose = {}; }
+    this.sp?.burst(this.monHead(w), 24, [0xffffff, 0xb98cff], 2, 0.08, 0);
+    mp.emo = 'laugh';
+    await this.anim(0.5, (u) => { mp.lean = -0.4 * Math.sin(u * Math.PI); });
+  }
+  private async zapKid(w: Walker) {
+    this.mPose.emo = 'smug';
+    await this.anim(0.4, (u) => { this.mPose.waveR = u; });
+    this.talk(pick(LINES.zapKid), false);
+    const from = this.wandTip(), to = this.kidHead();
+    for (let k = 0; k < 3; k++) { this.sp?.zap(from, to, 0x9b5cff); await this.anim(0.1); }
+    this.sp?.burst(to, 30, [0x9b5cff, 0xffffff, 0xffe14d], 2.5, 0.09, -1);
+    this.cam.kick(0.1);
+    this.player.act = { emo: 'wow', scale: 1 };
+    await this.anim(0.35, (u) => { this.player.act!.scale = 1 - 0.5 * u; this.player.act!.spin = u * Math.PI * 2; });
+    this.player.act.spin = 0;
+    this.mPose.emo = 'laugh'; this.mPose.waveR = 0;
+  }
+
+  // ---------- magical surprises ----------
+  /** A random surprise after a right answer. Returns extra coins. */
+  private async surprise(): Promise<number> {
+    const pet = this.pet();
+    const all: Surprise[] = ['gold', 'rainbow', 'fireworks', 'candy', ...(pet ? ['backflip' as Surprise] : [])];
+    const left = all.filter((s) => !this.surprises.includes(s));
+    const s = pick(left.length ? left : all);
+    this.surprises.push(s);
+    const mid = this.mid(), w = this.w!;
+    if (s === 'gold') {
+      this.ui.toast('🌟 Golden surprise! +3 coins 🌟', 2.4);
+      const at = this.kidHead().add(new THREE.Vector3(0, 1.2, 0));
+      for (let k = 0; k < 4; k++) { this.sp?.burst(at, 30, [0xffd23f, 0xffe98a, 0xffffff], 3, 0.11, -2); await this.anim(0.15); }
+      this.player.act = { emo: 'love', cheer: 1 };
+      await this.anim(0.6, (u) => { this.player.act!.hop = Math.abs(Math.sin(u * Math.PI * 2)) * 0.25; });
+      return 3;
+    }
+    if (s === 'rainbow') {
+      this.ui.toast('🌈 A rainbow! 🌈', 2.4);
+      // across the view, so it arches over both of them
+      const cy = this.camYaw() + Math.PI; // the way from the pair to the camera
+      this.sp?.rainbow(mid.clone().add(new THREE.Vector3(-Math.sin(cy) * 5, -0.2, -Math.cos(cy) * 5)), cy, 9);
+      this.mPose.emo = 'love'; this.player.act = { emo: 'love', cheer: 1 };
+      await this.anim(1.4);
+      return 0;
+    }
+    if (s === 'fireworks') {
+      this.ui.toast('🎆 Fireworks! 🎆', 2.2);
+      for (let k = 0; k < 4; k++) { this.sp?.firework(mid.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 4.5 + Math.random() * 2, (Math.random() - 0.5) * 5))); await this.anim(0.35); }
+      this.mPose.emo = 'wow'; await this.anim(0.4);
+      return 0;
+    }
+    if (s === 'candy') {
+      this.ui.toast('🍬 Candy rain! 🍬', 2.2);
+      this.sp?.rain(mid, 140, 4);
+      this.mPose.emo = 'laugh'; this.player.act = { emo: 'laugh', cheer: 1 };
+      await this.anim(1.4, (u) => { this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 4)) * 0.15; });
+      return 0;
+    }
+    // the pet does a backflip with a trail of sparkles
+    if (!pet) return 0;
+    this.ui.toast(`✨ ${pet.name} did a backflip! ✨`, 2.2);
+    this.petSay('Ta-da!');
+    const base = pet.pos.clone();
+    pet.pose = { emo: 'laugh', cheer: 1 };
+    try {
+      await this.anim(0.8, (u) => { pet.pos.y = base.y + Math.sin(u * Math.PI) * 1.4; pet.m.g.rotation.x = -u * Math.PI * 2; if (Math.random() < 0.6) this.sp?.burst(pet.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 3, [0xffe14d, 0xff9ecb, 0x7fd8ff], 0.8, 0.07, 0); });
+    } finally { pet.m.g.rotation.x = 0; pet.pos.copy(base); pet.pose = {}; }
+    this.sp?.burst(base.clone().add(new THREE.Vector3(0, 0.3, 0)), 24, undefined, 2.5, 0.09, -2);
+    void w;
+    return 0;
+  }
+  private celebrate() {
+    const mid = this.mid();
+    for (let k = 0; k < 3; k++) this.sp?.firework(mid.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 4 + k, (Math.random() - 0.5) * 5)));
+    this.sp?.burst(this.kidHead().add(new THREE.Vector3(0, 0.6, 0)), 40, undefined, 3, 0.1, -2);
+  }
 
   private petReady = false;
   /** The pet hops out of the backpack (or walks up) to stand beside the child. */
@@ -350,21 +640,28 @@ export class Duel {
     if (this.kind === 'race') to.copy(p).addScaledVector(this.raceDir, -1.1).addScaledVector(this.side, 0.5);
     const from = pet.m.g.position.clone(), s0 = pet.m.g.scale.x, s1 = Math.max(0.45, pet.size);
     pet.mode = 'free'; pet.pose = { cheer: 1, emo: 'happy' };
-    await this.anim(0.5, (u) => { pet.pos.lerpVectors(from, to, u); pet.pos.y += Math.sin(u * Math.PI) * 0.9; pet.setScale(s0 + (s1 - s0) * u); pet.yaw = f; });
+    try {
+      await this.anim(0.5, (u) => { pet.pos.lerpVectors(from, to, u); pet.pos.y += Math.sin(u * Math.PI) * 0.9; pet.setScale(s0 + (s1 - s0) * u); pet.yaw = f; });
+    } finally { pet.pos.copy(to); pet.setScale(s1); }
     pet.pose = {};
+    this.sp?.burst(to.clone().add(new THREE.Vector3(0, 0.4, 0)), 14, [0xffe14d, 0xffffff], 1.5, 0.07, -1);
     this.petReady = true;
   }
 
   stop() {
-    this.petReady = false;
+    this.petReady = false; this.playing = false; this.quitting = false; this.trail = false;
+    this.anims = []; this.cardFail = null;
     this.ui.endDuel();
     for (const o of [...this.extras]) this.drop(o);
-    this.held = null; this.balloons = [];
+    this.held = null; this.balloons = []; this.wand = null;
+    if (this.hat) { this.hat.parent?.remove(this.hat); this.hat = null; }
     this.player.act = null;
+    this.player.script = null;
     const pet = this.pet();
-    if (pet) { pet.pose = {}; pet.mode = pet.stage === 'baby' ? 'pack' : 'follow'; }
+    if (pet) { pet.pose = {}; pet.m.g.rotation.x = 0; pet.mode = pet.stage === 'baby' ? 'pack' : 'follow'; }
     if (this.w) {
       const w = this.w;
+      w.m.g.scale.setScalar(w.m.size); w.m.g.rotation.x = 0;
       // a racing monster carries on along its sidewalk from where it stopped
       if (w.line) { const L = w.line, dx = L.x1 - L.x0, dz = L.z1 - L.z0, len = Math.hypot(dx, dz); L.s = Math.max(0, Math.min(len, ((w.pos.x - L.x0) * dx + (w.pos.z - L.z0) * dz) / len)); }
       w.duel = false; w.bump = 0;
@@ -378,13 +675,29 @@ export class Duel {
     this.t += dt;
     for (const a of [...this.anims]) {
       a.t += dt; a.fn(Math.min(1, a.t / a.dur));
-      if (a.t >= a.dur) { this.anims.splice(this.anims.indexOf(a), 1); a.done(); }
+      if (a.t >= a.dur) { const i = this.anims.indexOf(a); if (i >= 0) this.anims.splice(i, 1); a.done(); }
     }
+    if (!this.w) return;
     const w = this.w, h = this.kidHead(), mp = this.mPose;
-    w.m.g.position.copy(w.pos); w.m.g.rotation.y = w.yaw;
+    // the monster's mouth moves while it talks
+    mp.talk = isSpeaking() && this.playing ? Math.abs(Math.sin(this.t * 14)) * 0.8 : 0;
+    w.m.g.position.copy(w.pos); w.m.g.position.y += mp.lift;
+    w.m.g.rotation.set(-mp.flip, w.yaw + mp.spin, 0, 'YXZ');
+    w.m.g.scale.setScalar(w.m.size * mp.scale);
     w.body.setNextKinematicTranslation({ x: w.pos.x, y: w.pos.y + 0.35 * w.m.size + w.r, z: w.pos.z });
-    poseMonster(w.m, this.t + 100, { emo: mp.emo, cream: mp.cream, lean: mp.lean, hop: mp.hop, waveR: mp.waveR, step: mp.step, lookAt: this.kind === 'race' ? undefined : [h.x, h.y, h.z] });
-    if (this.held) { this.held.position.copy(this.monTop(w)); this.held.position.y += Math.sin(this.t * 6) * 0.05; this.held.rotation.z = Math.sin(this.t * 4) * 0.2; }
+    poseMonster(w.m, this.t + 100, { emo: mp.emo, cream: mp.cream, lean: mp.lean, hop: mp.hop, waveR: mp.waveR, step: mp.step, talk: mp.talk, squash: mp.squash, tilt: mp.tilt, cheer: mp.cheer, lookAt: this.kind === 'race' ? undefined : [h.x, h.y, h.z] });
+    if (this.held) {
+      this.held.position.copy(this.monTop(w)); this.held.position.y += Math.sin(this.t * 6) * 0.05; this.held.rotation.z = Math.sin(this.t * 4) * 0.2;
+      if (this.attack !== 'pie') this.held.scale.setScalar(1 + Math.sin(this.t * 9) * 0.06); // wobbly
+    }
+    if (this.wand) {
+      // the wand sits in the monster's raised hand
+      const hand = this.monTop(w); hand.y -= 0.2 * w.m.size;
+      this.wand.position.copy(hand);
+      this.wand.rotation.set(0, w.yaw, -0.5 + Math.sin(this.t * 5) * 0.25 * mp.waveR - mp.waveR * 0.4);
+      if (Math.random() < dt * 6) this.sp?.burst(this.wandTip(), 1, [0xffe14d, 0xb98cff], 0.4, 0.05, 0.3);
+    }
+    if (this.trail && Math.random() < dt * 30) this.sp?.burst(this.player.position.clone().add(new THREE.Vector3(0, 0.4, 0)), 2, [0xffe14d, 0x7fd8ff, 0xff9ecb], 0.6, 0.07, 0.5);
     this.balloons.forEach((b, i) => { b.rotation.z = Math.sin(this.t * 1.6 + i * 2) * 0.08; });
     const pet = this.pet();
     if (pet && pet.mode === 'free' && this.petReady) {

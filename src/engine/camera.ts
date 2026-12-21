@@ -18,6 +18,9 @@ export class FollowCam {
   private look = new THREE.Vector3();
   private dist = 7;
   private manualT = 0; // seconds since the camera was turned by hand
+  private shakeT = 0; private shakeA = 0;
+  /** A short wobble (a pie hit, a big zap). */
+  kick(amount = 0.15, secs = 0.35) { this.shakeA = Math.max(this.shakeA, amount); this.shakeT = Math.max(this.shakeT, secs); }
   /** Returns the distance to the first solid thing along a ray, or null. */
   probe: ((from: THREE.Vector3, dir: THREE.Vector3, len: number) => number | null) | null = null;
 
@@ -87,5 +90,12 @@ export class FollowCam {
     this.look.lerp(head, 1 - Math.exp(-12 * dt));
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const a = this.shakeA * Math.max(0, Math.min(1, this.shakeT / 0.35)), t = performance.now() / 1000;
+      this.camera.position.x += Math.sin(t * 61) * a; this.camera.position.y += Math.sin(t * 47 + 1) * a * 0.7;
+      this.camera.rotateZ(Math.sin(t * 53) * a * 0.12);
+      if (this.shakeT <= 0) this.shakeA = 0;
+    }
   }
 }

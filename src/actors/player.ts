@@ -47,7 +47,7 @@ export class Player {
   /** scripted moves for walking through doors and climbing into cars */
   script: { kind: 'walk'; x: number; z: number; speed: number } | { kind: 'hop'; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; h: number } | null = null;
   /** a pie duel is posing the child: face, pie on the face, throwing arm (rotation, null = normal) */
-  act: { emo?: string; cream?: number; throwArm?: number | null } | null = null;
+  act: { emo?: string; cream?: number; throwArm?: number | null; cheer?: number; hop?: number; scale?: number; spin?: number } | null = null;
   /** where to put the child back if they ever fall out of the world */
   home = new THREE.Vector3(0, 3, 16);
 
@@ -201,8 +201,9 @@ export class Player {
     // squash on landing and bumps, springing back
     this.squash = Math.max(0, this.squash - dt * 4);
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;
-    this.mesh.scale.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
-    this.mesh.rotation.y = this.facing;
+    const ks = this.act?.scale ?? 1;
+    this.mesh.scale.set((1 + sq * 0.6) * ks, (1 - sq) * ks, (1 + sq * 0.6) * ks);
+    this.mesh.rotation.y = this.facing + (this.act?.spin ?? 0);
     const hs = Math.hypot(this.vel.x, this.vel.z);
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
     const walk = Math.min(1, hs / 3) * (1 - run);
@@ -217,7 +218,7 @@ export class Player {
       this.mesh.position.y = this.seat.y - 0.82;
       return;
     }
-    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: this.act?.emo ?? (hs > 0.5 || this.holding ? 'happy' : 'neutral'), cream: this.act?.cream ?? 0 });
+    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop: hop + (this.act?.hop ?? 0), cheer: this.act?.cheer ?? 0, emo: this.act?.emo ?? (hs > 0.5 || this.holding ? 'happy' : 'neutral'), cream: this.act?.cream ?? 0 });
     if (this.act?.throwArm != null) { this.kid.arms[0].rotation.x = this.act.throwArm; this.kid.arms[0].rotation.z = -0.25; this.kid.elbows[0].rotation.set(0, 0, 0); }
     if (this.holding) {
       // both arms reach forward, hands pressed on the sides of the thing carried in front
