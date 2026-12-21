@@ -4,6 +4,7 @@ import { Input } from './engine/input';
 import { FollowCam } from './engine/camera';
 import { Player } from './actors/player';
 import { buildTestSquare } from './world/testSquare';
+import { PadSetup } from './ui/padSetup';
 
 async function main() {
   const app = document.getElementById('app')!;
@@ -39,6 +40,7 @@ async function main() {
   cam.occluders = solids;
 
   const input = new Input();
+  const padSetup = new PadSetup(input);
   const dbg = document.getElementById('debug')!;
   addEventListener('keydown', (e) => { if (e.code === 'Backquote') dbg.style.display = dbg.style.display === 'block' ? 'none' : 'block'; });
   addEventListener('resize', () => {
@@ -53,7 +55,9 @@ async function main() {
   function frame(now: number) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
+    padSetup.update();
     const a = input.read();
+    if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = false; }
     // keep one-shot presses alive until a physics step consumes them
     actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action };
     acc += dt;
