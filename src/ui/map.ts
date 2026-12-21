@@ -22,10 +22,11 @@ export class WorldMap {
   private wrap: HTMLDivElement;
   /** hide the small map (during games and screens) */
   set hideMini(h: boolean) { this.wrap.style.display = h ? 'none' : 'block'; }
-  private miniLabel: HTMLDivElement;
   private big: HTMLDivElement;
   private bigC: HTMLCanvasElement;
   private list: HTMLDivElement;
+  private side!: HTMLDivElement;
+  private hover: Place | null = null; // the only place that shows its name
   private items: { el: HTMLButtonElement; place: Place }[] = [];
   private sel = 0;
   private view = { x: 0, z: 0, s: 1 }; // big map: centre and px per metre
@@ -44,9 +45,7 @@ export class WorldMap {
     this.mini = document.createElement('canvas');
     this.mini.width = this.mini.height = MINI * dpr;
     this.mini.style.cssText = `width:${MINI}px;height:${MINI}px;border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.35);display:block`;
-    this.miniLabel = document.createElement('div');
-    this.miniLabel.style.cssText = 'margin-top:6px;display:inline-block;padding:4px 12px;border-radius:14px;background:rgba(27,27,47,.78);color:#fff;font-weight:600;font-size:15px;white-space:nowrap';
-    wrap.append(this.mini, this.miniLabel);
+    wrap.append(this.mini);
     wrap.addEventListener('click', () => this.toggle());
     document.body.appendChild(wrap);
     // ---------- the big map ----------
@@ -55,25 +54,30 @@ export class WorldMap {
     this.bigC = document.createElement('canvas');
     this.bigC.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:grab';
     const side = document.createElement('div');
-    side.style.cssText = 'position:absolute;left:16px;top:16px;bottom:16px;width:260px;overflow-y:auto;background:rgba(27,27,47,.86);border-radius:18px;padding:12px;color:#fff;box-sizing:border-box';
-    side.innerHTML = '<div style="font-size:26px;font-weight:700;margin:2px 4px 4px">🗺️ Where to?</div><div style="font-size:14px;opacity:.8;margin:0 4px 10px">Pick a place, or click anywhere on the map. Wheel zooms, drag moves. Tab closes.</div>';
+    side.style.cssText = 'position:absolute;left:16px;top:80px;bottom:16px;width:260px;overflow-y:auto;background:rgba(27,27,47,.86);border-radius:18px;padding:12px;color:#fff;box-sizing:border-box';
+    side.style.display = 'none'; // the list of places only opens from the ☰ button
     this.list = document.createElement('div');
     side.appendChild(this.list);
     const close = document.createElement('button');
-    close.textContent = '✖ Close';
+    close.textContent = '✖'; close.setAttribute('aria-label', 'Close the map');
     close.style.cssText = 'position:absolute;right:16px;top:16px;font:600 20px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#ffc928;color:#1b1b2f;cursor:pointer';
     close.addEventListener('click', () => this.toggle(false));
     const clear = document.createElement('button');
-    clear.textContent = '🚫 No destination';
-    clear.style.cssText = 'position:absolute;right:140px;top:16px;font:600 20px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#fff;color:#1b1b2f;cursor:pointer';
+    clear.textContent = '🚫'; clear.setAttribute('aria-label', 'No destination');
+    clear.style.cssText = 'position:absolute;right:88px;top:16px;font:600 20px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#fff;color:#1b1b2f;cursor:pointer';
     clear.addEventListener('click', () => { this.dest = null; this.renderList(); });
-    this.big.append(this.bigC, side, close, clear);
+    const menu = document.createElement('button');
+    menu.textContent = '☰'; menu.setAttribute('aria-label', 'List of places');
+    menu.style.cssText = 'position:absolute;left:16px;top:16px;font:600 24px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#fff;color:#1b1b2f;cursor:pointer';
+    menu.addEventListener('click', () => { side.style.display = side.style.display === 'none' ? 'block' : 'none'; });
+    this.side = side;
+    this.big.append(this.bigC, side, menu, close, clear);
     document.body.appendChild(this.big);
     this.renderList();
     // drag to move, wheel to zoom, click to set a destination
     this.bigC.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, moved: 0 }; this.bigC.setPointerCapture(e.pointerId); this.bigC.style.cursor = 'grabbing'; });
     this.bigC.addEventListener('pointermove', (e) => {
-      if (!this.drag) return;
+      if (!this.drag) { this.hover = this.placeNear(e.clientX, e.clientY); return; }
       const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.moved += Math.abs(dx) + Math.abs(dy);
       this.drag.x = e.clientX; this.drag.y = e.clientY; this.view.x -= dx / this.view.s; this.view.z -= dy / this.view.s;
     });
@@ -138,7 +142,7 @@ export class WorldMap {
   toggle(on = !this.open) {
     this.open = on;
     this.big.style.display = on ? 'block' : 'none';
-    if (on) { this.view.x = this.me.x; this.view.z = this.me.z; this.view.s = Math.abs(this.me.x) < 300 && Math.abs(this.me.z) < 300 ? 1.6 : 0.5; this.sel = Math.max(0, this.items.findIndex((i) => this.dest && i.place.name === this.dest.name)); this.renderList(); }
+    if (on) { this.hover = null; this.side.style.display = 'none'; this.view.x = this.me.x; this.view.z = this.me.z; this.view.s = Math.abs(this.me.x) < 300 && Math.abs(this.me.z) < 300 ? 1.6 : 0.5; this.sel = Math.max(0, this.items.findIndex((i) => this.dest && i.place.name === this.dest.name)); this.renderList(); }
   }
 
   go(place: { name: string; icon: string; p: THREE.Vector3 }) {
@@ -169,17 +173,21 @@ export class WorldMap {
     this.navT -= dt;
     if (Math.abs(a.moveY) > 0.5 && this.navT <= 0 && this.items.length) {
       this.sel = (this.sel + (a.moveY > 0 ? -1 : 1) + this.items.length) % this.items.length; this.navT = 0.22;
-      const it = this.items[this.sel]; this.highlight(); it.el.scrollIntoView({ block: 'nearest' }); this.view.x = it.place.p.x; this.view.z = it.place.p.z;
+      const it = this.items[this.sel]; this.hover = it.place; this.highlight(); it.el.scrollIntoView({ block: 'nearest' }); this.view.x = it.place.p.x; this.view.z = it.place.p.z;
     }
     if (a.action && this.items[this.sel]) { this.go(this.items[this.sel].place); this.toggle(false); }
   }
 
   private toWorld(cx: number, cy: number) { return { x: this.view.x + (cx - innerWidth / 2) / this.view.s, z: this.view.z + (cy - innerHeight / 2) / this.view.s }; }
-  private clickAt(cx: number, cy: number) {
+  private placeNear(cx: number, cy: number): Place | null {
     const w = this.toWorld(cx, cy);
-    // a place's icon close by wins; otherwise drop a pin right there
     let best: Place | null = null, bd = 18;
-    for (const pl of this.places) { const d = Math.hypot((pl.p.x - w.x) * this.view.s, (pl.p.z - w.z) * this.view.s); if (d < bd) { bd = d; best = pl; } }
+    for (const pl of this.places) { if (pl.group === 'Shops' && this.view.s < 2) continue; const d = Math.hypot((pl.p.x - w.x) * this.view.s, (pl.p.z - w.z) * this.view.s); if (d < bd) { bd = d; best = pl; } }
+    return best;
+  }
+  private clickAt(cx: number, cy: number) {
+    // a place's icon close by wins; otherwise drop a pin right there
+    const w = this.toWorld(cx, cy), best = this.placeNear(cx, cy);
     this.go(best ?? { name: 'My pin', icon: '📍', p: new THREE.Vector3(w.x, 0, w.z) });
   }
 
@@ -246,12 +254,10 @@ export class WorldMap {
     ctx.rotate(Math.PI - this.me.f);
     this.kidArrow(ctx, 11 * dpr);
     ctx.restore();
-    // ring and the north letter
+    // ring, and a red dot for north
     ctx.beginPath(); ctx.arc(R, R, R - 3 * dpr, 0, Math.PI * 2); ctx.lineWidth = 5 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
     const nx = R + Math.sin(this.me.yaw) * (R - 15 * dpr), ny = R - Math.cos(this.me.yaw) * (R - 15 * dpr);
-    ctx.beginPath(); ctx.arc(nx, ny, 11 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#e94b5a'; ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `700 ${14 * dpr}px Fredoka, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('N', nx, ny + 1 * dpr);
-    this.miniLabel.textContent = d ? `${d.icon} ${d.name}: ${Math.round(Math.hypot(d.p.x - this.me.x, d.p.z - this.me.z))} m` : 'Tab: map';
+    ctx.beginPath(); ctx.arc(nx, ny, 6 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#e94b5a'; ctx.fill();
   }
 
   private drawBig() {
@@ -269,19 +275,20 @@ export class WorldMap {
       const [ax, ay] = P(this.me.x, this.me.z), [bx, by] = P(d.p.x, d.p.z);
       ctx.setLineDash([10 * dpr, 8 * dpr]); ctx.lineDashOffset = -this.t * 30 * dpr; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5 * dpr; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
     }
-    // place names: shops only when zoomed in
+    // icons only (shops when zoomed in); a name shows just for the place under the mouse or picked with the pad
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // big places first; a name that would sit on top of another is left out
     const taken: number[][] = [];
     const order = [...this.places].sort((a, b) => (a.group === 'Shops' ? 1 : 0) - (b.group === 'Shops' ? 1 : 0));
     for (const pl of order) {
       if (pl.group === 'Shops' && this.view.s < 2) continue;
-      { const [x, y] = P(pl.p.x, pl.p.z), w = (pl.name.length * 9 + 40) * dpr, h = 44 * dpr;
+      { const [x, y] = P(pl.p.x, pl.p.z), w = 28 * dpr, h = 26 * dpr;
         if (taken.some((r) => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < h)) continue;
         taken.push([x, y, w]); }
       const [x, y] = P(pl.p.x, pl.p.z); if (x < -W / 2 - 50 || x > W / 2 + 50 || y < -H / 2 - 50 || y > H / 2 + 50) continue;
       const big = pl.group !== 'Shops', fs = (big ? 17 : 13) * dpr;
       ctx.font = `${big ? 24 * dpr : 16 * dpr}px system-ui`; ctx.fillText(pl.icon, x, y);
+      if (pl !== this.hover) continue;
       ctx.font = `600 ${fs}px Fredoka, system-ui`;
       const tw = ctx.measureText(pl.name).width;
       ctx.fillStyle = 'rgba(27,27,47,.75)'; ctx.beginPath(); ctx.roundRect(x - tw / 2 - 7 * dpr, y + 14 * dpr, tw + 14 * dpr, fs + 8 * dpr, 9 * dpr); ctx.fill();
@@ -295,7 +302,7 @@ export class WorldMap {
     ctx.restore();
     // compass
     ctx.fillStyle = '#e94b5a'; ctx.beginPath(); ctx.arc(W - 50 * dpr, H - 50 * dpr, 22 * dpr, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `700 ${22 * dpr}px Fredoka, system-ui`; ctx.fillText('N', W - 50 * dpr, H - 49 * dpr);
-    ctx.font = `600 ${18 * dpr}px Fredoka, system-ui`; ctx.fillText('▲', W - 50 * dpr, H - 84 * dpr);
+
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${20 * dpr}px system-ui`; ctx.fillText('▲', W - 50 * dpr, H - 51 * dpr);
   }
 }

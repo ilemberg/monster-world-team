@@ -38,6 +38,9 @@ import { Learner, whoIsPlaying, setWho } from './learn/engine';
 import { Duel, GAME_VERB, type GameKind } from './learn/duel';
 import { makeQuestion } from './learn/skills';
 import { Mission, BABIES, TV_POS } from './world/mission';
+import { DEFAULT_WEAR } from './actors/outfit';
+import { buildFacades } from './world/facades';
+import { askOne, quick } from './learn/quick';
 
 async function main() {
   const app = document.getElementById('app')!;
@@ -54,8 +57,9 @@ async function main() {
   const { RAPIER, world } = await initPhysics();
   const city = await buildMonsterCity(renderer, RAPIER, world);
   const { scene, camera } = city;
+  const facades = buildFacades(scene, city.S.facades, city.S.buildings);
   const props = buildProps(scene, RAPIER, world);
-  const crowd = buildCrowd(scene, RAPIER, world);
+  const crowd = buildCrowd(scene, RAPIER, world, city.S.buildings);
   const interact = buildInteract(scene, city.S, RAPIER, world);
   const cars = buildCars(scene, city.S, RAPIER, world);
   const fx = new Particles(scene);
@@ -95,13 +99,13 @@ async function main() {
   const input = new Input();
   const padSetup = new PadSetup(input);
   const hud = new Hud(input);
+  const toggleBoo = () => learnUi.toast(ghost.toggle() ? '👻 Boo is back!' : '👻 Boo is off.', 2.2);
   const dbg = document.getElementById('debug')!;
-  const hudText = document.getElementById('hud')!;
   addEventListener('keydown', (e) => { if (e.code === 'Backquote') dbg.style.display = dbg.style.display === 'block' ? 'none' : 'block'; });
   addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyR' && !learnUi.open) weather.toggle(); // start or stop a rain shower
-    if (e.code === 'KeyB' && !e.repeat) learnUi.toast(ghost.toggle() ? '👻 Boo is back! Boo will pop in with ideas.' : '👻 Boo is off. Press B to bring Boo back.', 2.6);
+    if (e.code === 'KeyB' && !e.repeat) toggleBoo();
     if (e.code === 'KeyT') city.skipTime(120); // debug: jump ahead two minutes of the day
     if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
@@ -132,7 +136,7 @@ async function main() {
     const b = learner?.p.pet2 ? BABIES[learner.p.pet2.i] : null;
     if (b) { pet2 = new Pet(b.name, 'follower', room ? room.scene : scene, b.spec); pet2.pos.copy(player.position); }
   }
-  const dress = () => { if (learner) { player.restyle(learner.p.wear as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
+  const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; player.restyle(learner.p.wear as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
     const k = await learnUi.pickKid();
     setWho(k); learner = new Learner(k); dress();
@@ -145,13 +149,20 @@ async function main() {
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet) care.open(); }
   // the shop: the market stall by the fountain, and the till in every shop
   let shopping = false;
-  async function openShop(name: string) {
+  async function openShop(name: string, mode: 'shop' | 'closet' = 'shop') {
     if (!learner || shopping) return;
     shopping = true;
-    await learnUi.openShop(learner, name, dress);
+    await learnUi.openShop(learner, name, dress, mode);
     shopping = false;
   }
+  const openCloset = () => { if (!busy && !duel.active && !drive && !learnUi.open && !care.active) openShop('My closet', 'closet'); };
+  addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey) openCloset(); });
   roomHooks.onShop = () => openShop(room?.name ?? 'Shop');
+  roomHooks.ask = (title, icon, note) => learner ? askOne(learnUi, learner, title, icon, note) : Promise.resolve(null);
+  roomHooks.toast = (t) => learnUi.toast(t, 3.2);
+  roomHooks.pay = (n) => { if (!learner) return; learner.addCoins(n); learnUi.setBadge(learner.p.name, learner.p.coins); };
+  roomHooks.onCloset = () => openShop('My closet', 'closet');
+  roomHooks.onMusicNext = () => music.skip();
   learnUi.badge.addEventListener('click', () => { if (!duel.active) choose(); });
 
   // ---------- little scripted scenes: walking through doors, climbing into cars ----------
@@ -629,7 +640,7 @@ async function main() {
   const throwUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Throw', use: () => {} };
   const duelUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Pie duel', use: () => {} };
   // each monster plays one game: fountain monsters pie duels and balloon pop, sidewalk monsters races and pie duels
-  const gameOf = (w: any): GameKind => { const i = crowd.all.indexOf(w); return w.kind === 'line' ? (['race', 'duel', 'spell'] as const)[i % 3] : (['duel', 'balloon', 'spell'] as const)[i % 3]; };
+  const gameOf = (w: any): GameKind => { const i = crowd.all.indexOf(w); return w.kind === 'line' && w.line ? (['race', 'duel', 'spell'] as const)[i % 3] : (['duel', 'balloon', 'spell'] as const)[i % 3]; };
   const stallUsable: Usable = { p: new THREE.Vector3(-13, 2.2, -5.0), reach: 2.4, verb: () => 'Shop', name: 'spend coins', use: () => openShop('Market stall') };
   const outUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get out', use: () => getOut() };
   function standUp() {
@@ -804,16 +815,23 @@ async function main() {
     // the world map: Tab or Select opens and closes it; Esc closes it too
     if (actions.map && !learnUi.open && !duel.active) worldMap.toggle();
     if (worldMap.open) {
-      if (actions.pause) worldMap.toggle(false);
-      else if (input.usingPad) worldMap.nav(actions, dt);
-      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, tool: 0, lookX: 0, lookY: 0, zoom: 0 };
+      if (actions.pause || actions.back) worldMap.toggle(false);
+      else if (input.usingPad) worldMap.nav({ ...actions, action: actions.action || (input.usualPad && actions.jump) }, dt);
+      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, back: false, rain: false, tool: 0, lookX: 0, lookY: 0, zoom: 0 };
     }
     actions = { ...actions, map: false };
+    if (actions.rain) { weather.toggle(); actions = { ...actions, rain: false }; }
+    // ○ on the pad: send Boo away, leave the game or screen, or get out of what you're in
+    if (actions.back) {
+      const up = ghost.active || duel.active || learnUi.open, inside = !!drive || !!flight || boat || !!mounted || (!!player.seat && !ride);
+      actions = { ...actions, back: false, pause: actions.pause || up, action: actions.action || (!up && inside) };
+    }
     if (actions.pause && ghost.active) { ghost.dismiss(); actions = { ...actions, pause: false }; }
     if (actions.pause && duel.active) duel.quit();
-    else if (actions.pause && !learnUi.open) openCare();
+    else if (actions.pause && learnUi.open) { if (input.usingPad) learnUi.back(); }
+    else if (actions.pause) openCare();
     if (learnUi.open) {
-      if (input.usingPad) learnUi.nav(actions);
+      if (input.usingPad) learnUi.nav(actions, input.usualPad);
       actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0 };
     }
     learnUi.update(dt);
@@ -822,6 +840,7 @@ async function main() {
     // the action button and the car buttons
     if (!busy && !duel.active && !care.active) {
       if (actions.action) { usable = current(); usable?.use(); }
+      if (!drive && input.usingPad && actions.tool) [openCloset, openCare, toggleBoo, () => music.toggle()][actions.tool - 1]();
       if (drive) { if (actions.tool) drive.tool(actions.tool); if (actions.jump) drive.honk(); }
       // walking off a chair: any push on the stick stands the child up
       else if (player.seat && !ride && Math.hypot(actions.moveX, actions.moveY) > 0.5) standUp();
@@ -934,20 +953,21 @@ async function main() {
     { const at = room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : focus, f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
       worldMap.hideMini = duel.active || learnUi.open || care.active;
       worldMap.update(dt, at, f, cam.yaw, !room, drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.mesh.position); }
+    facades.update(cam.camera.position);
     windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt);
   }
 
   function drawUi() {
     usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
-    hud.prompt(usable ? usable.p : null, usable ? usable.verb() : '', usable?.name ?? '', camera);
+    hud.prompt(usable ? usable.p : null, usable ? usable.verb() : '', camera);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
       { id: 2, icon: '🌧️', label: 'Wipers', on: drive.wipers },
       { id: 3, icon: '📣', label: 'Honk', on: drive.honkT > 0 },
       { id: 4, icon: '⬆️', label: 'Bounce', on: drive.hopT > 0 },
     ] : null);
-    hudText.style.display = drive || duel.active ? 'none' : 'block';
+    hud.hidden = duel.active || learnUi.open || care.active || worldMap.open;
   }
 
   // fixed-step physics, variable-rate rendering
@@ -958,10 +978,11 @@ async function main() {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = Math.max(last, now);
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
     padSetup.update();
+    input.pedals = !!drive || boat || !!flight?.ground;
     const a = input.read();
     if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = false; a.tool = 0; a.lookX = a.lookY = a.zoom = 0; }
     // keep one-shot presses alive until a physics step consumes them
-    actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action, tool: a.tool || actions.tool, lookX: a.lookX + actions.lookX, lookY: a.lookY + actions.lookY, zoom: a.zoom + actions.zoom };
+    actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action, tool: a.tool || actions.tool, back: a.back || actions.back, rain: a.rain || actions.rain, lookX: a.lookX + actions.lookX, lookY: a.lookY + actions.lookY, zoom: a.zoom + actions.zoom };
     simulate(dt);
     drawUi();
     renderer.info.reset();
@@ -974,9 +995,13 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
+    facades, quick,
     player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, trailAt, makeQuestion, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
+    input,
+    /** tests: read the real input devices and run frames with them */
+    play(frames = 1) { for (let i = 0; i < frames; i++) { input.pedals = !!drive || boat || !!flight?.ground; actions = input.read(); simulate(1 / 60); } drawUi(); },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */
     draw() { drawUi(); renderer.info.reset(); city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing

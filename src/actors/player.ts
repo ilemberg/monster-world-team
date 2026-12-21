@@ -42,6 +42,8 @@ export class Player {
   seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
   /** riding an animal: it carries the child faster and jumps higher; height = the saddle above the ground */
   mount: { speed: number; jump: number; height: number } | null = null;
+  /** while seated on a ride that tips and rolls (the coaster): the whole child turns with it */
+  orient: THREE.Quaternion | null = null;
   /** sea floor under the child while at the beach (null elsewhere); deep water means swimming */
   seaFloorY: number | null = null;
   swimming = false;
@@ -81,7 +83,7 @@ export class Player {
   /** Put on what the child bought: shirt, shoes and backpack colours, a hat, glasses. */
   restyle(wear: Partial<Record<Slot, string>>) {
     const col = (slot: Slot) => item(wear[slot])?.color;
-    const kid = makeKid({ ...BASE_LOOK, shirt: col('shirt') ?? BASE_LOOK.shirt, shoes: col('shoes') ?? 0xff5a4d, pack: col('pack') ?? BASE_LOOK.pack });
+    const kid = makeKid({ ...BASE_LOOK, shirt: col('shirt') ?? BASE_LOOK.shirt, pants: col('pants') ?? BASE_LOOK.pants, hair: col('hair') ?? BASE_LOOK.hair, skin: col('skin'), eyes: col('eyes'), hairTuft: wear.style === 'style-spiky', shoes: col('shoes') ?? 0xff5a4d, pack: col('pack') ?? BASE_LOOK.pack });
     for (const slot of ['hat', 'glasses'] as const) { const a = wear[slot] && accessory(wear[slot]!); if (a) kid.head.add(a); }
     const parent = this.mesh.parent, old = this.mesh;
     kid.g.position.copy(old.position); kid.g.rotation.copy(old.rotation);
@@ -232,6 +234,7 @@ export class Player {
     this.mesh.scale.set((1 + sq * 0.6) * ks, (1 - sq) * ks, (1 + sq * 0.6) * ks);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);
+    if (this.orient && this.seat) { this.mesh.quaternion.copy(this.orient); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orient); this.mesh.position.set(this.seat.x - up.x * 0.82, this.seat.y - up.y * 0.82, this.seat.z - up.z * 0.82); }
     const hs = Math.hypot(this.vel.x, this.vel.z);
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
     const walk = Math.min(1, hs / 3) * (1 - run);

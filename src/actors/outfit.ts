@@ -1,8 +1,10 @@
 // Things to buy with coins and wear: hats, glasses, shirt, shoe and backpack colours.
 import * as THREE from 'three';
 
-export type Slot = 'hat' | 'glasses' | 'shirt' | 'shoes' | 'pack' | 'food';
+export type Slot = 'hat' | 'glasses' | 'shirt' | 'pants' | 'shoes' | 'pack' | 'hair' | 'style' | 'skin' | 'eyes' | 'food';
+/** price 0 = free for everyone from the start (the closet shows them all) */
 export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number }
+export const SLOT_NAME: Record<Slot, string> = { hat: 'Hats', glasses: 'Glasses', shirt: 'Shirts', pants: 'Pants', shoes: 'Shoes', pack: 'Backpacks', hair: 'Hair colour', style: 'Hair style', skin: 'Skin', eyes: 'Eyes', food: 'Pet food' };
 
 export const CATALOG: ShopItem[] = [
   { id: 'snack', slot: 'food', name: 'Pet snack', price: 3, icon: '🍪' },
@@ -24,7 +26,33 @@ export const CATALOG: ShopItem[] = [
   { id: 'shoes-gold', slot: 'shoes', name: 'Gold shoes', price: 25, icon: '👟', color: 0xffc21a },
   { id: 'pack-red', slot: 'pack', name: 'Red backpack', price: 10, icon: '🎒', color: 0xff4d4d },
   { id: 'pack-purple', slot: 'pack', name: 'Purple backpack', price: 10, icon: '🎒', color: 0x9b5cff },
+  // free from the start: the basics of how you look
+  ...([['Light', 0xffe0c4], ['Peach', 0xffd3b0], ['Tan', 0xe0a878], ['Brown', 0xb07848], ['Deep brown', 0x7a4a2a], ['Dark', 0x5a3420]] as const).map(([n, c], i): ShopItem => ({ id: `skin-${i}`, slot: 'skin', name: n, price: 0, icon: '✋', color: c })),
+  ...([['Brown', 0x5a3a22], ['Black', 0x1e1a1a], ['Blond', 0xe8c46a], ['Red', 0xb8452a], ['Light brown', 0x8a5a32]] as const).map(([n, c], i): ShopItem => ({ id: `hair-${i}`, slot: 'hair', name: `${n} hair`, price: 0, icon: '💇', color: c })),
+  { id: 'style-swoop', slot: 'style', name: 'Swoop', price: 0, icon: '〰️' }, { id: 'style-spiky', slot: 'style', name: 'Spiky', price: 0, icon: '⚡' },
+  ...([['Brown', 0x6b4a2a], ['Blue', 0x2f7fd6], ['Green', 0x3c9a4a], ['Hazel', 0x9a7a3a]] as const).map(([n, c], i): ShopItem => ({ id: `eyes-${i}`, slot: 'eyes', name: `${n} eyes`, price: 0, icon: '👁️', color: c })),
+  { id: 'shirt-blue', slot: 'shirt', name: 'Blue shirt', price: 0, icon: '👕', color: 0x2f9bff }, { id: 'shirt-white', slot: 'shirt', name: 'White shirt', price: 0, icon: '👕', color: 0xf4f4f4 },
+  { id: 'pants-navy', slot: 'pants', name: 'Navy pants', price: 0, icon: '👖', color: 0x39457f }, { id: 'pants-grey', slot: 'pants', name: 'Grey pants', price: 0, icon: '👖', color: 0x7a7f8a },
+  { id: 'shoes-red', slot: 'shoes', name: 'Red shoes', price: 0, icon: '👟', color: 0xff5a4d }, { id: 'pack-yellow', slot: 'pack', name: 'Yellow backpack', price: 0, icon: '🎒', color: 0xffc928 },
+  // more to buy
+  { id: 'pants-red', slot: 'pants', name: 'Red pants', price: 10, icon: '👖', color: 0xd9363e }, { id: 'pants-green', slot: 'pants', name: 'Green pants', price: 10, icon: '👖', color: 0x2f9e44 },
+  { id: 'pants-purple', slot: 'pants', name: 'Purple pants', price: 12, icon: '👖', color: 0x7a5cff }, { id: 'pants-gold', slot: 'pants', name: 'Gold pants', price: 30, icon: '👖', color: 0xffc21a },
+  { id: 'shirt-black', slot: 'shirt', name: 'Black shirt', price: 12, icon: '👕', color: 0x2a2a33 }, { id: 'shirt-orange', slot: 'shirt', name: 'Orange shirt', price: 10, icon: '👕', color: 0xff8a1f },
+  { id: 'shoes-pink', slot: 'shoes', name: 'Pink shoes', price: 10, icon: '👟', color: 0xff7ac8 }, { id: 'shoes-black', slot: 'shoes', name: 'Black shoes', price: 10, icon: '👟', color: 0x222228 },
+  { id: 'pack-green', slot: 'pack', name: 'Green backpack', price: 10, icon: '🎒', color: 0x3ccf6e }, { id: 'pack-gold', slot: 'pack', name: 'Gold backpack', price: 35, icon: '🎒', color: 0xffc21a },
+  { id: 'hair-blue', slot: 'hair', name: 'Blue hair', price: 20, icon: '💇', color: 0x3d8bff }, { id: 'hair-pink', slot: 'hair', name: 'Pink hair', price: 20, icon: '💇', color: 0xff7ac8 },
+  { id: 'hair-green', slot: 'hair', name: 'Green hair', price: 20, icon: '💇', color: 0x3ccf6e }, { id: 'hair-rainbow', slot: 'hair', name: 'Purple hair', price: 25, icon: '💇', color: 0x9b5cff },
+  { id: 'eyes-gold', slot: 'eyes', name: 'Gold eyes', price: 15, icon: '👁️', color: 0xffb000 }, { id: 'eyes-purple', slot: 'eyes', name: 'Purple eyes', price: 15, icon: '👁️', color: 0x8a4cff },
+  { id: 'beanie', slot: 'hat', name: 'Beanie', price: 12, icon: '🧶' }, { id: 'cowboy', slot: 'hat', name: 'Cowboy hat', price: 30, icon: '🤠' },
+  { id: 'pirate', slot: 'hat', name: 'Pirate hat', price: 35, icon: '🏴‍☠️' }, { id: 'flowers', slot: 'hat', name: 'Flower crown', price: 25, icon: '🌸' },
+  { id: 'headphones', slot: 'hat', name: 'Headphones', price: 30, icon: '🎧' }, { id: 'horns', slot: 'hat', name: 'Monster horns', price: 40, icon: '😈' },
+  { id: 'halo', slot: 'hat', name: 'Glowing halo', price: 45, icon: '😇' }, { id: 'astro', slot: 'hat', name: 'Space helmet', price: 80, icon: '🧑‍🚀' },
+  { id: 'round', slot: 'glasses', name: 'Round glasses', price: 15, icon: '👓' }, { id: 'hearts', slot: 'glasses', name: 'Heart glasses', price: 25, icon: '💖' },
+  { id: 'goggles', slot: 'glasses', name: 'Swim goggles', price: 18, icon: '🥽' },
 ];
+/** What a kid wears before choosing anything (the free basics). */
+export const DEFAULT_WEAR: Partial<Record<Slot, string>> = { skin: 'skin-1', hair: 'hair-0', style: 'style-swoop', eyes: 'eyes-0', shirt: 'shirt-blue', pants: 'pants-navy', shoes: 'shoes-red', pack: 'pack-yellow' };
+export const isFree = (id: string) => (CATALOG.find((i) => i.id === id)?.price ?? 1) === 0;
 export const item = (id?: string) => CATALOG.find((i) => i.id === id);
 
 const M = (c: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o });
@@ -91,6 +119,61 @@ export function accessory(id: string): THREE.Object3D | null {
         const arm = add(new THREE.BoxGeometry(0.02, 0.02, 0.4), M(0x222222), 0.42 * s, 0.05, 0.22); arm.rotation.y = 0;
       }
       add(new THREE.BoxGeometry(0.12, 0.025, 0.025), M(0x222222), 0, 0.06, 0.45);
+      break;
+    }
+    case 'beanie': {
+      const bm = M(0x2ec4b6, { roughness: 0.9 });
+      const cap = add(new THREE.SphereGeometry(0.49, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), bm, 0, 0.1, 0); cap.rotation.x = -0.25;
+      add(new THREE.TorusGeometry(0.44, 0.07, 8, 28), M(0xffffff, { roughness: 0.9 }), 0, 0.14, 0.05).rotation.x = Math.PI / 2 - 0.25;
+      add(new THREE.SphereGeometry(0.11, 12, 10), M(0xff5d73, { roughness: 1 }), 0, 0.6, -0.12);
+      break;
+    }
+    case 'cowboy': {
+      const cm = M(0x9c6b3e, { roughness: 0.8 });
+      const brim = add(new THREE.CylinderGeometry(0.75, 0.75, 0.04, 32), cm, 0, 0.34, 0); brim.scale.z = 0.85;
+      add(new THREE.CylinderGeometry(0.33, 0.38, 0.4, 24), cm, 0, 0.55, -0.02);
+      add(new THREE.CylinderGeometry(0.385, 0.385, 0.07, 24), M(0x5e3a1c), 0, 0.4, -0.02);
+      break;
+    }
+    case 'pirate': {
+      const pm = M(0x1e1a1a, { roughness: 0.7 });
+      const h = add(new THREE.CylinderGeometry(0.55, 0.55, 0.32, 3), pm, 0, 0.5, 0); h.rotation.y = Math.PI / 2; h.scale.set(1, 1, 0.55);
+      add(new THREE.SphereGeometry(0.07, 10, 8), M(0xffffff), 0, 0.55, 0.3);
+      break;
+    }
+    case 'flowers': {
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; add(new THREE.SphereGeometry(0.09, 10, 8), M([0xff6b9d, 0xfff06a, 0xc59bff, 0x7fd8ff][i % 4], { roughness: 0.6 }), Math.sin(a) * 0.4, 0.33, Math.cos(a) * 0.38); }
+      add(new THREE.TorusGeometry(0.4, 0.03, 6, 28), M(0x3fb56a), 0, 0.32, 0).rotation.x = Math.PI / 2;
+      break;
+    }
+    case 'headphones': {
+      const hm = M(0x23202c, { roughness: 0.4 });
+      add(new THREE.TorusGeometry(0.47, 0.04, 8, 28, Math.PI), hm, 0, 0.0, 0);
+      for (const sd of [-1, 1]) { const e = add(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 20), M(0xff3b6b, { roughness: 0.4 }), 0.47 * sd, 0, 0); e.rotation.z = Math.PI / 2; }
+      break;
+    }
+    case 'horns': {
+      for (const sd of [-1, 1]) { const h = add(new THREE.ConeGeometry(0.08, 0.36, 12), M(0xff4d4d, { roughness: 0.4 }), 0.26 * sd, 0.5, 0); h.rotation.z = -0.4 * sd; }
+      break;
+    }
+    case 'halo': {
+      add(new THREE.TorusGeometry(0.3, 0.035, 8, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe14d).multiplyScalar(2), toneMapped: false }), 0, 0.72, 0).rotation.x = Math.PI / 2;
+      break;
+    }
+    case 'astro': {
+      add(new THREE.SphereGeometry(0.62, 24, 16), new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.28 }), 0, 0.02, 0);
+      add(new THREE.TorusGeometry(0.5, 0.07, 8, 28), M(0xffffff, { roughness: 0.5 }), 0, -0.42, 0).rotation.x = Math.PI / 2;
+      break;
+    }
+    case 'round': case 'hearts': case 'goggles': {
+      const fm = M(id === 'goggles' ? 0x2ec4b6 : id === 'hearts' ? 0xff3b6b : 0x5e3a1c, { roughness: 0.3 });
+      for (const sd of [-1, 1]) {
+        if (id === 'hearts') { const hs = new THREE.Shape(); hs.moveTo(0, -0.08); hs.bezierCurveTo(0.12, 0.02, 0.06, 0.12, 0, 0.05); hs.bezierCurveTo(-0.06, 0.12, -0.12, 0.02, 0, -0.08); const l = add(new THREE.ExtrudeGeometry(hs, { depth: 0.03, bevelEnabled: false }), fm, 0.17 * sd, 0.03, 0.43); l.scale.setScalar(1.3); }
+        else { const r = add(new THREE.TorusGeometry(0.1, 0.022, 8, 20), fm, 0.17 * sd, 0.03, 0.44); if (id === 'goggles') { r.scale.setScalar(1.15); add(new THREE.CircleGeometry(0.1, 16), M(0x9fe8ff, { roughness: 0.05, transparent: true, opacity: 0.5 }), 0.17 * sd, 0.03, 0.445); } }
+        add(new THREE.BoxGeometry(0.02, 0.02, 0.4), id === 'goggles' ? fm : M(0x222222), 0.42 * sd, 0.05, 0.22);
+      }
+      if (id === 'goggles') add(new THREE.TorusGeometry(0.47, 0.03, 6, 28), fm, 0, 0.04, 0).rotation.x = Math.PI / 2;
+      add(new THREE.BoxGeometry(0.12, 0.025, 0.025), fm, 0, 0.06, 0.45);
       break;
     }
     default: return null;

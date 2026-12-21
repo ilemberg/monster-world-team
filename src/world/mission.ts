@@ -99,6 +99,7 @@ export class Mission {
   constructor(private scene: THREE.Scene, private RAPIER: R, private world: World, private player: Player, private duel: Duel, private ui: LearnUi, private learner: () => Learner | null, private map: WorldMap, private sp: Sparkles, private fx: Particles, private cam: FollowCam, private onCoins: () => void) {
     scene.add(this.group);
     this.pill = document.createElement('div'); this.pill.id = 'mw-mission'; document.body.appendChild(this.pill);
+    this.pill.addEventListener('click', () => this.pill.classList.toggle('full')); // just an icon until it's clicked
 
     // ---- the town TV on the plaza ----
     const tv = new THREE.Group(); tv.position.copy(TV_POS); tv.rotation.y = Math.atan2(-TV_POS.x, -TV_POS.z);
@@ -281,7 +282,7 @@ export class Mission {
     const g = this.goal();
     const show = !!g && !!this.learner() && !this.hide;
     this.pill.style.display = show ? 'flex' : 'none';
-    if (g && show) this.pill.innerHTML = `<span>${g.icon}</span>${g.text}`;
+    if (g && show) this.pill.innerHTML = `<span>${g.icon}</span><i>${g.text}</i>`;
     if (g && this.learner() && (force || g.name !== this.lastGoal) && g.at && this.st.phase > PHASE.NEWS) this.map.go({ name: g.name, icon: g.icon, p: g.at });
     this.lastGoal = g?.name ?? '';
   }

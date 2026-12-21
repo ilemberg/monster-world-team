@@ -28,6 +28,9 @@ export class Music {
   get playing() { return this.on; }
   private list() { return this.quiet && this.lists.games.length ? 'games' : 'city'; }
 
+  /** Skip to the next song (the smart speaker in the apartment). Turns music on if it was off. */
+  skip() { if (!this.on) { this.toggle(); return; } this.started = true; this.next(); }
+
   private next() {
     if (!this.on) return;
     const k = this.list(), l = this.lists[k];

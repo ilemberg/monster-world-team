@@ -7,8 +7,10 @@ The plan lives in the "Monster world game plan" doc: https://claude.ai/artifact/
 - Built step by step with ilya; assumptions change often. Change only what is asked.
 - No optional ideas: scope something in or out, never "maybe".
 - Music: ilya's own ilzworld tracks (he asked 2026-12-21), in `public/music` as Opus files listed in `tracks.json`, shuffled, quieter in games, M toggles (`src/audio/music.ts`). No sound effects yet. Chrome's built-in voice is allowed for the reading track.
-- Target: Chrome on a powerful PC, 60 fps at 1080p. Keyboard + mouse or a PS3-style gamepad.
+- Target: Chrome on a powerful PC, 60 fps at 1080p. Keyboard + mouse, or a PS4 / PS5 / Xbox pad with no setup (`src/engine/input.ts` lists the buttons: ✕ jump and choose, □ use, ○ back or get out, △ hint, R2/L2 pedals); unknown pads get the setup screen (G).
 - Camera follows on its own, and the player can also turn it (mouse drag / right stick) and zoom (wheel / L1 R1); ilya asked for this 2026-12-21.
+
+- Clean screen (ilya asked 2026-12-21): no words on the map, no button bar, no names on labels. Extra text only opens from a click: the small ? button (controls, car buttons), ☰ on the big map (list of places), the mission icon top left. Don't add always-on text.
 
 ## Stack
 Three.js + TypeScript + Rapier (`@dimforge/rapier3d-compat`), built with Vite. Static site, deployed to Vercel.
@@ -26,6 +28,10 @@ World map (`src/ui/map.ts`): pictures taken once at load by a camera looking str
 Rescue mission (`src/world/mission.ts`, plan's first mission; progress per kid in the profile's `mission`, phases in `PHASE`): the town TV on the plaza (`TV_POS`) gives the news; the mountain trail (`TRAIL` in terrain.ts, carved flat into the ground from the Mountains station up to the den, `trailAt`/`trailNear`) has Grumbo's crew (Snarf, Bonkers, Grizzle: 3-right duels with mud, sneeze, goo), then Grumbo rolls mud balls down at you (a hit knocks you back, never fails), a secret cave with a chest (10 coins + crown), three gates that each open on one right answer, and the fire-breath duel at the den (10 rights, 12 at most, mixed practice via `next({mixed:true})`). After it the child picks one baby (Pip, Bean, Twinkle) as a second pet (`profile.pet2`, a `Pet` with `second`), Grumbo sits in the silly jail on the plaza (`JAIL_POS`, E talks), and arriving at the fountain starts the party. The objective pill sits top left and the map destination follows each step; Boo's only idea while the mission is on is the next step. `Duel.start(w, kind, opts)` takes mission rules (rights, maxQ, mixed, noInvite, attacks, coins, win words) and resolves true when played to the end. Tests: `game.mission`, `game.trailAt`, and `game.mission.cur` for a gate question.
 Advanced learning (`skills.ts`): multi-step questions show a step grid while new (`steps`, box < 2); times facts have trick hints and "why" lines for slips; math steps 7 (fractions with different bottoms, fraction times whole) and 8 (two-step town stories); reading steps 5 (sound tiles: `units`), 6 (tricky words, odd part highlighted), 7 (sentences: the pet acts out `move`); right reading answers are blended back (`praise`).
 Rooms are built on entry far from the city (`src/world/interiors.ts`, origin 4000,0,4000) and drawn instead of the city; cars are in `src/world/cars.ts`. Tests: set `window.__noLoop = true` before load and call `game.sim()` / `game.draw()`.
+
+Buildings: walls and shop fronts are drawn in `v2/city.js` (`facadeTile`, `shopMats`), and `src/world/facades.ts` adds real depth (window frames, balconies, shutters, fire escapes, awnings, doorways, roof gardens and so on), instanced per block; small parts only show within 150 m. `S.facades` holds every building's measures. The building at `HOME_XZ` keeps a clear roof.
+Busy monsters (`src/actors/crowd.ts` + `life.ts`): route walkers go round their own block with a job (broom, dog, skateboard...), spot monsters juggle, paint, chat and play catch. Shop job (`shopJob` in interiors.ts): take a box, answer (`src/learn/quick.ts` `askOne`), stock the shelf, 5 boxes a shift. Closet: C or d-pad up (`learnUi.openShop` with mode 'closet'); price 0 items in `outfit.ts` are free.
+Tests: `game.play(frames)` runs frames with the real input devices (mock `navigator.getGamepads`), `game.quick.cur` is a job question.
 
 Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup. `?q=fast` turns AO off at load.
 

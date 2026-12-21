@@ -5,7 +5,7 @@ import { say as speak } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
 import { KIDS, progressOf, type Learner } from '../learn/engine';
-import { CATALOG } from '../actors/outfit';
+import { CATALOG, SLOT_NAME, isFree, type Slot } from '../actors/outfit';
 import { STARTERS, type PetName } from '../actors/pet';
 
 const css = `
@@ -97,7 +97,8 @@ const css = `
 #mw-splat.zap i { background: radial-gradient(circle at 38% 32%, #fff 0 12%, #e0c8ffcc 45%, #a36bffaa); border-radius: 50% !important; }
 #mw-splat.mud i { background: radial-gradient(circle at 38% 32%, #c9a27a 0 10%, #8a5a32ee 45%, #5e3a1ccc); }
 #mw-splat.fire i { background: radial-gradient(circle at 38% 32%, #fff6c0 0 12%, #ffb02ecc 45%, #ff5a1faa); border-radius: 50% !important; }
-#mw-mission { position: fixed; top: 66px; left: 14px; max-width: 46vw; z-index: 12; background: #23305aee; color: #fff; font: 600 19px Fredoka, system-ui, sans-serif; padding: 8px 20px 8px 14px; border-radius: 999px; box-shadow: 0 4px 14px #0004; display: none; align-items: center; gap: 10px; pointer-events: none; }
+#mw-mission { position: fixed; top: 66px; left: 14px; max-width: 46vw; z-index: 12; background: #23305aee; color: #fff; font: 600 19px Fredoka, system-ui, sans-serif; padding: 8px 12px; border-radius: 999px; box-shadow: 0 4px 14px #0004; display: none; align-items: center; gap: 10px; cursor: pointer; }
+#mw-mission i { display: none; font-style: normal; } #mw-mission.full i { display: inline; }
 #mw-mission b { background: #ffd23f; color: #23305a; border-radius: 999px; padding: 2px 10px; font-size: 15px; }
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
@@ -116,6 +117,10 @@ const css = `
 #mw-shop .it .pr { font-size: 18px; color: #6b6f86; }
 #mw-shop .it.on { background: #d9f7d0; } #mw-shop .it.on .pr { color: #2f9e44; }
 #mw-shop .it.poor { opacity: .55; }
+#mw-shop .it.lock .ic { filter: grayscale(.8); }
+#mw-shop .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#mw-shop .tab { font-size: 18px; padding: 6px 14px; }
+#mw-shop .tab.on { background: #ffc928; }
 /* parent peek */
 #mw-peek { background: #0b1020ee; color: #fff; place-items: start center; overflow: auto; padding: 30px; }
 #mw-peek .wrap { max-width: 980px; width: 100%; }
@@ -197,15 +202,20 @@ export class LearnUi {
     if (best >= 0) this.setFocus(best);
   }
   /** Gamepad: the stick moves the focus, the action button presses, help asks for help, jump repeats the voice. */
-  nav(a: Actions) {
+  nav(a: Actions, usualPad = true) {
     const x = Math.abs(a.moveX) > 0.55 ? Math.sign(a.moveX) : 0, y = Math.abs(a.moveY) > 0.55 ? -Math.sign(a.moveY) : 0;
     if ((x && x !== this.navPrev.x) || (y && y !== this.navPrev.y)) this.move(x !== this.navPrev.x ? x : 0, y !== this.navPrev.y ? y : 0);
     this.navPrev = { x, y };
     if (a.tool) this.move(a.tool === 3 ? -1 : a.tool === 4 ? 1 : 0, a.tool === 1 ? -1 : a.tool === 2 ? 1 : 0);
-    if (a.action) this.buttons()[this.focusI]?.click();
+    // ✕ (A) chooses; □ (X) says it again. A pad set up by hand uses its own action and jump buttons.
+    const choose = usualPad ? a.jump : a.action, again = usualPad ? a.action : a.jump;
+    if (choose || (again && !this.onRepeat)) this.buttons()[this.focusI]?.click();
+    else if (again) this.onRepeat?.();
     if (a.help) this.onHelp?.();
-    if (a.jump) this.onRepeat?.();
   }
+
+  /** ○ (B) or Options: leave the game or close the screen, like Esc. */
+  back() { if (this.onQuit) this.onQuit(); else this.onKey?.({ code: 'Escape' } as KeyboardEvent); }
 
   // ---------- who's playing ----------
   pickKid(): Promise<Kid> {
@@ -261,7 +271,7 @@ export class LearnUi {
   setBadge(name: string, coins: number) {
     const k = KIDS.find((x) => x.name === name)!;
     this.badge.style.display = 'flex';
-    this.badge.innerHTML = `<span class="dot" style="background:${k.color}">${name[0]}</span>${name} <span>🪙 ${coins}</span>`;
+    this.badge.innerHTML = `<span class="dot" style="background:${k.color}">${name[0]}</span><span>🪙 ${coins}</span>`;
   }
 
   // ---------- duel ----------
@@ -458,41 +468,53 @@ export class LearnUi {
   toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.style.opacity = '1'; this.toastT = secs; }
   update(dt: number) { if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
 
-  // ---------- shop ----------
-  /** The shop: buy things with coins, and choose what to wear. Resolves when closed. */
-  openShop(L: Learner, name: string, onChange: () => void): Promise<void> {
+  // ---------- shop and closet ----------
+  /** The shop (buy with coins) or the closet (wear what you have). Tabs by kind. Resolves when closed. */
+  openShop(L: Learner, name: string, onChange: () => void, mode: 'shop' | 'closet' = 'shop'): Promise<void> {
     const sh = this.shop;
     sh.classList.add('on');
-    let msg = '';
+    let msg = '', tab: Slot | 'new' = mode === 'shop' ? 'new' : 'shirt';
+    const BODY: Slot[] = ['skin', 'hair', 'style', 'eyes', 'shirt', 'pants', 'shoes', 'pack'];
+    const tabs: (Slot | 'new')[] = mode === 'shop' ? ['new', 'hat', 'glasses', 'shirt', 'pants', 'shoes', 'pack', 'hair', 'eyes', 'food'] : ['shirt', 'pants', 'shoes', 'pack', 'hat', 'glasses', 'hair', 'style', 'skin', 'eyes'];
+    const tabName = (t: Slot | 'new') => t === 'new' ? '⭐ To buy' : SLOT_NAME[t];
     return new Promise((res) => {
       const close = () => { sh.classList.remove('on'); this.onKey = null; res(); };
-      const draw = (focusId?: string) => {
+      const has = (id: string) => isFree(id) || L.p.owned.includes(id);
+      const draw = (focusSel?: string) => {
         const p = L.p;
-        sh.innerHTML = `<div class="box"><div class="head"><span>🛍️ ${name}</span><span class="coins">🪙 ${p.coins}</span><button class="mw-b no x" data-a="close">Done</button></div>
+        const list = CATALOG.filter((it) => tab === 'new' ? !has(it.id) && it.slot !== 'food' : it.slot === tab);
+        sh.innerHTML = `<div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins">🪙 ${p.coins}</span><button class="mw-b no x" data-a="close">Done</button></div>
+          <div class="tabs">${tabs.map((t) => `<button class="mw-b tab${t === tab ? ' on' : ''}" data-tab="${t}">${tabName(t)}</button>`).join('')}</div>
           <div class="msg">${msg}</div>
-          <div class="grid">${CATALOG.map((it) => {
-            const own = p.owned.includes(it.id), on = p.wear[it.slot] === it.id;
+          <div class="grid">${list.map((it) => {
+            const own = has(it.id), on = p.wear[it.slot] === it.id;
             const sw = it.color ? `<i class="sw" style="background:#${it.color.toString(16).padStart(6, '0')}"></i>` : '';
             const food = it.slot === 'food';
-            return `<button class="mw-b it${on ? ' on' : ''}${(food || !own) && p.coins < it.price ? ' poor' : ''}" data-id="${it.id}"><span class="ic">${it.icon}${sw}</span><span class="nm">${it.name}</span><span class="pr">${food ? `🪙 ${it.price}${p.pet ? ` · have ${p.pet.food}` : ''}` : on ? 'Wearing ✔' : own ? 'Wear' : `🪙 ${it.price}`}</span></button>`;
-          }).join('')}</div></div>`;
+            const pr = food ? `🪙 ${it.price}${p.pet ? ` · have ${p.pet.food}` : ''}` : on ? 'Wearing ✔' : own ? (it.price === 0 ? 'Free · Wear' : 'Wear') : mode === 'closet' ? `🔒 🪙 ${it.price}` : `🪙 ${it.price}`;
+            return `<button class="mw-b it${on ? ' on' : ''}${!own && mode === 'closet' ? ' lock' : ''}${(food || !own) && p.coins < it.price ? ' poor' : ''}" data-id="${it.id}"><span class="ic">${it.icon}${sw}</span><span class="nm">${it.name}</span><span class="pr">${pr}</span></button>`;
+          }).join('') || `<p style="grid-column:1/-1;font-size:22px">You have everything here!</p>`}</div></div>`;
         sh.querySelector('[data-a="close"]')!.addEventListener('click', close);
+        sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab as any; msg = ''; draw(`[data-tab="${tab}"]`); }));
         sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => b.addEventListener('click', () => {
           const it = CATALOG.find((i) => i.id === b.dataset.id)!;
+          const sel = `[data-id="${it.id}"]`;
           if (it.slot === 'food') {
             if (!L.p.pet) msg = 'Choose a pet first!';
-            else if (!L.buyFood(it.price)) msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters to get more!`;
+            else if (!L.buyFood(it.price)) msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters, or work a shift at a shop!`;
             else msg = `Yum! Your pet has ${L.p.pet.food} snacks. Press P to feed it.`;
-            onChange(); draw(it.id); return;
+            onChange(); draw(sel); return;
           }
-          if (!L.p.owned.includes(it.id)) {
-            if (!L.buy(it.id, it.price)) { msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters to get more!`; draw(it.id); return; }
+          if (!has(it.id)) {
+            if (mode === 'closet') { msg = `The ${it.name} costs 🪙 ${it.price}. You can buy it at any shop!`; draw(sel); return; }
+            if (!L.buy(it.id, it.price)) { msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters, or work a shift at a shop!`; draw(sel); return; }
             msg = `You bought the ${it.name}!`;
-            if (L.p.wear[it.slot] !== it.id) L.toggleWear(it.slot, it.id);
-          } else { L.toggleWear(it.slot, it.id); msg = ''; }
-          onChange(); draw(it.id);
+            L.p.wear[it.slot] = it.id; L.save();
+          } else if (BODY.includes(it.slot)) { L.p.wear[it.slot] = it.id; L.save(); msg = ''; }
+          else { L.toggleWear(it.slot, it.id); msg = ''; }
+          onChange(); draw(sel);
         }));
-        const bs = this.buttons(), i = focusId ? bs.findIndex((b) => b.dataset.id === focusId) : 1;
+        const bs = this.buttons(), f = focusSel ? sh.querySelector<HTMLButtonElement>(focusSel) : null;
+        const i = f ? bs.indexOf(f) : bs.findIndex((x) => x.classList.contains('it'));
         this.setFocus(Math.max(0, i));
       };
       draw();

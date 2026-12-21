@@ -6,6 +6,7 @@ import { makeMonster, poseMonster } from '../world/v2/actors.js';
 // @ts-ignore
 import { rng, lerp, faceTo } from '../world/v2/core.js';
 import type { R } from '../engine/physics';
+import { dressFor, actPose, animateProp } from './life';
 
 type World = InstanceType<R['World']>;
 
@@ -14,19 +15,28 @@ export interface Walker {
   name: string;
   /** in a pie duel: stands still and the duel poses it */
   duel?: boolean;
-  kind: 'ring' | 'line';
+  kind: 'ring' | 'line' | 'route' | 'spot';
   // ring walkers circle the fountain; line walkers pace a sidewalk
   ring?: { r: number; a: number; dir: number; sp: number };
   line?: { x0: number; z0: number; x1: number; z1: number; s: number; sp: number; fwd: boolean };
   body: InstanceType<R['RigidBody']>;
   pos: THREE.Vector3; yaw: number; go: number; bump: number; hop: number; ph: number;
+  /** route walkers go round their block's sidewalk and now and then stop to do their thing */
+  route?: { pts: [number, number][]; i: number; sp: number; doing: number; next: number };
+  /** spot monsters stay put doing their thing (chatting, juggling, music, painting, playing catch) */
+  spot?: { x: number; y: number; z: number; yaw: number };
+  /** what this monster does (life.ts props and poses) */
+  act?: Act; prop?: THREE.Group; buddy?: Walker; dog?: { m: any; pos: THREE.Vector3; yaw: number };
   /** a silly moment in progress (fart, dance, wobble, flop, bounce), and seconds until the next one */
   silly?: { kind: Silly; t: number; dur: number; puffed?: boolean } | null; sillyIn?: number;
 }
 export type Silly = 'fart' | 'dance' | 'wobble' | 'flop' | 'bounce';
+export type Act = 'broom' | 'paper' | 'phone' | 'window' | 'icecream' | 'bags' | 'jog' | 'skate' | 'dog' | 'balloon' | 'chat' | 'juggle' | 'guitar' | 'paint' | 'catch';
+const PAUSES: Act[] = ['broom', 'paper', 'phone', 'window', 'icecream', 'bags', 'dog', 'balloon'];
+const ACT_SPEED: Partial<Record<Act, number>> = { jog: 3.4, skate: 5.2, dog: 1.3, bags: 1.1 };
 const SILLY_DUR: Record<Silly, number> = { fart: 1.8, dance: 2.4, wobble: 1.6, flop: 2.2, bounce: 1.8 };
 
-export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
+export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, buildings: { x0: number; z0: number; x1: number; z1: number }[] = []) {
   const cr = rng(5);
   const cols = [0xff7a59, 0x7fd8ff, 0xb388ff, 0xff9ecb, 0x9be15d, 0xffc44d, 0x5ce1e6, 0xff8fab, 0xa3e635, 0xfda4af, 0x93c5fd];
   const shapes = ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], tops = ['horns', 'antenna', 'ears', 'tuft', 'fin', 'spikes', 'floppy', 'stalks'];
@@ -54,6 +64,40 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
     add(m, { kind: 'line', line: { x0: w[0], z0: w[1], x1: w[2], z1: w[3], s: cr() * len, sp: lerp(1.1, 1.7, cr()), fwd: true } });
   });
 
+  // ---------- monsters with their own lives: round-the-block walkers and monsters busy in one spot ----------
+  {
+    const hw = (k: number) => (k === 0 ? 5 : 4);
+    const blocks = new Map<string, [number, number]>();
+    for (const b of buildings) { const i = Math.floor((b.x0 + b.x1) / 2 / 44), j = Math.floor((b.z0 + b.z1) / 2 / 44); if (i >= -5 && i < 5 && j >= -5 && j < 5 && !((i === -1 || i === 0) && (j === -1 || j === 0))) blocks.set(i + ',' + j, [i, j]); }
+    const list = [...blocks.values()].sort((a, b) => Math.hypot(a[0] + 0.5, a[1] + 0.5) - Math.hypot(b[0] + 0.5, b[1] + 0.5)).slice(0, 18);
+    const acts: Act[] = ['broom', 'jog', 'dog', 'paper', 'skate', 'phone', 'bags', 'icecream', 'window', 'balloon', 'jog', 'dog', 'skate', 'broom', 'phone', 'paper', 'balloon', 'icecream'];
+    list.forEach(([i, j], k) => {
+      const x0 = i * 44 + hw(i) + 2.0, x1 = (i + 1) * 44 - hw(i + 1) - 2.0, z0 = j * 44 + hw(j) + 2.0, z1 = (j + 1) * 44 - hw(j + 1) - 2.0;
+      const pts: [number, number][] = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+      if (k % 2) pts.reverse();
+      const start = k % 4, act = acts[k % acts.length];
+      const m = randomMonster(cols[(k * 5 + 1) % cols.length], k + 9, lerp(0.75, 1.1, cr()));
+      add(m, { kind: 'route', act, route: { pts, i: (start + 1) % 4, sp: ACT_SPEED[act] ?? lerp(1.2, 1.6, cr()), doing: 0, next: 4 + cr() * 14 } });
+      const w = all[all.length - 1]; w.pos.set(pts[start][0], 0, pts[start][1]);
+    });
+    // busy spots: chatting pairs, a juggler and a musician on the park stage, a painter, two playing catch
+    const spots: [number, number, number, number, Act][] = [
+      [-1.4, 0.5, 103.5, 0.3, 'juggle'], [4.2, 0.5, 104.5, -0.3, 'guitar'], [-26, 0, 104, 2.4, 'paint'],
+      [-18, 0, 108, -2.2, 'catch'], [-25, 0, 115.5, 0.9, 'catch'],
+      [26.5, 0, 6.4, -1.57, 'chat'], [26.5, 0, 9.0, -1.57 + Math.PI, 'chat'], [-7.2, 0, 27, 1.57, 'chat'], [-7.2, 0, 29.6, 1.57 + Math.PI, 'chat'],
+      [24, 0, 96, 3.0, 'chat'], [26, 0, 97.5, -0.6, 'chat'],
+    ];
+    spots.forEach(([x, y, z, yaw, act], k) => {
+      const m = randomMonster(cols[(k * 7 + 3) % cols.length], k + 31, lerp(0.8, 1.1, cr()));
+      add(m, { kind: 'spot', act, spot: { x, y, z, yaw } });
+      const w = all[all.length - 1]; w.pos.set(x, y, z); w.yaw = yaw;
+    });
+    // pairs: each chatter and each catcher has a buddy
+    const pairUp = (a: Act) => { const ws = all.filter((w) => w.act === a); for (let q = 0; q + 1 < ws.length; q += 2) { ws[q].buddy = ws[q + 1]; ws[q + 1].buddy = ws[q]; } };
+    pairUp('chat'); pairUp('catch');
+    for (const w of all) if (w.act) dressFor(scene, w);
+  }
+
   const tmp = new THREE.Vector3();
   let t = 0;
   /** Called when a monster toots: where the puff comes out. */
@@ -71,6 +115,11 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
         const g = w.ring!, a = g.a + (g.dir * g.sp * dt * w.go) / g.r;
         nx = Math.cos(a) * g.r; nz = Math.sin(a) * g.r;
         yaw = Math.atan2(-Math.sin(a) * g.dir, Math.cos(a) * g.dir);
+      } else if (w.kind === 'route') {
+        const R2 = w.route!, [tx, tz] = R2.pts[R2.i];
+        nx = tx; nz = tz; yaw = Math.atan2(tx - w.pos.x, tz - w.pos.z);
+      } else if (w.kind === 'spot') {
+        nx = w.spot!.x; nz = w.spot!.z; yaw = w.spot!.yaw;
       } else {
         const L = w.line!, len = Math.hypot(L.x1 - L.x0, L.z1 - L.z0);
         let s = L.s + (L.fwd ? 1 : -1) * L.sp * dt * w.go;
@@ -88,11 +137,23 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
       if (!w.silly && w.bump <= 0) { w.sillyIn -= dt; if (w.sillyIn <= 0) { const k: Silly = Math.random() < 0.45 ? 'fart' : (['dance', 'wobble', 'flop', 'bounce'] as Silly[])[(Math.random() * 4) | 0]; w.silly = { kind: k, t: 0, dur: SILLY_DUR[k] }; } }
       const sl = w.silly;
       if (sl) { sl.t += dt; if (sl.t >= sl.dur) { w.silly = null; w.sillyIn = 5 + Math.random() * 10; } }
-      const still = !!w.silly && w.silly.kind !== 'bounce';
+      // route walkers stop now and then to do their thing (sweep, read, call, look in a window...)
+      const R3 = w.route;
+      if (R3 && w.act && PAUSES.includes(w.act)) {
+        if (R3.doing > 0) R3.doing -= dt;
+        else { R3.next -= dt; if (R3.next <= 0 && !w.silly) { R3.doing = 4 + Math.random() * 4; R3.next = 12 + Math.random() * 18; } }
+      }
+      const busy = !!R3 && R3.doing > 0;
+      const still = (!!w.silly && w.silly.kind !== 'bounce') || busy;
       w.go += ((blocked || still ? 0 : 1) - w.go) * Math.min(1, dt * (blocked || still ? 10 : 2));
       if (w.kind === 'ring') {
         const g = w.ring!; g.a += (g.dir * g.sp * dt * w.go) / g.r;
         w.pos.set(Math.cos(g.a) * g.r, 0, Math.sin(g.a) * g.r);
+      } else if (w.kind === 'route') {
+        const R2 = w.route!, [tx, tz] = R2.pts[R2.i], ddx = tx - w.pos.x, ddz = tz - w.pos.z, dd = Math.hypot(ddx, ddz), st = R2.sp * dt * w.go;
+        if (dd <= st + 0.05) { w.pos.set(tx, 0, tz); R2.i = (R2.i + 1) % R2.pts.length; } else w.pos.set(w.pos.x + (ddx / dd) * st, 0, w.pos.z + (ddz / dd) * st);
+      } else if (w.kind === 'spot') {
+        w.pos.set(w.spot!.x, w.spot!.y, w.spot!.z);
       } else {
         const L = w.line!, len = Math.hypot(L.x1 - L.x0, L.z1 - L.z0);
         L.s = Math.min(len, Math.max(0, L.s + (L.fwd ? 1 : -1) * L.sp * dt * w.go));
@@ -109,7 +170,10 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
       w.bump = Math.max(0, w.bump - dt);
       w.hop = Math.max(0, w.hop - dt * 0.6);
       // face the child while surprised or waiting, otherwise face the walk direction
-      const want = w.bump > 0 || w.go < 0.5 ? Math.atan2(dx, dz) : yaw;
+      if (w.buddy && w.kind === 'spot') yaw = Math.atan2(w.buddy.pos.x - w.pos.x, w.buddy.pos.z - w.pos.z);
+      if (busy && w.act === 'window') yaw += Math.PI / 2 * (w.route!.pts.length && (w.route!.i % 2 ? 1 : -1));
+      const spotIdle = w.kind === 'spot' && w.bump <= 0;
+      const want = !spotIdle && !busy && (w.bump > 0 || w.go < 0.5) ? Math.atan2(dx, dz) : w.bump > 0 ? Math.atan2(dx, dz) : yaw;
       let d = want - w.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       w.yaw += d * Math.min(1, dt * 6);
       w.m.g.position.copy(w.pos);
@@ -131,16 +195,19 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
       }
       w.m.g.rotation.y = w.yaw + sSpin;
       w.body.setNextKinematicTranslation({ x: w.pos.x, y: w.pos.y + 0.35 * w.m.size + w.r, z: w.pos.z });
-      const walkHop = Math.abs(Math.sin(t * 5.2 + w.ph)) * 0.18 * w.go;
+      const skate = w.act === 'skate', jog = w.act === 'jog';
+      const walkHop = skate ? 0 : Math.abs(Math.sin(t * (jog ? 9 : 5.2) + w.ph)) * (jog ? 0.3 : 0.18) * (w.kind === 'spot' ? 0 : w.go);
       const b = w.bump;
+      const A = actPose(w, t, busy, dist);
       poseMonster(w.m, t + 100, {
-        hop: walkHop + sHop + (b > 0.75 ? Math.sin((1.1 - b) / 0.35 * Math.PI) * w.hop : 0),
-        squash: sSquash + (b > 0.9 ? (b - 0.9) * 2.5 : 0),
-        lean: sLean + (b > 0 ? -0.25 * b : 0),
-        tilt: sTilt, cheer: sCheer,
-        emo: sEmo ?? (b > 0 ? 'wow' : w.go < 0.5 ? 'think' : 'happy'),
-        lookAt: w.go < 0.5 || b > 0 ? [player.x, player.y + 1.3, player.z] : undefined,
+        hop: walkHop + sHop + A.hop + (b > 0.75 ? Math.sin((1.1 - b) / 0.35 * Math.PI) * w.hop : 0),
+        squash: sSquash + A.squash + (b > 0.9 ? (b - 0.9) * 2.5 : 0),
+        lean: sLean + A.lean + (b > 0 ? -0.25 * b : 0),
+        tilt: sTilt + A.tilt, cheer: Math.max(sCheer, A.cheer), waveR: A.waveR, talk: A.talk,
+        emo: sEmo ?? (b > 0 ? 'wow' : A.emo ?? (w.go < 0.5 && w.kind !== 'spot' ? 'think' : 'happy')),
+        lookAt: (w.go < 0.5 && w.kind !== 'spot' && !busy) || b > 0 ? [player.x, player.y + 1.3, player.z] : A.look,
       });
+      animateProp(w, t, busy, dt);
     }
     void tmp;
   }

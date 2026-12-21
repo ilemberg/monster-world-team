@@ -28,7 +28,7 @@ void main() {
   vec2 off = vView.xy / max(vView.z, 0.6);
   vec2 uv = 0.5 + (vUv - 0.5) * vec2(0.86, 0.8) - off * vec2(0.05 / aspect, 0.05);
   uv = clamp(uv, 0.0, 1.0);
-  vec3 room = ready > 0.5 ? texture2D(map, vec2(mix(range.x, range.y, uv.x), uv.y)).rgb : vec3(0.32, 0.24, 0.17);
+  vec3 room = ready > 0.5 ? texture2D(map, vec2(mix(range.x, range.y, uv.x), uv.y)).rgb : mix(vec3(0.16, 0.22, 0.34), vec3(0.42, 0.36, 0.34), vUv.y);
   room *= mix(0.8, 1.3, night);
   // glass: a cool sheen stronger at the top, a soft dark rim at the frame
   float sheen = (0.10 + 0.10 * vUv.y) * (1.0 - night * 0.8);
