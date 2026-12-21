@@ -14,6 +14,9 @@ import { buildInteract, waterAt } from './world/interact';
 import { Particles } from './fx/particles';
 import { Sparkles } from './fx/sparkles';
 import { Train, type Station } from './world/train';
+import { Weather } from './world/weather';
+import { Ghost, type Idea } from './actors/ghost';
+import { say as speak, monsterVoice } from './audio/voice';
 import { Hud } from './ui/hud';
 import { buildRoom, roomHooks, type Room, type Usable } from './world/interiors';
 import { buildCars, Drive, seatOf, doorSpot } from './world/cars';
@@ -47,6 +50,19 @@ async function main() {
   const fx = new Particles(scene);
   const sparkles = new Sparkles(scene);
   const train = new Train(scene, RAPIER, world);
+  const downRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  const groundAt = (x: number, z: number) => { downRay.origin = { x, y: 6, z }; const h = world.castRay(downRay, 12, true); return h ? 6 - h.timeOfImpact : null; };
+  const weather = new Weather(scene, city.S, groundAt, crowd.all);
+  weather.onRainbow = () => { if (room) return; const f = cam.yaw + Math.PI, p = player.position; sparkles.rainbow(new THREE.Vector3(p.x + Math.sin(f) * 45, -2, p.z + Math.cos(f) * 45), f, 40, 6); learnUi.toast('🌈 A rainbow after the rain! 🌈', 3); };
+  // monsters toot: a green puff, the ones nearby jump, and the one nearest the child says something
+  let tootT = 0;
+  const TOOTS = ['Pfffft!', 'Toot toot!', 'Oops! Excuse me!', 'Hee hee, pardon me!', 'Brrrrap!', 'That one was me!', 'Phew, stinky!'];
+  crowd.onFart = (w, at) => {
+    fx.dust(at, 0.9, 0x9be15d); fx.dust(at, 0.6, 0xd4f5a0);
+    crowd.startle(at, 3.2);
+    const p = player.position;
+    if (!duel.active && !learnUi.open && tootT <= 0 && Math.hypot(at.x - p.x, at.z - p.z) < 11) { tootT = 3.5; speak(TOOTS[(Math.random() * TOOTS.length) | 0], monsterVoice(w.m.seed, w.m.size)); }
+  };
   const windows = buildWindows(scene, city.S.buildings, renderer, RAPIER, world);
   const start = new THREE.Vector3(0, 0.5, 16);
   const player = new Player(RAPIER, world, scene, start);
@@ -67,6 +83,7 @@ async function main() {
   addEventListener('keydown', (e) => { if (e.code === 'Backquote') dbg.style.display = dbg.style.display === 'block' ? 'none' : 'block'; });
   addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
   addEventListener('keydown', (e) => {
+    if (e.code === 'KeyR' && !learnUi.open) weather.toggle(); // start or stop a rain shower
     if (e.code === 'KeyT') city.skipTime(120); // debug: jump ahead two minutes of the day
     if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
@@ -260,26 +277,33 @@ async function main() {
       },
     };
   };
-  function board(st: Station) {
+  /** Back on your own feet at a point (after a lift or the train). */
+  const release = (at: () => THREE.Vector3): Step => doIt(() => { const q = at(); player.carry = null; player.teleport(q.x, q.y + 0.02, q.z, player.facing); player.setSolid(true); onTrain = false; });
+  const grab = (): Step => doIt(() => { player.setSolid(false); onTrain = true; const q = player.position; player.carry = { x: q.x, y: q.y, z: q.z, facing: player.facing }; });
+  function liftUp(st: Station) {
     if (busy || ride || onTrain) return;
     const L = train.liftSpots(st);
+    play(walk(L.front.x, L.front.z, 3.2), grab(), glide(() => L.inside, 2.2), lift(st, 0.05, st.top), glide(() => L.top, 2.2), glide(() => st.bridgeSpot, 2.4), release(() => st.bridgeSpot),
+      doIt(() => { train.setCabin(st, 0.05); if (train.at !== st) learnUi.toast('🚝 Wait on the platform. The train is coming!', 2.8); }));
+  }
+  function liftDown(st: Station) {
+    if (busy || ride || onTrain) return;
+    const L = train.liftSpots(st);
+    play(doIt(() => train.setCabin(st, st.top)), grab(), glide(() => L.top, 2.2), lift(st, st.top, 0.05), glide(() => L.front, 2.2), release(() => L.front), doIt(() => hud.title(st.name)));
+  }
+  function getOn(st: Station) {
+    if (busy || ride || onTrain || train.at !== st) return;
+    train.hold = true;
     play(
-      walk(L.front.x, L.front.z, 3.2),
-      doIt(() => { player.setSolid(false); onTrain = true; const q = player.position; player.carry = { x: q.x, y: q.y, z: q.z, facing: player.facing }; }),
-      glide(() => L.inside, 2.2),
-      lift(st, 0.05, st.top),
-      glide(() => L.top, 2.2),
-      glide(() => L.deck, 2.6),
-      // wait for the train (it holds its doors open for us once it is here)
-      { begin: () => { if (train.at !== st) learnUi.toast('🚝 The train is coming!', 2.5); }, tick: () => { if (train.at === st) train.hold = true; return train.at === st && train.doors >= 1; } },
+      grab(),
       glide(() => train.doorSpots(st).out, 2.6),
       glide(() => train.doorSpots(st).inn, 2.6),
       glide(() => { const k = train.kidSeat(st), sw = train.seatWorld(0, k); return new THREE.Vector3(sw.p.x, st.top, sw.p.z).add(new THREE.Vector3(Math.sin(sw.facing), 0, Math.cos(sw.facing)).multiplyScalar(0.45)); }, 2.2),
       doIt(() => {
-        player.carry = null;
+        player.carry = null; onTrain = true;
         ride = { seat: train.kidSeat(st) };
         const sw = train.seatWorld(0, ride.seat); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing };
-        train.hold = false; train.setCabin(st, 0.05);
+        train.hold = false;
         hud.title('All aboard!');
       }),
     );
@@ -288,22 +312,39 @@ async function main() {
     const st = train.at;
     if (!st || !ride || busy) return;
     train.hold = true;
-    const L = train.liftSpots(st);
     play(
       doIt(() => { const sw = train.seatWorld(0, ride!.seat); ride = null; player.seat = null; player.carry = { x: sw.p.x, y: st.top, z: sw.p.z, facing: sw.facing }; }),
       glide(() => train.doorSpots(st).inn, 2.4),
       glide(() => train.doorSpots(st).out, 2.4),
-      doIt(() => { train.hold = false; }),
-      glide(() => L.deck, 2.6),
-      { begin: () => train.setCabin(st, st.top), tick: () => true },
-      glide(() => L.top, 2.2),
-      lift(st, st.top, 0.05),
-      glide(() => L.front, 2.2),
-      doIt(() => { player.carry = null; player.teleport(L.front.x, 0.05, L.front.z, player.facing); player.setSolid(true); onTrain = false; hud.title(st.name); }),
+      glide(() => st.deckSpot, 2.4),
+      release(() => st.deckSpot),
+      doIt(() => { train.hold = false; hud.title(st.name); }),
     );
   }
-  const liftUsable: Usable = { p: new THREE.Vector3(), reach: 2.4, verb: () => 'Ride the train', use: () => {} };
+  const liftUsable: Usable = { p: new THREE.Vector3(), reach: 2.4, verb: () => 'Go up to the train', use: () => {} };
+  const downUsable: Usable = { p: new THREE.Vector3(), reach: 1.8, verb: () => 'Go down', use: () => {} };
+  const onUsable: Usable = { p: new THREE.Vector3(), reach: 3.0, verb: () => 'Get on', use: () => {} };
   const offUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get off', use: () => getOffTrain() };
+
+  // ---------- Boo the helper ghost: ideas for what to do next ----------
+  const ghost = new Ghost(scene, sparkles);
+  function ghostIdeas(): Idea[] {
+    const p = player.position, out: Idea[] = [];
+    const near = <T,>(list: T[], at: (x: T) => THREE.Vector3) => { let b: T | null = null, bd = Infinity; for (const x of list) { const q = at(x), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = x; } } return b; };
+    const st = near(train.stations, (s) => s.lift);
+    if (st) out.push({ text: 'Want to ride the sky train? Follow me!', at: () => st.lift });
+    out.push({ text: 'Let\'s get something cool to wear at the market!', at: () => new THREE.Vector3(-13, 0, -5) });
+    if (learner) {
+      const w = near(crowd.all.filter((x) => Math.hypot(x.pos.x - p.x, x.pos.z - p.z) > 4), (x) => x.pos);
+      if (w) { const k = gameOf(w); out.push({ text: `${w.name} wants to play ${GAME_VERB[k]}! Go say hi!`, at: () => w.pos }); }
+    }
+    const b = near(buildings, (x: any) => new THREE.Vector3(x.door[0], 0, x.door[1]));
+    if (b) out.push({ text: `Let's peek inside ${b.name}!`, at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
+    if (weather.rain > 0.4) { const q = weather.nearestPuddle(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one! SPLASH!', at: () => q }); }
+    if (pet) out.push({ text: `Press P to feed and play with ${pet.name}!`, at: null });
+    out.push({ text: 'Let\'s splash in the fountain!', at: () => new THREE.Vector3(0, 0, 4.2) });
+    return out;
+  }
 
   // ---------- the action button: use whatever is nearest ----------
   const usableNow: Usable[] = [];
@@ -358,7 +399,13 @@ async function main() {
       const d = dist(w.pos) - w.r;
       if (d < duelUsable.reach && d < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); const k = gameOf(w); duelUsable.verb = () => GAME_VERB[k]; duelUsable.name = w.name; duelUsable.use = () => { duel.start(w, k); }; best = duelUsable; bd = d; }
     }
-    if (p.y < 2) for (const st of train.stations) { const d = dist(st.lift); if (d < liftUsable.reach && d < bd) { liftUsable.p.copy(st.lift).add(new THREE.Vector3(0, 3.0, 0)); liftUsable.name = st.name; liftUsable.use = () => board(st); best = liftUsable; bd = d; } }
+    for (const st of train.stations) {
+      if (p.y < 2) { const d = dist(st.lift); if (d < liftUsable.reach && d < bd) { liftUsable.p.copy(st.lift).add(new THREE.Vector3(0, 3.0, 0)); liftUsable.name = st.name; liftUsable.use = () => liftUp(st); best = liftUsable; bd = d; } }
+      else if (Math.abs(p.y - st.top) < 1.2) {
+        const d = dist(st.bridgeSpot); if (d < downUsable.reach && d < bd) { downUsable.p.copy(st.bridgeSpot).add(new THREE.Vector3(0, 2.2, 0)); downUsable.name = st.name; downUsable.use = () => liftDown(st); best = downUsable; bd = d; }
+        if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o); if (d2 < onUsable.reach && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
+      }
+    }
     const car = cars.nearest(p, 1.3);
     if (car) { const d = cars.gap(car, p.x, p.z) + 0.6; if (d < bd) { carUsable.p.copy(car.g.position).add(new THREE.Vector3(0, 2.7, 0)); carUsable.use = () => getIn(car); best = carUsable; bd = d; } }
     return best;
@@ -371,8 +418,11 @@ async function main() {
     if (player.wade > 0.05 && wasWading === 0 && player.waterY != null) fx.splash(p, player.waterY, Math.min(1, Math.abs(player.vel.y) / 8 + 0.3));
     if (player.landed && player.wade === 0) fx.dust(p, Math.min(1, player.landed / 10));
     if (player.landed && player.wade > 0 && player.waterY != null) fx.splash(p, player.waterY, Math.min(1, player.landed / 8));
+    const pud = room || drive ? null : weather.puddleAt(p.x, p.z);
+    if (pud && player.landed) { fx.splash(p, pud.y + 0.05, 1); crowd.startle(p, 4); cam.kick(0.06, 0.25); } // SPLOSH
     stepT -= dt;
-    if (player.grounded && hs > 1 && stepT <= 0) {
+    if (pud && player.grounded && hs > 1 && stepT <= 0) { fx.splash(p, pud.y + 0.05, 0.25 + hs / 20); stepT = 0.25; }
+    else if (player.grounded && hs > 1 && stepT <= 0) {
       if (player.wade > 0.05 && player.waterY != null) { fx.splash(p, player.waterY, 0.15 + hs / 30); stepT = 0.28; }
       else if (hs > 5.5) { fx.dust(p, 0.25); stepT = 0.22; }
     }
@@ -450,6 +500,7 @@ async function main() {
     cars.tidy(wdt, drive ? drive.position : room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : player.position, drive?.car ?? null);
     props.update(dt, room ? FAR : focus);
     fx.update(dt);
+    tootT -= dt;
     sparkles.update(dt, cam.camera.quaternion);
     if (room) {
       const k = city.S.skyK;
@@ -463,6 +514,9 @@ async function main() {
       else if (!duel.active && !care.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
       city.update(wdt, focus);
     }
+    ghost.g.visible = !room;
+    ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !learnUi.open && !!learner, ghostIdeas);
+    weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room);
     windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt);
   }
@@ -503,7 +557,7 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
-    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, train, get ride() { return ride; }, board, getOffTrain, props, cars, buildings, hud,
+    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, train, weather, ghost, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */

@@ -15,7 +15,7 @@ const VMAX = 14, ACC = 2.6, DWELL = 7;
 const PLAT_OFF = CAR_W / 2 + 0.15 + 1.25;   // platform centre, from the track centre
 const LIFT_OFF = CAR_W / 2 + 0.15 + 2.5 + 1.0;
 
-export interface Station { name: string; s: number; p: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; lift: THREE.Vector3; cabin: THREE.Mesh; top: number }
+export interface Station { name: string; s: number; p: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; lift: THREE.Vector3; cabin: THREE.Mesh; top: number; deckSpot: THREE.Vector3; bridgeSpot: THREE.Vector3 }
 interface Rider { m: any; car: number; seat: number; ph: number }
 
 /** The loop, in travel order: down the east side of the boulevard, round the park, back up, round the plaza. */
@@ -175,7 +175,22 @@ export class Train {
     const back = new THREE.Vector3(0, 0, lz - 0.9).applyMatrix4(g.matrixWorld);
     world.createCollider(RAPIER.ColliderDesc.cylinder(1.3, 0.3).setTranslation(back.x, 1.3, back.z));
     for (const x of [-4, 4]) { const q = new THREE.Vector3(x, 0, pz + 0.6).applyMatrix4(g.matrixWorld); world.createCollider(RAPIER.ColliderDesc.cylinder(top / 2, 0.3).setTranslation(q.x, top / 2, q.z)); }
-    this.stations.push({ name, s, p: p.clone(), n, t, lift, cabin, top });
+    // you can walk about on the platform: a floor, glass walls round it, an invisible fence on the track side
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, g.rotation.y, 0));
+    const solid = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => {
+      const c = new THREE.Vector3(x, y, z).applyMatrix4(g.matrixWorld);
+      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(c.x, c.y, c.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
+    };
+    solid(5.5, 0.2, 1.25, 0, top - 0.2, pz);
+    solid(0.65, 0.2, (lz - 1.0 - (pz + 1.25)) / 2 + 0.05, 0, top - 0.2, (pz + 1.25 + lz - 1.0) / 2);
+    solid(5.5, 0.8, 0.05, 0, top + 0.8, pz - 1.3);
+    solid(2.4, 0.6, 0.05, -3.1, top + 0.6, pz + 1.22); solid(2.4, 0.6, 0.05, 3.1, top + 0.6, pz + 1.22);
+    for (const x of [-5.5, 5.5]) solid(0.05, 0.6, 1.25, x, top + 0.6, pz);
+    for (const x of [-0.7, 0.7]) solid(0.05, 0.6, (lz - 1.0 - (pz + 1.25)) / 2, x, top + 0.6, (pz + 1.25 + lz - 1.0) / 2);
+    solid(0.7, 0.8, 0.05, 0, top + 0.8, lz - 1.0); // the lift's door, shut unless you ride it
+    const deckSpot = new THREE.Vector3(0, top, pz + 0.3).applyMatrix4(g.matrixWorld);
+    const bridgeSpot = new THREE.Vector3(0, top, lz - 1.5).applyMatrix4(g.matrixWorld);
+    this.stations.push({ name, s, p: p.clone(), n, t, lift, cabin, top, deckSpot, bridgeSpot });
   }
 
   // ---------- the cars ----------

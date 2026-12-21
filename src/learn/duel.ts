@@ -407,8 +407,10 @@ export class Duel {
     const face = this.monFace(w);
     this.sp?.burst(face, 26, [0xfffaf0, 0xffffff, 0xffe9a8], 3.5, 0.08, -4);
     this.sp?.dizzy(this.monHead(w), 1.5);
-    this.talk(pick(LINES.hit), false);
+    const toot = Math.random() < 0.5;
+    this.talk(toot ? pick(['Oops! The pie made me toot!', 'Pfffft! Hee hee!', 'Excuse me! Toot!']) : pick(LINES.hit), false);
     Object.assign(this.mPose, { emo: 'laugh', cream: 1, waveR: 0, lean: 0, tilt: 0 });
+    if (toot) { const back = new THREE.Vector3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)).multiplyScalar(0.55 * w.m.size); const at = w.pos.clone().add(back).add(new THREE.Vector3(0, 0.45 * w.m.size, 0)); this.fx.dust(at, 1, 0x9be15d); this.fx.dust(at, 0.7, 0xd4f5a0); }
     // knocked into a wobbly spin, then a giggle
     const spins = streak >= 3 ? 2 : 1;
     await this.anim(0.6, (u) => { this.mPose.spin = (1 - Math.pow(1 - u, 2)) * Math.PI * 2 * spins; this.mPose.squash = Math.sin(u * Math.PI) * 0.15; });

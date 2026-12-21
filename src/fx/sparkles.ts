@@ -70,13 +70,13 @@ export class Sparkles {
     }
   }
   /** A rainbow arching over a spot. */
-  rainbow(at: THREE.Vector3, facing: number, secs = 12) {
+  rainbow(at: THREE.Vector3, facing: number, secs = 12, scale = 1) {
     const g = new THREE.Group();
     RAINBOW.forEach((c, i) => {
       const m = new THREE.Mesh(new THREE.TorusGeometry(5 - i * 0.26, 0.14, 8, 64, Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.4), transparent: true, opacity: 0, depthWrite: false }));
       g.add(m);
     });
-    g.position.copy(at); g.rotation.y = facing;
+    g.position.copy(at); g.rotation.y = facing; g.scale.setScalar(scale);
     this.scene.add(g);
     this.rainbows.push({ m: g as any, t: 0, max: secs });
   }
