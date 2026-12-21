@@ -1,0 +1,94 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Monster World concept preview</title>
+<style>
+@font-face{font-family:Fredoka;src:url(node_modules/@fontsource/fredoka/files/fredoka-latin-500-normal.woff2) format('woff2');font-weight:500}
+@font-face{font-family:Fredoka;src:url(node_modules/@fontsource/fredoka/files/fredoka-latin-600-normal.woff2) format('woff2');font-weight:600}
+@font-face{font-family:Fredoka;src:url(node_modules/@fontsource/fredoka/files/fredoka-latin-700-normal.woff2) format('woff2');font-weight:700}
+html,body{margin:0;background:#000;overflow:hidden}
+#stage{position:relative;width:1280px;height:720px;overflow:hidden;font-family:Fredoka,'Noto Color Emoji',sans-serif;color:#23305a;font-weight:600}
+#gl canvas{position:absolute;left:0;top:0;display:block}
+#ui{position:absolute;inset:0}
+#ui>*{position:absolute;opacity:0;will-change:transform,opacity}
+.pill{background:rgba(255,255,255,.94);border-radius:999px;padding:7px 16px;box-shadow:0 4px 0 rgba(20,30,80,.16);white-space:nowrap}
+#wm{left:16px;top:14px;font-size:14px;font-weight:500;color:#44507c}
+#track{left:16px;top:52px;font-size:17px;color:#fff}
+#frozen{left:16px;top:94px;font-size:16px;background:#dff1ff;color:#2a5b9c}
+#coins{right:16px;top:14px;font-size:24px;font-weight:700;display:flex;align-items:center;gap:9px;padding:6px 18px 6px 8px}
+.coin{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3a8,#ffc928 55%,#e09a12);border:3px solid #d48a0c;box-sizing:border-box;display:inline-block}
+#coinpop{right:24px;top:62px;font-size:26px;font-weight:700;color:#fff;text-shadow:0 3px 0 rgba(20,30,80,.5)}
+#pet{right:16px;top:66px;font-size:15px;display:flex;align-items:center;gap:7px}
+.dot{width:13px;height:13px;border-radius:50%;background:#d5dbef;display:inline-block}
+.dot.on{background:#ff9f1c}
+#help{right:20px;bottom:20px;width:66px;height:66px;border-radius:50%;background:#ffd23f;border:4px solid #fff;box-shadow:0 5px 0 rgba(20,30,80,.25);font-size:42px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#23305a}
+#help small{position:absolute;right:-4px;top:-8px;background:#23305a;color:#fff;font-size:13px;border-radius:8px;padding:1px 7px}
+#caption{left:0;right:0;bottom:24px;text-align:center}
+#caption span{display:inline-block;background:rgba(22,28,72,.86);color:#fff;font-size:27px;border-radius:999px;padding:11px 30px;max-width:1020px;box-shadow:0 5px 0 rgba(10,14,40,.35)}
+#title,#end{inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff}
+#title h1{font-size:118px;margin:0;font-weight:700;letter-spacing:2px;text-shadow:0 8px 0 rgba(20,30,90,.55),0 0 40px rgba(255,255,255,.35)}
+#title h1 b:nth-child(6n+1){color:#ff7a9c}#title h1 b:nth-child(6n+2){color:#ffd23f}#title h1 b:nth-child(6n+3){color:#7fe8a3}
+#title h1 b:nth-child(6n+4){color:#7fd0ff}#title h1 b:nth-child(6n+5){color:#c9a6ff}#title h1 b:nth-child(6n){color:#ffa45c}
+#title p{font-size:30px;margin:14px 0 0;background:rgba(22,28,72,.75);padding:8px 26px;border-radius:999px}
+#end{background:linear-gradient(180deg,rgba(26,30,90,.93),rgba(70,44,140,.93))}
+#end h2{font-size:76px;margin:0 0 6px}
+#end p{font-size:25px;margin:7px 0;max-width:900px;font-weight:500;line-height:1.3}
+#end .tags{margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:980px}
+#end .tags span{background:rgba(255,255,255,.16);border-radius:999px;padding:6px 16px;font-size:20px}
+#card{left:50%;top:30px;width:560px;margin-left:-280px;background:#fff;border-radius:30px;padding:16px 24px 18px;box-sizing:border-box;box-shadow:0 10px 0 rgba(20,30,80,.2);text-align:center}
+#card .say{font-size:19px;color:#4b5a8f;margin-bottom:4px;font-weight:500}
+#card .q{font-size:62px;font-weight:700;line-height:1.05}
+#card .q .box{display:inline-block;min-width:104px;height:70px;line-height:70px;border-radius:16px;background:#eef2ff;border:4px solid #b9c5f5;vertical-align:middle;margin-left:8px;box-sizing:border-box}
+#card .q .box.ok{background:#d9f9e5;border-color:#3ccf7a;color:#17894a}
+#card .q .box.bad{background:#ffe1e6;border-color:#ff5d73;color:#c2273f}
+#card .pad{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+#card .key{height:48px;line-height:48px;border-radius:14px;background:#eef2ff;font-size:28px;font-weight:700;box-shadow:0 4px 0 #c5cdee}
+#card .key.on{background:#ffd23f;box-shadow:0 1px 0 #d69c00;transform:translateY(3px)}
+#card .key.go{background:#3ccf7a;color:#fff;box-shadow:0 4px 0 #23a05a}
+#card .key.go.on{background:#2bb568;box-shadow:0 1px 0 #1c7f47}
+#card .fb{font-size:24px;margin-top:10px;min-height:30px}
+#card .fb.ok{color:#17894a}#card .fb.bad{color:#c2273f}
+#card .word{font-size:92px;font-weight:700;letter-spacing:6px;line-height:1}
+#card .pics{display:flex;gap:16px;justify-content:center;margin-top:12px}
+#card .pic{width:128px;height:118px;border-radius:22px;background:#eef2ff;border:5px solid transparent;font-size:74px;line-height:118px;box-sizing:border-box;font-family:'Noto Color Emoji'}
+#card .pic.sel{border-color:#ffd23f;background:#fff8dc}
+#card .pic.ok{border-color:#3ccf7a;background:#d9f9e5}
+#card .bigpic{font-size:86px;line-height:1;font-family:'Noto Color Emoji'}
+#card .slots,#card .tiles{display:flex;gap:10px;justify-content:center;margin-top:10px}
+#card .slot{width:74px;height:78px;border-radius:16px;border:4px dashed #b9c5f5;box-sizing:border-box;font-size:58px;line-height:68px;font-weight:700}
+#card .slot.full{border-style:solid;border-color:#7c93e8;background:#eef2ff}
+#card .slot.ok{border-color:#3ccf7a;background:#d9f9e5;color:#17894a}
+#card .tile{width:64px;height:64px;border-radius:14px;background:#ffe9a8;box-shadow:0 4px 0 #e0bb55;font-size:44px;line-height:60px;font-weight:700}
+#card .tile.used{opacity:.18}
+#card .tile.sel{background:#ffd23f;transform:translateY(-6px)}
+#card .dots{display:grid;grid-template-columns:repeat(7,22px);gap:5px;justify-content:center;margin:8px auto 4px}
+#card .dots i{width:22px;height:22px;border-radius:50%;background:#ff9f1c;display:block}
+#card .hintq{font-size:40px;font-weight:700}
+#choices{left:50%;bottom:92px;width:420px;margin-left:-210px;display:flex;gap:16px;justify-content:center}
+#choices div{background:#fff;border-radius:18px;padding:10px 26px;font-size:26px;box-shadow:0 5px 0 rgba(20,30,80,.2)}
+#choices div.on{background:#3ccf7a;color:#fff}
+#banner{left:0;right:0;top:120px;text-align:center}
+#banner span{display:inline-block;background:#fff;border-radius:22px;padding:10px 30px;font-size:40px;font-weight:700;box-shadow:0 8px 0 rgba(20,30,80,.2)}
+#tint{inset:0}
+.lab{left:0;top:0;transform-origin:0 0}
+.bubble{background:#fff;border-radius:18px;padding:8px 16px;font-size:22px;box-shadow:0 4px 0 rgba(20,30,80,.18);white-space:nowrap}
+.bubble:after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-top-color:#fff;border-bottom:0}
+.tag{background:#fff6d8;border:3px solid #e0a23c;border-radius:12px;padding:2px 10px;font-size:18px;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.tag .coin{width:18px;height:18px;border-width:2px}
+.tag.sel{background:#ffd23f;border-color:#fff;box-shadow:0 0 0 4px #ffd23f}
+.name{background:rgba(22,28,72,.82);color:#fff;border-radius:999px;padding:4px 16px;font-size:22px;white-space:nowrap}
+.act{background:#23305a;color:#fff;border-radius:12px;padding:4px 12px;font-size:19px;white-space:nowrap}
+.act b{background:#ffd23f;color:#23305a;border-radius:7px;padding:0 8px;margin-right:6px}
+.meter{width:190px;text-align:center;font-size:15px;color:#fff;text-shadow:0 2px 0 rgba(20,30,80,.6)}
+.meter .bar{height:18px;border-radius:999px;background:rgba(20,30,80,.55);border:3px solid #fff;overflow:hidden;margin-top:2px}
+.meter .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffd23f,#ff7a9c);border-radius:999px}
+.emo{font-size:34px;font-family:'Noto Color Emoji'}
+.pop{font-size:26px;font-weight:700;color:#fff;background:rgba(255,95,130,.94);border-radius:16px;padding:4px 16px;box-shadow:0 4px 0 rgba(20,30,80,.25);white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="stage"><div id="gl"></div><div id="ui"></div></div>
+<script src="dist/bundle.js"></script>
+</body>
+</html>
