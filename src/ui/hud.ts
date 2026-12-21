@@ -12,6 +12,7 @@ const css = `
 #fade { position: fixed; inset: 0; background: #0b1020; opacity: 0; pointer-events: none; transition: opacity .25s; }
 #where { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 700 30px Fredoka, system-ui, sans-serif; color: #fff;
   text-shadow: 0 3px 0 #0006; pointer-events: none; opacity: 0; transition: opacity .4s; letter-spacing: 1px; }
+#how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
 #more { position: fixed; left: 16px; bottom: 16px; z-index: 12; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; background: #fffbefcc; color: #23305a; font: 700 22px Fredoka, system-ui, sans-serif; box-shadow: 0 3px 0 #0003; cursor: pointer; }
 #more:hover { background: #fffbef; }
 #help { position: fixed; left: 16px; bottom: 72px; z-index: 12; display: none; max-height: 70vh; overflow: auto; background: #fffbef; color: #23305a; border-radius: 20px; padding: 14px 20px; box-shadow: 0 6px 0 #0003; font: 500 17px Fredoka, system-ui, sans-serif; }
@@ -20,6 +21,28 @@ const css = `
 #carpanel button { font-size: 22px; background: #fffbef; border: 0; border-radius: 50%; width: 44px; height: 44px; padding: 0; box-shadow: 0 3px 0 #0003; cursor: pointer; }
 #carpanel button.on { background: #ffc928; }
 `;
+
+/** The thing to do, said as the end of "Press E to ...". */
+const SAY: Record<string, string> = {
+  'Pie duel': 'play pie duel', Race: 'race', 'Balloon pop': 'play balloon pop', 'Magic spell': 'play magic spell', 'Fire-breath duel': 'start the fire-breath duel',
+  'Down to my home': 'go down to your home', 'Down to the lobby': 'go down to the lobby', 'Up to my home': 'go up to your home', 'Up to the roof pool': 'go up to the roof pool',
+};
+function plain(v: string) {
+  if (SAY[v]) return SAY[v];
+  const sw = v.match(/^(.+) (on|off)$/); // "Lamp on" is "turn the lamp on"
+  if (sw && !/^(Get|Hop|Climb)$/.test(sw[1])) return `turn the ${sw[1] === 'TV' ? 'TV' : sw[1].toLowerCase()} ${sw[2]}`;
+  return v[0].toLowerCase() + v.slice(1);
+}
+/** What to press while riding something: shown for a few seconds as you start, then it goes away. */
+const HOW: Record<string, [string, string]> = {
+  car: ['Press W to go, A and D to turn, E to get out', 'Hold R2 to go, L2 to stop, ○ to get out'],
+  boat: ['Press W to go, A and D to turn, E to get out', 'Hold R2 to go, stick to turn, ○ to get out'],
+  plane: ['Hold W to take off, A and D to turn, E to land', 'Hold R2 to take off, stick to turn, □ to land'],
+  bird: ['Press Space to flap, A and D to turn, E to land', 'Press ✕ to flap, stick to turn, □ to land'],
+  animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
+  swim: ['Press E to dive', 'Press □ to dive'],
+  dive: ['Press Space to swim up', 'Press ✕ to swim up'],
+};
 
 export type Tool = { id: number; icon: string; label: string; on?: boolean };
 
@@ -42,6 +65,7 @@ export class Hud {
   private panel: HTMLDivElement;
   private help: HTMLDivElement;
   private more: HTMLButtonElement;
+  private howEl: HTMLDivElement;
   /** the help card and the car's buttons are tucked away until the ? button is clicked */
   private opened = false;
   private driving = false;
@@ -53,7 +77,7 @@ export class Hud {
   constructor(private input: Input) {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const mk = (id: string) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); return d; };
-    this.use = mk('use'); this.fadeEl = mk('fade'); this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help');
+    this.use = mk('use'); this.fadeEl = mk('fade'); this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help'); this.howEl = mk('how');
     this.more = document.createElement('button'); this.more.id = 'more'; this.more.textContent = '?'; this.more.setAttribute('aria-label', 'Show the buttons'); document.body.appendChild(this.more);
     this.more.addEventListener('click', () => { this.more.blur(); this.setOpen(!this.opened); });
     addEventListener('keydown', (e) => { if (e.code === 'Escape') this.setOpen(false); });
@@ -71,8 +95,18 @@ export class Hud {
     const key = verb + '|' + pad;
     if (key !== this.lastKey) {
       this.lastKey = key;
-      this.use.innerHTML = `<span class="k${pad ? ' pad' : ''}">${pad ? this.input.useSign : 'E'}</span>${verb}`;
+      this.use.innerHTML = `Press <span class="k${pad ? ' pad' : ''}">${pad ? this.input.useSign : 'E'}</span> to ${plain(verb)}`;
     }
+  }
+
+  private howKind: string | null = null;
+  private howT = 0;
+  /** Riding or swimming: say which buttons to press, once, as it starts. */
+  how(kind: string | null) {
+    if (kind === this.howKind) return;
+    this.howKind = kind; this.howT = kind ? 6 : 0;
+    if (kind) this.howEl.textContent = HOW[kind][this.input.usingPad ? 1 : 0];
+    this.howEl.style.opacity = kind ? '1' : '0';
   }
 
   private setOpen(on: boolean) {
@@ -101,6 +135,7 @@ export class Hud {
   title(text: string) { this.where.textContent = text; this.where.style.opacity = '1'; this.whereT = 2.2; }
 
   update(dt: number) {
+    if (this.howT > 0) { this.howT -= dt; if (this.howT <= 0) this.howEl.style.opacity = '0'; }
     if (this.whereT > 0) { this.whereT -= dt; if (this.whereT <= 0) this.where.style.opacity = '0'; }
   }
 

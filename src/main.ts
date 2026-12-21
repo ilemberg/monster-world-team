@@ -480,7 +480,7 @@ async function main() {
     if (busy || mounted || flight) return;
     play(
       { begin: () => player.hopTo(c.g.position.clone(), 0.6, c.saddle + 0.6), tick: () => !player.script },
-      doIt(() => { mounted = c; c.ridden = true; wild.riding = c; player.mount = { speed: c.rideSpeed, jump: c.rideJump, height: c.saddle }; player.facing = c.facing; learnUi.toast(`🐾 Riding ${c.name}! Move to go, Space to jump, E to get off.`, 3.2); }),
+      doIt(() => { mounted = c; c.ridden = true; wild.riding = c; player.mount = { speed: c.rideSpeed, jump: c.rideJump, height: c.saddle }; player.facing = c.facing; }),
     );
   }
   function getOffAnimal() {
@@ -499,7 +499,6 @@ async function main() {
         player.setSolid(false);
         c.ridden = true; c.flying = true; wild.riding = c;
         flight = { c, plane: null, g: c.g, pos: c.g.position.clone(), yaw: c.facing, pitch: 0.2, speed: 8, vy: 9, flapT: 1.5, landing: false, ground: false };
-        learnUi.toast('🦅 Fly! Left and right to turn, up and down to climb or dive, Space to flap, Shift to go fast, E to land.', 5);
       }),
     );
   }
@@ -513,7 +512,6 @@ async function main() {
       doIt(() => {
         player.setSolid(false); pl.flying = true;
         flight = { c: null, plane: pl, g: pl.g, pos: pl.g.position.clone(), yaw: pl.g.rotation.y, pitch: 0, speed: 0, vy: 0, flapT: 0, landing: false, ground: true };
-        learnUi.toast(`✈️ ${pl.name} is ready! Hold up to go faster down the runway. It takes off by itself. Left and right steer, Shift goes fast, E lands.`, 6);
       }),
     );
   }
@@ -637,7 +635,7 @@ async function main() {
     play(doIt(() => { jetRide = false; player.seat = null; player.carry = { x: S.inside.x, y: S.inside.y, z: S.inside.z, facing: -Math.PI / 2 }; onTrain = true; }),
       glide(stairsAt(S.top), 2.0), glide(stairsAt(S.bottom), 2.2), release(stairsAt(S.bottom)));
   }
-  airport.onArrive = () => { hud.title('Welcome back! Press E to get off.'); };
+  airport.onArrive = () => { hud.title('Welcome back!'); };
 
   // ---------- the beach: swimming, diving and the little boat ----------
   let boat = false;
@@ -653,7 +651,6 @@ async function main() {
     const sp = ocean.driveBoat(0, { moveX: 0, moveY: 0, run: false }, () => false);
     player.hopTo(new THREE.Vector3(sp.x, sp.y - 0.82, sp.z), 0.6, 1.2);
     player.seat = { x: sp.x, y: sp.y, z: sp.z, facing: ocean.boat.yaw };
-    hud.title('Push up to go, left and right to steer. E gets out.');
   }
   function getOutOfBoat() {
     if (!boat) return;
@@ -841,25 +838,21 @@ async function main() {
 
   // ---------- the world map ----------
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+  const homeDoor = V(homeB.door[0] + homeB.nx * 2, homeB.door[1] + homeB.nz * 2);
+  const shopB = buildings.find((b) => b.name === 'MUNCH MART') ?? buildings[0], park = train.stations.find((st) => st.name.includes('Park')) ?? train.stations[0];
+  // just the big places; two at one address get their pictures side by side
   const mapPlaces: Place[] = [
-    { name: 'Fountain plaza', icon: '⛲', p: V(0, 6), group: 'City' },
-    { name: 'Market stall', icon: '🛒', p: V(-13, -5), group: 'City' },
-    { name: 'Town TV', icon: '📺', p: V(TV_POS.x - 3, TV_POS.z + 3), group: 'City' },
-    { name: 'My apartment', icon: '🏠', p: V(homeB.door[0] + homeB.nx * 2, homeB.door[1] + homeB.nz * 2), group: 'My places' },
-    { name: 'Roof pool and roller coaster', icon: '🎢', p: V(homeB.door[0] + homeB.nx * 2, homeB.door[1] + homeB.nz * 2), group: 'My places' },
-    { name: 'Mountain trail', icon: '🥾', p: V(-566, -318), group: 'Places' },
-    ...train.stations.map((st): Place => ({ name: `${st.name} station`, icon: '🚉', p: st.lift.clone(), group: 'Sky train' })),
-    { name: 'Airport', icon: '✈️', p: airport.terminal.clone().add(V(-30, 0)), group: 'Places' },
-    { name: 'Beach and dock', icon: '🏖️', p: ocean.dockBase.clone(), group: 'Places' },
-    { name: 'Boat', icon: '🚤', p: ocean.boat.pos.clone().setY(0), group: 'Places' },
-    { name: 'Coral reef', icon: '🐠', p: V(70, 640), group: 'Places' },
-    { name: 'Snowy mountains', icon: '🏔️', p: V(MOUNTAIN_STATION.x - 150, MOUNTAIN_STATION.z - 200), group: 'Places' },
-    { name: 'Jungle', icon: '🌴', p: V(JUNGLE_STATION.x - 120, JUNGLE_STATION.z + 150), group: 'Places' },
-    ...buildings.filter((b, i, all) => b.name && !b.name.startsWith('MY ') && b.name !== 'MONSTER FLATS' && all.findIndex((o) => o.name === b.name) === i).map((b): Place => ({ name: b.name, icon: '🏬', p: V(b.door[0] + b.nx * 2, b.door[1] + b.nz * 2), group: 'Shops' })),
+    { name: 'Fountain', icon: '⛲', p: V(0, 8), at: V(0, 0) },
+    { name: 'My home', icon: '🏠', p: homeDoor, at: V(-78, 56) },
+    { name: 'Roller coaster', icon: '🎢', p: homeDoor, at: V(-150, 120) },
+    { name: 'Shop', icon: '🛍️', p: V(shopB.door[0] + shopB.nx * 2, shopB.door[1] + shopB.nz * 2) },
+    { name: 'Train', icon: '🚝', p: park.lift.clone(), at: V(14, 128) },
+    { name: 'Airport', icon: '✈️', p: airport.terminal.clone().add(V(-30, 0)) },
+    { name: 'Beach', icon: '🏖️', p: ocean.dockBase.clone() },
+    { name: 'Mountains', icon: '🏔️', p: V(MOUNTAIN_STATION.x - 6, MOUNTAIN_STATION.z - 66), at: V(-800, -560) },
+    { name: 'Jungle', icon: '🌴', p: V(JUNGLE_STATION.x + 30, JUNGLE_STATION.z + 20) },
   ];
-  const S0: any = city.S;
-  const worldMap = new WorldMap(renderer, scene, mapPlaces, [S0.sky, S0.stars, S0.mist, S0.rain, S0.snow, ocean.underside].filter(Boolean), (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
-  worldMap.bake(S0.skyK?.night ?? 0);
+  const worldMap = new WorldMap(scene, mapPlaces, (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
   worldMap.onArrive = (name) => { hud.title(`You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
   mission = new Mission(scene, RAPIER, world, player, duel, learnUi, () => learner, worldMap, sparkles, fx, cam, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
   mission.onPet2 = () => makePet2();
@@ -1042,6 +1035,7 @@ async function main() {
   function drawUi() {
     usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
     hud.prompt(usable ? usable.p : null, usable ? usable.verb() : '', camera);
+    hud.how(drive ? 'car' : boat ? 'boat' : flight ? (flight.plane ? 'plane' : 'bird') : mounted ? 'animal' : player.swimming ? (player.diving ? 'dive' : 'swim') : null);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
       { id: 2, icon: '🌧️', label: 'Wipers', on: drive.wipers },

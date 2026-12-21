@@ -1,308 +1,247 @@
-// The world map: a small round map in the corner that turns with the camera, and a big map
-// (Tab or the pad's Select) to look around, zoom, and pick a place to go. The pictures are
-// taken once at load by a camera looking straight down on the whole world.
+// The map: a simple cartoon picture of the world with a few big places on it. Click a place
+// (or pick it with the pad) and arrows on the ground lead the way, along the streets in the
+// city. The round corner map is the same picture, close up. No words, only a name on hover.
 import * as THREE from 'three';
-// @ts-ignore preview code is plain JS
-import { WU } from '../world/v2/water.js';
 
-export interface Place { name: string; icon: string; p: THREE.Vector3; group: string }
+export interface Place { name: string; icon: string; p: THREE.Vector3; /** where its picture sits on the map, if not right there */ at?: THREE.Vector3 }
+const spot = (pl: Place) => pl.at ?? pl.p;
 
-type Pic = { c: HTMLCanvasElement; x0: number; z0: number; x1: number; z1: number };
-const WORLD = { x0: -1400, x1: 1600, z0: -1000, z1: 1400 };
-const CITY = { x0: -262, x1: 262, z0: -262, z1: 262 };
-const MINI = 210; // css px across
+const W = 1600, H = 900;   // the cartoon's own size
+const MINI = 150;          // css px across
+/** The city is drawn bigger than it is, and the empty land smaller, so every place has room. */
+const XS = [[-1400, 0], [-262, 0.34], [262, 0.78], [520, 1]], ZS = [[-1000, 0], [-262, 0.2], [262, 0.76], [560, 1]];
+const warp = (v: number, t: number[][]) => {
+  if (v <= t[0][0]) return 0.015; if (v >= t[t.length - 1][0]) return 0.985;
+  let i = 0; while (v > t[i + 1][0]) i++;
+  return t[i][1] + (t[i + 1][1] - t[i][1]) * (v - t[i][0]) / (t[i + 1][0] - t[i][0]);
+};
+const PX = (x: number) => warp(x, XS) * W, PZ = (z: number) => warp(z, ZS) * H;
+
+// ---------- finding the way ----------
+const B = 44, N = 5, EDGE = 232; // streets every 44 m, five each way
+type P2 = { x: number; z: number };
+const dist = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.z - b.z);
+const inCity = (p: P2) => Math.abs(p.x) < EDGE && Math.abs(p.z) < EDGE;
+/** does the straight line between two points cut through the city's buildings? */
+function cuts(a: P2, b: P2) { for (let i = 0; i <= 24; i++) { const u = i / 24; if (inCity({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u })) return true; } return false; }
+
+/** Corners to walk by, from a to b: along the streets inside the city, straight outside it. */
+export function route(a: P2, b: P2): P2[] {
+  if (dist(a, b) < 40 || !cuts(a, b)) return [b];
+  const nodes: P2[] = [], id = (i: number, j: number) => (i + N) * (2 * N + 1) + j + N;
+  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) nodes.push({ x: i * B, z: j * B });
+  const link = (p: P2): number[] => {
+    if (!inCity(p)) return nodes.map((_, k) => k).filter((k) => Math.max(Math.abs(nodes[k].x), Math.abs(nodes[k].z)) === N * B);
+    const gx = p.x / B, gz = p.z / B, rx = Math.round(gx), rz = Math.round(gz), c = (v: number) => Math.max(-N, Math.min(N, v));
+    const onX = Math.abs(gx - rx) * B < 8, onZ = Math.abs(gz - rz) * B < 8; // walking along a north-south or an east-west street
+    const xs = onX ? [rx] : [Math.floor(gx), Math.ceil(gx)], zs = onZ ? [rz] : [Math.floor(gz), Math.ceil(gz)];
+    return xs.flatMap((x) => zs.map((z) => id(c(x), c(z))));
+  };
+  const from = link(a), to = new Set(link(b)), D = nodes.map(() => Infinity), prev = nodes.map(() => -1), done = new Set<number>();
+  for (const k of from) D[k] = dist(a, nodes[k]);
+  const mid = id(0, 0); // the fountain is in the way there
+  let best = -1, bestD = Infinity;
+  for (;;) {
+    let k = -1; for (let q = 0; q < nodes.length; q++) if (!done.has(q) && D[q] < Infinity && (k < 0 || D[q] < D[k])) k = q;
+    if (k < 0 || D[k] >= bestD) break;
+    done.add(k);
+    if (to.has(k) && D[k] + dist(nodes[k], b) < bestD) { bestD = D[k] + dist(nodes[k], b); best = k; }
+    const i = Math.round(nodes[k].x / B), j = Math.round(nodes[k].z / B);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (Math.abs(i + di) > N || Math.abs(j + dj) > N) continue;
+      const q = id(i + di, j + dj), d = D[k] + B + (q === mid ? 12 : 0); if (d < D[q]) { D[q] = d; prev[q] = k; }
+    }
+  }
+  const out: P2[] = [b]; for (let k = best; k >= 0; k = prev[k]) out.unshift(nodes[k]);
+  // the plaza is open: walk round the fountain instead of through it
+  return out.map((p) => (p.x === 0 && p.z === 0 ? { x: 9, z: 9 } : p)).filter((p, i, l) => i === l.length - 1 || dist(p, a) > 7);
+}
+
+// ---------- the cartoon ----------
+function cartoon() {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!;
+  const blob = (pts: number[][], fill: string) => { x.fillStyle = fill; x.beginPath(); pts.forEach(([a, b], i) => { const [p, q] = pts[(i + 1) % pts.length]; if (!i) x.moveTo((a + p) / 2, (b + q) / 2); else x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); }); const [a, b] = pts[0], [p, q] = pts[1]; x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); x.fill(); };
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#a6e07a'); g.addColorStop(1, '#8fd46a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  // the snowy mountains and the jungle, out west
+  blob([[-60, -60], [560, -60], [540, 210], [470, 330], [220, 380], [-60, 350]], '#cfd8ea');
+  blob([[-60, 400], [260, 400], [500, 400], [530, 560], [480, 780], [200, 800], [-60, 790]], '#4fae52');
+  const peak = (px: number, py: number, s: number) => { x.fillStyle = '#8b93bd'; x.beginPath(); x.moveTo(px - s, py); x.lineTo(px, py - s * 1.35); x.lineTo(px + s, py); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(px - s * 0.4, py - s * 0.8); x.lineTo(px, py - s * 1.35); x.lineTo(px + s * 0.4, py - s * 0.8); x.lineTo(px + s * 0.16, py - s * 0.68); x.lineTo(px, py - s * 0.84); x.lineTo(px - s * 0.18, py - s * 0.66); x.fill(); };
+  for (const [a, b, s] of [[70, 170, 80], [200, 150, 100], [330, 180, 85], [440, 160, 60], [120, 300, 70], [430, 300, 50]]) peak(a, b, s);
+  const tree = (px: number, py: number, s: number, col: string) => { x.fillStyle = '#7a5236'; x.fillRect(px - s * 0.12, py - s * 0.2, s * 0.24, s * 0.6); x.fillStyle = col; for (const [a, b, r] of [[0, -0.55, 0.5], [-0.35, -0.3, 0.36], [0.35, -0.3, 0.36]]) { x.beginPath(); x.arc(px + a * s, py + b * s, r * s, 0, 7); x.fill(); } };
+  for (let i = 0; i < 26; i++) tree(40 + (i * 173) % 430, 460 + (i * 97) % 290, 34 + (i % 3) * 10, ['#2f8f3f', '#3fae4a', '#2a7f45', '#ff8fc0'][i % 9 === 8 ? 3 : i % 3]);
+  // the city: streets and bright little houses, the plaza in the middle, the park below it
+  const x0 = PX(-230), x1 = PX(230), z0 = PZ(-230), z1 = PZ(230); x.fillStyle = '#6d7390'; x.beginPath(); x.roundRect(x0, z0, x1 - x0, z1 - z0, 26); x.fill();
+  const cols = ['#ffb3c7', '#ffd98a', '#a5d8ff', '#c9b6ff', '#a8e6cf', '#ffc09f'];
+  for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+    const a = PX(i * B + 5), b = PZ(j * B + 5), w = PX(i * B + B - 5) - a, h = PZ(j * B + B - 5) - b, plaza = (i === 0 || i === -1) && (j === 0 || j === -1), park = (i === 0 || i === -1) && j === 2;
+    x.fillStyle = park ? '#7fd06a' : plaza ? '#efe7d6' : cols[(i * 7 + j * 3 + 70) % 6]; x.beginPath(); x.roundRect(a, b, w, h, 8); x.fill();
+  }
+  x.fillStyle = '#efe7d6'; x.beginPath(); x.ellipse(PX(0), PZ(0), PX(22) - PX(0), PZ(24) - PZ(0), 0, 0, 7); x.fill();
+  x.strokeStyle = '#5cc4f5'; x.lineWidth = 22; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); for (const [a, b] of [[130, -262], [100, -190], [74, -120], [64, -60], [62, 0], [66, 60], [84, 120], [120, 180], [180, 240], [250, 300]]) x.lineTo(PX(a), PZ(b)); x.stroke();
+  // the runway, the beach and the sea
+  x.save(); x.translate(PX(400), PZ(-150)); x.fillStyle = '#7b8199'; x.beginPath(); x.roundRect(-34, -190, 68, 380, 14); x.fill(); x.fillStyle = '#fff'; for (let k = -4; k < 5; k++) x.fillRect(-4, k * 40 - 12, 8, 24); x.restore();
+  blob([[480, 800], [800, 770], [1200, 785], [1660, 770], [1660, 960], [480, 960]], '#ffe3a1');
+  blob([[-60, 850], [460, 850], [800, 822], [1200, 838], [1660, 822], [1660, 1000], [-60, 1000]], '#4bb8f0');
+  x.strokeStyle = '#ffffffaa'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = 120 + i * 175, b = 872 + (i % 2) * 14; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 14, b - 12, a + 28, b); x.quadraticCurveTo(a + 42, b + 12, a + 56, b); x.stroke(); }
+  return c;
+}
 
 export class WorldMap {
   dest: { name: string; icon: string; p: THREE.Vector3 } | null = null;
   open = false;
   /** called when the child gets there */
   onArrive: (name: string) => void = () => {};
-  private pics: Pic[] = [];
+  private pic = cartoon();
   private mini: HTMLCanvasElement;
   private wrap: HTMLDivElement;
   /** hide the small map (during games and screens) */
   set hideMini(h: boolean) { this.wrap.style.display = h ? 'none' : 'block'; }
   private big: HTMLDivElement;
-  private bigC: HTMLCanvasElement;
-  private list: HTMLDivElement;
-  private side!: HTMLDivElement;
-  private hover: Place | null = null; // the only place that shows its name
+  private sheet: HTMLDivElement;
+  private line: SVGPolylineElement;
+  private you: HTMLDivElement;
+  /** a mission's goal that is not one of the big places */
+  private flag: HTMLDivElement;
   private items: { el: HTMLButtonElement; place: Place }[] = [];
-  private sel = 0;
-  private view = { x: 0, z: 0, s: 1 }; // big map: centre and px per metre
-  private me = { x: 0, z: 0, f: 0, yaw: 0 };
-  private drag: { x: number; y: number; moved: number } | null = null;
+  private sel = -1;
+  private me = { x: 0, z: 0, f: 0 };
   private navT = 0;
   private beam: THREE.Group;
-  private arrow: THREE.Mesh;
+  private arrows: THREE.Mesh[] = [];
+  private way: P2[] = [];
+  private wayT = 0;
   private t = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private places: Place[], private hideWhileBaking: THREE.Object3D[], private groundY: (x: number, z: number) => number) {
+  constructor(scene: THREE.Scene, private places: Place[], private groundY: (x: number, z: number) => number) {
     const dpr = Math.min(2, devicePixelRatio || 1);
-    // ---------- the small map ----------
+    const st = document.createElement('style');
+    st.textContent = `
+#mw-map { position:fixed; inset:0; z-index:20; display:none; background:#23305aee; font-family:Fredoka,system-ui,sans-serif; }
+#mw-map .sheet { position:absolute; left:50%; top:50%; aspect-ratio:16/9; width:min(94vw, 160vh); transform:translate(-50%,-50%); border-radius:28px; box-shadow:0 0 0 8px #fffbef, 0 20px 50px #0008; }
+#mw-map canvas, #mw-map svg { position:absolute; inset:0; width:100%; height:100%; border-radius:28px; }
+#mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:6.4%; aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 5px 0 #0003; font-size:min(3.6vw, 6.1vh); line-height:1; cursor:pointer; transition:scale .12s; }
+#mw-map .pl:hover, #mw-map .pl.sel { scale:1.22; z-index:3; box-shadow:0 0 0 5px #ffc928, 0 6px 0 #0003; }
+#mw-map .pl.on { background:#ffc928; }
+#mw-map .pl span { display:none; position:absolute; left:50%; top:106%; transform:translateX(-50%); white-space:nowrap; font-weight:600; font-size:18px; line-height:1.2; color:#fff; background:#23305a; border-radius:12px; padding:4px 12px; }
+#mw-map .pl:hover span, #mw-map .pl.sel span { display:block; }
+#mw-map .you { position:absolute; width:4%; aspect-ratio:1; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
+#mw-map .you svg { overflow:visible; border-radius:0; }
+#mw-map .x { position:absolute; right:-10px; top:-10px; width:56px; height:56px; border-radius:50%; border:0; background:#ff5d73; color:#fff; font-size:24px; cursor:pointer; z-index:4; }`;
+    document.head.appendChild(st);
+    // ---------- the corner map ----------
     const wrap = this.wrap = document.createElement('div');
-    wrap.style.cssText = `position:fixed;right:16px;top:16px;width:${MINI}px;z-index:5;pointer-events:auto;cursor:pointer;font-family:Fredoka,system-ui,sans-serif;text-align:center`;
-    this.mini = document.createElement('canvas');
-    this.mini.width = this.mini.height = MINI * dpr;
+    wrap.style.cssText = `position:fixed;right:16px;top:16px;width:${MINI}px;z-index:5;cursor:pointer`;
+    this.mini = document.createElement('canvas'); this.mini.width = this.mini.height = MINI * dpr;
     this.mini.style.cssText = `width:${MINI}px;height:${MINI}px;border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.35);display:block`;
-    wrap.append(this.mini);
-    wrap.addEventListener('click', () => this.toggle());
-    document.body.appendChild(wrap);
+    wrap.append(this.mini); wrap.addEventListener('click', () => this.toggle()); document.body.appendChild(wrap);
     // ---------- the big map ----------
-    this.big = document.createElement('div');
-    this.big.style.cssText = 'position:fixed;inset:0;z-index:20;display:none;background:#123;font-family:Fredoka,system-ui,sans-serif';
-    this.bigC = document.createElement('canvas');
-    this.bigC.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:grab';
-    const side = document.createElement('div');
-    side.style.cssText = 'position:absolute;left:16px;top:80px;bottom:16px;width:260px;overflow-y:auto;background:rgba(27,27,47,.86);border-radius:18px;padding:12px;color:#fff;box-sizing:border-box';
-    side.style.display = 'none'; // the list of places only opens from the ☰ button
-    this.list = document.createElement('div');
-    side.appendChild(this.list);
-    const close = document.createElement('button');
-    close.textContent = '✖'; close.setAttribute('aria-label', 'Close the map');
-    close.style.cssText = 'position:absolute;right:16px;top:16px;font:600 20px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#ffc928;color:#1b1b2f;cursor:pointer';
-    close.addEventListener('click', () => this.toggle(false));
-    const clear = document.createElement('button');
-    clear.textContent = '🚫'; clear.setAttribute('aria-label', 'No destination');
-    clear.style.cssText = 'position:absolute;right:88px;top:16px;font:600 20px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#fff;color:#1b1b2f;cursor:pointer';
-    clear.addEventListener('click', () => { this.dest = null; this.renderList(); });
-    const menu = document.createElement('button');
-    menu.textContent = '☰'; menu.setAttribute('aria-label', 'List of places');
-    menu.style.cssText = 'position:absolute;left:16px;top:16px;font:600 24px Fredoka,system-ui;padding:8px 18px;border-radius:14px;border:0;background:#fff;color:#1b1b2f;cursor:pointer';
-    menu.addEventListener('click', () => { side.style.display = side.style.display === 'none' ? 'block' : 'none'; });
-    this.side = side;
-    this.big.append(this.bigC, side, menu, close, clear);
+    this.big = document.createElement('div'); this.big.id = 'mw-map';
+    this.sheet = document.createElement('div'); this.sheet.className = 'sheet'; this.big.appendChild(this.sheet);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d')!.drawImage(this.pic, 0, 0); this.sheet.appendChild(c);
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    this.line = document.createElementNS(NS, 'polyline'); for (const [k, v] of Object.entries({ fill: 'none', stroke: '#ff4fa3', 'stroke-width': '12', 'stroke-dasharray': '4 24', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) this.line.setAttribute(k, v);
+    svg.appendChild(this.line); this.sheet.appendChild(svg);
+    for (const pl of places) {
+      const b = document.createElement('button'); b.className = 'pl'; b.style.left = `${PX(spot(pl).x) / W * 100}%`; b.style.top = `${PZ(spot(pl).z) / H * 100}%`; b.textContent = pl.icon; b.setAttribute('aria-label', pl.name);
+      const s = document.createElement('span'); s.textContent = pl.name; b.appendChild(s);
+      b.addEventListener('click', () => this.choose(pl)); this.sheet.appendChild(b); this.items.push({ el: b, place: pl });
+    }
+    this.you = document.createElement('div'); this.you.className = 'you'; this.you.innerHTML = '<svg viewBox="-20 -20 40 40"><path d="M0 -17 L13 14 L0 7 L-13 14 Z" fill="#ff4fa3" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke"/></svg>'; this.sheet.appendChild(this.you);
+    this.flag = document.createElement('div'); this.flag.className = 'pl on'; this.flag.style.display = 'none'; this.flag.style.pointerEvents = 'none'; this.flag.setAttribute('aria-label', 'Your goal'); const pic = document.createElement('i'); pic.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;font-style:normal'; this.flag.appendChild(pic); this.sheet.appendChild(this.flag);
+    const close = document.createElement('button'); close.className = 'x'; close.textContent = '✖'; close.setAttribute('aria-label', 'Close the map'); close.addEventListener('click', () => this.toggle(false)); this.sheet.appendChild(close);
+    this.big.addEventListener('click', (e) => { if (e.target === this.big) this.toggle(false); });
     document.body.appendChild(this.big);
-    this.renderList();
-    // drag to move, wheel to zoom, click to set a destination
-    this.bigC.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, moved: 0 }; this.bigC.setPointerCapture(e.pointerId); this.bigC.style.cursor = 'grabbing'; });
-    this.bigC.addEventListener('pointermove', (e) => {
-      if (!this.drag) { this.hover = this.placeNear(e.clientX, e.clientY); return; }
-      const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.moved += Math.abs(dx) + Math.abs(dy);
-      this.drag.x = e.clientX; this.drag.y = e.clientY; this.view.x -= dx / this.view.s; this.view.z -= dy / this.view.s;
-    });
-    this.bigC.addEventListener('pointerup', (e) => {
-      const d = this.drag; this.drag = null; this.bigC.style.cursor = 'grab';
-      if (d && d.moved < 6) this.clickAt(e.clientX, e.clientY);
-    });
-    this.bigC.addEventListener('wheel', (e) => {
-      e.preventDefault(); e.stopPropagation();
-      const k = e.deltaY > 0 ? 1 / 1.25 : 1.25, w = this.toWorld(e.clientX, e.clientY);
-      this.view.s = Math.max(0.18, Math.min(8, this.view.s * k));
-      const after = this.toWorld(e.clientX, e.clientY); this.view.x += w.x - after.x; this.view.z += w.z - after.z;
-    }, { passive: false });
 
-    // ---------- the destination in the world: a tall glowing beam and an arrow at your feet ----------
+    // ---------- the way there, in the world: arrows on the ground and a tall glowing beam ----------
     this.beam = new THREE.Group();
-    const glow = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const glow = (col: number, o: number) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     const b1 = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 160, 20, 1, true), glow(0xffd23f, 0.35)); b1.position.y = 80; this.beam.add(b1);
     const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 160, 12, 1, true), glow(0xffffff, 0.5)); b2.position.y = 80; this.beam.add(b2);
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.2, 40), glow(0xffd23f, 0.8)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; ring.name = 'ring'; this.beam.add(ring);
     this.beam.visible = false; scene.add(this.beam);
-    const sh = new THREE.Shape();
-    sh.moveTo(0, 1.1); sh.lineTo(0.75, 0.2); sh.lineTo(0.28, 0.2); sh.lineTo(0.28, -0.9); sh.lineTo(-0.28, -0.9); sh.lineTo(-0.28, 0.2); sh.lineTo(-0.75, 0.2); sh.closePath();
-    const ag = new THREE.ShapeGeometry(sh); ag.rotateX(-Math.PI / 2);
-    this.arrow = new THREE.Mesh(ag, glow(0xffd23f, 0.85)); this.arrow.visible = false; this.arrow.renderOrder = 6; scene.add(this.arrow);
+    const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(1.0, -0.1); sh.lineTo(1.0, -0.75); sh.lineTo(0, 0.25); sh.lineTo(-1.0, -0.75); sh.lineTo(-1.0, -0.1); sh.closePath();
+    const ag = new THREE.ShapeGeometry(sh); ag.rotateX(Math.PI / 2);
+    for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); m.visible = false; m.renderOrder = 6; scene.add(m); this.arrows.push(m); }
   }
 
-  /** Take the pictures from straight above. */
-  bake(dark = 0) {
-    const r = this.renderer, scene = this.scene;
-    const hidden = this.hideWhileBaking.filter((o) => o.visible); for (const o of hidden) o.visible = false;
-    const fog = scene.fog; scene.fog = null; const fd = WU.fogDensity.value; WU.fogDensity.value = 0;
-    const oldTarget = r.getRenderTarget(), oldShadow = r.shadowMap.autoUpdate;
-    const shoot = (a: { x0: number; x1: number; z0: number; z1: number }, W: number): Pic => {
-      const w = a.x1 - a.x0, h = a.z1 - a.z0, H = Math.round(W * h / w);
-      const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 3000);
-      cam.up.set(0, 0, -1); cam.position.set((a.x0 + a.x1) / 2, 1500, (a.z0 + a.z1) / 2); cam.lookAt((a.x0 + a.x1) / 2, 0, (a.z0 + a.z1) / 2); cam.updateMatrixWorld();
-      const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
-      r.setRenderTarget(rt); r.clear(); r.render(scene, cam);
-      const px = new Uint16Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, px); rt.dispose();
-      const c = document.createElement('canvas'); c.width = W; c.height = H;
-      const ctx = c.getContext('2d')!, img = ctx.createImageData(W, H), d = img.data;
-      // tone map (filmic) and to screen colours, flipping rows
-      const ex = 1.05 + dark * 1.6, lut = new Uint8ClampedArray(4096);
-      for (let i = 0; i < 4096; i++) { const x = (i / 4095) * 8 * ex, t = Math.max(0, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)), s = Math.min(1, t); lut[i] = 255 * (s <= 0.0031308 ? s * 12.92 : 1.055 * Math.pow(s, 1 / 2.4) - 0.055); }
-      const half = THREE.DataUtils.fromHalfFloat;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const si = ((H - 1 - y) * W + x) * 4, di = (y * W + x) * 4;
-        for (let k = 0; k < 3; k++) d[di + k] = lut[Math.max(0, Math.min(4095, Math.round((half(px[si + k]) / 8) * 4095)))];
-        d[di + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-      return { c, ...a };
-    };
-    try { this.pics = [shoot(WORLD, 1600), shoot(CITY, 1024)]; }
-    finally {
-      r.setRenderTarget(oldTarget); r.shadowMap.autoUpdate = oldShadow;
-      scene.fog = fog; WU.fogDensity.value = fd; for (const o of hidden) o.visible = true;
-    }
-  }
+  /** Pick a place, or pick it again to forget it. */
+  private choose(pl: Place) { if (this.dest?.name === pl.name) { this.dest = null; this.paint(); } else { this.go(pl); this.toggle(false); } }
 
   toggle(on = !this.open) {
-    this.open = on;
-    this.big.style.display = on ? 'block' : 'none';
-    if (on) { this.hover = null; this.side.style.display = 'none'; this.view.x = this.me.x; this.view.z = this.me.z; this.view.s = Math.abs(this.me.x) < 300 && Math.abs(this.me.z) < 300 ? 1.6 : 0.5; this.sel = Math.max(0, this.items.findIndex((i) => this.dest && i.place.name === this.dest.name)); this.renderList(); }
+    this.open = on; this.big.style.display = on ? 'block' : 'none';
+    if (on) { this.sel = -1; this.wayT = 0; this.paint(); }
   }
 
   go(place: { name: string; icon: string; p: THREE.Vector3 }) {
     this.dest = { name: place.name, icon: place.icon, p: place.p.clone() };
-    this.dest.p.y = this.groundY(place.p.x, place.p.z);
-    this.renderList();
+    this.dest.p.y = this.groundY(place.p.x, place.p.z); this.wayT = 0; this.paint();
   }
+  private paint() { this.items.forEach((it, i) => { it.el.classList.toggle('on', this.dest?.name === it.place.name); it.el.classList.toggle('sel', i === this.sel); }); }
 
-  private renderList() {
-    this.list.innerHTML = ''; this.items = [];
-    let group = '';
-    for (const pl of this.places) {
-      if (pl.group !== group) { group = pl.group; const h = document.createElement('div'); h.textContent = group; h.style.cssText = 'font-size:13px;text-transform:uppercase;letter-spacing:1px;opacity:.6;margin:12px 6px 4px'; this.list.appendChild(h); }
-      const b = document.createElement('button');
-      const on = this.dest?.name === pl.name;
-      b.textContent = `${pl.icon}  ${pl.name}`;
-      b.style.cssText = `display:block;width:100%;text-align:left;font:600 17px Fredoka,system-ui;padding:7px 10px;margin:2px 0;border-radius:12px;border:2px solid ${on ? '#ffc928' : 'transparent'};background:${on ? 'rgba(255,201,40,.25)' : 'rgba(255,255,255,.08)'};color:#fff;cursor:pointer`;
-      b.addEventListener('click', () => { this.go(pl); this.toggle(false); });
-      b.addEventListener('mouseenter', () => { this.view.x = pl.p.x; this.view.z = pl.p.z; });
-      this.list.appendChild(b); this.items.push({ el: b, place: pl });
-    }
-    this.highlight();
-  }
-  private highlight() { this.items.forEach((it, i) => { it.el.style.outline = i === this.sel ? '3px solid #7fd3ff' : 'none'; }); }
-
-  /** The pad drives the big map: stick up and down picks a place, the action button goes there. */
-  nav(a: { moveY: number; action: boolean; lookX: number; lookY: number }, dt: number) {
+  /** The pad drives the big map: push the stick towards a place, then choose it. */
+  nav(a: { moveX: number; moveY: number; action: boolean }, dt: number) {
     this.navT -= dt;
-    if (Math.abs(a.moveY) > 0.5 && this.navT <= 0 && this.items.length) {
-      this.sel = (this.sel + (a.moveY > 0 ? -1 : 1) + this.items.length) % this.items.length; this.navT = 0.22;
-      const it = this.items[this.sel]; this.hover = it.place; this.highlight(); it.el.scrollIntoView({ block: 'nearest' }); this.view.x = it.place.p.x; this.view.z = it.place.p.z;
+    const l = Math.hypot(a.moveX, a.moveY);
+    if (l < 0.4) this.navT = 0;
+    if (l > 0.55 && this.navT <= 0) {
+      const from = this.sel >= 0 ? spot(this.items[this.sel].place) : this.me, fx = PX(from.x), fz = PZ(from.z); let b = -1, bs = Infinity;
+      this.items.forEach((it, i) => { const dx = PX(spot(it.place).x) - fx, dz = PZ(spot(it.place).z) - fz, d = Math.hypot(dx, dz); if (i === this.sel || d < 1) return; const along = (dx * a.moveX - dz * a.moveY) / (d * l); if (along < 0.5) return; const s = d * (2 - along); if (s < bs) { bs = s; b = i; } });
+      if (b >= 0) { this.sel = b; this.paint(); } this.navT = 0.3;
     }
-    if (a.action && this.items[this.sel]) { this.go(this.items[this.sel].place); this.toggle(false); }
-  }
-
-  private toWorld(cx: number, cy: number) { return { x: this.view.x + (cx - innerWidth / 2) / this.view.s, z: this.view.z + (cy - innerHeight / 2) / this.view.s }; }
-  private placeNear(cx: number, cy: number): Place | null {
-    const w = this.toWorld(cx, cy);
-    let best: Place | null = null, bd = 18;
-    for (const pl of this.places) { if (pl.group === 'Shops' && this.view.s < 2) continue; const d = Math.hypot((pl.p.x - w.x) * this.view.s, (pl.p.z - w.z) * this.view.s); if (d < bd) { bd = d; best = pl; } }
-    return best;
-  }
-  private clickAt(cx: number, cy: number) {
-    // a place's icon close by wins; otherwise drop a pin right there
-    const w = this.toWorld(cx, cy), best = this.placeNear(cx, cy);
-    this.go(best ?? { name: 'My pin', icon: '📍', p: new THREE.Vector3(w.x, 0, w.z) });
-  }
-
-  private drawPics(ctx: CanvasRenderingContext2D, ox: number, oz: number, s: number) {
-    for (const p of this.pics) ctx.drawImage(p.c, (p.x0 - ox) * s, (p.z0 - oz) * s, (p.x1 - p.x0) * s, (p.z1 - p.z0) * s);
-  }
-  private kidArrow(ctx: CanvasRenderingContext2D, size: number) {
-    ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(size * 0.72, size * 0.75); ctx.lineTo(0, size * 0.38); ctx.lineTo(-size * 0.72, size * 0.75); ctx.closePath();
-    ctx.fillStyle = '#ff4fa3'; ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 0.28; ctx.stroke(); ctx.fill();
+    if (a.action && this.sel >= 0) this.choose(this.items[this.sel].place);
   }
 
   /**
    * Each frame. at: where the child is (or their car, boat, plane; the door of the building they're in),
-   * facing: which way they face, yaw: the camera's turn (the small map turns so up is where the camera looks).
+   * facing: which way they face.
    */
-  update(dt: number, at: THREE.Vector3, facing: number, yaw: number, showWorld: boolean, kidPos: THREE.Vector3) {
-    this.t += dt;
-    this.me = { x: at.x, z: at.z, f: facing, yaw };
-    // arrived?
-    const dst = this.dest;
-    if (dst && Math.hypot(dst.p.x - at.x, dst.p.z - at.z) < (dst.name === 'My pin' ? 8 : 12)) { const n = dst.name; this.dest = null; this.renderList(); this.onArrive(n); }
-    this.drawMini();
-    if (this.open) this.drawBig();
-    // the beam over the place and the arrow by the child's feet
+  update(dt: number, at: THREE.Vector3, facing: number, _yaw: number, showWorld: boolean, kidPos: THREE.Vector3) {
+    this.t += dt; this.wayT -= dt;
+    this.me = { x: at.x, z: at.z, f: facing };
+    if (this.dest && Math.hypot(this.dest.p.x - at.x, this.dest.p.z - at.z) < 12) { const n = this.dest.name; this.dest = null; this.paint(); this.onArrive(n); }
     const d = this.dest;
+    if (d && this.wayT <= 0) { this.wayT = 0.4; this.way = route(at, d.p); this.lay(kidPos); }
+    this.drawMini();
+    if (this.open) {
+      this.you.style.left = `${PX(at.x) / W * 100}%`; this.you.style.top = `${PZ(at.z) / H * 100}%`; this.you.style.rotate = `${180 - facing * 180 / Math.PI}deg`;
+      const odd = d && !this.places.some((q) => q.name === d.name); this.flag.style.display = odd ? 'block' : 'none'; if (odd) { this.flag.firstElementChild!.textContent = d.icon; this.flag.style.left = `${PX(d.p.x) / W * 100}%`; this.flag.style.top = `${PZ(d.p.z) / H * 100}%`; }
+      this.line.setAttribute('points', d ? [{ x: at.x, z: at.z }, ...this.way].map((p) => `${PX(p.x)},${PZ(p.z)}`).join(' ') : ''); this.line.setAttribute('stroke-dashoffset', String(-this.t * 40));
+    }
     this.beam.visible = !!d && showWorld;
-    this.arrow.visible = !!d && showWorld && Math.hypot(d.p.x - kidPos.x, d.p.z - kidPos.z) > 14;
-    if (d) {
-      this.beam.position.copy(d.p);
-      const ring = this.beam.getObjectByName('ring')!; const k = 1 + (this.t * 0.8 % 1) * 0.6; ring.scale.set(k, k, k);
-      const a = Math.atan2(d.p.x - kidPos.x, d.p.z - kidPos.z), bob = Math.sin(this.t * 4) * 0.25;
-      this.arrow.position.set(kidPos.x + Math.sin(a) * (2.4 + bob), kidPos.y + 0.12, kidPos.z + Math.cos(a) * (2.4 + bob));
-      this.arrow.rotation.y = a + Math.PI;
+    if (d) { this.beam.position.copy(d.p); const k = 1 + (this.t * 0.8 % 1) * 0.6; this.beam.getObjectByName('ring')!.scale.set(k, k, k); }
+    this.arrows.forEach((m, i) => { m.visible = !!d && showWorld && i < this.laid; (m.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * Math.max(0, Math.sin(this.t * 6 - i * 0.8)); });
+  }
+
+  private laid = 0;
+  /** Put the arrows down along the way, every few metres from the child. */
+  private lay(kid: THREE.Vector3) {
+    this.laid = 0; let at: P2 = { x: kid.x, z: kid.z }, left = 3.2;
+    const high = kid.y > this.groundY(kid.x, kid.z) + 6; // flying or on a roof: the beam is enough
+    if (high) return;
+    for (const p of this.way) {
+      let len = dist(at, p); const dx = (p.x - at.x) / (len || 1), dz = (p.z - at.z) / (len || 1);
+      while (len >= left && this.laid < this.arrows.length) {
+        at = { x: at.x + dx * left, z: at.z + dz * left }; len -= left; left = 3.4;
+        const m = this.arrows[this.laid++]; m.position.set(at.x, this.groundY(at.x, at.z) + 0.14, at.z); m.rotation.y = Math.atan2(dx, dz);
+      }
+      if (this.laid >= this.arrows.length) return;
+      left -= len; at = p;
     }
   }
 
   private drawMini() {
-    const c = this.mini, ctx = c.getContext('2d')!, W = c.width, R = W / 2, dpr = W / MINI;
-    const inCity = Math.abs(this.me.x) < 240 && Math.abs(this.me.z) < 240;
-    const s = (inCity ? 1.25 : 0.42) * dpr;
-    ctx.save();
-    ctx.clearRect(0, 0, W, W);
-    ctx.beginPath(); ctx.arc(R, R, R - 2 * dpr, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = '#2b7fb8'; ctx.fillRect(0, 0, W, W);
-    ctx.translate(R, R); ctx.rotate(this.me.yaw);
-    this.drawPics(ctx, this.me.x, this.me.z, s);
-    // places
-    for (const pl of this.places) {
-      const x = (pl.p.x - this.me.x) * s, y = (pl.p.z - this.me.z) * s;
-      if (x * x + y * y > R * R * 0.8 || pl.group === 'Shops') continue;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-this.me.yaw); ctx.font = `${15 * dpr}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(pl.icon, 0, 0); ctx.restore();
-    }
-    // the way to go
+    const c = this.mini, x = c.getContext('2d')!, S = c.width, R = S / 2, dpr = S / MINI, s = 0.42 * dpr;
+    const mx = PX(this.me.x), mz = PZ(this.me.z);
+    x.save(); x.clearRect(0, 0, S, S); x.beginPath(); x.arc(R, R, R - 2 * dpr, 0, 7); x.clip();
+    x.fillStyle = '#8fd46a'; x.fillRect(0, 0, S, S); x.drawImage(this.pic, R - mx * s, R - mz * s, W * s, H * s);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${22 * dpr}px system-ui`; x.fillStyle = '#000';
+    for (const pl of this.places) { const a = R + (PX(spot(pl).x) - mx) * s, b = R + (PZ(spot(pl).z) - mz) * s; if (Math.hypot(a - R, b - R) < R - 10 * dpr) x.fillText(pl.icon, a, b); }
     const d = this.dest;
-    if (d) {
-      let x = (d.p.x - this.me.x) * s, y = (d.p.z - this.me.z) * s; const len = Math.hypot(x, y), max = R - 16 * dpr;
-      if (len > max) { x *= max / len; y *= max / len; }
-      ctx.setLineDash([7 * dpr, 6 * dpr]); ctx.lineDashOffset = -this.t * 20 * dpr; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4 * dpr; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-this.me.yaw);
-      ctx.beginPath(); ctx.arc(0, 0, 11 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
-      ctx.font = `${13 * dpr}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.icon, 0, 1 * dpr); ctx.restore();
+    if (d) { // where to: its picture on the rim
+      let a = (PX(d.p.x) - mx) * s, b = (PZ(d.p.z) - mz) * s; const l = Math.hypot(a, b) || 1, m = Math.min(l, R - 20 * dpr); a *= m / l; b *= m / l;
+      x.beginPath(); x.arc(R + a, R + b, 16 * dpr, 0, 7); x.fillStyle = '#ffc928'; x.fill(); x.lineWidth = 3 * dpr; x.strokeStyle = '#fff'; x.stroke(); x.font = `${18 * dpr}px system-ui`; x.fillStyle = '#000'; x.fillText(d.icon, R + a, R + b + dpr);
     }
-    // you
-    ctx.rotate(Math.PI - this.me.f);
-    this.kidArrow(ctx, 11 * dpr);
-    ctx.restore();
-    // ring, and a red dot for north
-    ctx.beginPath(); ctx.arc(R, R, R - 3 * dpr, 0, Math.PI * 2); ctx.lineWidth = 5 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
-    const nx = R + Math.sin(this.me.yaw) * (R - 15 * dpr), ny = R - Math.cos(this.me.yaw) * (R - 15 * dpr);
-    ctx.beginPath(); ctx.arc(nx, ny, 6 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#e94b5a'; ctx.fill();
-  }
-
-  private drawBig() {
-    const c = this.bigC, dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
-    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const ctx = c.getContext('2d')!, s = this.view.s * dpr;
-    ctx.fillStyle = '#2b7fb8'; ctx.fillRect(0, 0, W, H);
-    ctx.save(); ctx.translate(W / 2, H / 2);
-    ctx.imageSmoothingEnabled = true;
-    this.drawPics(ctx, this.view.x, this.view.z, s);
-    const P = (x: number, z: number) => [(x - this.view.x) * s, (z - this.view.z) * s];
-    // the way to go
-    const d = this.dest;
-    if (d) {
-      const [ax, ay] = P(this.me.x, this.me.z), [bx, by] = P(d.p.x, d.p.z);
-      ctx.setLineDash([10 * dpr, 8 * dpr]); ctx.lineDashOffset = -this.t * 30 * dpr; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5 * dpr; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
-    }
-    // icons only (shops when zoomed in); a name shows just for the place under the mouse or picked with the pad
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // big places first; a name that would sit on top of another is left out
-    const taken: number[][] = [];
-    const order = [...this.places].sort((a, b) => (a.group === 'Shops' ? 1 : 0) - (b.group === 'Shops' ? 1 : 0));
-    for (const pl of order) {
-      if (pl.group === 'Shops' && this.view.s < 2) continue;
-      { const [x, y] = P(pl.p.x, pl.p.z), w = 28 * dpr, h = 26 * dpr;
-        if (taken.some((r) => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < h)) continue;
-        taken.push([x, y, w]); }
-      const [x, y] = P(pl.p.x, pl.p.z); if (x < -W / 2 - 50 || x > W / 2 + 50 || y < -H / 2 - 50 || y > H / 2 + 50) continue;
-      const big = pl.group !== 'Shops', fs = (big ? 17 : 13) * dpr;
-      ctx.font = `${big ? 24 * dpr : 16 * dpr}px system-ui`; ctx.fillText(pl.icon, x, y);
-      if (pl !== this.hover) continue;
-      ctx.font = `600 ${fs}px Fredoka, system-ui`;
-      const tw = ctx.measureText(pl.name).width;
-      ctx.fillStyle = 'rgba(27,27,47,.75)'; ctx.beginPath(); ctx.roundRect(x - tw / 2 - 7 * dpr, y + 14 * dpr, tw + 14 * dpr, fs + 8 * dpr, 9 * dpr); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.fillText(pl.name, x, y + 14 * dpr + (fs + 8 * dpr) / 2 + 1); ctx.fillStyle = '#000';
-    }
-    if (d) { const [x, y] = P(d.p.x, d.p.z); ctx.font = `${34 * dpr}px system-ui`; ctx.fillText('🚩', x + 8 * dpr, y - 16 * dpr - Math.abs(Math.sin(this.t * 3)) * 6 * dpr); }
-    // you, with a pulsing ring so you always find yourself
-    const [mx, my] = P(this.me.x, this.me.z);
-    ctx.beginPath(); ctx.arc(mx, my, (18 + (this.t * 1.2 % 1) * 16) * dpr, 0, Math.PI * 2); ctx.strokeStyle = `rgba(255,79,163,${0.9 - (this.t * 1.2 % 1) * 0.9})`; ctx.lineWidth = 4 * dpr; ctx.stroke();
-    ctx.save(); ctx.translate(mx, my); ctx.rotate(Math.PI - this.me.f); this.kidArrow(ctx, 14 * dpr); ctx.restore();
-    ctx.restore();
-    // compass
-    ctx.fillStyle = '#e94b5a'; ctx.beginPath(); ctx.arc(W - 50 * dpr, H - 50 * dpr, 22 * dpr, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${20 * dpr}px system-ui`; ctx.fillText('▲', W - 50 * dpr, H - 51 * dpr);
+    x.translate(R, R); x.rotate(Math.PI - this.me.f); const z = 11 * dpr; x.beginPath(); x.moveTo(0, -z); x.lineTo(z * 0.75, z * 0.8); x.lineTo(0, z * 0.4); x.lineTo(-z * 0.75, z * 0.8); x.closePath(); x.lineJoin = 'round'; x.lineWidth = 4 * dpr; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#ff4fa3'; x.fill();
+    x.restore(); x.beginPath(); x.arc(R, R, R - 3 * dpr, 0, 7); x.lineWidth = 5 * dpr; x.strokeStyle = '#fffbef'; x.stroke();
   }
 }
