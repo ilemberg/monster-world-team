@@ -2,7 +2,7 @@
 // pebbles scattered over the grass (outside the paved city), placed the same way every time
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
 import * as THREE from 'three';
-import { heightAt, slopeAt, WILD } from './terrain';
+import { heightAt, slopeAt, WILD, trailNear } from './terrain';
 import { seaFloor } from './ocean';
 import { AIRPORT } from './airport';
 // @ts-ignore preview code is plain JS
@@ -61,6 +61,7 @@ export class GroundDetail {
     if (seaFloor(x, z) != null) return false;
     if (riverDist(x, z) < 14) return false;
     const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
+    if (inWild && x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 3.5) return false; // the mission trail stays a dirt path
     if (inWild) { const y = heightAt(x, z); if (y > 55 || slopeAt(x, z) > 0.45) return false; }
     return true;
   }

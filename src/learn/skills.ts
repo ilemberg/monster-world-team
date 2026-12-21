@@ -16,6 +16,16 @@ export interface Question {
   tiles?: string[];        // letter tiles to build the answer from
   hint: string;            // HTML: a picture that explains it
   example: string;         // HTML: a worked example
+  /** big problems: the boxes of the grid, filled in one at a time (the last one is the answer) */
+  steps?: { label: string; answer: string }[];
+  /** tiles that make the answer, when a tile holds more than one letter (sh, ch) */
+  units?: string[];
+  /** a short line about this particular mistake ("that's 7 × 7, one more group of 7!") */
+  why?: (given: string) => string;
+  /** said after a right answer (blending the word back slowly) */
+  praise?: string;
+  /** a sentence the pet acts out after a right answer */
+  move?: 'hop' | 'spin' | 'run' | 'dig' | 'jump' | 'dance';
 }
 
 const ri = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
@@ -32,6 +42,37 @@ for (let a = 2; a <= 12; a++) for (let b = 2; b <= 12; b++) if (a <= b) MATH_ITE
 ['2by2', '2by2carry'].forEach((f) => MATH_ITEMS.push({ id: `m4:${f}`, step: 4 }));
 ['rem', 'long'].forEach((f) => MATH_ITEMS.push({ id: `m5:${f}`, step: 5 }));
 ['equal', 'compare', 'addsame', 'subsame'].forEach((f) => MATH_ITEMS.push({ id: `m6:${f}`, step: 6 }));
+['adddiff', 'subdiff', 'times'].forEach((f) => MATH_ITEMS.push({ id: `m7:${f}`, step: 7 }));
+['shop', 'share', 'bus', 'save'].forEach((f) => MATH_ITEMS.push({ id: `m8:${f}`, step: 8 }));
+
+/** A way to work a fact out from one you already know (the plan's picture hints, plus a thinking trick). */
+function strategy(a: number, b: number) {
+  const [s, l] = a < b ? [a, b] : [b, a];
+  if (s === 2) return `Double ${l}: ${l} + ${l}.`;
+  if (s === 4) return `Double, then double again: ${l} → ${l * 2} → ${l * 4}.`;
+  if (s === 5 || l === 5) { const o = s === 5 ? l : s; return `${o} × 10 = ${o * 10}, and half of that is ${o * 5}.`; }
+  if (s === 9 || l === 9) { const o = s === 9 ? l : s; return `${o} × 10 = ${o * 10}, take away one ${o}: ${o * 10} − ${o} = ${o * 9}.`; }
+  if (s === 10 || l === 10) return `Times 10: put a zero on the end.`;
+  if (s === 11 || l === 11) { const o = s === 11 ? l : s; return `${o} × 10 = ${o * 10}, plus one more ${o}.`; }
+  if (s === l) return `A square: ${s} rows of ${s}.`;
+  if (l - s === 1) return `Start from ${s} × ${s} = ${s * s}, then one more ${s}: ${s * s} + ${s} = ${s * l}.`;
+  if (s === 3) return `Double ${l} is ${l * 2}, plus one more ${l}.`;
+  if (s === 6) return `5 × ${l} = ${5 * l}, plus one more ${l}.`;
+  return `Split it: ${s} × ${l - 2} = ${s * (l - 2)}, plus ${s} × 2 = ${s * 2}.`;
+}
+/** What a wrong times answer probably was, to say so kindly. */
+function timesWhy(a: number, b: number) {
+  return (g: string) => {
+    const n = Number(g); if (!Number.isFinite(n)) return '';
+    if (n === a + b) return `${n} is ${a} + ${b}. Times means ${a} groups of ${b}.`;
+    if (n === a * (b - 1)) return `${n} is ${a} × ${b - 1}. Add one more ${a}!`;
+    if (n === a * (b + 1)) return `${n} is ${a} × ${b + 1}. That's one ${a} too many.`;
+    if (n === (a - 1) * b) return `${n} is ${a - 1} × ${b}. Add one more ${b}!`;
+    if (n === (a + 1) * b) return `${n} is ${a + 1} × ${b}. That's one ${b} too many.`;
+    if (Math.abs(n - a * b) <= 2) return `So close! Count the last row again.`;
+    return '';
+  };
+}
 
 function bar(n: number, d: number, color = '#ff8a1f') {
   return `<div class="bar">${Array.from({ length: d }, (_, i) => `<span style="background:${i < n ? color : '#fff'}"></span>`).join('')}</div>`;
@@ -41,13 +82,14 @@ export function mathQuestion(item: string): Question {
   const [kind, rest] = item.split(':');
   if (kind === 'x') {
     let [a, b] = rest.split('x').map(Number); if (Math.random() < 0.5) [a, b] = [b, a];
-    return { item, step: 1, kind: 'number', prompt: `${a} × ${b}`, answer: String(a * b),
-      hint: `<p>${a} rows of ${b} pies</p>${a * b <= 60 ? rows(a, b) : rows(Math.min(a, b), Math.max(a, b))}`,
+    return { item, step: 1, kind: 'number', prompt: `${a} × ${b}`, answer: String(a * b), why: timesWhy(a, b),
+      hint: `<p>${a} rows of ${b} pies</p>${a * b <= 60 ? rows(a, b) : rows(Math.min(a, b), Math.max(a, b))}<p class="trick">💡 ${strategy(a, b)}</p>`,
       example: `<p>${a} × ${b} is ${a} groups of ${b}.</p><p>${Array.from({ length: a }, () => b).join(' + ')} = <b>${a * b}</b></p>` };
   }
   if (kind === 'd') {
     const [t, a] = rest.split('/').map(Number), q = t / a;
     return { item, step: 2, kind: 'number', prompt: `${t} ÷ ${a}`, answer: String(q),
+      why: (g) => { const n = Number(g); return n * a > t ? `${a} × ${n} = ${n * a}. That's more than ${t}.` : n * a < t ? `${a} × ${n} = ${n * a}. That's less than ${t}.` : ''; },
       hint: `<p>Share ${t} pies with ${a} monsters. How many each?</p>${rows(a, q)}`,
       example: `<p>${t} ÷ ${a} asks: ${a} × what = ${t}?</p><p>${a} × <b>${q}</b> = ${t}</p>` };
   }
@@ -70,6 +112,7 @@ export function mathQuestion(item: string): Question {
     do { a = ri(11, 49); b = ri(11, 29); } while (rest === '2by2' ? (a % 10) * (b % 10) >= 10 : (a % 10) * (b % 10) < 10);
     const at = Math.floor(a / 10) * 10, ao = a % 10, bt = Math.floor(b / 10) * 10, bo = b % 10;
     return { item, step: 4, kind: 'number', prompt: `${a} × ${b}`, answer: String(a * b),
+      steps: [{ label: `${at} × ${bt}`, answer: String(at * bt) }, { label: `${ao} × ${bt}`, answer: String(ao * bt) }, { label: `${at} × ${bo}`, answer: String(at * bo) }, { label: `${ao} × ${bo}`, answer: String(ao * bo) }, { label: 'add them up', answer: String(a * b) }],
       hint: `<div class="area4"><div>${at}×${bt}</div><div>${ao}×${bt}</div><div>${at}×${bo}</div><div>${ao}×${bo}</div></div><p>Four boxes, then add them up.</p>`,
       example: `<p>${at}×${bt} = ${at * bt}, ${ao}×${bt} = ${ao * bt}</p><p>${at}×${bo} = ${at * bo}, ${ao}×${bo} = ${ao * bo}</p><p>${at * bt} + ${ao * bt} + ${at * bo} + ${ao * bo} = <b>${a * b}</b></p>` };
   }
@@ -80,10 +123,54 @@ export function mathQuestion(item: string): Question {
         hint: `<p>${t} pies shared by ${d} monsters, ${r} left over.</p>${rows(d, q)}<p>+ ${pies(r)}</p>`,
         example: `<p>${d} × ${q} = ${d * q}, and ${t} − ${d * q} = ${r} left.</p><p>So ${t} ÷ ${d} = <b>${q}</b> remainder ${r}</p>` };
     }
-    const d = ri(3, 9), q = ri(12, 99), t = d * q;
+    const d = ri(3, 9), q = ri(12, 99), t = d * q, qt = Math.floor(q / 10) * 10;
     return { item, step: 5, kind: 'number', prompt: `${t} ÷ ${d}`, answer: String(q),
+      steps: [{ label: `${d} × ${qt}`, answer: String(d * qt) }, { label: `${t} − ${d * qt}`, answer: String(t - d * qt) }, { label: `${t - d * qt} ÷ ${d}`, answer: String(q % 10) }, { label: `${qt} + ${q % 10}`, answer: String(q) }],
       hint: `<p>How many ${d}s fit in ${Math.floor(t / 10) * 10}? Then the rest.</p>`,
       example: `<p>${d} × ${Math.floor(q / 10) * 10} = ${d * Math.floor(q / 10) * 10}</p><p>${t} − ${d * Math.floor(q / 10) * 10} = ${t - d * Math.floor(q / 10) * 10}, and ÷ ${d} = ${q % 10}</p><p>${Math.floor(q / 10) * 10} + ${q % 10} = <b>${q}</b></p>` };
+  }
+  if (kind === 'm7') {
+    if (rest === 'times') {
+      const d = [3, 4, 5, 6, 8][ri(0, 4)], n = ri(1, d - 1), w = ri(2, 5);
+      return { item, step: 7, kind: 'number', prompt: `${w} × ${n}/${d} = ?/${d}`, answer: String(w * n),
+        hint: `${Array.from({ length: w }, () => bar(n, d)).join('')}<p>${w} bars, each with ${n} of ${d} pieces. Count all the coloured pieces.</p>`,
+        example: `<p>${w} × ${n}/${d} = ${Array.from({ length: w }, () => `${n}/${d}`).join(' + ')} = <b>${w * n}/${d}</b></p>` };
+    }
+    const d = [2, 3, 4, 5][ri(0, 3)], k = ri(2, 3), D = d * k, a = ri(1, d - 1), b = ri(1, D - 1), add = rest === 'adddiff';
+    const A = a * k, ans = add ? A + b : A - b;
+    if (!add && ans <= 0) return mathQuestion(item);
+    return { item, step: 7, kind: 'number', prompt: `${a}/${d} ${add ? '+' : '−'} ${b}/${D} = ?/${D}`, answer: String(ans),
+      steps: [{ label: `${a}/${d} = ?/${D}`, answer: String(A) }, { label: `${A}/${D} ${add ? '+' : '−'} ${b}/${D} = ?/${D}`, answer: String(ans) }],
+      hint: `${bar(a, d)}${bar(A, D)}<p>Cut each piece of ${a}/${d} into ${k}. Now both have ${D} pieces.</p>`,
+      example: `<p>${a}/${d} = ${A}/${D} (times ${k} on top and bottom)</p><p>${A}/${D} ${add ? '+' : '−'} ${b}/${D} = <b>${ans}/${D}</b></p>` };
+  }
+  if (kind === 'm8') {
+    // two-step stories set in the town, with shop prices
+    const who = ['Logan', 'Caleb', 'Emma', 'Grumbo', 'Fizz'][ri(0, 4)];
+    if (rest === 'shop') {
+      const n = ri(2, 6), p = ri(3, 9), pay = Math.ceil((n * p + 1) / 10) * 10 + (Math.random() < 0.5 ? 10 : 0);
+      return { item, step: 8, kind: 'number', prompt: `${who} buys ${n} hats. Each hat costs 🪙${p}. ${who} pays 🪙${pay}. How much change?`, answer: String(pay - n * p),
+        steps: [{ label: `${n} hats × 🪙${p}`, answer: String(n * p) }, { label: `🪙${pay} − 🪙${n * p}`, answer: String(pay - n * p) }],
+        hint: `<p>First: how much do the hats cost? Then: take that away from 🪙${pay}.</p>`, example: `<p>${n} × ${p} = ${n * p}</p><p>${pay} − ${n * p} = <b>${pay - n * p}</b></p>` };
+    }
+    if (rest === 'share') {
+      const k = ri(3, 6), each = ri(3, 9), extra = ri(2, 9), tot = k * each + extra;
+      return { item, step: 8, kind: 'number', prompt: `${who} has ${tot} cookies, eats ${extra}, and shares the rest with ${k} monsters. How many does each monster get?`, answer: String(each),
+        steps: [{ label: `${tot} − ${extra}`, answer: String(tot - extra) }, { label: `${tot - extra} ÷ ${k}`, answer: String(each) }],
+        hint: `<p>First take away the ones ${who} eats. Then share.</p>`, example: `<p>${tot} − ${extra} = ${tot - extra}</p><p>${tot - extra} ÷ ${k} = <b>${each}</b></p>` };
+    }
+    if (rest === 'bus') {
+      const r = ri(3, 8), per = ri(4, 9), off = ri(3, 12);
+      return { item, step: 8, kind: 'number', prompt: `The sky train has ${r} cars with ${per} monsters in each. At the park ${off} get off. How many are still on?`, answer: String(r * per - off),
+        steps: [{ label: `${r} × ${per}`, answer: String(r * per) }, { label: `${r * per} − ${off}`, answer: String(r * per - off) }],
+        hint: `<p>How many monsters at the start? Then some get off.</p>`, example: `<p>${r} × ${per} = ${r * per}</p><p>${r * per} − ${off} = <b>${r * per - off}</b></p>` };
+    }
+    const wk = ri(3, 8), save = ri(4, 9), cost = ri(20, 60);
+    const have = wk * save, more = cost - have;
+    if (more <= 0) return mathQuestion(item);
+    return { item, step: 8, kind: 'number', prompt: `${who} saves 🪙${save} a week for ${wk} weeks. A toy costs 🪙${cost}. How many more coins are needed?`, answer: String(more),
+      steps: [{ label: `${wk} × 🪙${save}`, answer: String(have) }, { label: `🪙${cost} − 🪙${have}`, answer: String(more) }],
+      hint: `<p>First: how much is saved? Then: how far from 🪙${cost}?</p>`, example: `<p>${wk} × ${save} = ${have}</p><p>${cost} − ${have} = <b>${more}</b></p>` };
   }
   // fractions
   const d = [2, 3, 4, 5, 6, 8, 10][ri(0, 6)];
@@ -139,15 +226,76 @@ STEP_WORDS.forEach((w) => READ_ITEMS.push({ id: `last:${w}`, step: 2 }));
 STEP_WORDS.forEach((w) => READ_ITEMS.push({ id: `read:${w}`, step: 3 }));
 STEP_WORDS.forEach((w) => READ_ITEMS.push({ id: `spell:${w}`, step: 4 }));
 
+// step 5: sh, ch, th and blends; a tile can hold two letters
+const DIG: [string, string, string[]][] = [
+  ['ship', '🚢', ['sh', 'i', 'p']], ['shop', '🏪', ['sh', 'o', 'p']], ['fish', '🐟', ['f', 'i', 'sh']], ['shell', '🐚', ['sh', 'e', 'll']],
+  ['chick', '🐤', ['ch', 'i', 'ck']], ['chips', '🍟', ['ch', 'i', 'p', 's']], ['bath', '🛁', ['b', 'a', 'th']], ['thumb', '👍', ['th', 'u', 'mb']],
+  ['frog', '🐸', ['f', 'r', 'o', 'g']], ['crab', '🦀', ['c', 'r', 'a', 'b']], ['drum', '🥁', ['d', 'r', 'u', 'm']], ['flag', '🚩', ['f', 'l', 'a', 'g']],
+  ['star', '⭐', ['s', 't', 'ar']], ['sled', '🛷', ['s', 'l', 'e', 'd']], ['swan', '🦢', ['s', 'w', 'a', 'n']], ['clock', '🕐', ['c', 'l', 'o', 'ck']],
+];
+const digPic = Object.fromEntries(DIG.map(([w, p]) => [w, p]));
+const digUnits = Object.fromEntries(DIG.map(([w, , u]) => [w, u]));
+const DIG_NEAR: Record<string, string[]> = { ship: ['shop', 'chips'], shop: ['ship', 'chips'], fish: ['dish', 'ship'], shell: ['sled', 'ship'], chick: ['chips', 'clock'], chips: ['ship', 'chick'], bath: ['bat', 'thumb'], thumb: ['drum', 'bath'], frog: ['flag', 'crab'], crab: ['drum', 'frog'], drum: ['crab', 'thumb'], flag: ['frog', 'sled'], star: ['swan', 'sled'], sled: ['shell', 'star'], swan: ['star', 'sled'], clock: ['chick', 'crab'] };
+DIG.forEach(([w]) => { READ_ITEMS.push({ id: `read2:${w}`, step: 5 }); READ_ITEMS.push({ id: `spell2:${w}`, step: 5 }); });
+// step 6: tricky words; the odd part is coloured
+export const TRICK: [string, number[]][] = [['the', [2]], ['said', [1, 2]], ['was', [1]], ['you', [1, 2]], ['they', [2, 3]], ['are', [2]], ['to', [1]], ['do', [1]], ['of', [1]], ['one', [0, 1, 2]], ['come', [1, 3]], ['some', [1, 3]], ['have', [3]], ['what', [2]], ['who', [1, 2]], ['my', [1]]];
+TRICK.forEach(([w]) => READ_ITEMS.push({ id: `trick:${w}`, step: 6 }));
+// step 7: short sentences; the matching picture becomes the pet's move
+const SENT: [string, string, Question['move']][] = [
+  ['hop on the log', '🐸🪵', 'hop'], ['a cat in a hat', '🐱🎩', 'dance'], ['the dog can run', '🐶💨', 'run'], ['a fox in a box', '🦊📦', 'jump'],
+  ['the pig can dig', '🐷⛏️', 'dig'], ['a bug on a rug', '🐛🟫', 'spin'], ['the sun is hot', '☀️🔥', 'dance'], ['a hen on a bed', '🐔🛏️', 'hop'],
+  ['the fish can swim', '🐟🌊', 'spin'], ['jump up high', '🦘⬆️', 'jump'], ['a duck in the mud', '🦆🟤', 'dance'], ['spin and spin', '🌀🌀', 'spin'],
+];
+SENT.forEach((x, i) => READ_ITEMS.push({ id: `sent:${i}`, step: 7 }));
+const hl = (w: string, odd: number[]) => w.split('').map((c, i) => (odd.includes(i) ? `<b class="hl">${c}</b>` : c)).join('');
+
 const pickOther = (pool: string[], not: string[], n: number) => shuffle(pool.filter((x) => !not.includes(x))).slice(0, n);
 const big = (s: string) => `<div class="pic">${s}</div>`;
 
 export function readingQuestion(item: string): Question {
   const [kind, x] = item.split(':');
+  if (kind === 'read2') {
+    const opts = shuffle([x, ...(DIG_NEAR[x] ?? pickOther(DIG.map((d) => d[0]), [x], 2)).filter((w) => digPic[w] || cvcPic[w]).slice(0, 2)]);
+    while (opts.length < 3) opts.push(pickOther(DIG.map((d) => d[0]), opts, 1)[0]);
+    const u = digUnits[x];
+    return { item, step: 5, kind: 'choice', prompt: x, say: 'Read the word. Pick its picture.', answer: x,
+      choices: opts.map((w) => ({ label: w, pic: digPic[w] ?? cvcPic[w] ?? '❓', say: '', hideLabel: true } as any)),
+      hint: `<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join(' ')}</p><p>The coloured letters make one sound together.</p>`,
+      example: `<p class="word">${x}</p>${big(digPic[x])}<p>${u.join('… ')}… ${x}!</p>`,
+      praise: `${u.join('... ')}... ${x}!`,
+      why: (g) => (g && g !== x ? `That picture is ${g}. This word is ${x}: ${u.join('… ')}.` : '') };
+  }
+  if (kind === 'spell2') {
+    const u = digUnits[x], extra = shuffle(['sh', 'ch', 'th', 'a', 'e', 'o', 'r', 'l', 't', 's'].filter((t) => !u.includes(t))).slice(0, 3);
+    return { item, step: 5, kind: 'tiles', prompt: '', say: `${x}. Spell ${x}.`, picture: digPic[x], answer: x, units: u, tiles: shuffle([...u, ...extra]),
+      hint: `${big(digPic[x])}<p>Say it slowly: ${u.join('… ')}</p><p>Some tiles have two letters for one sound.</p>`,
+      example: `${big(digPic[x])}<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join('')}</p>` };
+  }
+  if (kind === 'trick') {
+    const odd = TRICK.find((t) => t[0] === x)![1];
+    const opts = shuffle([x, ...pickOther(TRICK.map((t) => t[0]), [x], 2)]);
+    return { item, step: 6, kind: 'choice', prompt: '', say: `${x}. Find the word ${x}.`, answer: x,
+      choices: opts.map((w) => ({ label: w, say: w })),
+      hint: `<p class="word">${hl(x, odd)}</p><p>A tricky word: the coloured part doesn't sound the way it looks. Remember its shape.</p>`,
+      example: `<p class="word">${hl(x, odd)}</p><p>This says <b>${x}</b>.</p>`,
+      praise: `${x}. Yes, ${x}!`,
+      why: (g) => (g && g !== x ? `That word says ${g}. ${x} looks like this: ${x.split('').join(' ')}.` : '') };
+  }
+  if (kind === 'sent') {
+    const i = Number(x), [text, pic, move] = SENT[i];
+    const others = shuffle(SENT.map((_, k) => k).filter((k) => k !== i)).slice(0, 2);
+    const opts = shuffle([i, ...others]);
+    return { item, step: 7, kind: 'choice', prompt: text, say: 'Read it. Then pick the picture.', answer: text, move,
+      choices: opts.map((k) => ({ label: SENT[k][0], pic: SENT[k][1], say: '', hideLabel: true } as any)),
+      hint: `<p>Read one word at a time: ${text.split(' ').map((w) => `<b>${w}</b>`).join(' · ')}</p>`,
+      example: `<p class="word" style="font-size:40px">${text}</p>${big(pic)}`,
+      praise: `${text}!` };
+  }
   if (kind === 'first') {
     const [word, pic] = FIRST[x][ri(0, FIRST[x].length - 1)];
     const letters = shuffle([x, ...pickOther(LETTERS, [x], 2)]);
     return { item, step: 1, kind: 'choice', prompt: '', say: `${word}. What does ${word} start with?`, picture: pic, answer: x,
+      why: (g) => (g && g !== x ? `${word} starts with ${x}. ${g} is a different sound.` : ''),
       choices: letters.map((l) => ({ label: l, say: l })),
       hint: `${big(pic)}<p>Say it slowly: <b>${word[0]}</b>…${word.slice(1)}</p>`,
       example: `${big(pic)}<p><b class="hl">${word[0]}</b>${word.slice(1)} starts with <b>${word[0]}</b></p>` };
@@ -169,7 +317,9 @@ export function readingQuestion(item: string): Question {
     return { item, step: 3, kind: 'choice', prompt: x, say: 'Read the word. Pick its picture.', answer: x,
       choices: opts.map((w) => ({ label: '', pic: cvcPic[w] ?? '❓', say: '' })).map((c, i) => ({ ...c, label: opts[i], hideLabel: true } as any)),
       hint: `<p class="word">${x.split('').join(' ')}</p><p>Say each sound, then blend them.</p>`,
-      example: `<p class="word">${x}</p>${big(pic)}<p>${x.split('').join('… ')}… ${x}!</p>` };
+      example: `<p class="word">${x}</p>${big(pic)}<p>${x.split('').join('… ')}… ${x}!</p>`,
+      praise: `${x.split('').join('... ')}... ${x}!`,
+      why: (g) => { if (!g || g === x) return ''; const k = [0, 1, 2].find((j) => g[j] !== x[j]); return k == null ? '' : `That picture is ${g}. Look at the ${['first', 'middle', 'last'][k]} letter: ${x[k]}, not ${g[k]}.`; } };
   }
   // spell with tiles
   const tiles = shuffle([...x.split(''), ...pickOther('abcdefghijklmnoprstuvw'.split(''), x.split(''), 2)]);

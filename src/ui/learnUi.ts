@@ -48,6 +48,16 @@ const css = `
 #mw-card .ch { display: flex; gap: 18px; justify-content: center; margin-top: 12px; }
 #mw-card .ch .mw-b { font-size: 54px; min-width: 120px; height: 120px; }
 #mw-card .ch .mw-b.picb { font-size: 80px; }
+#mw-card .ch .mw-b.picb.two { font-size: 54px; white-space: nowrap; letter-spacing: -4px; }
+#mw-card .grid { display: grid; gap: 6px; margin: 6px auto 2px; max-width: 420px; }
+#mw-card .gs { display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; border-radius: 12px; background: #f0ebda; font-size: 26px; font-weight: 600; opacity: .55; }
+#mw-card .gs b { min-width: 90px; text-align: right; font-size: 30px; }
+#mw-card .gs.cur { opacity: 1; outline: 4px solid #7fd3ff; background: #fff; }
+#mw-card .gs.good { opacity: 1; background: #d6f5d6; }
+#mw-card .gs.fix { opacity: 1; background: #ffe2b8; }
+#mw-card .trick { font-size: 20px; background: #fff6d6; border-radius: 10px; padding: 6px 10px; }
+#mw-card .why { font-size: 22px; font-weight: 600; color: #23305a; background: #e6f4ff; border-radius: 12px; padding: 8px 12px; }
+#mw-card .q.story { font-size: 24px; line-height: 1.3; max-width: 520px; margin: 0 auto; }
 #mw-card .slots { display: flex; gap: 10px; justify-content: center; margin: 8px 0; }
 #mw-card .slots span { width: 70px; height: 80px; border-radius: 14px; background: #f0ebda; font-size: 54px; font-weight: 700; display: grid; place-items: center; }
 #mw-card .tiles { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
@@ -85,6 +95,13 @@ const css = `
 #mw-card .ch.bal .mw-b::after { content: ''; position: absolute; left: 50%; bottom: -14px; width: 2px; height: 16px; background: #555; }
 #mw-splat.goo i { background: radial-gradient(circle at 38% 32%, #f4ffe0 0 12%, #a8f06acc 45%, #5cc23caa); }
 #mw-splat.zap i { background: radial-gradient(circle at 38% 32%, #fff 0 12%, #e0c8ffcc 45%, #a36bffaa); border-radius: 50% !important; }
+#mw-splat.mud i { background: radial-gradient(circle at 38% 32%, #c9a27a 0 10%, #8a5a32ee 45%, #5e3a1ccc); }
+#mw-splat.fire i { background: radial-gradient(circle at 38% 32%, #fff6c0 0 12%, #ffb02ecc 45%, #ff5a1faa); border-radius: 50% !important; }
+#mw-mission { position: fixed; top: 66px; left: 14px; max-width: 46vw; z-index: 12; background: #23305aee; color: #fff; font: 600 19px Fredoka, system-ui, sans-serif; padding: 8px 20px 8px 14px; border-radius: 999px; box-shadow: 0 4px 14px #0004; display: none; align-items: center; gap: 10px; pointer-events: none; }
+#mw-mission b { background: #ffd23f; color: #23305a; border-radius: 999px; padding: 2px 10px; font-size: 15px; }
+.mw-story .pic { font-size: 84px; }
+.mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
+.mw-story .row2 .mw-b .face { display: grid; place-items: center; width: 90px; height: 90px; border-radius: 50%; font-size: 44px; margin: 0 auto 6px; }
 #mw-splat.water i { background: radial-gradient(circle at 38% 32%, #fff 0 10%, #9fe2ffcc 45%, #3d9be9aa); }
 /* shop */
 #mw-shop { background: #0b1020aa; }
@@ -115,8 +132,8 @@ const css = `
 export function say(text: string) { return speak(text, { rate: 0.85, pitch: 1.1 }); }
 const plain = (html: string) => { const d = document.createElement('div'); d.innerHTML = html.replace(/<\/(p|div)>/g, '. </$1>'); return (d.textContent ?? '').replace(/\p{Extended_Pictographic}|\uFE0F|…/gu, ' ').replace(/\s+/g, ' ').trim(); };
 
-export type SplatKind = 'pie' | 'water' | 'race' | 'zap' | 'sneeze' | 'goo';
-const SPLAT_TITLE: Record<SplatKind, string> = { pie: 'Splat! 🥧', water: 'Splash! 💦', race: '# zooms ahead! 💨', zap: 'Zap! You went tiny! ✨', sneeze: 'Ah-CHOO! 🤧', goo: 'Gloop! Slime! 🟢' };
+export type SplatKind = 'pie' | 'water' | 'race' | 'zap' | 'sneeze' | 'goo' | 'mud' | 'fire';
+const SPLAT_TITLE: Record<SplatKind, string> = { pie: 'Splat! 🥧', water: 'Splash! 💦', race: '# zooms ahead! 💨', zap: 'Zap! You went tiny! ✨', sneeze: 'Ah-CHOO! 🤧', goo: 'Gloop! Slime! 🟢', mud: 'Splodge! Mud! 🟤', fire: 'Whoosh! Tickly fire breath! 🔥' };
 export const BALLOON_CSS = ['#ff4d6d', '#3d8bff', '#ffb000'];
 export const BALLOON_HEX = [0xff4d6d, 0x3d8bff, 0xffb000];
 export interface Answer { right: boolean; helped: boolean; ms: number; given: string }
@@ -263,6 +280,21 @@ export class LearnUi {
     this.focusI = 0;
   }
 
+  /** A story card (mission news, finds, choices). Returns the button picked. Reading kids hear it. */
+  story(pic: string, html: string, buttons: { text: string; face?: string; color?: string }[], speak = ''): Promise<number> {
+    this.duel.classList.add('on'); this.top.innerHTML = '';
+    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
+    this.card.classList.add('wide');
+    if (speak) say(speak);
+    this.onRepeat = () => { if (speak) say(speak); };
+    this.setFocus(0);
+    return new Promise((res) => {
+      const done = (i: number) => { this.card.classList.remove('wide'); this.hideCard(); this.duel.classList.remove('on'); res(i); };
+      this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => done(Number(b.dataset.i))));
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
+    });
+  }
+
   /** "X wants a pie duel!" Yes / No. */
   invite(name: string, icon = '🥧', text = 'wants a pie duel!'): Promise<boolean> {
     this.duel.classList.add('on'); this.top.innerHTML = '';
@@ -298,13 +330,16 @@ export class LearnUi {
     const sayBtn = reading && q.say ? `<button class="mw-b say">🔊</button>` : '';
     let head = '';
     if (q.picture) head += `<div class="pic">${q.picture}</div>`;
-    if (q.prompt) head += `<div class="q${q.prompt.length > 9 ? ' small' : ''}">${q.prompt}${!q.picture ? sayBtn : ''}</div>`;
+    if (q.prompt) head += `<div class="q${q.prompt.length > 40 ? ' story' : q.prompt.length > 9 ? ' small' : ''}">${q.prompt}${!q.picture ? sayBtn : ''}</div>`;
     if (q.picture && sayBtn) head = head.replace('</div>', `${sayBtn}</div>`);
     if (!q.prompt && !q.picture && sayBtn) head += sayBtn;
     let body = '';
-    if (q.kind === 'number') body = `<div class="shown">&nbsp;</div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="mw-b k" data-n="${n}">${n}</button>`).join('')}<button class="mw-b k" data-n="del">⌫</button><button class="mw-b k" data-n="0">0</button><button class="mw-b k go" data-n="ok">✓</button></div>`;
-    if (q.kind === 'choice') body = `<div class="ch${balloons ? ' bal' : ''}">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}" data-i="${i}"${balloons ? ` style="--bc:${BALLOON_CSS[i % 3]}"` : ''}>${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<br>${c.label}` : c.label}</button>`).join('')}</div>`;
-    if (q.kind === 'tiles') body = `<div class="slots">${q.answer.split('').map(() => '<span></span>').join('')}</div><div class="tiles">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
+    const grid = q.kind === 'number' && q.steps && a.scaffold;
+    if (grid) body = `<div class="grid">${q.steps!.map((st, i) => `<div class="gs${i ? '' : ' cur'}"><span>${st.label}</span><b>&nbsp;</b></div>`).join('')}</div>`;
+    if (q.kind === 'number') body += `<div class="shown">&nbsp;</div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="mw-b k" data-n="${n}">${n}</button>`).join('')}<button class="mw-b k" data-n="del">⌫</button><button class="mw-b k" data-n="0">0</button><button class="mw-b k go" data-n="ok">✓</button></div>`;
+    if (q.kind === 'choice') body = `<div class="ch${balloons ? ' bal' : ''}">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}${c.pic && [...c.pic].filter((ch) => /\p{Extended_Pictographic}/u.test(ch)).length > 1 ? ' two' : ''}" data-i="${i}"${balloons ? ` style="--bc:${BALLOON_CSS[i % 3]}"` : ''}>${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<br>${c.label}` : c.label}</button>`).join('')}</div>`;
+    const units = q.units ?? q.answer.split('');
+    if (q.kind === 'tiles') body = `<div class="slots">${units.map(() => '<span></span>').join('')}</div><div class="tiles">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
     this.showCard(`${note ? `<p class="note" style="color:#ff5d73;font-weight:700">${note}</p>` : ''}${head}${body}<div class="help${help ? ' on' : ''}">${helpHtml()}</div><div class="foot"><span class="note">${a.guided ? 'Let’s do it together' : ''}</span><button class="mw-b no hb">💡 Help <small>(H)</small></button></div>`);
     const speak = () => { if (reading && q.say) say(q.say); };
     speak();
@@ -322,13 +357,26 @@ export class LearnUi {
         res({ right: given.trim().toLowerCase() === q.answer.toLowerCase(), helped: helped && !a.guided, ms: performance.now() - t0, given });
       };
       if (q.kind === 'number') {
-        let typed = '';
+        let typed = '', si = 0;
         const shown = this.card.querySelector<HTMLDivElement>('.shown')!;
+        const rowsEl = [...this.card.querySelectorAll<HTMLDivElement>('.grid .gs')];
         const put = (k: string) => {
           if (k === 'del') typed = typed.slice(0, -1);
-          else if (k === 'ok') { if (typed) finish(typed); return; }
+          else if (k === 'ok') {
+            if (!typed) return;
+            if (grid && si < q.steps!.length - 1) {
+              // one box of the grid: right turns green; a slip shows the right number in orange and counts as help
+              const st = q.steps![si], row = rowsEl[si], ok = typed === st.answer;
+              row.classList.remove('cur'); row.classList.add(ok ? 'good' : 'fix'); row.querySelector('b')!.textContent = st.answer;
+              if (!ok) helped = true;
+              si++; rowsEl[si]?.classList.add('cur'); typed = ''; shown.innerHTML = '&nbsp;';
+              return;
+            }
+            finish(typed); return;
+          }
           else if (typed.length < 5) typed += k;
           shown.innerHTML = typed || '&nbsp;';
+          if (grid) rowsEl[si].querySelector('b')!.textContent = typed || '\u00a0';
         };
         this.card.querySelectorAll<HTMLButtonElement>('.k').forEach((b) => b.addEventListener('click', () => { put(b.dataset.n!); this.focusOn(b); }));
         this.onKey = (e) => {
@@ -353,13 +401,13 @@ export class LearnUi {
           if (i === 'del') built.pop();
           else { const n = Number(i); if (built.includes(n)) return; built.push(n); }
           redraw();
-          if (built.length === q.answer.length) setTimeout(() => finish(built.map((b) => q.tiles![b]).join('')), 250);
+          if (built.length === units.length) setTimeout(() => finish(built.map((b) => q.tiles![b]).join('')), 250);
         };
         tiles.forEach((b) => b.addEventListener('click', () => { tap(b.dataset.i!); this.focusOn(b); }));
         this.onKey = (e) => {
           if (e.code === 'Backspace') tap('del');
           else if (e.code === 'Enter' || e.code === 'Space') this.buttons()[this.focusI]?.click();
-          else { const L = /^Key([A-Z])$/.exec(e.code); if (L && e.code !== 'KeyH') { const i = q.tiles!.findIndex((t, k) => t === L[1].toLowerCase() && !built.includes(k)); if (i >= 0) tap(String(i)); } }
+          else { const L = /^Key([A-Z])$/.exec(e.code); if (L && e.code !== 'KeyH') { const i = q.tiles!.findIndex((t, k) => t[0] === L[1].toLowerCase() && !built.includes(k)); if (i >= 0) tap(String(i)); } }
         };
       }
     });
@@ -371,7 +419,7 @@ export class LearnUi {
   /** Pie in the face: show the right answer with its picture, then OK. */
   splat(a: Asked, given: string, reading: boolean, how: SplatKind = 'pie', who = ''): Promise<void> {
     const water = how === 'water' || how === 'sneeze';
-    const bl = this.splatEl; bl.innerHTML = ''; bl.classList.toggle('water', water); bl.classList.toggle('goo', how === 'goo'); bl.classList.toggle('zap', how === 'zap');
+    const bl = this.splatEl; bl.innerHTML = ''; bl.classList.toggle('water', water); bl.classList.toggle('goo', how === 'goo'); bl.classList.toggle('zap', how === 'zap'); bl.classList.toggle('mud', how === 'mud'); bl.classList.toggle('fire', how === 'fire');
     // lumpy cream blobs with drips and crumbs of crust
     const r = () => 35 + Math.random() * 30;
     for (let i = 0; i < 7; i++) {
@@ -385,9 +433,10 @@ export class LearnUi {
     const q = a.q;
     const ans = q.kind === 'choice' && q.choices?.find((c) => c.label === q.answer)?.pic && (q.choices.find((c) => c.label === q.answer) as any).hideLabel
       ? q.choices.find((c) => c.label === q.answer)!.pic : q.answer;
-    this.showCard(`<p style="font-size:30px;font-weight:700">${SPLAT_TITLE[how].replace('#', who)}</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div><div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
+    this.showCard(`<p style="font-size:30px;font-weight:700">${SPLAT_TITLE[how].replace('#', who)}</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div>${q.why?.(given) ? `<p class="why">💬 ${q.why(given)}</p>` : ''}<div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
     this.card.classList.add('shake');
-    if (reading) say(`It's ${q.answer.length === 1 ? q.answer : q.answer}.`);
+    const w = q.why?.(given) ?? '';
+    if (reading) say(`It's ${q.answer}. ${w.replace(/<[^>]+>/g, '')}`);
     this.setFocus(0);
     return new Promise((res) => {
       const go = this.card.querySelector<HTMLButtonElement>('.go')!;

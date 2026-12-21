@@ -49,6 +49,10 @@ export interface Profile {
   wear: Record<string, string>;    // what's being worn, by slot
   pet?: PetState; // per kind of question: guided questions left after its worked example
   recent: { right: boolean; ms: number }[];
+  /** the rescue mission's progress (world/mission.ts) */
+  mission?: { phase: number; crew: number; gates: number; cave: boolean };
+  /** the baby rescued on the mission, who follows as a second pet */
+  pet2?: { name: string; i: number };
 }
 
 const KEY = (n: Kid) => `mw.profile.${n}`;
@@ -58,7 +62,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const MAX_STEP = (t: Track) => Math.max(...ITEMS(t).map((i) => i.step));
 const isFact = (id: string) => id.startsWith('x:') || id.startsWith('d:');
 /** A new kind of question gets the worked example and two guided questions; facts and words share one per kind. */
-const family = (id: string) => (/^(x|d|first|last|read|spell):/.test(id) ? id.split(':')[0] : id);
+const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|sent):/.test(id) ? id.split(':')[0] : id);
 
 export function loadProfile(name: Kid): Profile {
   const kid = KIDS.find((k) => k.name === name)!;
@@ -78,6 +82,8 @@ export interface Asked {
   isNew: boolean;     // first time: show the worked example first
   guided: boolean;    // show the hint from the start (and it doesn't count)
   placement: boolean;
+  /** still being learned: big problems are worked box by box in the grid */
+  scaffold?: boolean;
 }
 
 export class Learner {
@@ -114,7 +120,18 @@ export class Learner {
   }
 
   /** The next question: 3 in 4 at the edge or due, 1 in 4 something already known. */
-  next(): Asked {
+  next(opts: { mixed?: boolean } = {}): Asked {
+    // the big boss duel mixes everything practised so far, one kind after another
+    if (opts.mixed && !this.placementQ.length) {
+      const items = this.p.items, seen = ITEMS(this.track).filter((i) => items[i.id] && (this.inGame[i.id] ?? 0) < 1);
+      const fams = [...new Set(seen.map((i) => family(i.id)))];
+      if (seen.length >= 4) {
+        const fam = fams[Math.floor(Math.random() * fams.length)], pool = seen.filter((i) => family(i.id) === fam);
+        const id = pool[Math.floor(Math.random() * pool.length)].id;
+        this.inGame[id] = (this.inGame[id] ?? 0) + 1;
+        return { q: makeQuestion(this.track, id), isNew: false, guided: this.slow > 0, placement: false, scaffold: (items[id]?.box ?? 0) < 2 };
+      }
+    }
     if (this.placementQ.length) {
       const id = this.placementQ[0];
       return { q: makeQuestion(this.track, id), isNew: false, guided: false, placement: true };
@@ -158,7 +175,7 @@ export class Learner {
     const fam = family(id), isNew = this.p.intro[fam] == null;
     if (isNew) this.p.intro[fam] = 2;
     const guided = this.p.intro[fam] > 0 || this.slow > 0;
-    return { q: makeQuestion(this.track, id), isNew, guided, placement: false };
+    return { q: makeQuestion(this.track, id), isNew, guided, placement: false, scaffold: (this.p.items[id]?.box ?? 0) < 2 };
   }
 
   /** Record an answer. Returns a flag when the child seems to be guessing. */
@@ -221,6 +238,7 @@ export class Learner {
   }
 
   addCoins(n: number) { this.p.coins += n; saveProfile(this.p); }
+  save() { saveProfile(this.p); }
   choosePet(name: PetState['name']) { this.p.pet = { name, xp: 0, stage: 'baby', food: 2, cared: {}, gamesSinceCare: 0 }; saveProfile(this.p); }
   /** Feed, wash or nap. Returns what happened; feeding needs a snack. */
   care(kind: 'feed' | 'wash' | 'nap'): { ok: boolean; grew: boolean; why?: string } {

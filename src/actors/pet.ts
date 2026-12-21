@@ -17,7 +17,9 @@ const BABY = 0.3, FOLLOWER = 0.55;
 
 export class Pet {
   m: any;
-  name: PetName;
+  name: string;
+  /** a second pet (rescued on the mission) walks on the other side and hides while you ride */
+  second = false;
   stage: 'baby' | 'follower';
   /** pack: on the backpack · follow: walking behind · free: a game or the care screen moves it */
   mode: 'pack' | 'follow' | 'free' = 'pack';
@@ -29,9 +31,10 @@ export class Pet {
   private t = 0;
   private walk = 0;
 
-  constructor(name: PetName, stage: 'baby' | 'follower', parent: THREE.Object3D) {
+  constructor(name: string, stage: 'baby' | 'follower', parent: THREE.Object3D, spec?: any) {
     this.name = name; this.stage = stage;
-    this.m = makeMonster(STARTERS.find((s) => s.name === name)!.spec);
+    this.second = !!spec;
+    this.m = makeMonster(spec ?? STARTERS.find((s) => s.name === name)!.spec);
     this.m.g.traverse((o: any) => { if (o.isMesh) o.castShadow = true; });
     parent.add(this.m.g);
     this.mode = stage === 'follower' ? 'follow' : 'pack';
@@ -56,6 +59,7 @@ export class Pet {
     this.t += dt;
     const emo = this.mood === 'sleepy' ? 'sad' : this.mood === 'grumpy' ? 'angry' : 'happy';
     const g = this.m.g;
+    if (this.second && driving) { g.visible = false; this.pos.copy(player.position); return; }
     if (this.mode === 'pack' || driving) {
       this.setScale(BABY);
       this.packSpot(player, this.pos);
@@ -69,7 +73,8 @@ export class Pet {
       this.setScale(FOLLOWER);
       // trail a little behind and to the side, hopping along
       const k = player.position, ry = player.facing;
-      const want = new THREE.Vector3(k.x - Math.sin(ry) * 1.5 + Math.cos(ry) * 0.7, k.y, k.z - Math.cos(ry) * 1.5 - Math.sin(ry) * 0.7);
+      const sd = this.second ? -0.9 : 0.7, back = this.second ? 1.3 : 1.5;
+      const want = new THREE.Vector3(k.x - Math.sin(ry) * back + Math.cos(ry) * sd, k.y, k.z - Math.cos(ry) * back - Math.sin(ry) * sd);
       const d = want.clone().sub(this.pos); d.y = 0;
       const dist = d.length();
       if (dist > 12 || Math.abs(this.pos.y - k.y) > 3) this.pos.copy(want);

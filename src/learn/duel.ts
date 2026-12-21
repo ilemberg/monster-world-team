@@ -26,14 +26,20 @@ export type GameKind = 'duel' | 'race' | 'balloon' | 'spell';
 export const GAME_VERB: Record<GameKind, string> = { duel: 'Pie duel', race: 'Race', balloon: 'Balloon pop', spell: 'Magic spell' };
 const QUIT = Symbol('quit');
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
-type Attack = 'pie' | 'water' | 'sneeze' | 'goo';
+type Attack = 'pie' | 'water' | 'sneeze' | 'goo' | 'mud' | 'fire';
+/** Mission duels change the rules: how many right answers win, the most questions, mixed practice, their own attacks and words. */
+export interface DuelOpts {
+  rights?: number; maxQ?: number; mixed?: boolean; noInvite?: boolean;
+  attacks?: Attack[]; coins?: number; icon?: string;
+  winText?: [string, string]; winLine?: string; windup?: string[];
+}
 type Spell = 'tiny' | 'giant' | 'spin' | 'float' | 'flip' | 'pancake';
 type Surprise = 'gold' | 'rainbow' | 'fireworks' | 'candy' | 'backflip';
 const LINES = {
   invite: { duel: ['Pie duel? Pie duel!', 'Want to throw some pies?'], race: ['Race you to the flag!', 'Bet you can\'t catch me!'], balloon: ['Let\'s pop some balloons!', 'Balloons! Pop pop pop!'], spell: ['I know magic! Want to see?', 'Abracadabra! Let\'s do spells!'] },
-  windup: { pie: ['Here comes a pie!', 'Ready? Catch!', 'Hee hee, get ready!'], water: ['Water balloon time!', 'Splishy splashy!'], sneeze: ['Ah... ah... ahhh...', 'My nose is tickly...'], goo: ['I made slime!', 'Gloopy goo, coming for you!'] },
+  windup: { pie: ['Here comes a pie!', 'Ready? Catch!', 'Hee hee, get ready!'], water: ['Water balloon time!', 'Splishy splashy!'], sneeze: ['Ah... ah... ahhh...', 'My nose is tickly...'], goo: ['I made slime!', 'Gloopy goo, coming for you!'], mud: ['Mud ball! Squelch!', 'I love mud!'], fire: ['Here comes my fire breath!', 'Hot hot hot! Ready?'] } as Record<Attack, string[]>,
   hit: ['Hee hee! That tickles!', 'Oh no, cream in my eyes!', 'Yum, banana cream!', 'You got me!', 'Ooh, my nose!', 'So sticky!'],
-  miss: { pie: ['Splat! Got you!', 'Pie face!'], water: ['Splish splash!', 'Now you\'re all wet!'], sneeze: ['Ah-CHOO! Oops, sorry!', 'Bless me!'], goo: ['Gloop! Slime time!', 'Gooey!'] },
+  miss: { pie: ['Splat! Got you!', 'Pie face!'], water: ['Splish splash!', 'Now you\'re all wet!'], sneeze: ['Ah-CHOO! Oops, sorry!', 'Bless me!'], goo: ['Gloop! Slime time!', 'Gooey!'], mud: ['Splodge! Muddy!', 'Mud pie face!'], fire: ['Whoosh! Just a tickly flame!', 'Toasty! Ha ha!'] } as Record<Attack, string[]>,
   raceKid: ['Whoa, you\'re fast!', 'Hey, wait for me!', 'Zoom! Look at you go!'],
   raceMon: ['Zoom zoom!', 'Catch me if you can!', 'Wheee!'],
   pop: ['Pop!', 'Hooray!', 'Kaboom!', 'Pop goes the balloon!'],
@@ -43,7 +49,7 @@ const LINES = {
   zapKid: ['Zap! Now you\'re tiny!', 'Abracadabra, shrinky dink!'],
   win: { duel: ['I can\'t stop giggling!', 'You win! Hee hee!'], race: ['You win the race!', 'You\'re so fast!'], balloon: ['All popped! Yay!', 'You popped them all!'], spell: ['You\'re a real wizard!', 'Best magic ever!'] },
 };
-const WIN_RIGHTS = 5, MAX_QUESTIONS = 6, WIN_COINS = 5;
+const WIN_R = 5, MAX_Q = 6, WIN_COINS = 5;
 const RACE_LEN = 15;
 
 function makePie(scale = 1) {
@@ -171,6 +177,21 @@ export class Duel {
     const t = this.anim(2.2); t.catch(() => {});
     await Promise.race([p, t]);
   }
+  /** The pet acts out the sentence the child just read. */
+  private async petMove(move: NonNullable<import('./skills').Question['move']>) {
+    const pet = this.pet(); if (!pet) return;
+    const yaw0 = pet.yaw;
+    pet.pose = { emo: 'laugh', cheer: 1 };
+    try {
+      await this.anim(1.4, (u) => {
+        const k = Math.sin(u * Math.PI);
+        if (move === 'hop' || move === 'jump') pet.pose.hop = Math.abs(Math.sin(u * Math.PI * (move === 'hop' ? 3 : 1))) * (move === 'hop' ? 0.5 : 1.2);
+        if (move === 'spin') pet.yaw = yaw0 + u * Math.PI * 4;
+        if (move === 'run' || move === 'dance') { pet.pose.step = u * 30; pet.pose.hop = Math.abs(Math.sin(u * 30)) * 0.2; pet.yaw = yaw0 + (move === 'dance' ? Math.sin(u * 12) * 0.6 : 0); }
+        if (move === 'dig') { pet.pose.lean = 0.6 * k; pet.pose.step = u * 40; }
+      });
+    } finally { pet.yaw = yaw0; pet.pose = {}; }
+  }
   private petSay(text: string) { if (this.pet()) say(text, PET_VOICE); }
 
   private kidHead() { const p = this.player.position; return new THREE.Vector3(p.x, p.y + 1.35, p.z); }
@@ -254,9 +275,12 @@ export class Duel {
     for (const a of this.anims.splice(0)) a.fail(QUIT);
   }
 
-  async start(w: Walker, kind: GameKind) {
-    if (this.active) return;
-    this.active = true; this.w = w; this.kind = kind; w.duel = true; this.quitting = false; this.playing = false;
+  private o: DuelOpts = {};
+  /** Play a game with w. Resolves true when the game was played to the end, false if declined or quit. */
+  async start(w: Walker, kind: GameKind, opts: DuelOpts = {}): Promise<boolean> {
+    if (this.active) return false;
+    this.active = true; this.w = w; this.kind = kind; w.duel = true; this.quitting = false; this.playing = false; this.o = opts;
+    let finished = false;
     this.surprises = [];
     this.voice = monsterVoice(w.m.seed, w.m.size);
     this.mPose = { emo: 'happy', cream: 0, lean: 0, hop: 0, waveR: 0.6, step: 0, talk: 0, spin: 0, scale: 1, lift: 0, flip: 0, squash: 0, tilt: 0, cheer: 0 };
@@ -267,20 +291,23 @@ export class Duel {
       this.mPose.waveR = 0;
       const inv = kind === 'duel' ? ['🥧', 'wants a pie duel!'] : kind === 'race' ? ['🏁', 'wants to race you!'] : kind === 'spell' ? ['🪄', 'wants to do Magic spells!'] : ['🎈', 'wants to play Balloon pop!'];
       if (kind === 'spell') this.dressWizard(w);
-      say(pick(LINES.invite[kind]), this.voice);
-      const yes = await this.ui.invite(w.name, inv[0], inv[1]);
-      if (!yes) { stopVoice(); this.stop(); return; }
+      if (!opts.noInvite) {
+        say(pick(LINES.invite[kind]), this.voice);
+        const yes = await this.ui.invite(w.name, inv[0], inv[1]);
+        if (!yes) { stopVoice(); this.stop(); return false; }
+      }
       this.playing = true;
       this.ui.onQuit = () => this.quit();
       L.startGame();
       await this.petOut();
-      this.ui.startDuel(w.name, kind === 'race' ? '🏁' : kind === 'balloon' ? '🎈' : kind === 'spell' ? '🪄' : '😆');
+      this.ui.startDuel(w.name, opts.icon ?? (kind === 'race' ? '🏁' : kind === 'balloon' ? '🎈' : kind === 'spell' ? '🪄' : '😆'));
       await this.play(w, L);
+      finished = true;
       // the end: nobody loses
       this.drop(this.held); this.held = null;
       this.ui.hideCard();
       if (kind === 'race') await this.dash(true, RACE_LEN + 1.5);
-      const won = this.earned + WIN_COINS;
+      const won = this.earned + (opts.coins ?? WIN_COINS);
       L.addCoins(won); this.earned = 0;
       if (L.petAfterGame()) { this.pet()?.grow(); this.ui.toast(`⭐ ${this.pet()?.name} grew up! ⭐`, 3); }
       const pt = this.pet(); if (pt) pt.mood = L.petMood;
@@ -289,8 +316,8 @@ export class Duel {
       this.player.act = { emo: 'laugh', cheer: 1 };
       this.fx.dust(this.kidHead().add(new THREE.Vector3(0, 0.8, 0)), 1, 0xffd23f);
       this.celebrate();
-      say(pick(LINES.win[kind]), this.voice);
-      const winText = kind === 'race' ? ['🏆', 'You win the race!'] : kind === 'balloon' ? ['🎉', 'All popped!'] : kind === 'spell' ? ['🧙', 'says you are a real wizard!'] : ['😂', "can't stop giggling!"];
+      say(opts.winLine ?? pick(LINES.win[kind]), this.voice);
+      const winText = opts.winText ? opts.winText : kind === 'race' ? ['🏆', 'You win the race!'] : kind === 'balloon' ? ['🎉', 'All popped!'] : kind === 'spell' ? ['🧙', 'says you are a real wizard!'] : ['😂', "can't stop giggling!"];
       const done = this.ui.win(kind === 'duel' || kind === 'spell' ? w.name : '', won, winText[1], winText[0]);
       let stop = false; done.then(() => { stop = true; });
       let n = 0;
@@ -306,6 +333,7 @@ export class Duel {
       this.ui.toast(got > 0 ? `See you next time! You keep 🪙 ${got}` : 'See you next time!', 2.4);
     }
     this.stop();
+    return finished;
   }
   /** coins won this game and not paid yet (paid at the end, or on quitting) */
   private earned = 0;
@@ -315,6 +343,7 @@ export class Duel {
     const kind = this.kind, reading = this.reading;
     let superMove = L.petBonus;
     let rights = 0, asked = 0, streak = 0, note = '', kidAt = 0, monAt = 0;
+    const WIN_RIGHTS = this.o.rights ?? WIN_R, MAX_QUESTIONS = this.o.maxQ ?? MAX_Q;
     while (rights < WIN_RIGHTS && asked < MAX_QUESTIONS) {
       // the monster gets ready
       if (kind === 'duel') await this.windup(w);
@@ -328,7 +357,7 @@ export class Duel {
         await this.anim(0.8, (u) => { this.mPose.waveR = Math.sin(u * Math.PI); if (Math.random() < 0.4) this.sp?.burst(this.wandTip(), 3, [0xb98cff, 0xffe14d], 1, 0.07, 0); });
         this.mPose.waveR = 0.3;
       }
-      let a = L.next(); this.cur = a;
+      let a = L.next({ mixed: this.o.mixed }); this.cur = a;
       if (a.isNew) await this.card(this.ui.example(a, reading));
       if (kind === 'balloon') {
         a = { ...a, q: asChoices(a.q) }; this.cur = a;
@@ -344,6 +373,9 @@ export class Duel {
         // care before the game: the pet's first move is a super move worth two
         const sup = superMove; if (sup) { rights = Math.min(WIN_RIGHTS, rights + 1); superMove = false; this.petSay('Super move!'); }
         this.ui.right(sup ? `Super move from ${this.pet()?.name ?? 'your pet'}!` : streak >= 3 ? `Yes! ${streak} in a row!` : 'Yes!');
+        // reading: the word is blended back slowly; a sentence becomes the pet's move
+        if (reading && a.q.praise) say(a.q.praise);
+        if (a.q.move) await this.petMove(a.q.move);
         this.player.act = { emo: 'laugh', cheer: 1 };
         if (kind === 'duel') await this.hitMonster(w, sup ? 3 : streak);
         if (kind === 'race') { kidAt = rights >= WIN_RIGHTS ? RACE_LEN + 1.5 : Math.min(RACE_LEN - 1, kidAt + RACE_LEN / WIN_RIGHTS); this.talk(pick(LINES.raceKid), false); await this.dash(true, kidAt); }
@@ -376,12 +408,13 @@ export class Duel {
   // ---------- pie duel ----------
   /** The monster gets something ready to throw: a pie, a water balloon, a slime ball, or a big sneeze. */
   private async windup(w: Walker) {
-    this.attack = pick<Attack>(['pie', 'pie', 'water', 'sneeze', 'goo']);
-    this.held = this.attack === 'pie' ? this.add(makePie(1.5)) : this.attack === 'water' ? this.add(makeBlob(0x5ab8ff, 0.24)) : this.attack === 'goo' ? this.add(makeBlob(0x7be04a, 0.22)) : null;
-    this.mPose.emo = this.attack === 'sneeze' ? 'wow' : 'smug';
-    this.talk(pick(LINES.windup[this.attack]));
+    this.attack = pick<Attack>(this.o.attacks ?? ['pie', 'pie', 'water', 'sneeze', 'goo']);
+    this.held = this.attack === 'pie' ? this.add(makePie(1.5)) : this.attack === 'water' ? this.add(makeBlob(0x5ab8ff, 0.24)) : this.attack === 'goo' ? this.add(makeBlob(0x7be04a, 0.22)) : this.attack === 'mud' ? this.add(makeBlob(0x7a4a24, 0.24)) : null;
+    this.mPose.emo = this.attack === 'sneeze' || this.attack === 'fire' ? 'wow' : 'smug';
+    this.talk(this.o.windup && Math.random() < 0.5 ? pick(this.o.windup) : pick(LINES.windup[this.attack]));
     await this.anim(0.7, (u) => {
-      if (this.attack === 'sneeze') { this.mPose.lean = -0.3 * u; this.mPose.tilt = Math.sin(u * 9) * 0.05; }
+      if (this.attack === 'fire') { this.mPose.lean = -0.35 * u; if (Math.random() < 0.3) this.sp?.burst(this.monFace(w), 2, [0xffb02e, 0xff5a1f], 0.6, 0.06, 1); }
+      else if (this.attack === 'sneeze') { this.mPose.lean = -0.3 * u; this.mPose.tilt = Math.sin(u * 9) * 0.05; }
       else { this.mPose.waveR = u; this.mPose.lean = -0.15 * u; }
     });
   }
@@ -420,7 +453,14 @@ export class Duel {
   private async hitKid(w: Walker) {
     const to = () => this.kidHead().add(new THREE.Vector3(Math.sin(this.player.facing) * 0.3, 0.05, Math.cos(this.player.facing) * 0.3));
     this.talk(pick(LINES.miss[this.attack]), false);
-    if (this.attack === 'sneeze') {
+    if (this.attack === 'fire') {
+      // a big silly whoosh of warm sparkly flame (it only tickles)
+      await this.anim(0.15, (u) => { this.mPose.lean = -0.35 + u * 0.8; });
+      const from = this.monFace(w), dir = to().sub(from);
+      await this.anim(0.6, (u) => { for (let k = 0; k < 2; k++) this.sp?.burst(from.clone().addScaledVector(dir, Math.min(1, u * 1.3) * Math.random()), 6, [0xffe14d, 0xffb02e, 0xff5a1f, 0xff2d2d], 1.8, 0.11, 2); });
+      this.sp?.burst(to(), 30, [0xffe14d, 0xffb02e, 0xff5a1f], 3, 0.1, 1);
+      this.fx.dust(to(), 0.6, 0x555555);
+    } else if (this.attack === 'sneeze') {
       // AH-CHOO: a spray of sparkly droplets across to the child
       await this.anim(0.18, (u) => { this.mPose.lean = -0.3 + u * 0.75; this.mPose.squash = u * 0.2; });
       const from = this.monFace(w), dir = to().sub(from);
@@ -429,12 +469,13 @@ export class Duel {
       this.fx.splash(to(), to().y - 0.3, 0.7);
     } else {
       const from = this.held ? this.held.position.clone() : this.monTop(w);
-      const thing = this.attack === 'pie' ? makePie(1.1) : this.attack === 'water' ? makeBlob(0x5ab8ff, 0.24) : makeBlob(0x7be04a, 0.22);
+      const thing = this.attack === 'pie' ? makePie(1.1) : this.attack === 'water' ? makeBlob(0x5ab8ff, 0.24) : this.attack === 'mud' ? makeBlob(0x7a4a24, 0.24) : makeBlob(0x7be04a, 0.22);
       this.drop(this.held); this.held = null;
       this.mPose.waveR = 0;
       await this.throwThing(thing, () => from, to, 0.45);
       if (this.attack === 'water') this.fx.splash(to(), to().y - 0.3, 0.8);
       if (this.attack === 'goo') this.sp?.burst(to(), 20, [0x7be04a, 0xb6f78a], 2.5, 0.09, -5);
+      if (this.attack === 'mud') this.sp?.burst(to(), 22, [0x7a4a24, 0x9c6b3e, 0x5e3a1c], 2.5, 0.1, -6);
     }
     this.cam.kick(0.1);
     this.player.act = { emo: 'wow', cream: this.attack === 'pie' ? 1 : 0 };

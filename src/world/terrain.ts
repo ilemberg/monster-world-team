@@ -76,6 +76,34 @@ export function routeDist(x: number, z: number) {
 /** How wild the place is: 0 = jungle, 1 = mountains (in between, meadows). */
 export function mountainness(x: number, z: number) { return ss(80, -200, z) * ss(80, 320, -228 - x); }
 
+// ---------- the rescue mission's mountain trail ----------
+/** The trail from the Mountains station up to the villain's den (in walking order). */
+export const TRAIL: [number, number][] = [[-560, -296], [-568, -322], [-588, -340], [-602, -366], [-611, -405], [-619, -444], [-626, -472], [-634, -503], [-638, -524], [-648, -550], [-655, -580], [-660, -618], [-662, -640]];
+const TRAIL_LEN: number[] = [0];
+for (let i = 1; i < TRAIL.length; i++) TRAIL_LEN.push(TRAIL_LEN[i - 1] + Math.hypot(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1]));
+/** Distance from the trail, and how far along it (metres) the nearest point is. */
+export function trailNear(x: number, z: number) {
+  let d = 1e9, s = 0;
+  for (let i = 1; i < TRAIL.length; i++) {
+    const [ax, az] = TRAIL[i - 1], [bx, bz] = TRAIL[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    const q = Math.hypot(x - ax - dx * u, z - az - dz * u);
+    if (q < d) { d = q; s = TRAIL_LEN[i - 1] + u * Math.sqrt(L2); }
+  }
+  return { d, s };
+}
+/** A point on the trail, s metres along. */
+export function trailAt(s: number) {
+  s = Math.max(0, Math.min(TRAIL_LEN[TRAIL_LEN.length - 1], s));
+  let i = 1; while (i < TRAIL.length - 1 && TRAIL_LEN[i] < s) i++;
+  const u = (s - TRAIL_LEN[i - 1]) / (TRAIL_LEN[i] - TRAIL_LEN[i - 1]);
+  const x = TRAIL[i - 1][0] + (TRAIL[i][0] - TRAIL[i - 1][0]) * u, z = TRAIL[i - 1][1] + (TRAIL[i][1] - TRAIL[i - 1][1]) * u;
+  return { x, z, dir: Math.atan2(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1]) };
+}
+export const TRAIL_END = TRAIL_LEN[TRAIL_LEN.length - 1];
+/** The trail's own height: a gentle climb from the station up to the high meadow, then level to the den. */
+const trailH = (s: number) => 3 + 54 * ss(10, 130, s) + 4 * ss(200, 280, s);
+
 /** The shape of the land (before it is put on the grid). */
 function shape(x: number, z: number) {
   const w = WILD.x1 - x;
@@ -93,6 +121,9 @@ function shape(x: number, z: number) {
     const d = Math.hypot(x - st.x, z - st.z), f = ss(22, 55, d);
     h = 3 + (h - 3) * f;
   }
+  // the trail is cut into the hillside: flat across, gently sloped along
+  const t = trailNear(x, z);
+  if (t.d < 26) { const k2 = ss(5, 26, t.d); h = trailH(t.s) + (h - trailH(t.s)) * k2; }
   return LAND_Y + h * edge;
 }
 
@@ -136,6 +167,7 @@ export function terrainMesh(bump: THREE.Texture | null) {
     c.lerp(dirt, ss(0.25, 0.4, s) * 0.6);
     c.lerp(rock, Math.max(ss(0.32, 0.5, s), ss(60, 95, y + nz * 20)));
     c.lerp(snow, ss(125, 150, y + nz * 30 - s * 40));
+    { const t = trailNear(x, z); if (t.d < 6) c.lerp(dirt, (1 - ss(2.5, 6, t.d)) * 0.85); }
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
   }
   const idx = new Uint32Array(NX * NZ * 6);
