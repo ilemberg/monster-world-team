@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Monster World</title>
+<link rel="icon" href="/favicon.svg" />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; font-family: system-ui, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #hud { position: fixed; left: 16px; bottom: 16px; color: #fff; font-size: 14px; opacity: .8; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #debug { position: fixed; right: 8px; top: 8px; color: #9f9; font: 12px monospace; background: #0008; padding: 6px 8px; border-radius: 6px; display: none; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="hud">Move: WASD / arrows / left stick · Run: Shift / push stick far · Jump: Space / left face button</div>
+<div id="debug"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
