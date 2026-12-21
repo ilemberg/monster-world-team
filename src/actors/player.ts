@@ -19,7 +19,7 @@ const BASE_LOOK = { shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xff
 
 export class Player {
   mesh: THREE.Group;
-  private kid: any;
+  kid: any;
   private t = 0;
   private body: InstanceType<R['RigidBody']>;
   collider: InstanceType<R['Collider']>;
@@ -68,6 +68,8 @@ export class Player {
   private climbCD = 0; private climbT = 0; private clingT = 0;
   /** carrying something in both hands */
   holding = false;
+  /** sets the arms after the walk (playing an instrument, holding a light-up stick) */
+  arms: ((kid: any, t: number) => void) | null = null;
   /** how big the carried thing is (radius), so the hands wrap round it */
   holdR = 0.25;
   /** scripted moves for walking through doors and climbing into cars */
@@ -384,7 +386,7 @@ export class Player {
         this.kid.elbows[i].rotation.set(0, 0, 0);
       }
       this.kid.torso.rotation.x = Math.min(this.kid.torso.rotation.x, 0.02) - 0.06; // lean back a touch under the weight
-    }
+    } else this.arms?.(this.kid, this.t);
   }
 
   /** Where a carried thing sits: between the hands, over the head. Call after sync(). */

@@ -51,6 +51,13 @@ import { Extras } from './world/extras';
 import { Stalls } from './world/stalls';
 import { Trouble } from './world/trouble';
 import { Friends } from './actors/friends';
+import { Ninjas } from './world/ninja';
+import { Critters } from './world/critters';
+import { Desert } from './world/desert';
+import { AIRPORT } from './world/airport';
+import { inDesert, PARTY, PARTY_ROAD } from './world/terrain';
+// @ts-ignore preview code is plain JS
+import { riverDist } from './world/v2/geo.js';
 // @ts-ignore preview code is plain JS
 import { HOME_XZ } from './world/v2/city.js';
 
@@ -152,6 +159,12 @@ async function main() {
   const stalls = new Stalls(scene, RAPIER, world, home.y, groundAt);
   stalls.onShop = (name) => openShop(name);
   const trouble = new Trouble(scene, { ui: learnUi, sp: sparkles, fx, player, cam, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
+  // the party desert, the ninjas who pop up in town, and the snakes, scorpions and bugs out in nature
+  const desert = new Desert(scene, RAPIER, world, { ui: learnUi, sp: sparkles, fx, player, cam, music, learner: () => learner, onCoins: coinsShown });
+  const inWall = (x: number, z: number) => city.S.buildings.some((b: any) => x > b.x0 - 0.8 && x < b.x1 + 0.8 && z > b.z0 - 0.8 && z < b.z1 + 0.8);
+  const ninjas = new Ninjas(scene, { sp: sparkles, fx, player, cam, buildings: city.S.buildings, groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && !oceanAt(x, z), startle: (at, r) => crowd.startle(at, r), onFive: () => { learner?.addCoins(1); coinsShown(); } });
+  const nature = (x: number, z: number) => !(Math.abs(x) < 236 && Math.abs(z) < 236) && !(x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) && !(z < 0 && z > PARTY_ROAD.z1 && Math.abs(x - PARTY_ROAD.x) < 6) && !(inDesert(x, z) && Math.hypot(x - PARTY.x, z - PARTY.z) < 40) && z < 385 && riverDist(x, z) > 15;
+  const critters = new Critters(scene, sparkles, nature);
   const care = new Care(() => (room ? room.scene : scene), player, () => pet, learnUi, () => learner, cam, fx);
   /** The kid's pet: choose a starter the first time, then it rides along. */
   async function ensurePet() {
@@ -789,6 +802,7 @@ async function main() {
       if (w) { const k = gameOf(w); out.push({ text: `${w.name} wants to play ${GAME_VERB[k]}!`, how: 'Walk up close and press E to play.', at: () => w.pos }); }
     }
     if (trouble.cur && !trouble.busy && trouble.cur.state !== 'good') { const tc = trouble.cur; out.unshift({ text: 'Uh oh! Somebody needs help!', how: 'Go to the red sign and press E. Then you choose what to do!', at: () => tc.at }); }
+    out.push({ text: 'There is a party in the desert! It never stops!', how: 'Take the sky train to Party Desert, or go north out of the city. You can dance, pick the songs, and play in the band!', at: () => desert.gate });
     const tr = extras.nextTreasure(p);
     if (tr && Math.hypot(tr.x - p.x, tr.z - p.z) < 260) out.push({ text: 'Psst! I know where a treasure is hidden!', how: 'Follow the arrow, look for the twinkles, and press E to open it.', at: () => tr });
     out.push({ text: 'Let\'s shoot some hoops in the park!', how: 'Press E to pick up the ball. Press E again when the dot is in the green.', at: () => new THREE.Vector3(25, 0, 110) });
@@ -830,6 +844,7 @@ async function main() {
     if (jetRide) { if (!airport.parked) return null; jetOff.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return jetOff; }
     if (rest) { restUp.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return restUp; }
     if (boat) { const big = ocean.boat === ocean.yacht; boatOut.verb = () => big ? 'Let go of the wheel' : 'Get out'; if (big && Math.abs(ocean.boat.speed) > 5) return null; boatOut.p.copy(ocean.boat.pos).add(new THREE.Vector3(0, big ? 8 : 2.6, 0)); return boatOut; }
+    if (desert.playing) return desert.best(p)!.u;
     if (player.swimming) {
       const me = player.mesh.position;
       const o = ocean.best(p); if (o) return o.u;
@@ -900,10 +915,10 @@ async function main() {
       else if (Math.abs(p.y - st.top) < 1.2) {
         const d = dist(st.bridgeSpot); if (d < downUsable.reach && d < bd) { downUsable.p.copy(st.bridgeSpot).add(new THREE.Vector3(0, 2.2, 0)); downUsable.name = st.name; downUsable.use = () => liftDown(st); best = downUsable; bd = d; }
         if (train.at !== st && train.called !== st) { const d3 = dist(st.deckSpot); if (d3 < callUsable.reach && d3 < bd) { callUsable.p.copy(st.deckSpot).add(new THREE.Vector3(0, 2.2, 0)); callUsable.name = st.name; callUsable.use = () => { train.call(st); learnUi.toast('🚝 The train is on its way!', 2.4); }; best = callUsable; bd = d3; } }
-        if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o); if (d2 < onUsable.reach && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
+        if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o) - 1.2; if (d2 < onUsable.reach - 1.2 && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
       }
     }
-    for (const e of [extras.best(p), stalls.best(p), trouble.best(p), friends.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
+    for (const e of [extras.best(p), stalls.best(p), trouble.best(p), friends.best(p), ninjas.best(p), critters.best(p), desert.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
     { const w = wild.best(p); if (w && w.d < bd) { best = w.u; bd = w.d; } }
     if (mission) { const m = mission.best(p); if (m && m.d < bd) { best = m.u; bd = m.d; } }
     if (p.z > SEA.z0 - 40) {
@@ -968,6 +983,7 @@ async function main() {
     { name: 'Fountain', icon: '⛲', p: V(0, 8), at: V(0, 0) },
     { name: 'My home', icon: '🏠', p: homeDoor, at: V(-78, 56) },
     { name: 'Roller coaster', icon: '🎢', p: homeDoor, at: V(-150, 120) },
+    { name: 'Party desert', icon: '🎉', p: desert.gate.clone(), at: V(PARTY.x, PARTY.z) },
     { name: 'Shop', icon: '🛍️', p: V(shopB.door[0] + shopB.nx * 2, shopB.door[1] + shopB.nz * 2) },
     { name: 'Train', icon: '🚝', p: park.lift.clone(), at: V(14, 128) },
     { name: 'Airport', icon: '✈️', p: airport.terminal.clone().add(V(-30, 0)) },
@@ -999,7 +1015,7 @@ async function main() {
   // rain and snow lie on the whole world, not on monsters, cars and animals
   // the fountain, the market stall and so on: many little parts that never move become a few meshes
   for (const o of [city.S.fountain, city.S.shop, city.S.stage]) fuse(o, city.S.goods);
-  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group]));
+  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ninjas.group, critters.group, desert.group]));
   Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   for (const w of crowd.all) { culler.actor(w.m.g, 95); if (w.dog) culler.actor(w.dog.m.g, 70); }
   for (const c of cars.cars) culler.actor(c.g, 130);
@@ -1063,6 +1079,7 @@ async function main() {
     }
     actions = { ...actions, action: false, tool: 0, wings: false };
     wayOut(dt, actions);
+    if (actions.jump && player.grounded && !room && !busy && !drive && !flight && !boat && !onTrain && !player.seat && !desert.playing) desert.jumped();
     acc += dt;
     while (acc >= STEP) {
       const pp = player.position;
@@ -1136,7 +1153,14 @@ async function main() {
     }
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
     if (!room) { wild.update(dt, focus); ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < OCEAN_Y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); }
-    music.setQuiet(duel.active);
+    {
+      const riding = !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || !!home.ride || !!player.seat, free = !busy && !duel.active && !learnUi.open && !care.active && !riding && !room && !worldMap.open;
+      const moving = Math.hypot(actions.moveX, actions.moveY) > 0.5;
+      desert.update(dt, focus, free, moving && free, !!room, city.S.skyK ? city.S.skyK.night : 0);
+      ninjas.update(dt, free && !trouble.busy && !friends.busy && !mission?.busy && !ghost.active && !desert.playing && !desert.dancing && (mission?.st.phase ?? 0) !== PHASE.MUD);
+      critters.update(dt, focus, !room && !flight && !boat);
+    }
+    music.setQuiet(duel.active, dt);
     if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
       // bounce off the monster a little
@@ -1232,7 +1256,7 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
-    facades, quick, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    facades, quick, desert, ninjas, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, trailAt, makeQuestion, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },

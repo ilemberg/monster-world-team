@@ -57,6 +57,8 @@ export interface Profile {
   treasure?: number[];
   /** monster friends made on the mission (actors/friends.ts) */
   friends?: Record<string, { said: 'yes' | 'sorry' | 'no'; joined: boolean; with: boolean; hearts: number }>;
+  /** what the child carries from the party stall: balloons, a light-up stick, throws of confetti (world/desert.ts) */
+  party?: { balloons: boolean; stick: boolean; confetti: number };
 }
 
 const KEY = (n: Kid) => `mw.profile.${n}`;

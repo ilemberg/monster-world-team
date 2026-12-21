@@ -69,6 +69,9 @@ function cartoon() {
   for (const [a, b, s] of [[70, 170, 80], [200, 150, 100], [330, 180, 85], [440, 160, 60], [120, 300, 70], [430, 300, 50]]) peak(a, b, s);
   const tree = (px: number, py: number, s: number, col: string) => { x.fillStyle = '#7a5236'; x.fillRect(px - s * 0.12, py - s * 0.2, s * 0.24, s * 0.6); x.fillStyle = col; for (const [a, b, r] of [[0, -0.55, 0.5], [-0.35, -0.3, 0.36], [0.35, -0.3, 0.36]]) { x.beginPath(); x.arc(px + a * s, py + b * s, r * s, 0, 7); x.fill(); } };
   for (let i = 0; i < 26; i++) tree(40 + (i * 173) % 430, 460 + (i * 97) % 290, 34 + (i % 3) * 10, ['#2f8f3f', '#3fae4a', '#2a7f45', '#ff8fc0'][i % 9 === 8 ? 3 : i % 3]);
+  // the party desert, up north: sand, cactuses and coloured lights
+  blob([[590, -60], [1290, -60], [1270, 120], [1180, 168], [900, 160], [660, 172], [600, 110]], '#f0c67a');
+  for (const [a, b] of [[660, 60], [1090, 50], [1200, 110], [1010, 120]]) { x.strokeStyle = '#4f9a4a'; x.lineWidth = 11; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(a, b + 24); x.lineTo(a, b - 22); x.moveTo(a, b + 2); x.lineTo(a + 17, b + 2); x.lineTo(a + 17, b - 12); x.moveTo(a, b + 8); x.lineTo(a - 16, b + 8); x.lineTo(a - 16, b - 6); x.stroke(); }
   // the city: streets and bright little houses, the plaza in the middle, the park below it
   const x0 = PX(-230), x1 = PX(230), z0 = PZ(-230), z1 = PZ(230); x.fillStyle = '#6d7390'; x.beginPath(); x.roundRect(x0, z0, x1 - x0, z1 - z0, 26); x.fill();
   const cols = ['#ffb3c7', '#ffd98a', '#a5d8ff', '#c9b6ff', '#a8e6cf', '#ffc09f'];

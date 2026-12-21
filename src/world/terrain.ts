@@ -11,9 +11,17 @@ const NX = Math.round((WILD.x1 - WILD.x0) / CELL), NZ = Math.round((WILD.z1 - WI
 const LAND_Y = -0.27;
 
 /** Where the sky train goes once it leaves the city (in travel order), and its two wild stations. */
-export const WILD_OUT: [number, number][] = [[-290, 129.6], [-330, 100], [-352, 20], [-382, -80], [-450, -178], [-520, -236], [-620, -258], [-720, -182], [-762, -40], [-742, 100], [-682, 222], [-560, 300], [-440, 292], [-362, 222], [-312, 162], [-290, 134.4]];
+export const WILD_OUT: [number, number][] = [[-290, 129.6], [-330, 100], [-348, 20], [-342, -90], [-306, -210], [-244, -330], [-176, -420], [-134, -480], [-122, -530], [-136, -590], [-190, -628], [-270, -612], [-350, -540], [-410, -455], [-458, -375], [-486, -300], [-520, -258], [-572, -250], [-630, -254], [-720, -182], [-762, -40], [-742, 100], [-682, 222], [-560, 300], [-440, 292], [-362, 222], [-312, 162], [-290, 134.4]];
 export const MOUNTAIN_STATION = new THREE.Vector3(-560, 0, -252);
 export const JUNGLE_STATION = new THREE.Vector3(-610, 0, 276);
+/** The party desert north of the city, the middle of the party, and its train stop. */
+export const DESERT = { x0: -225, x1: 225, z0: -1000, z1: -340 };
+export const PARTY = new THREE.Vector3(-44, 0, -530);
+export const DESERT_STATION = new THREE.Vector3(-122, 0, -530);
+export const DESERT_SIDE = new THREE.Vector3(-60, 0, -530);
+export const inDesert = (x: number, z: number) => x > DESERT.x0 && x < DESERT.x1 && z > DESERT.z0 && z < DESERT.z1;
+/** the straight road from the city's north edge to the party gate */
+export const PARTY_ROAD = { x: -44, z0: -224, z1: -482 };
 /** Which side of the track each wild station's platform sits on (a point off to that side). */
 export const MOUNTAIN_SIDE = new THREE.Vector3(-560, 0, -300);
 export const JUNGLE_SIDE = new THREE.Vector3(-610, 0, 330);
@@ -146,6 +154,7 @@ function ensureGrid() {
 }
 /** Ground height at (x, z): the terrain in the wild, the flat land elsewhere (0 in the city). Matches the mesh exactly. */
 export function heightAt(x: number, z: number) {
+  if (inDesert(x, z)) return duneAt(x, z);
   if (!inWild(x, z)) return x > -232 && x < 232 && z > -232 && z < 232 ? 0 : LAND_Y;
   const g = ensureGrid();
   const fx = (x - WILD.x0) / CELL, fz = (z - WILD.z0) / CELL;
@@ -153,6 +162,48 @@ export function heightAt(x: number, z: number) {
   const a = g[j * (NX + 1) + i], b = g[j * (NX + 1) + i + 1], c = g[(j + 1) * (NX + 1) + i], d = g[(j + 1) * (NX + 1) + i + 1];
   // two triangles per cell, split from b to c (same as the mesh)
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+// ---------- the desert's dunes, on their own grid ----------
+const DNX2 = (DESERT.x1 - DESERT.x0) / CELL, DNZ2 = (DESERT.z1 - DESERT.z0) / CELL;
+let dunes: Float32Array | null = null;
+/** 0 at the desert's rim, 1 well inside */
+const sandy = (x: number, z: number) => ss(0, 45, x - DESERT.x0) * ss(0, 45, DESERT.x1 - x) * ss(0, 60, z - DESERT.z0) * ss(0, 45, DESERT.z1 - z);
+function dune(x: number, z: number) {
+  const big = Math.pow(ridged((x + z * 0.35) / 150, (z - x * 0.2) / 85, 2), 1.3) * 17, small = fbm(x / 26, z / 26, 2) * 1.6;
+  const flat = ss(66, 125, Math.hypot(x - PARTY.x, z - PARTY.z)) * ss(9, 34, z > PARTY_ROAD.z1 ? Math.abs(x - PARTY_ROAD.x) : 99) * ss(10, 40, desertTrain(x, z)) * ss(60, 110, Math.hypot(x - 150, z + 322));
+  return LAND_Y + 0.1 + (big + small) * flat * sandy(x, z);
+}
+/** distance to the train's line where it crosses the desert */
+function desertTrain(x: number, z: number) { let d = 1e9; for (let i = 1; i < WILD_OUT.length; i++) { const [ax, az] = WILD_OUT[i - 1], [bx, bz] = WILD_OUT[i]; if (ax < -300 && bx < -300) continue; const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u)); } return d; }
+function duneGrid() {
+  if (dunes) return dunes;
+  dunes = new Float32Array((DNX2 + 1) * (DNZ2 + 1));
+  for (let j = 0; j <= DNZ2; j++) for (let i = 0; i <= DNX2; i++) dunes[j * (DNX2 + 1) + i] = dune(DESERT.x0 + i * CELL, DESERT.z0 + j * CELL);
+  return dunes;
+}
+function duneAt(x: number, z: number) {
+  const g = duneGrid(), w = DNX2 + 1, fx = (x - DESERT.x0) / CELL, fz = (z - DESERT.z0) / CELL, i = Math.min(DNX2 - 1, Math.floor(fx)), j = Math.min(DNZ2 - 1, Math.floor(fz)), u = fx - i, v = fz - j;
+  const a = g[j * w + i], b = g[j * w + i + 1], c = g[(j + 1) * w + i], d = g[(j + 1) * w + i + 1];
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+/** The desert's ground: golden sand with darker hollows, fading into the grass at its rim. */
+export function desertMesh(bump: THREE.Texture | null) {
+  const g = duneGrid(), w = DNX2 + 1, n = w * (DNZ2 + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const sand = new THREE.Color(0xd8a95f), deep = new THREE.Color(0xb97f45), pale = new THREE.Color(0xe6c283), grass = new THREE.Color(0x86c96c), c = new THREE.Color();
+  for (let j = 0; j <= DNZ2; j++) for (let i = 0; i <= DNX2; i++) {
+    const k = j * w + i, x = DESERT.x0 + i * CELL, z = DESERT.z0 + j * CELL, y = g[k];
+    pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 7; uv[k * 2 + 1] = z / 7;
+    const nz = fbm(x / 18, z / 18, 2);
+    c.copy(sand).lerp(pale, ss(2, 13, y) * 0.8).lerp(deep, ss(0.45, 0.8, nz) * 0.35);
+    c.lerp(grass, 1 - ss(0, 1, Math.min(1, sandy(x, z) * 1.5 + (nz - 0.5) * 0.7 * (1 - sandy(x, z)))));
+    col.set([c.r, c.g, c.b], k * 3);
+  }
+  const idx = new Uint32Array(DNX2 * DNZ2 * 6); let q = 0;
+  for (let j = 0; j < DNZ2; j++) for (let i = 0; i < DNX2; i++) { const a = j * w + i, b = a + 1, c2 = a + w, d = c2 + 1; idx.set([a, c2, b, b, c2, d], q); q += 6; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, bumpMap: bump ?? undefined, bumpScale: 1.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  mesh.receiveShadow = true; mesh.userData.noCollide = true;
+  return { mesh, verts: pos, idx };
 }
 /** Steepness: 0 flat, 1 a cliff. */
 export function slopeAt(x: number, z: number) {

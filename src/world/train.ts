@@ -9,7 +9,7 @@ import { thin, SOFT } from '../engine/thin';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
-import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE, heightAt } from './terrain';
+import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE, DESERT_STATION, DESERT_SIDE, heightAt } from './terrain';
 
 export const TRACK_Y = 7.2;                // top of the beam
 const FLOOR = 0.45;                          // the car's floor above the beam
@@ -25,7 +25,7 @@ const RIDER_NAMES = ['Bibble', 'Zorp', 'Mimsy', 'Grumbo', 'Tikka', 'Wobblo', 'Fi
 
 /**
  * The loop, in travel order: up the east side of the boulevard, round the plaza, down the
- * west side, out west along the park street to the wild lands (mountains, then jungle),
+ * west side, out west along the park street, north to the party desert, then the wild lands (mountains, then jungle),
  * and back in along the other side of the same street.
  */
 function loopPoints() {
@@ -104,6 +104,7 @@ export class Train {
     this.addStation('Plaza West', new THREE.Vector3(-23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
     this.addStation('Plaza East', new THREE.Vector3(23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
     this.addStation('Park', new THREE.Vector3(-2.4, 0, 100), new THREE.Vector3(-30, 0, 100), RAPIER, world);
+    this.addStation('Party Desert', DESERT_STATION, DESERT_SIDE, RAPIER, world);
     this.addStation('Mountains', MOUNTAIN_STATION, MOUNTAIN_SIDE, RAPIER, world);
     this.addStation('Jungle', JUNGLE_STATION, JUNGLE_SIDE, RAPIER, world);
     this.stations.sort((a, b) => a.s - b.s);
@@ -196,7 +197,7 @@ export class Train {
     const deckM = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.7 });
     const edgeM = new THREE.MeshStandardMaterial({ color: 0xffc928, roughness: 0.5 });
     const roofM = new THREE.MeshStandardMaterial({ color: 0xff7aa8, roughness: 0.5 });
-    const canopyM = new THREE.MeshStandardMaterial({ color: 0xff9ec4, roughness: 0.3, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+    const canopyM = new THREE.MeshStandardMaterial({ color: 0xff9ec4, roughness: 1, envMapIntensity: 0.2, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }); // matt and faint: the camera looks through it
     const glassM = new THREE.MeshPhysicalMaterial({ color: 0xbfeaff, roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
     const box = (w: number, hh: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
     const pz = PLAT_OFF;
@@ -393,7 +394,7 @@ export class Train {
       const st = this.stations[this.next];
       const d = this.wrap(st.s - this.s);
       const rush = this.called === st, acc = rush ? ACC * 3 : ACC;
-      const vmax = rush ? 45 : this.at_(this.s).p.x < -236 ? VWILD : VMAX;
+      const vmax = rush ? 45 : Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236 ? VWILD : VMAX;
       const want = Math.min(vmax, Math.sqrt(2 * acc * Math.max(0, d)) + 0.4);
       this.speed = Math.min(want, this.speed + acc * dt);
       const move = Math.min(d, this.speed * dt);

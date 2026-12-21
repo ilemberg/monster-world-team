@@ -2,7 +2,7 @@
 // pebbles scattered over the grass (outside the paved city), placed the same way every time
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
 import * as THREE from 'three';
-import { heightAt, slopeAt, WILD, trailNear, snowAt, CABIN } from './terrain';
+import { inDesert, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, CABIN } from './terrain';
 import { seaFloor } from './ocean';
 import { AIRPORT } from './airport';
 // @ts-ignore preview code is plain JS
@@ -58,6 +58,7 @@ export class GroundDetail {
   private grassy(x: number, z: number) {
     if (Math.abs(x) < 236 && Math.abs(z) < 236) return false;
     if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
+    if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
     if (seaFloor(x, z) != null) return false;
     if (riverDist(x, z) < 14) return false;
     const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;

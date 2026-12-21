@@ -23,5 +23,29 @@
   "can-you-feel-the-rush.ogg",
   "dont-you-cry.ogg"
  ],
- "games": []
+ "games": [],
+ "beats": {
+  "atoms-collide.ogg": [147, 0.385],
+  "be-yours.ogg": [100, 0.577],
+  "call-me.ogg": [162, 0.361],
+  "can-you-feel-the-rush.ogg": [140, 0.43],
+  "dont-you-cry.ogg": [95, 0.564],
+  "falling-back-in-love.ogg": [139, 0.4],
+  "fly.ogg": [150, 0.368],
+  "give-me-all-that-you-got.ogg": [157.52, 0.352],
+  "go-slow.ogg": [135, 0.051],
+  "i-get-closer-to-heaven.ogg": [170, 0.332],
+  "i-want-you-to-stay.ogg": [128, 0.398],
+  "leave-this-all-behind.ogg": [128, 0.438],
+  "loving-you-is-easy.ogg": [120, 0.475],
+  "never-say-goodbye.ogg": [110, 0.524],
+  "peace-and-love.ogg": [134, 0.434],
+  "push-me.ogg": [126, 0.44],
+  "rising.ogg": [150, 0.371],
+  "tell-me-that-you-need-me.ogg": [137, 0.425],
+  "the-night-is-fading.ogg": [116, 0.493],
+  "too-pretty-for-me.ogg": [108, 0.491],
+  "touch-me.ogg": [125, 0.212],
+  "watch-me-walk-away.ogg": [128, 0.436]
+ }
 }
