@@ -5,6 +5,9 @@ export type R = typeof RAPIER;
 export async function initPhysics() {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  // After every step the library walks through every collider in the world to look for soft
+  // bodies made inside the engine. We have thousands of colliders and no soft bodies.
+  (world as any).mapNewSoftBodies = () => {};
   return { RAPIER, world };
 }
 

@@ -75,7 +75,7 @@ export function buildWorld(scene) {
   // ---------- lights ----------
   S.hemi = new THREE.HemisphereLight(0xbfe3ff, 0x8fd07a, 1.0); scene.add(S.hemi);
   S.dir = new THREE.DirectionalLight(0xffffff, 3); S.dir.castShadow = true;
-  S.dir.shadow.mapSize.set(4096, 4096); S.dir.shadow.radius = 2.5; S.dir.shadow.bias = -0.0005; S.dir.shadow.normalBias = 0.05;
+  S.dir.shadow.mapSize.set(2048, 2048); S.dir.shadow.radius = 2.5; S.dir.shadow.bias = -0.0005; S.dir.shadow.normalBias = 0.05;
   scene.add(S.dir, S.dir.target);
   S.fill = new THREE.PointLight(0xffb060, 0, 40, 1.6); scene.add(S.fill);
   S.rim = new THREE.DirectionalLight(0xffffff, 0); scene.add(S.rim, S.rim.target);

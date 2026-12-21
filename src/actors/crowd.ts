@@ -54,11 +54,11 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     const it = { m, r, name: NAMES[all.length % NAMES.length], body, pos: new THREE.Vector3(), yaw: 0, go: 1, bump: 0, hop: 0, ph: cr() * 9, ...w } as Walker;
     all.push(it);
   };
-  cols.forEach((c, i) => {
+  cols.slice(0, 7).forEach((c, i) => {
     const m = randomMonster(c, i, lerp(0.7, 1.1, cr()));
     add(m, { kind: 'ring', ring: { r: 10 + (i % 4) * 2.2, a: cr() * 6.28, dir: i % 2 ? 1 : -1, sp: lerp(0.9, 1.4, cr()) } });
   });
-  [[-150, 7.3, -34, 7.3], [-60, -7.3, -170, -7.3], [-120, 7.9, -40, 7.9], [-36, -7.6, -110, -7.6], [-90, 6.9, -150, 6.9], [7.3, -40, 7.3, -130], [-3.6, 84, -3.6, 50], [3.4, 52, 3.4, 86], [-7.4, -120, -7.4, -36], [40, 7.4, 120, 7.4], [-6.9, 36, -6.9, 78], [-48, -7.2, -130, -7.2]].forEach((w, i) => {
+  [[-150, 7.3, -34, 7.3], [-60, -7.3, -170, -7.3], [-120, 7.9, -40, 7.9], [-36, -7.6, -110, -7.6], [-90, 6.9, -150, 6.9], [7.3, -40, 7.3, -130], [-3.6, 84, -3.6, 50], [3.4, 52, 3.4, 86], [-7.4, -120, -7.4, -36], [40, 7.4, 120, 7.4], [-6.9, 36, -6.9, 78], [-48, -7.2, -130, -7.2]].filter((_, i) => i % 2 === 0).forEach((w, i) => {
     const m = randomMonster(cols[(i * 3 + 2) % cols.length], i + 4, lerp(0.75, 1.15, cr()));
     const len = Math.hypot(w[2] - w[0], w[3] - w[1]);
     add(m, { kind: 'line', line: { x0: w[0], z0: w[1], x1: w[2], z1: w[3], s: cr() * len, sp: lerp(1.1, 1.7, cr()), fwd: true } });
@@ -69,7 +69,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     const hw = (k: number) => (k === 0 ? 5 : 4);
     const blocks = new Map<string, [number, number]>();
     for (const b of buildings) { const i = Math.floor((b.x0 + b.x1) / 2 / 44), j = Math.floor((b.z0 + b.z1) / 2 / 44); if (i >= -5 && i < 5 && j >= -5 && j < 5 && !((i === -1 || i === 0) && (j === -1 || j === 0))) blocks.set(i + ',' + j, [i, j]); }
-    const list = [...blocks.values()].sort((a, b) => Math.hypot(a[0] + 0.5, a[1] + 0.5) - Math.hypot(b[0] + 0.5, b[1] + 0.5)).slice(0, 18);
+    const list = [...blocks.values()].sort((a, b) => Math.hypot(a[0] + 0.5, a[1] + 0.5) - Math.hypot(b[0] + 0.5, b[1] + 0.5)).slice(0, 9);
     const acts: Act[] = ['broom', 'jog', 'dog', 'paper', 'skate', 'phone', 'bags', 'icecream', 'window', 'balloon', 'jog', 'dog', 'skate', 'broom', 'phone', 'paper', 'balloon', 'icecream'];
     list.forEach(([i, j], k) => {
       const x0 = i * 44 + hw(i) + 2.0, x1 = (i + 1) * 44 - hw(i + 1) - 2.0, z0 = j * 44 + hw(j) + 2.0, z1 = (j + 1) * 44 - hw(j + 1) - 2.0;
@@ -195,6 +195,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
       }
       w.m.g.rotation.y = w.yaw + sSpin;
       w.body.setNextKinematicTranslation({ x: w.pos.x, y: w.pos.y + 0.35 * w.m.size + w.r, z: w.pos.z });
+      if (dist > 95) continue; // too far away to see: it keeps walking, but nobody watches it wiggle
       const skate = w.act === 'skate', jog = w.act === 'jog';
       const walkHop = skate ? 0 : Math.abs(Math.sin(t * (jog ? 9 : 5.2) + w.ph)) * (jog ? 0.3 : 0.18) * (w.kind === 'spot' ? 0 : w.go);
       const b = w.bump;

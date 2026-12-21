@@ -17,6 +17,7 @@ import { buildWorld } from './v2/world.js';
 // @ts-ignore
 import { lerp, sstep } from './v2/core.js';
 import type { R } from '../engine/physics';
+import { updateMatrices } from '../engine/cull';
 
 type Sky = { top: number; bot: number; sun: number; si: number; hemi: number; night: number; el: number; az: number; cov: number };
 const DAY: Sky = { top: 0x2a78f0, bot: 0xb5dcfb, sun: 0xffedd2, si: 4.0, hemi: 0.95, night: 0, el: 0.5, az: 0.75, cov: 0.5 };
@@ -53,7 +54,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   ao.blendIntensity = 0.9;
   ao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 12 });
-  ao.enabled = new URLSearchParams(location.search).get('q') !== 'fast';
+  ao.enabled = new URLSearchParams(location.search).get('q') === 'best'; // it draws the whole city a second time, so only when asked for (or Q)
   composer.addPass(ao);
   composer.addPass(new ShaderPass({
     uniforms: { tDiffuse: { value: null } },
@@ -71,9 +72,9 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   const resize = () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.getDrawingBufferSize(size);
-    composer.setSize(innerWidth, innerHeight);
+    composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
     ao.setSize(size.x, size.y);
-    reflRT.setSize(Math.max(2, size.x >> 1), Math.max(2, size.y >> 1));
+    reflRT.setSize(Math.max(2, Math.round(size.x / 2.5)), Math.max(2, Math.round(size.y / 2.5)));
   };
   addEventListener('resize', resize);
 
@@ -91,9 +92,23 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const vA = new THREE.Vector3(), vB = new THREE.Vector3();
+  const frustum = new THREE.Frustum(), viewM = new THREE.Matrix4(), ball = new THREE.Sphere();
+  const spheres = new Map<THREE.Mesh, THREE.Sphere>();
+  /** is any water close by and in view? if not, there is no need for the mirror picture at all */
+  function waterInView() {
+    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const w of waters) {
+      let b = spheres.get(w); if (!b) { if (!w.geometry.boundingBox) w.geometry.computeBoundingBox(); w.updateWorldMatrix(true, false); const bx = w.geometry.boundingBox!.clone().applyMatrix4(w.matrixWorld); boxes.set(w, bx); b = bx.getBoundingSphere(new THREE.Sphere()); spheres.set(w, b); }
+      if (boxes.get(w)!.distanceToPoint(camera.position) < 60 && frustum.intersectsSphere(ball.copy(b))) return true;
+    }
+    return false;
+  }
+  const boxes = new Map<THREE.Mesh, THREE.Box3>();
+  let reflN = 0;
   function reflect() {
+    if (renderPass.scene !== scene || !waterInView()) { WU.uReflOn.value = 0; return; }
+    if (WU.uReflOn.value && ++reflN % 2) return; // every other frame is plenty for a rippling mirror
     WU.uReflOn.value = 0;
-    if (renderPass.scene !== scene) return;
     const cp = camera.position;
     const h = basin && Math.hypot(cp.x - basin.p.x, cp.z - basin.p.z) < 40 ? basin.p.y : -1.25;
     if (cp.y < h + 0.1) return;
@@ -104,26 +119,33 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     mirrorCam.position.set(cp.x, 2 * h - cp.y, cp.z);
     vB.copy(cp).add(vA); vB.y = 2 * h - vB.y;
     mirrorCam.up.set(0, 1, 0); mirrorCam.lookAt(vB);
-    mirrorCam.far = 400; mirrorCam.updateProjectionMatrix(); mirrorCam.updateMatrixWorld();
+    mirrorCam.far = 160; mirrorCam.updateProjectionMatrix(); mirrorCam.updateMatrixWorld();
     S.sky.layers.enable(SKY_LAYER);
     WU.uTexMat.value.copy(bias).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
     WU.uReflY.value = h;
     clip.constant = -h + 0.02;
     for (const w of waters) w.visible = false;
-    const oldClip = renderer.clippingPlanes, oldShadow = renderer.shadowMap.autoUpdate, oldTarget = renderer.getRenderTarget();
-    renderer.clippingPlanes = [clip]; renderer.shadowMap.autoUpdate = false;
+    const oldClip = renderer.clippingPlanes, oldShadow = renderer.shadowMap.needsUpdate, oldTarget = renderer.getRenderTarget();
+    renderer.clippingPlanes = [clip]; renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(reflRT); renderer.clear();
     // the sky dome first (it is far beyond the mirror's reach), then the world near the water on top
     const oldAuto = renderer.autoClear; renderer.autoClear = false;
     mirrorCam.far = 4000; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(SKY_LAYER); renderer.render(scene, mirrorCam);
-    mirrorCam.far = 400; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
+    mirrorCam.far = 160; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
     renderer.autoClear = oldAuto;
-    renderer.setRenderTarget(oldTarget); renderer.clippingPlanes = oldClip; renderer.shadowMap.autoUpdate = oldShadow;
+    renderer.setRenderTarget(oldTarget); renderer.clippingPlanes = oldClip; renderer.shadowMap.needsUpdate = oldShadow;
     for (const w of waters) w.visible = true;
     WU.uReflOn.value = 1;
   }
   const composerRender = composer.render.bind(composer);
-  composer.render = (dt?: number) => { reflect(); composerRender(dt); };
+  let frameN = 0;
+  composer.render = (dt?: number) => {
+    // place everything once a frame (three.js would do it again for every picture it draws)
+    const other = renderPass.scene !== scene;
+    if (!other) { scene.matrixWorldAutoUpdate = false; updateMatrices(scene); }
+    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = other || frameN++ % 2 === 0; // shadows every other frame
+    reflect(); composerRender(dt);
+  };
 
   // ---------- sky light probe, rebuilt only when the sky changes ----------
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -167,7 +189,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.dir.target.position.set(focus.x, 0, focus.z);
     S.dir.position.copy(S.dir.target.position).addScaledVector(sunDir, 420);
     S.dir.target.updateMatrixWorld();
-    const sr = 42, sc = S.dir.shadow.camera;
+    const sr = 38, sc = S.dir.shadow.camera;
     sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr; sc.near = 20; sc.far = 900; sc.updateProjectionMatrix();
     S.dir.shadow.normalBias = 0.05; S.dir.shadow.radius = 2.5;
     camera.getWorldDirection(vTmp);
@@ -197,7 +219,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   }
 
   return {
-    scene, camera, composer, ao, update, S, renderPass, reflRT,
+    scene, camera, composer, ao, update, S, resize, renderPass, reflRT,
     /** water meshes hidden while the mirror picture is taken (add the sea's) */
     waters,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */

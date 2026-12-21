@@ -46,13 +46,13 @@ export function buildLife(scene, S, R, C) {
     makePath(line(-222, -44 + 2, 222, -44 + 2)), makePath(line(222, -44 - 2, -222, -44 - 2)), makePath(line(-222, -88 + 2, 222, -88 + 2)), makePath(line(222, -132 - 2, -222, -132 - 2)),
     makePath(line(-88 - 2, -222, -88 - 2, 222)), makePath(line(-132 + 2, 222, -132 + 2, -222)),
   ];
-  const plan = [[0, 0], [0, 95], [0, 210], [0, 330], [1, 30], [1, 150], [1, 260], [1, 380], [2, 60], [2, 240], [3, 110], [3, 300], [4, 20], [4, 180], [4, 330], [5, 90], [5, 260], [6, 40], [6, 250], [7, 130], [8, 60], [8, 280], [9, 150], [9, 370]];
+  const plan = [[0, 0], [0, 170], [0, 330], [1, 30], [1, 220], [2, 60], [2, 240], [3, 110], [4, 20], [4, 240], [5, 90], [6, 40], [7, 130], [8, 60], [8, 280], [9, 200]];
   L.cars = plan.map(([r, s0], i) => ({ g: makeCar(i), path: routes[r], s0, sp: 9.5 + (i % 4) * 1.1 }));
   L.hero = makeCar(4); L.heroS = -1; L.heroAt = s => { const p = routes[0].at(s); return [p[0], roadY(p[0], p[1]), p[1], p[2]]; };
   L.carPose = (i, wt) => { const c = L.cars[i], p = c.path.at(c.s0 + c.sp * wt); return [p[0], roadY(p[0], p[1]), p[1], p[2]]; };
   // parked along the quieter streets
   let pk = 0; L.parked = [];
-  for (const x of [-44, 44]) for (let z = -200; z <= 200; z += 14.6) { if (Math.abs(((z + 220) % 44) - 22) > 13 || Math.abs(z) < 30 || R() < 0.35) continue; for (const s of [-1, 1]) { if (R() < 0.4) continue; const g = makeCar(pk++ + 2); g.position.set(x + s * 2.95, roadY(x, z), z); g.rotation.y = s > 0 ? PI : 0; L.parked.push(g); } }
+  for (const x of [-44, 44]) for (let z = -200; z <= 200; z += 14.6) { if (Math.abs(((z + 220) % 44) - 22) > 13 || Math.abs(z) < 30 || R() < 0.5) continue; for (const s of [-1, 1]) { if (R() < 0.5) continue; const g = makeCar(pk++ + 2); g.position.set(x + s * 2.95, roadY(x, z), z); g.rotation.y = s > 0 ? PI : 0; L.parked.push(g); } }
   for (let x = -200; x <= 200; x += 14.6) { if (Math.abs(((x + 220) % 44) - 22) > 13 || Math.abs(x) < 14 || R() < 0.5 || Math.abs(x - 64) < 30) continue; const g = makeCar(pk++ + 5); g.position.set(x, roadY(x, 44), 44 + 2.95); g.rotation.y = PI / 2; L.parked.push(g); }
 
   // ---------- airship: a flying fish monster ----------
@@ -67,18 +67,18 @@ export function buildLife(scene, S, R, C) {
   // ---------- birds ----------
   const wingG = new THREE.BufferGeometry(); wingG.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0.72, 0, 0.02, 0.45, 0, -0.2, 0, 0, 0.18, 0.45, 0, -0.2, 0, 0, -0.2], 3)); wingG.computeVertexNormals();
   const birdBody = new THREE.SphereGeometry(1, 10, 8); birdBody.scale(0.13, 0.12, 0.34);
-  const NB = 108, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
+  const NB = 52, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
   const bm = mat(0xffffff, { roughness: 0.7, side: THREE.DoubleSide });
   const bBody = new THREE.InstancedMesh(birdBody, bm, NB), bWL = new THREE.InstancedMesh(wingG, bm, NB), bWR = new THREE.InstancedMesh(wingG, bm, NB);
   for (const im of [bBody, bWL, bWR]) { im.frustumCulled = false; im.castShadow = true; scene.add(im); for (let i = 0; i < NB; i++) im.setColorAt(i, bc.set(BC[i % BC.length])); }
   const flocks = [
-    { n: 30, c: t => [Math.cos(t * 0.2) * 62, 34 + Math.sin(t * 0.33) * 9, Math.sin(t * 0.2) * 48 - 10] },
-    { n: 22, c: t => [-110 + Math.cos(-t * 0.24 + 2) * 55, 70 + Math.sin(t * 0.3) * 14, -110 + Math.sin(-t * 0.24 + 2) * 50] },
-    { n: 14, c: t => [Math.cos(t * 0.3 + 1) * 15, 7.5 + Math.sin(t * 0.5) * 2.2, Math.sin(t * 0.3 + 1) * 15 - 8] },
-    { n: 16, c: t => [64 + Math.sin(t * 0.21) * 12, 9 + Math.sin(t * 0.4) * 3, Math.cos(t * 0.21) * 120] },
-    { n: 14, c: t => [Math.sin(t * 0.25) * 24, 12 + Math.sin(t * 0.45) * 2.5, 96 + Math.cos(t * 0.25) * 16] },
+    { n: 14, c: t => [Math.cos(t * 0.2) * 62, 34 + Math.sin(t * 0.33) * 9, Math.sin(t * 0.2) * 48 - 10] },
+    { n: 8, c: t => [-110 + Math.cos(-t * 0.24 + 2) * 55, 70 + Math.sin(t * 0.3) * 14, -110 + Math.sin(-t * 0.24 + 2) * 50] },
+    { n: 6, c: t => [Math.cos(t * 0.3 + 1) * 15, 7.5 + Math.sin(t * 0.5) * 2.2, Math.sin(t * 0.3 + 1) * 15 - 8] },
+    { n: 7, c: t => [64 + Math.sin(t * 0.21) * 12, 9 + Math.sin(t * 0.4) * 3, Math.cos(t * 0.21) * 120] },
+    { n: 7, c: t => [Math.sin(t * 0.25) * 24, 12 + Math.sin(t * 0.45) * 2.5, 96 + Math.cos(t * 0.25) * 16] },
     // GAME: a little flock that keeps near the child, swooping down past them and back up
-    { n: 12, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 2.4 + 2.8 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
+    { n: 10, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 2.4 + 2.8 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
   ];
   L.flocks = flocks;
   const bseed = Array.from({ length: NB }, () => [R(), R(), R(), R(), R()]);

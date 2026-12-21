@@ -3,10 +3,15 @@
 import * as THREE from 'three';
 
 type Faded = { mesh: THREE.Mesh; orig: THREE.Material; mat: THREE.Material & { opacity: number }; o: number; seen: number };
+/** one tall thing (a tree, a pillar): an upright cylinder the camera's view may run into */
+type Tall = { im: THREE.InstancedMesh; id: number; x: number; z: number; y0: number; y1: number; r: number };
+const CELL = 12;
 type Hidden = { mesh: THREE.InstancedMesh; id: number; m: THREE.Matrix4; seen: number };
 
 export class SeeThrough {
   private cands: THREE.Object3D[] = [];
+  private cells = new Map<string, Tall[]>();
+  private look = 0;
   private faded = new Map<THREE.Mesh, Faded>();
   private hidden = new Map<string, Hidden>();
   private ray = new THREE.Raycaster();
@@ -19,34 +24,55 @@ export class SeeThrough {
     const box = new THREE.Box3();
     scene.traverse((o) => {
       const im = o as THREE.InstancedMesh;
-      if (!im.isInstancedMesh || !im.visible || im.count > 8000) return;
+      if (!im.isInstancedMesh || !im.visible || im.count > 8000 || im.parent?.parent?.name === 'facades') return;
       const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox!);
       if (box.max.y - box.min.y < 1.6 || box.max.y < 1.6) return; // flowers, ferns, little things stay
-      if (!im.boundingSphere) im.computeBoundingSphere();
-      this.cands.push(im);
+      im.updateWorldMatrix(true, false);
+      const m = new THREE.Matrix4(), b = new THREE.Box3();
+      for (let id = 0; id < im.count; id++) {
+        im.getMatrixAt(id, m); m.premultiply(im.matrixWorld); b.copy(box).applyMatrix4(m);
+        const r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.36; if (!(r > 0)) continue;
+        const t: Tall = { im, id, x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, y0: b.min.y, y1: b.max.y, r };
+        for (let i = Math.floor((t.x - r) / CELL); i <= Math.floor((t.x + r) / CELL); i++) for (let j = Math.floor((t.z - r) / CELL); j <= Math.floor((t.z + r) / CELL); j++) { const k = i + ',' + j, c = this.cells.get(k); if (c) c.push(t); else this.cells.set(k, [t]); }
+      }
     });
     for (const r of roots) r.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as any).isInstancedMesh) this.cands.push(m); });
   }
 
+  /** Trees and such along the line from the camera to the child step aside. */
+  private tall(cam: THREE.Vector3, head: THREE.Vector3, d: number) {
+    const n = Math.min(40, Math.ceil(d / 4)), done = new Set<Tall>();
+    for (let k = 0; k <= n; k++) {
+      const u = (k / n) * Math.max(0, 1 - 1.2 / d), x = cam.x + (head.x - cam.x) * u, z = cam.z + (head.z - cam.z) * u;
+      for (const t of this.cells.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) ?? []) {
+        if (done.has(t)) continue; done.add(t);
+        // closest point of the view line to the trunk, seen from above
+        const dx = head.x - cam.x, dz = head.z - cam.z, l2 = dx * dx + dz * dz || 1, v = Math.max(0, Math.min(1 - 1.2 / d, ((t.x - cam.x) * dx + (t.z - cam.z) * dz) / l2));
+        const y = cam.y + (head.y - cam.y) * v;
+        if (Math.hypot(cam.x + dx * v - t.x, cam.z + dz * v - t.z) > t.r || y < t.y0 || y > t.y1) continue;
+        const key = t.im.id + ':' + t.id, was = this.hidden.get(key);
+        if (was) { was.seen = this.t; continue; }
+        const m = new THREE.Matrix4(); t.im.getMatrixAt(t.id, m);
+        this.hidden.set(key, { mesh: t.im, id: t.id, m, seen: this.t });
+        t.im.setMatrixAt(t.id, this.zero); t.im.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
   /** Each frame after the camera moved. head: the point the camera looks at (the child or the car). */
   update(dt: number, head: THREE.Vector3, cam: THREE.Vector3, on: boolean) {
-    this.t += dt;
-    if (on) {
+    this.t += dt; this.look -= dt;
+    if (on && this.look <= 0) {
+      this.look = 0.12; // eight looks a second is plenty
       const dir = head.clone().sub(cam), d = dir.length();
       if (d > 1.5) {
+        this.tall(cam, head, d);
         this.ray.set(cam, dir.divideScalar(d)); this.ray.near = 0; this.ray.far = d - 1.2;
         this.hits.length = 0;
         this.ray.intersectObjects(this.cands, false, this.hits);
         for (const h of this.hits) {
           const o = h.object as THREE.Mesh;
-          if ((o as any).isInstancedMesh && h.instanceId != null) {
-            const im = o as unknown as THREE.InstancedMesh, key = im.uuid + ':' + h.instanceId;
-            const was = this.hidden.get(key);
-            if (was) { was.seen = this.t; continue; }
-            const m = new THREE.Matrix4(); im.getMatrixAt(h.instanceId, m);
-            this.hidden.set(key, { mesh: im, id: h.instanceId, m, seen: this.t });
-            im.setMatrixAt(h.instanceId, this.zero); im.instanceMatrix.needsUpdate = true;
-          } else {
+          {
             let f = this.faded.get(o);
             if (!f) {
               const orig = o.material as THREE.Material, mat = orig.clone() as THREE.Material & { opacity: number };

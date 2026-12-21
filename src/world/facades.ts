@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 interface F { x0: number; z0: number; x1: number; z1: number; w: number; d: number; H: number; gf: number; fh: number; floors: number; nS: number; nF: number; style: 'deco' | 'brick' | 'eye' | 'glass' | 'stucco'; color: number; win: number[]; street: boolean; shop: boolean }
 
-const NEAR = 150;            // small parts show within this many metres
+const NEAR = 85;             // small parts show within this many metres
 const FACE: [number, number, number][] = [[1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2], [0, 1, 0], [0, -1, Math.PI]];
 const HOME: [number, number] = [-66, 66]; // the child's building keeps a clear roof
 
@@ -148,7 +148,7 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
     for (const [k, puts] of Object.entries(b.put)) {
       const im = new THREE.InstancedMesh(K[k].g, material, puts.length);
       puts.forEach((p, i) => { im.setMatrixAt(i, p.m); im.setColorAt(i, p.c); });
-      im.castShadow = !!K[k].shadow; im.receiveShadow = true; im.matrixAutoUpdate = false; im.computeBoundingSphere();
+      im.castShadow = !!K[k].shadow && k !== 'pilaster'; im.receiveShadow = true; im.matrixAutoUpdate = false; im.computeBoundingSphere();
       (K[k].near ? small : big).add(im);
     }
     near.push({ x: b.x, z: b.z, g: small });

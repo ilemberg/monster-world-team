@@ -223,15 +223,24 @@ export class Wild {
     return null;
   }
 
-  private inst(parts: [THREE.BufferGeometry, THREE.Material, boolean?][], list: Inst[], shadow = true) {
+  /** Plants are drawn in squares of the map, so the ones behind you or far away cost nothing. */
+  private patches: { im: THREE.InstancedMesh; x: number; z: number; far: number }[] = [];
+  private inst(parts: [THREE.BufferGeometry, THREE.Material, boolean?][], all: Inst[], far: number, shadow = true) {
+    const size = far > 300 ? 240 : 90, cells = new Map<string, Inst[]>();
+    for (const o of all) { const k = Math.floor(o.x / size) + ',' + Math.floor(o.z / size), l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); }
+    for (const [k, list] of cells) { const [i, j] = k.split(',').map(Number); this.patch(parts, list, (i + 0.5) * size, (j + 0.5) * size, far + size * 0.7, shadow); }
+  }
+  private patch(parts: [THREE.BufferGeometry, THREE.Material, boolean?][], list: Inst[], cx: number, cz: number, far: number, shadow: boolean) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     for (const [geo, mat, tint] of parts) {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((o, i) => { m4.compose(p.set(o.x, o.y, o.z), q.setFromEuler(e.set(0, o.ry, 0)), s.set(o.s, o.s * (o.sy ?? 1), o.s)); im.setMatrixAt(i, m4); if (tint && o.c != null) im.setColorAt(i, c.set(o.c)); });
       im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere();
-      this.group.add(im);
+      im.matrixAutoUpdate = false; this.group.add(im); this.patches.push({ im, x: cx, z: cz, far });
     }
   }
+  /** Show the patches near the camera. */
+  show(cam: THREE.Vector3) { for (const p of this.patches) p.im.visible = Math.hypot(p.x - cam.x, p.z - cam.z) < p.far; }
 
   private flora(RAPIER: R, world: World) {
     const bark = std(0x7a5236, { roughness: 0.95 }), leafA = std(0x2f8f3f, { roughness: 0.8 }), leafB = std(0x4fbf4a, { roughness: 0.7, side: THREE.DoubleSide });
@@ -301,20 +310,20 @@ export class Wild {
       }
     }
     const canM = std(0xffffff, { roughness: 0.8 });
-    this.inst([[trunk, bark], [canopy, canM, true], [vines, leafA]], trees);
+    this.inst([[trunk, bark], [canopy, canM, true], [vines, leafA]], trees, 520);
     const palmBark = std(0x9b7a52, { roughness: 0.95 });
-    this.inst([[palmT, palmBark], [palmL, std(0xffffff, { roughness: 0.75, side: THREE.DoubleSide }), true], [nuts, std(0x6b4a2b, { roughness: 0.7 })]], palms);
-    this.inst([[umbT, bark], [umbC, canM, true]], umbs);
-    this.inst([[bushT, bark], [bushC, canM, true]], bushes);
-    this.inst([[bigLeaf, leafB]], leaves);
-    this.inst([[fern, fernM]], ferns, false);
-    this.inst([[fStem, fernM], [petals, std(0xffffff, { roughness: 0.5, side: THREE.DoubleSide }), true], [centre, std(0xffd23f, { roughness: 0.5 })]], flowers);
+    this.inst([[palmT, palmBark], [palmL, std(0xffffff, { roughness: 0.75, side: THREE.DoubleSide }), true], [nuts, std(0x6b4a2b, { roughness: 0.7 })]], palms, 520);
+    this.inst([[umbT, bark], [umbC, canM, true]], umbs, 520);
+    this.inst([[bushT, bark], [bushC, canM, true]], bushes, 520);
+    this.inst([[bigLeaf, leafB]], leaves, 110, false);
+    this.inst([[fern, fernM]], ferns, 80, false);
+    this.inst([[fStem, fernM], [petals, std(0xffffff, { roughness: 0.5, side: THREE.DoubleSide }), true], [centre, std(0xffd23f, { roughness: 0.5 })]], flowers, 130, false);
     const pineM = std(0x2a8a72, { roughness: 0.9 }), snowM = std(0xffffff, { roughness: 0.6 });
     const pineTint = std(0xffffff, { roughness: 0.9 });
-    this.inst([[pineT, bark], [pineL, pineTint, true]], pines);
-    this.inst([[pineT, bark], [pineL, pineTint, true], [pineS, snowM]], snowy);
-    this.inst([[rockG, std(0x9aa0c4, { roughness: 0.95, map: T.rock ?? null })]], rocks);
-    this.inst([[shStem, std(0xfff6e0, { roughness: 0.6 })], [shCap, std(0xffffff, { roughness: 0.45 }), true], [shDots, white]], shrooms);
+    this.inst([[pineT, bark], [pineL, pineTint, true]], pines, 700);
+    this.inst([[pineT, bark], [pineL, pineTint, true], [pineS, snowM]], snowy, 700);
+    this.inst([[rockG, std(0x9aa0c4, { roughness: 0.95, map: T.rock ?? null })]], rocks, 400);
+    this.inst([[shStem, std(0xfff6e0, { roughness: 0.6 })], [shCap, std(0xffffff, { roughness: 0.45 }), true], [shDots, white]], shrooms, 330);
     for (const o of shrooms) {
       const top = o.y + (2.1 + 1.9 * 0.55) * o.s, r = 1.9 * o.s;
       this.caps.push({ x: o.x, z: o.z, y: top, r });
@@ -440,7 +449,7 @@ export class Wild {
     this.t += dt; this.voiceCool -= dt;
     const near = (q: THREE.Vector3, r: number) => Math.abs(q.x - kid.x) < r && Math.abs(q.z - kid.z) < r;
     for (const c of this.critters) {
-      if (c.ridden || !near(c.g.position, 220)) continue;
+      if (c.ridden || !near(c.g.position, 130)) continue;
       this.think(c, dt, kid);
       this.pose(c, dt);
     }

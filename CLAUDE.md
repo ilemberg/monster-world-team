@@ -33,7 +33,10 @@ Buildings: walls and shop fronts are drawn in `v2/city.js` (`facadeTile`, `shopM
 Busy monsters (`src/actors/crowd.ts` + `life.ts`): route walkers go round their own block with a job (broom, dog, skateboard...), spot monsters juggle, paint, chat and play catch. Shop job (`shopJob` in interiors.ts): take a box, answer (`src/learn/quick.ts` `askOne`), stock the shelf, 5 boxes a shift. Closet: C or d-pad up (`learnUi.openShop` with mode 'closet'); price 0 items in `outfit.ts` are free.
 Tests: `game.play(frames)` runs frames with the real input devices (mock `navigator.getGamepads`), `game.quick.cur` is a job question.
 
-Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup. `?q=fast` turns AO off at load.
+Smoothness comes first (ilya, 2026-12-21: smooth play, then the world and getting around, then the mission). Rules: `src/engine/cull.ts` hides far things (add new movers with `culler.actor`, new places with `culler.zone`); tiny parts sit on layer 1 and cast no shadow; `quality.ts` lowers the resolution when the PC can't keep up; ambient occlusion is off unless `?q=best` or Q. New instanced decoration must be built AFTER `buildProps` and `buildInteract` in main.ts, because those give every instanced thing in the scene a solid collider and a sway shader (this once made 66,000 colliders and froze the game). Wild plants are instanced in map squares. World matrices are worked out once a frame (`updateMatrices`), not by three.js.
+Home (`src/world/home.ts`, `coaster.ts`): the building at `HOME_XZ` is MY APARTMENT: lobby, apartment and roof joined by the elevator (`goFloor(0|1|2)` in main.ts; rooms 'lobby' and 'apartment' in interiors.ts). On the roof: pool, slide and THE BIG SCREAM roller coaster (`home.ride` while on either).
+
+Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup.
 
 ## Layout
 - `src/engine` rendering, input, physics, camera

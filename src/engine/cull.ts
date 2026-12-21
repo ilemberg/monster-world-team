@@ -1,0 +1,77 @@
+// Keeps the game smooth in a big world: things far from the camera are not drawn, and the tiny
+// parts of a monster, animal or car (toes, eye shine, buttons) are only drawn close up.
+// Layers do the hiding of parts, so it never fights with code that shows and hides them itself.
+import * as THREE from 'three';
+
+const HIDDEN = 9; // a layer no camera looks at
+/** tiny things live here: the player's camera sees them, the water's mirror and the shadows leave them out */
+export const TINY = 1;
+type Part = { o: THREE.Mesh; r: number; layer: number };
+type Actor = { g: THREE.Object3D; far: number; parts: Part[]; lod: number };
+type Zone = { box: THREE.Box3; far: number; parts: Part[]; on: boolean };
+
+const s = new THREE.Vector3();
+function partsOf(root: THREE.Object3D, maxR = Infinity) {
+  const out: Part[] = [];
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh) return;
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    m.getWorldScale(s);
+    const e = m.geometry.boundingSphere!.radius * Math.cbrt(Math.abs(s.x * s.y * s.z)) || 0;
+    if ((m as any).isInstancedMesh ? maxR === Infinity : e < maxR) out.push({ o: m, r: e, layer: Math.round(Math.log2(m.layers.mask)) });
+  });
+  return out;
+}
+
+export class Culler {
+  private actors: Actor[] = [];
+  private zones: Zone[] = [];
+  private k = 0;
+  private loose: (Part & { on: boolean })[] = [];
+
+  /** Something that moves about as one: gone beyond `far` metres, simpler from a third of that. */
+  actor(g: THREE.Object3D, far = 110) { this.actors.push({ g, far, parts: partsOf(g), lod: -1 }); }
+  /** A place (the beach, the airport): its small things are only drawn when the camera is near it. */
+  zone(root: THREE.Object3D, box: THREE.Box3, far = 160, maxR = 3) { this.zones.push({ box, far, parts: partsOf(root, maxR), on: true }); }
+
+  /** Once, when the world is built: tiny things cast no shadow and are left out of the mirror. */
+  static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } }
+
+  /** Last: every other thing in the world, each hidden once it is far enough to be a speck. */
+  rest(scene: THREE.Scene, never: THREE.Object3D) {
+    const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) for (const p of a.parts) mine.add(p.o);
+    for (const p of partsOf(scene, 6)) if (!mine.has(p.o) && (p.layer === 0 || p.layer === TINY)) this.loose.push({ ...p, on: true });
+  }
+
+  update(cam: THREE.Vector3) {
+    this.k++;
+    for (let i = this.k % 16; i < this.loose.length; i += 16) {
+      const p = this.loose[i], e = p.o.matrixWorld.elements, on = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z) < 35 + p.r * 110;
+      if (on !== p.on) { p.on = on; p.o.layers.set(on ? p.layer : HIDDEN); }
+    }
+    this.actors.forEach((a, i) => {
+      if ((i + this.k) % 4 && a.lod >= 0) return; // a quarter of them each frame
+      const d = a.g.position.distanceTo(cam), lod = d > a.far ? 3 : d > a.far * 0.45 ? 2 : d > a.far * 0.2 ? 1 : 0;
+      if (lod === a.lod) return;
+      a.lod = lod; a.g.visible = lod < 3;
+      const min = [0, 0.09, 0.2, 0][lod];
+      for (const p of a.parts) p.o.layers.set(p.r < min ? HIDDEN : p.layer);
+    });
+    for (const z of this.zones) {
+      const on = z.box.distanceToPoint(cam) < z.far; if (on === z.on) continue;
+      z.on = on; for (const p of z.parts) p.o.layers.set(on ? p.layer : HIDDEN);
+    }
+  }
+}
+
+/** Work out where everything is, once a frame, skipping whatever is hidden. */
+export function updateMatrices(o: THREE.Object3D, force = false) {
+  if (!o.visible) return;
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || force) {
+    if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix);
+    o.matrixWorldNeedsUpdate = false; force = true;
+  }
+  const ch = o.children; for (let i = 0; i < ch.length; i++) updateMatrices(ch[i], force);
+}
