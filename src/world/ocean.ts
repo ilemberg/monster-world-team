@@ -9,6 +9,9 @@ import type { R } from '../engine/physics';
 import type { Sparkles } from '../fx/sparkles';
 import type { Particles } from '../fx/particles';
 import type { Usable } from './interiors';
+import { Yacht } from './yacht';
+import { Reef, seaLit } from './reef';
+import { Kit } from './kit';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -112,14 +115,19 @@ function makeBoat() {
   return { g, prop, seat: new THREE.Vector3(0, 0.55, -1.2) };
 }
 
+export interface Boat { g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; len: number; max: number; turn: number; draft: number; half: number }
+
 export class Ocean {
   readonly group = new THREE.Group();
   readonly dockBase = new THREE.Vector3(40, 0, 405);
   /** the dock's deck: x, z extents and height */
   readonly deck = { x0: 38, x1: 42, z0: 400, z1: 560, y: 0.55, tx0: 30, tx1: 50, tz0: 548, tz1: 566 };
-  readonly boat: ReturnType<typeof makeBoat> & { yaw: number; pos: THREE.Vector3; speed: number; driven: boolean };
+  /** the little boat and the yacht; `boat` is the one being driven (or driven last) */
+  readonly small: Boat;
+  readonly yacht: Yacht;
+  readonly reef: Reef;
+  boat: Boat;
   private jumpers: { g: THREE.Group; tail: THREE.Object3D; t: number; dur: number; a: THREE.Vector3; b: THREE.Vector3; h: number; on: boolean }[] = [];
-  private schools: { im: THREE.InstancedMesh; c: THREE.Vector3; r: number; n: number; sp: number; ph: number }[] = [];
   private whale: ReturnType<typeof makeWhale>;
   private jellies: { g: THREE.Group; base: THREE.Vector3; ph: number }[] = [];
   private chest: { lid: THREE.Object3D; p: THREE.Vector3; open: number; t: number };
@@ -138,7 +146,7 @@ export class Ocean {
     // ---------- sand and sea floor ----------
     {
       const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-      const dry = new THREE.Color(0xf6e3ae), wet = new THREE.Color(0xd8bd85), under = new THREE.Color(0xe6d6a6), deep = new THREE.Color(0x7fb8b0), grass = new THREE.Color(0x86c96c), c = new THREE.Color();
+      const dry = new THREE.Color(0xf6e3ae), wet = new THREE.Color(0xd8bd85), under = new THREE.Color(0xf0d592), deep = new THREE.Color(0xd9c07c), grass = new THREE.Color(0x86c96c), c = new THREE.Color();
       for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
         const k = j * (NX + 1) + i, x = SEA.x0 + i * CELL, z = SEA.z0 + j * CELL, y = g[k];
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 4; uv[k * 2 + 1] = z / 4;
@@ -148,7 +156,7 @@ export class Ocean {
       const idx = new Uint32Array(NX * NZ * 6); let q = 0;
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c2 = a + NX + 1, d = c2 + 1; idx[q++] = a; idx[q++] = c2; idx[q++] = b; idx[q++] = b; idx[q++] = c2; idx[q++] = d; }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.receiveShadow = true; this.group.add(m);
+      const m = new THREE.Mesh(geo, seaLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { glow: 0.05 })); m.receiveShadow = true; this.group.add(m);
       world.createCollider(RAPIER.ColliderDesc.trimesh(pos, idx)!);
     }
     // ---------- the sea: see-through near you, a mirror far away; and its underside seen from below ----------
@@ -160,9 +168,10 @@ export class Ocean {
     this.beach(RAPIER, world);
     this.dock(RAPIER, world);
     const b = makeBoat();
-    this.boat = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), speed: 0, driven: false });
+    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), speed: 0, driven: false, len: 3.4, max: 10, turn: 1.2, draft: 0.7, half: 0 });
+    this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0);
     this.group.add(b.g);
-    this.reef();
+    this.reef = new Reef(this.group, RAPIER, world, seaFloor, OCEAN_Y, sp); this.jelly();
     this.whale = makeWhale(); this.group.add(this.whale.g);
     // treasure on the reef
     {
@@ -262,47 +271,16 @@ export class Ocean {
     for (const x of [d.x0, d.x1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.2, 8), post); p.position.set(x, 1.6 + (seaFloor(x, d.z0 + 1) ?? 0) * 0, d.z0 + 1); this.group.add(p); }
   }
 
-  private reef() {
-    const cols = [0xff5ca8, 0xff7a59, 0xffc928, 0xb388ff, 0x5ce1e6, 0xff8fab, 0x9be15d];
-    const branch = mergeGeometries([[0, 0, 0, 0.18, 1.6], [0.35, 0.8, 0.5, 0.12, 1.0], [-0.4, 0.7, -0.6, 0.12, 1.1], [0.1, 1.2, -0.7, 0.1, 0.8]].map(([x, y, rz, r, h]) => new THREE.CylinderGeometry(r * 0.7, r, h, 7).translate(0, h / 2, 0).rotateZ(rz).translate(x, y * 0.5, 0)));
-    const brain = new THREE.SphereGeometry(0.8, 14, 10).scale(1, 0.7, 1);
-    const fan = new THREE.CircleGeometry(1, 16, 0, Math.PI).translate(0, 0.1, 0);
-    const weed = (() => { const g = new THREE.PlaneGeometry(0.35, 3, 1, 8); g.translate(0, 1.5, 0); return g; })();
-    const lists: Record<string, { m: THREE.Matrix4; c: number }[]> = { branch: [], brain: [], fan: [], weed: [] };
-    for (let k = 0; k < 2600; k++) {
-      const x = rr(-160, 420), z = rr(480, 900), y = seaFloor(x, z);
-      if (y == null || y > OCEAN_Y - 1.5) continue;
-      const reef = Math.exp(-(((x - 70) / 140) ** 2) - (((z - 660) / 60) ** 2));
-      const r = rnd();
-      const kind = r < 0.45 ? 'weed' : rnd() > reef + 0.15 ? null : r < 0.7 ? 'branch' : r < 0.88 ? 'brain' : 'fan';
-      if (!kind) continue;
-      // everything stays under the surface
-      const s = Math.min(kind === 'weed' ? rr(0.7, 1.8) : rr(0.6, 1.8), (OCEAN_Y - y - 0.6) / (kind === 'weed' ? 3 : 1.6));
-      if (s < 0.35) continue;
-      lists[kind].push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3(s, s, s)), c: kind === 'weed' ? pick([0x2f9e44, 0x3fae4a, 0x6bbf3a]) : pick(cols) });
-    }
-    const weedM = std(0xffffff, { side: THREE.DoubleSide, roughness: 0.8 });
-    weedM.onBeforeCompile = (sh) => { sh.uniforms.uSway = this.sway; sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float h = position.y; float ph = instanceMatrix[3][0] * 0.5 + instanceMatrix[3][2] * 0.3; transformed.x += sin(uSway * 1.2 + ph + h) * 0.12 * h; transformed.z += cos(uSway * 0.9 + ph) * 0.08 * h; }'); };
-    const mats: Record<string, THREE.Material> = { branch: std(0xffffff, { roughness: 0.6 }), brain: std(0xffffff, { roughness: 0.8 }), fan: std(0xffffff, { side: THREE.DoubleSide, roughness: 0.6 }), weed: weedM };
-    const geos: Record<string, THREE.BufferGeometry> = { branch, brain, fan, weed };
-    const c = new THREE.Color();
-    for (const k of Object.keys(lists)) { const L = lists[k]; const im = new THREE.InstancedMesh(geos[k], mats[k], L.length); L.forEach((o, i) => { im.setMatrixAt(i, o.m); im.setColorAt(i, c.set(o.c)); }); im.computeBoundingSphere(); this.group.add(im); }
-    // schools of little fish
-    const fishG = mergeGeometries([new THREE.SphereGeometry(0.2, 8, 6).scale(0.6, 0.8, 1.3), new THREE.ConeGeometry(0.15, 0.25, 3).rotateX(-Math.PI / 2).translate(0, 0, -0.3)]);
-    for (let k = 0; k < 10; k++) {
-      const x = rr(-100, 300), z = rr(560, 820), fl = seaFloor(x, z) ?? -10;
-      if (fl > OCEAN_Y - 3) continue;
-      const im = new THREE.InstancedMesh(fishG, std(pick(cols), { roughness: 0.3, emissive: 0x111111 }), 14); im.frustumCulled = false; this.group.add(im);
-      this.schools.push({ im, c: new THREE.Vector3(x, (fl + OCEAN_Y) / 2, z), r: rr(3, 8), n: 14, sp: rr(0.3, 0.6) * (rnd() < 0.5 ? -1 : 1), ph: rnd() * 6 });
-    }
-    // glowing jellyfish
-    const jm = new THREE.MeshStandardMaterial({ color: 0xff9ee8, emissive: 0xff5cd0, emissiveIntensity: 0.6, transparent: true, opacity: 0.7, roughness: 0.2 });
-    for (let k = 0; k < 14; k++) {
-      const x = rr(-80, 260), z = rr(560, 820), fl = seaFloor(x, z) ?? -10; if (fl > OCEAN_Y - 3) continue;
-      const g = new THREE.Group(); const dome = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), jm); g.add(dome);
-      for (let t = 0; t < 5; t++) { const te = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.01, 1.2, 4), jm); te.position.set(Math.cos(t * 1.3) * 0.25, -0.6, Math.sin(t * 1.3) * 0.25); g.add(te); }
-      eyes(g, 0.2, 0.42, 0.08, 0.14);
-      const base = new THREE.Vector3(x, rr(fl + 1.5, OCEAN_Y - 1.5), z); g.position.copy(base); this.group.add(g); this.jellies.push({ g, base, ph: rnd() * 6 });
+  /** a few glowing jellyfish drifting between the reef and the surface */
+  private jelly() {
+    const jm = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xff5cd0, emissiveIntensity: 0.55, transparent: true, opacity: 0.75, roughness: 0.2 });
+    for (let k = 0; k < 16; k++) {
+      const x = rr(-20, 150), z = rr(585, 730), fl = seaFloor(x, z) ?? -10; if (fl > OCEAN_Y - 4) continue;
+      const kit = new Kit(), c = pick([0xff9ee8, 0x9ee8ff, 0xc8a0ff]); kit.add(new THREE.SphereGeometry(0.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), c); kit.add(new THREE.SphereGeometry(0.45, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xffffff, 0, 0.02, 0);
+      for (let t = 0; t < 7; t++) { const a = t * 0.9; for (let j = 0; j < 4; j++) kit.cyl(0.035 - j * 0.006, 0.04 - j * 0.006, 0.42, c, Math.cos(a) * (0.36 - j * 0.03) + Math.sin(j * 2 + t) * 0.05, -0.2 - j * 0.4, Math.sin(a) * (0.36 - j * 0.03), {}, 5); }
+      for (const s of [-1, 1]) { kit.ball(0.12, 0xffffff, s * 0.2, 0.22, 0.52); kit.ball(0.06, 0x1b1b2f, s * 0.2, 0.22, 0.62); }
+      const g = new THREE.Group(), m = new THREE.Mesh(kit.geo(), jm); g.add(m);
+      const base = new THREE.Vector3(x, rr(fl + 2.5, OCEAN_Y - 2), z); g.position.copy(base); this.group.add(g); this.jellies.push({ g, base, ph: rnd() * 6 });
     }
   }
 
@@ -315,7 +293,7 @@ export class Ocean {
   private uSun: Usable = { p: new THREE.Vector3(), reach: 2.4, verb: () => 'Say hi', use: () => {} };
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (p.z < SEA.z0 - 30) return null;
-    let best: { u: Usable; d: number } | null = null;
+    let best: { u: Usable; d: number } | null = this.yacht.best(p) ?? this.reef.best(p);
     const consider = (u: Usable, d: number) => { if (d < u.reach && (!best || d < best.d)) best = { u, d }; };
     const c = this.chest.p; consider(this.uChest, Math.hypot(c.x - p.x, c.z - p.z) + Math.max(0, Math.abs(p.y - c.y) - 2));
     const w = this.whale.g.position; if (Math.hypot(w.x - p.x, w.z - p.z, w.y - p.y) < 12) { this.uWhale.p.copy(w).add(new THREE.Vector3(0, 4, 0)); consider(this.uWhale, Math.hypot(w.x - p.x, w.z - p.z, w.y - p.y) - 5); }
@@ -359,17 +337,6 @@ export class Ocean {
       j.g.position.copy(p); j.g.lookAt(p.clone().add(v)); j.tail.rotation.y = Math.sin(this.t * 20) * 0.5;
       if (u >= 1) { j.on = false; j.g.visible = false; this.fx.splash(j.b, OCEAN_Y, 0.8); }
     }
-    // schools swirl round their spot
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-    for (const s of this.schools) {
-      if (Math.abs(s.c.x - focus.x) > 120 || Math.abs(s.c.z - focus.z) > 120) continue;
-      for (let i = 0; i < s.n; i++) {
-        const a = this.t * s.sp + (i / s.n) * Math.PI * 2 + s.ph, rr2 = s.r * (0.6 + 0.4 * Math.sin(i * 1.7));
-        p.set(s.c.x + Math.cos(a) * rr2, s.c.y + Math.sin(i * 2.3 + this.t) * 0.8, s.c.z + Math.sin(a) * rr2);
-        m4.compose(p, q.setFromEuler(e.set(0, -a + (s.sp > 0 ? 0 : Math.PI), 0)), one); s.im.setMatrixAt(i, m4);
-      }
-      s.im.instanceMatrix.needsUpdate = true;
-    }
     // the whale cruises round the reef
     { const a = this.t * 0.05, w = this.whale.g; w.position.set(90 + Math.cos(a) * 70, -9 + Math.sin(this.t * 0.3) * 1.2, 700 + Math.sin(a) * 45); w.rotation.y = -a + Math.PI; this.whale.tail.rotation.x = Math.sin(this.t * 1.5) * 0.35; }
     for (const j of this.jellies) { j.g.position.set(j.base.x + Math.sin(this.t * 0.2 + j.ph) * 2, j.base.y + Math.sin(this.t * 0.9 + j.ph) * 0.8, j.base.z + Math.cos(this.t * 0.17 + j.ph) * 2); j.g.scale.set(1 + Math.sin(this.t * 3 + j.ph) * 0.1, 1 - Math.sin(this.t * 3 + j.ph) * 0.1, 1 + Math.sin(this.t * 3 + j.ph) * 0.1); }
@@ -379,27 +346,31 @@ export class Ocean {
     for (const s of this.sunbathers) poseMonster(s.m, this.t + s.ph, { emo: 'happy', eyesClosed: Math.sin(this.t * 0.3 + s.ph) > -0.3 });
     for (const b of this.balls) { const t = b.body.translation(), r = b.body.rotation(); b.m.position.set(t.x, t.y, t.z); b.m.quaternion.set(r.x, r.y, r.z, r.w); if (t.y < -30) { b.body.setTranslation({ x: 0, y: 2, z: SEA.z0 + 22 }, true); b.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
     // the boat bobs when nobody drives it
-    const bt = this.boat;
+    this.yacht.update(dt, Math.hypot(this.yacht.pos.x - focus.x, this.yacht.pos.z - focus.z) < 90);
+    const bt = this.small;
     if (!bt.driven) { bt.g.position.set(bt.pos.x, OCEAN_Y + Math.sin(this.t * 1.3) * 0.08, bt.pos.z); bt.g.rotation.set(Math.sin(this.t * 1.1) * 0.03, bt.yaw, Math.sin(this.t * 0.9) * 0.04, 'YXZ'); }
   }
 
   /** Drive the boat one step: up goes, left/right steers; it stops at the shore and at posts. */
   driveBoat(dt: number, a: { moveX: number; moveY: number; run: boolean }, blocked: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) {
     const b = this.boat;
-    const max = a.run ? 16 : 10;
+    const big = b === this.yacht, max = a.run ? b.max * 1.6 : b.max;
     if (a.moveY > 0.2) b.speed = Math.min(max, b.speed + 6 * a.moveY * dt); else if (a.moveY < -0.2) b.speed = Math.max(-3, b.speed - 8 * dt); else b.speed *= Math.exp(-0.8 * dt);
-    b.yaw -= a.moveX * 1.2 * dt * Math.min(1, 0.25 + Math.abs(b.speed) / 5) * Math.sign(b.speed || 1);
+    b.yaw -= a.moveX * b.turn * dt * Math.min(1, 0.25 + Math.abs(b.speed) / 5) * Math.sign(b.speed || 1);
     const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), dir = Math.sign(b.speed) || 1;
     const nx = b.pos.x + fx * b.speed * dt, nz = b.pos.z + fz * b.speed * dt;
-    const tipX = nx + fx * 3.4 * dir, tipZ = nz + fz * 3.4 * dir, fl = seaFloor(tipX, tipZ);
-    const shallow = fl == null || fl > OCEAN_Y - 0.7;
-    if (shallow || blocked(new THREE.Vector3(b.pos.x, OCEAN_Y + 0.6, b.pos.z), new THREE.Vector3(fx * dir, 0, fz * dir), 3.6 + Math.abs(b.speed) * 0.2)) b.speed = 0;
+    const fl = seaFloor(nx + fx * b.len * dir, nz + fz * b.len * dir);
+    const shallow = fl == null || fl > OCEAN_Y - b.draft;
+    const from = new THREE.Vector3(), way = new THREE.Vector3(fx * dir, 0, fz * dir);
+    const hit = [0, ...(b.half ? [-b.half, b.half] : [])].some((o) => blocked(from.set(b.pos.x + fz * o, OCEAN_Y + 0.6, b.pos.z - fx * o), way, b.len + 0.2 + Math.abs(b.speed) * 0.2));
+    if (shallow || hit) b.speed = 0;
     else { b.pos.x = nx; b.pos.z = nz; }
-    const sp = Math.abs(b.speed);
-    b.g.position.set(b.pos.x, OCEAN_Y + Math.sin(this.t * 1.6) * 0.06 + sp * 0.012, b.pos.z);
-    b.g.rotation.set(-sp * 0.012 + Math.sin(this.t * 1.3) * 0.02, b.yaw, a.moveX * sp * 0.012, 'YXZ');
+    const sp = Math.abs(b.speed), t = this.t, k = big ? 0.4 : 1;
+    b.g.position.set(b.pos.x, OCEAN_Y + Math.sin(t * 1.6) * 0.06 + sp * 0.012, b.pos.z);
+    b.g.rotation.set((-sp * 0.012 + Math.sin(t * 1.3) * 0.02) * k, b.yaw, a.moveX * sp * 0.012 * k, 'YXZ');
     b.prop.rotation.z += dt * b.speed * 6;
-    if (sp > 3 && Math.random() < dt * 12) this.fx.splash(new THREE.Vector3(b.pos.x - fx * 3.5, OCEAN_Y, b.pos.z - fz * 3.5), OCEAN_Y, 0.25 + sp / 40);
+    if (sp > 3 && Math.random() < dt * (big ? 26 : 12)) { const s = big ? rr(-2.4, 2.4) : 0, back = big && Math.random() < 0.4 ? -8 : b.len; this.fx.splash(new THREE.Vector3(b.pos.x - fx * back + fz * (back < 0 ? Math.sign(s) * 2.6 : s), OCEAN_Y, b.pos.z - fz * back - fx * (back < 0 ? Math.sign(s) * 2.6 : s)), OCEAN_Y, (big ? 0.5 : 0.25) + sp / 40); }
+    if (big) this.yacht.place();
     b.g.updateMatrixWorld(true);
     return b.seat.clone().applyMatrix4(b.g.matrixWorld);
   }

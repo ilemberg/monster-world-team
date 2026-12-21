@@ -48,6 +48,10 @@ export class Player {
   /** sea floor under the child while at the beach (null elsewhere); deep water means swimming */
   seaFloorY: number | null = null;
   swimming = false;
+  /** faster in the water (riding the turtle) */
+  swimBoost = 1;
+  /** how deep the child swims while diving */
+  private diveY = -99;
   /** swimming down along the sea floor; Space swims back up */
   diving = false;
   /** may the child climb walls here? (outside, not in rooms) */
@@ -190,7 +194,7 @@ export class Player {
     const amount = Math.min(1, wish.length());
     const slow = (1 - Math.min(0.55, this.wade * 0.7)) * (1 - 0.45 * this.steep); // water drags at your legs, steep hills are slow
     if (this.climb(dt, a, wish, amount)) return;
-    const speed = swim ? (a.run ? 6 : 4) * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
+    const speed = swim ? (a.run ? 7 : 5) * this.swimBoost * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
     if (amount > 0.01) wish.normalize();
     const target = wish.multiplyScalar(speed);
     const k = 1 - Math.exp(-(this.grounded ? ACCEL * (1 - 0.86 * this.slip) : ACCEL * 0.5) * dt); // on ice the feet slide
@@ -202,8 +206,10 @@ export class Player {
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     if (swim) {
       // float at the top, or glide along just over the sea floor when diving; Space swims up
-      if (a.jump) { if (this.diving) this.diving = false; else this.vel.y = 3.5; this.jumpBuf = 0; }
-      const want = this.diving ? Math.min(this.waterY! - 2.2, this.seaFloorY! + 1.1) : this.waterY! - 1.1;
+      if (a.jump) { if (!this.diving) this.vel.y = 3.5; this.jumpBuf = 0; }
+      // under water: hold Space to swim up, let go to sink softly back down to the sea floor
+      if (this.diving) { const lo = this.seaFloorY! + 1.1, hi = this.waterY! - 1.7; if (this.diveY === -99) this.diveY = lo; if (a.hold && this.diveY < feet - 1.5) this.diveY = feet; this.diveY += (a.hold ? 4.5 : this.diveY > lo + 6 ? -1.6 : -0.7) * dt; if (a.hold && this.diveY > hi + 0.3) { this.diving = false; this.diveY = -99; } else this.diveY = Math.max(lo, Math.min(hi + 0.4, this.diveY)); } else this.diveY = -99;
+      const want = this.diving ? this.diveY : this.waterY! - 1.1;
       const vy = Math.max(-5, Math.min(5, (want - feet) * 2.5));
       this.vel.y += (vy - this.vel.y) * Math.min(1, dt * (this.vel.y > 2 ? 1.5 : 4));
     } else if (this.jumpBuf > 0 && this.airTime < COYOTE) {

@@ -11,7 +11,7 @@ export function fuse(root: THREE.Object3D, keep: Iterable<THREE.Object3D> = []) 
       if (stay.has(c) || !c.visible) continue;
       c.updateMatrix(); const w = m.clone().multiply(c.matrix), me = c as THREE.Mesh;
       visit(c, w);
-      if (!me.isMesh || (me as any).isInstancedMesh || (me as any).isSkinnedMesh || Array.isArray(me.material)) continue;
+      if (!me.isMesh || (me as any).isInstancedMesh || (me as any).isSkinnedMesh || Array.isArray(me.material) || (me.material as any).isShaderMaterial) continue; // water keeps its own mesh, the mirror needs to find it
       const s = me.material as THREE.MeshPhysicalMaterial, paint = !!s.isMeshStandardMaterial && !s.map && !s.transparent && !s.vertexColors && !s.normalMap && s.emissive.getHex() === 0 && !s.polygonOffset;
       const key = (paint ? `${s.type}|${s.roughness.toFixed(1)}|${s.metalness.toFixed(1)}|${s.clearcoat ?? 0}|${s.side}` : s.uuid) + `|${me.castShadow}|${me.receiveShadow}|${me.layers.mask}|${me.renderOrder}`;
       let b = bins.get(key);

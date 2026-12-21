@@ -45,7 +45,7 @@ const HOW: Record<string, [string, string]> = {
   bird: ['Press Space to flap, A and D to turn, E to land', 'Press ✕ to flap, stick to turn, □ to land'],
   animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
   swim: ['Press E to dive', 'Press □ to dive'],
-  dive: ['Press Space to swim up', 'Press ✕ to swim up'],
+  dive: ['Hold Space to swim up', 'Hold ✕ to swim up'],
 };
 
 export type Tool = { id: number; icon: string; label: string; on?: boolean };

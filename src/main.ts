@@ -23,7 +23,7 @@ import { Wild, type Critter } from './world/wild';
 import { heightAt, slopeAt, trailAt, mountainness, UFO_SPOT } from './world/terrain';
 import { Airport, type Plane } from './world/airport';
 import { fuse } from './world/fuse';
-import { Ocean, OCEAN_Y, SEA, seaFloor, oceanAt } from './world/ocean';
+import { Ocean, type Boat, OCEAN_Y, SEA, seaFloor, oceanAt } from './world/ocean';
 import { WorldMap, type Place } from './ui/map';
 import { MOUNTAIN_STATION, JUNGLE_STATION } from './world/terrain';
 import { Ghost, type Idea } from './actors/ghost';
@@ -729,11 +729,31 @@ async function main() {
   const boatUsable: Usable = { p: new THREE.Vector3(), reach: 5, verb: () => 'Drive the boat', use: () => getInBoat() };
   const boatOut: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get out', name: 'boat', use: () => getOutOfBoat() };
   const diveUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Dive', name: 'swim under the sea', use: () => { player.diving = true; } };
-  const upUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Swim up', use: () => { player.diving = false; } };
   const climbUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Climb up', name: 'dock', use: () => {} };
-  const boatBlocked = (from: THREE.Vector3, dir: THREE.Vector3, len: number) => { ray.origin = { x: from.x, y: from.y, z: from.z }; ray.dir = { x: dir.x, y: dir.y, z: dir.z }; return !!world.castRay(ray, len, true, undefined, undefined, player.collider); };
-  function getInBoat() {
+  const boatBlocked = (from: THREE.Vector3, dir: THREE.Vector3, len: number) => { ray.origin = { x: from.x, y: from.y, z: from.z }; ray.dir = { x: dir.x, y: dir.y, z: dir.z }; return !!world.castRay(ray, len, true, undefined, undefined, player.collider, undefined, (c) => ocean.boat !== ocean.yacht || !ocean.yacht.handles.has(c.handle)); };
+  /** lying in the sun, sitting in the hot tub, on a sofa out in the open: E gets up again */
+  let rest: { back: THREE.Vector3; name: string } | null = null;
+  const restUp: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get up', use: () => { if (!rest || busy) return; const b = rest.back; rest = null; player.seat = null; player.hopTo(b, 0.45, 0.5); } };
+  function sitAt(p: THREE.Vector3, facing: number, name: string, camYaw?: number) {
+    if (busy || rest || player.seat) return;
+    const back = player.position.clone().add(new THREE.Vector3(0, 0.03, 0));
+    play({ begin: () => player.hopTo(p.clone().add(new THREE.Vector3(0, -0.5, 0)), 0.45, 0.6), tick: () => !player.script }, doIt(() => { rest = { back, name }; player.seat = { x: p.x, y: p.y, z: p.z, facing }; if (camYaw != null) cam.yaw = camYaw; }));
+  }
+  ocean.reef.onPearl = (n) => { if (!learner) return; learner.addCoins(n); coinsShown(); learnUi.toast(`A pearl! +${n} coins`, 2.2); };
+  const turtleOff: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get off', use: () => { ocean.reef.riding = false; } };
+  ocean.yacht.hooks = {
+    sit: sitAt, drive: () => getInBoat(ocean.yacht),
+    slide: (curve) => {
+      if (busy) return;
+      let t = 0; const L = curve.getLength();
+      play(doIt(() => player.setSolid(false)), { begin: () => { const a = curve.getPointAt(0); player.hopTo(a, 0.4, 0.5); }, tick: () => !player.script },
+        { begin: () => { speak('Wheeeeee!', monsterVoice(71, 0.5)); }, tick: (dt) => { t = Math.min(1, t + (dt * (3 + t * 9)) / L); const p = curve.getPointAt(t), d = curve.getTangentAt(Math.min(0.999, t)); player.seat = { x: p.x, y: p.y + 0.12, z: p.z, facing: Math.atan2(d.x, d.z) }; return t >= 1; } },
+        doIt(() => { const p = curve.getPointAt(1), d = curve.getTangentAt(1); player.seat = null; player.setSolid(true); player.teleport(p.x + d.x * 1.5, OCEAN_Y - 1.4, p.z + d.z * 1.5, Math.atan2(d.x, d.z)); fx.splash(new THREE.Vector3(p.x + d.x, OCEAN_Y, p.z + d.z), OCEAN_Y, 1.3); cam.kick(0.1, 0.3); }));
+    },
+  };
+  function getInBoat(b = ocean.small as Boat) {
     if (busy || boat) return;
+    ocean.boat = b;
     player.diving = false; boat = true; ocean.boat.driven = true;
     const sp = ocean.driveBoat(0, { moveX: 0, moveY: 0, run: false }, () => false);
     player.hopTo(new THREE.Vector3(sp.x, sp.y - 0.82, sp.z), 0.6, 1.2);
@@ -742,6 +762,7 @@ async function main() {
   function getOutOfBoat() {
     if (!boat) return;
     const b = ocean.boat, nd = ocean.nearDeck(b.pos);
+    if (b === ocean.yacht) { if (Math.abs(b.speed) > 14) return; boat = false; b.driven = false; b.speed = 0; ocean.yacht.place(); player.seat = null; const h = ocean.yacht.helm(); player.teleport(h.x, h.y, h.z, b.yaw); return; }
     boat = false; b.driven = false; b.speed = 0; player.seat = null;
     if (nd.d < 4.5) player.teleport(nd.p.x, nd.p.y + 0.05, nd.p.z, b.yaw);
     else { const sx = b.pos.x + Math.cos(b.yaw) * 2.6, sz = b.pos.z - Math.sin(b.yaw) * 2.6; player.teleport(sx, OCEAN_Y - 1.1, sz, b.yaw); fx.splash(new THREE.Vector3(sx, OCEAN_Y, sz), OCEAN_Y, 0.9); }
@@ -805,18 +826,21 @@ async function main() {
       landUsable.p.copy(flight.pos).add(new THREE.Vector3(0, (flight.ufo ? 3.4 : flight.c?.saddle ?? 2) + 2.2, 0)); return flight.landing ? null : landUsable;
     }
     if (jetRide) { if (!airport.parked) return null; jetOff.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return jetOff; }
-    if (boat) { boatOut.p.copy(ocean.boat.pos).add(new THREE.Vector3(0, 2.6, 0)); return boatOut; }
+    if (rest) { restUp.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return restUp; }
+    if (boat) { const big = ocean.boat === ocean.yacht; boatOut.verb = () => big ? 'Let go of the wheel' : 'Get out'; if (big && Math.abs(ocean.boat.speed) > 5) return null; boatOut.p.copy(ocean.boat.pos).add(new THREE.Vector3(0, big ? 8 : 2.6, 0)); return boatOut; }
     if (player.swimming) {
       const me = player.mesh.position;
       const o = ocean.best(p); if (o) return o.u;
-      const b = ocean.boat; if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < boatUsable.reach) { boatUsable.p.copy(b.pos).add(new THREE.Vector3(0, 2.4, 0)); return boatUsable; }
+      { const st = ocean.yacht.stern(); if (!player.diving && Math.hypot(st.x - p.x, st.z - p.z) < 4.5 || !player.diving && ocean.yacht.near(p, 1.2)) { climbUsable.p.copy(me).add(new THREE.Vector3(0, 2, 0)); climbUsable.name = 'yacht'; climbUsable.use = () => { player.teleport(st.x, st.y + 0.05, st.z, ocean.yacht.yaw); }; return climbUsable; } }
+      const b = ocean.small; if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < boatUsable.reach) { boatUsable.p.copy(b.pos).add(new THREE.Vector3(0, 2.4, 0)); return boatUsable; }
       if (!player.diving) {
         const nd = ocean.nearDeck(p);
         if (nd.d < climbUsable.reach) { climbUsable.p.copy(nd.p).add(new THREE.Vector3(0, 1.6, 0)); climbUsable.use = () => { player.teleport(nd.p.x, nd.p.y + 0.05, nd.p.z, player.facing); hud.title('Up on the dock!'); }; return climbUsable; }
         const f = player.seaFloorY; if (f != null && f < OCEAN_Y - 3.2) { diveUsable.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return diveUsable; }
         return null;
       }
-      upUsable.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return upUsable;
+      if (ocean.reef.riding) { turtleOff.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return turtleOff; }
+      return null; // hold Space or ✕ to swim up
     }
     if (mounted) { offAnimal.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.4, 0)); offAnimal.name = mounted.name; return offAnimal; }
     if (ride) {
@@ -882,7 +906,7 @@ async function main() {
     if (mission) { const m = mission.best(p); if (m && m.d < bd) { best = m.u; bd = m.d; } }
     if (p.z > SEA.z0 - 40) {
       const o = ocean.best(p); if (o && o.d < bd) { best = o.u; bd = o.d; }
-      const b = ocean.boat, d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z) - 1.2; if (d < boatUsable.reach && d < bd) { boatUsable.p.copy(b.pos).add(new THREE.Vector3(0, 2.4, 0)); best = boatUsable; bd = d; }
+      const b = ocean.small, d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z) - 1.2; if (d < boatUsable.reach && d < bd) { boatUsable.p.copy(b.pos).add(new THREE.Vector3(0, 2.4, 0)); best = boatUsable; bd = d; }
     }
     if (p.x > 230) {
       if (airport.parked) { const d = dist(airport.stairs.bottom); if (d < boardUsable.reach && d < bd) { boardUsable.p.copy(airport.stairs.bottom).add(new THREE.Vector3(0, 3, 0)); best = boardUsable; bd = d; } }
@@ -916,20 +940,22 @@ async function main() {
   }
 
   // under the sea: thick blue water all round and a blue tint over the screen
-  const seaFog = new THREE.FogExp2(0x1a6fa8, 0.035);
+  const seaFog = new THREE.FogExp2(0x1a8fb8, 0.03);
   const tint = document.createElement('div');
-  tint.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 20%, rgba(40,150,230,0.16), rgba(5,45,110,0.5));display:none;z-index:1';
+  tint.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 20%, rgba(60,200,230,0), rgba(0,50,130,0.32));display:none;z-index:1';
   document.body.appendChild(tint);
-  let airFog: THREE.Fog | THREE.FogExp2 | null = null, under = false;
+  let airFog: THREE.Fog | THREE.FogExp2 | null = null, under = false, airBack: THREE.Scene['background'] = null;
   function underwater() {
     const c = camera.position, now = !room && c.y < OCEAN_Y - 0.05 && oceanAt(c.x, c.z);
-    if (now && !under) { airFog = scene.fog; scene.fog = seaFog; }
-    if (!now && under) scene.fog = airFog;
-    if (now) { const d = Math.max(0, OCEAN_Y - c.y); seaFog.color.setHSL(0.565, 0.85, Math.max(0.1, 0.27 - d * 0.008)); seaFog.density = 0.075 + d * 0.002; }
+    if (now && !under) { airFog = scene.fog; scene.fog = seaFog; airBack = scene.background; scene.background = seaBack; city.S.sky.visible = false; }
+    if (!now && under) { scene.fog = airFog; scene.background = airBack; city.S.sky.visible = true; }
+    if (now) { const d = Math.max(0, OCEAN_Y - c.y); seaFog.color.setHSL(0.535 + d * 0.0025, 0.86, Math.max(0.13, 0.3 - d * 0.009)); seaFog.density = 0.028 + d * 0.0006; }
+    if (now) seaBack.copy(seaFog.color);
     under = !!now; tint.style.display = under ? 'block' : 'none';
   }
   /** before the city sets up the sky and fog for the frame, put the air back */
-  function surfaceFog() { if (under) { scene.fog = airFog; under = false; } }
+  function surfaceFog() { if (under) { scene.fog = airFog; scene.background = airBack; city.S.sky.visible = true; under = false; } }
+  const seaBack = new THREE.Color();
 
   // ---------- the world map ----------
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
@@ -978,7 +1004,7 @@ async function main() {
   for (const p of city.S.life.puffs) culler.actor(p.g, 45);
   for (const d of city.S.life.ducks) culler.actor(d.g, 70);
   city.S.life.eye = camera.position; // birds keep out of the camera's face
-  culler.zone(ocean.group, new THREE.Box3(new THREE.Vector3(-228, -30, 380), new THREE.Vector3(700, 30, 900)), 170);
+  culler.zone(ocean.group, new THREE.Box3(new THREE.Vector3(-228, -30, 380), new THREE.Vector3(1600, 30, 1400)), 170);
   culler.zone(airport.group, new THREE.Box3(new THREE.Vector3(236, 0, -470), new THREE.Vector3(470, 30, 24)), 190);
   culler.zone(home.group, new THREE.Box3(new THREE.Vector3(-81, home.y, 51), new THREE.Vector3(-51, home.y + 8, 81)), 90, 2.5);
   culler.rest(scene, player.mesh);
@@ -1105,7 +1131,7 @@ async function main() {
       friends.update(dt, free && !trouble.busy && !mission?.busy, riding, (mission?.st.phase ?? 0) >= PHASE.MUD);
     }
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
-    if (!room) { wild.update(dt, focus); ocean.update(dt, focus); }
+    if (!room) { wild.update(dt, focus); ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < OCEAN_Y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); }
     music.setQuiet(duel.active);
     if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
@@ -1134,7 +1160,7 @@ async function main() {
         if (flight.plane && !flight.ground) cam.pitch += (Math.max(0.08, 0.3 - flight.pitch * 0.6) - cam.pitch) * Math.min(1, dt * 1.5);
         cam.update(dt, flight.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), flight.yaw, Math.abs(flight.speed), flight.ufo ? 12 : 9, true);
       }
-      else if (boat) cam.update(dt, ocean.boat.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), ocean.boat.yaw, Math.abs(ocean.boat.speed), 3, true);
+      else if (boat) cam.update(dt, ocean.boat.pos.clone().add(new THREE.Vector3(0, ocean.boat === ocean.yacht ? 5 : 0.8, 0)), ocean.boat.yaw, Math.abs(ocean.boat.speed), ocean.boat === ocean.yacht ? 16 : 3, true);
       else if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), drive.flying ? 4 : drive.turbo ? 3 : 1.5, true);
       else if (ride && !ride.walk) { const v = train.view(); cam.update(dt, player.mesh.position, v.h, train.speed, 1.5); }
       else if (ride) cam.update(dt, player.mesh.position, player.facing, 0, -1.8);
