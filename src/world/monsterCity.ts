@@ -15,9 +15,7 @@ import { WU } from './v2/water.js';
 // @ts-ignore
 import { buildWorld } from './v2/world.js';
 // @ts-ignore
-import { makeMonster, poseMonster } from './v2/actors.js';
-// @ts-ignore
-import { rng, lerp, sstep, faceTo } from './v2/core.js';
+import { lerp, sstep } from './v2/core.js';
 import type { R } from '../engine/physics';
 
 type Sky = { top: number; bot: number; sun: number; si: number; hemi: number; night: number; el: number; az: number; cov: number };
@@ -103,23 +101,6 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     };
   }
 
-  // ---------- crowd: monsters strolling the square and the sidewalks ----------
-  const cr = rng(5);
-  const cols = [0xff7a59, 0x7fd8ff, 0xb388ff, 0xff9ecb, 0x9be15d, 0xffc44d, 0x5ce1e6, 0xff8fab, 0xa3e635, 0xfda4af, 0x93c5fd];
-  const shapes = ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], tops = ['horns', 'antenna', 'ears', 'tuft', 'fin', 'spikes', 'floppy', 'stalks'];
-  const pats = ['spots', 'stripes', 'patches', 'scales', undefined], tails = ['cone', 'fluff', 'devil', 'dino', 'fish'];
-  const accs = [undefined, 'scarf', 'cap', undefined, 'bowtie', 'headband', undefined], teeth = ['one', 'under', undefined, 'fang', 'grin'], iris = [0x3a2a1a, 0x1c7ed6, 0x2f9e44, 0xe8590c, 0x7048e8];
-  const randomMonster = (c: number, i: number, sz: number): any => makeMonster({ color: c, shape: shapes[i % 6], eyes: 1 + (i % 3), top: tops[(i * 3 + 1) % 8], pattern: pats[i % 5], tail: tails[(i * 2) % 5], acc: tops[(i * 3 + 1) % 8] === 'stalks' ? 'bowtie' : accs[i % 7], fur: i % 3 === 0, gloss: i % 3 === 1, teeth: teeth[i % 5], iris: iris[i % 5], size: sz });
-  const crowd = cols.map((c, i) => {
-    const m = randomMonster(c, i, lerp(0.7, 1.1, cr())); scene.add(m.g);
-    m.walk = { r: 10 + (i % 4) * 2.2, a0: cr() * 6.28, sp: lerp(0.06, 0.12, cr()) * (i % 2 ? 1 : -1) };
-    return m;
-  });
-  const walkers = [[-150, 7.3, -34, 7.3], [-60, -7.3, -170, -7.3], [-120, 7.9, -40, 7.9], [-36, -7.6, -110, -7.6], [-90, 6.9, -150, 6.9], [7.3, -40, 7.3, -130], [-3.6, 84, -3.6, 50], [3.4, 52, 3.4, 86], [-7.4, -120, -7.4, -36], [40, 7.4, 120, 7.4], [-6.9, 36, -6.9, 78], [-48, -7.2, -130, -7.2]].map((w, i) => {
-    const m = randomMonster(cols[(i * 3 + 2) % cols.length], i + 4, lerp(0.75, 1.15, cr())); m.path = w; m.sp = lerp(1.1, 1.7, cr()); m.ph = cr() * 40; scene.add(m.g); return m;
-  });
-  const hop = (ph: number, h = 0.22) => Math.abs(Math.sin(ph)) * h;
-
   let clock = DAY_SECONDS * 0.1; // start in the morning light
   let wt = 100;
 
@@ -163,21 +144,10 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     WU.uLight.value.copy(white).multiplyScalar(lerp(1, 0.32, n)); WU.fogColor.value.copy(scene.fog!.color); WU.fogDensity.value = (scene.fog as THREE.FogExp2).density;
     S.update(wt, n, camera);
 
-    for (const m of crowd) {
-      const w = m.walk, a = w.a0 + wt * w.sp;
-      m.g.position.set(Math.cos(a) * w.r, 0, Math.sin(a) * w.r);
-      m.g.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(w.sp), Math.cos(a) * Math.sign(w.sp));
-      poseMonster(m, wt, { hop: hop(wt * 5 + w.r, 0.2), emo: 'happy' });
-    }
-    for (const m of walkers) {
-      const w = m.path, len = Math.hypot(w[2] - w[0], w[3] - w[1]), d = (wt * m.sp + m.ph) % (len * 2), fwd = d < len, u = (fwd ? d : len * 2 - d) / len;
-      m.g.position.set(lerp(w[0], w[2], u), 0, lerp(w[1], w[3], u)); m.g.rotation.y = faceTo(w[0], w[1], w[2], w[3]) + (fwd ? 0 : Math.PI);
-      poseMonster(m, wt, { hop: hop(wt * 5.5 + m.ph, 0.16), emo: 'happy' });
-    }
   }
 
   return {
-    scene, camera, composer, ao, update,
+    scene, camera, composer, ao, update, S,
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },
     get timeOfDay() { return clock / DAY_SECONDS; },
   };

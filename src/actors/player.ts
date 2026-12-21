@@ -25,6 +25,15 @@ export class Player {
   facing = 0; // yaw, radians
   grounded = false;
   private airTime = 0;
+  /** water surface under the child, set each step by the game (null = dry) */
+  waterY: number | null = null;
+  /** how deep the child is standing in water, 0 when dry */
+  wade = 0;
+  /** set on the step the child lands: downward speed at impact */
+  landed = 0;
+  private push = new THREE.Vector3();
+  private squash = 0;
+  private stuck = 0;
   private jumpBuf = 0;
   private stride = 0;
 
@@ -43,6 +52,7 @@ export class Player {
     this.ctrl.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     this.ctrl.setMinSlopeSlideAngle((35 * Math.PI) / 180);
     this.ctrl.setApplyImpulsesToDynamicBodies(true);
+    (this.ctrl as any).setCharacterMass?.(45); // heavy enough to knock a bin over
   }
 
   get position() {
@@ -50,13 +60,19 @@ export class Player {
     return new THREE.Vector3(t.x, t.y - 0.75, t.z);
   }
 
+  /** A shove from bumping into something. */
+  knock(x: number, z: number) { this.push.x += x; this.push.z += z; this.squash = Math.max(this.squash, 0.6); }
+
   update(dt: number, a: Actions, camYaw: number) {
+    const feet = this.position.y;
+    this.wade = this.waterY == null ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
     // movement relative to the camera
     const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const wish = right.multiplyScalar(a.moveX).add(fwd.multiplyScalar(a.moveY));
     const amount = Math.min(1, wish.length());
-    const speed = (a.run ? RUN : WALK) * amount;
+    const slow = 1 - Math.min(0.55, this.wade * 0.7); // water drags at your legs
+    const speed = (a.run ? RUN : WALK) * amount * slow;
     if (amount > 0.01) wish.normalize();
     const target = wish.multiplyScalar(speed);
     const k = 1 - Math.exp(-ACCEL * dt);
@@ -67,21 +83,35 @@ export class Player {
     this.jumpBuf = a.jump ? JUMP_BUFFER : Math.max(0, this.jumpBuf - dt);
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     if (this.jumpBuf > 0 && this.airTime < COYOTE) {
-      this.vel.y = JUMP_V; this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
+      // in deep water the jump is a big scramble, so the child can always climb out
+      this.vel.y = this.wade > 0.4 ? 10 : JUMP_V; this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
     this.vel.y += GRAVITY * dt;
 
-    const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
+    // shoves decay quickly
+    this.push.multiplyScalar(Math.exp(-8 * dt));
+    const desired = { x: (this.vel.x + this.push.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z) * dt };
+    const fallSpeed = -this.vel.y;
+    const wasGrounded = this.grounded;
     this.ctrl.computeColliderMovement(this.collider, desired);
     const mv = this.ctrl.computedMovement();
     const t = this.body.translation();
     this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
     this.grounded = this.ctrl.computedGrounded();
+    this.landed = !wasGrounded && this.grounded && fallSpeed > 2 ? fallSpeed : 0;
+    if (this.landed) this.squash = Math.max(this.squash, Math.min(1, this.landed / 12));
     if (this.grounded && this.vel.y < 0) this.vel.y = -1;
     if (!this.grounded && mv.y > desired.y + 1e-4 && this.vel.y > 0) this.vel.y = 0; // bonked a ceiling
 
+    // pushing into a river bank while wading: hop up and out
+    if (this.wade > 0.4 && amount > 0.5 && this.grounded) {
+      const wanted2 = desired.x * desired.x + desired.z * desired.z;
+      const progress = wanted2 > 1e-8 ? (mv.x * desired.x + mv.z * desired.z) / wanted2 : 1;
+      this.stuck = progress < 0.6 ? this.stuck + dt : 0;
+      if (this.stuck > 0.15) { this.vel.y = (this.waterY ?? 0) < 0 ? 12.5 : 8; this.grounded = false; this.stuck = 0; } // river banks are tall
+    }
     // safety net: never fall out of the world
-    if (t.y < -30) { this.body.setNextKinematicTranslation({ x: 0, y: 3, z: 12 }); this.vel.set(0, 0, 0); }
+    if (t.y < -30) { this.body.setNextKinematicTranslation({ x: 0, y: 3, z: 16 }); this.vel.set(0, 0, 0); }
 
     // turn to face movement
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -97,6 +127,10 @@ export class Player {
   sync(dt: number) {
     this.t += dt;
     this.mesh.position.copy(this.position);
+    // squash on landing and bumps, springing back
+    this.squash = Math.max(0, this.squash - dt * 4);
+    const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;
+    this.mesh.scale.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
     this.mesh.rotation.y = this.facing;
     const hs = Math.hypot(this.vel.x, this.vel.z);
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));

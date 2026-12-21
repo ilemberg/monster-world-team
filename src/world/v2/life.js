@@ -119,7 +119,21 @@ export function buildLife(scene, S, R, C) {
   const fseed = Array.from({ length: NF }, (_, i) => [i < 16 ? (R() < 0.5 ? -1 : 1) * rr(5.5, 15) : rr(-9, 9), i < 16 ? rr(102, 118) : rr(8, 15), R() * 9, R() * 9, rr(0.7, 1.3)]);
 
   L.update = (wt, night, camera) => {
-    for (const c of L.cars) { const p = c.path.at(c.s0 + c.sp * wt); c.g.position.set(p[0], roadY(p[0], p[1]), p[1]); c.g.rotation.y = p[2]; }
+    // GAME: each car keeps its own distance along its route and brakes for the child
+    // (L.player) or for a stopped car ahead on the same route
+    const dtw = L.lastWt === undefined ? 0 : Math.max(0, Math.min(0.1, wt - L.lastWt)); L.lastWt = wt;
+    for (const c of L.cars) { if (c.s === undefined) { c.s = c.s0 + c.sp * wt; c.go = 1; } }
+    for (const c of L.cars) {
+      const ry = c.g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
+      let block = false;
+      const pl = L.player;
+      if (pl) { const dx = pl.x - c.g.position.x, dz = pl.z - c.g.position.z, along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); if (along > -1.5 && along < 9 && lat < 2.4 && pl.y < c.g.position.y + 2.5) block = true; }
+      if (!block) for (const o of L.cars) { if (o === c || o.path !== c.path) continue; const gap = o.s - c.s; if (gap > 0 && gap < 8.5 && o.go < 0.6) { block = true; break; } }
+      c.go += ((block ? 0 : 1) - c.go) * Math.min(1, dtw * (block ? 6 : 1.2));
+      c.s += c.sp * dtw * c.go;
+      const p = c.path.at(c.s); c.g.position.set(p[0], roadY(p[0], p[1]), p[1]); c.g.rotation.y = p[2];
+      c.g.rotation.x = -(c.goPrev !== undefined ? (c.go - c.goPrev) / Math.max(dtw, 1e-3) : 0) * 0.012; c.goPrev = c.go;
+    }
     L.hero.visible = L.heroS >= 0; if (L.heroS >= 0) { const p = L.heroAt(L.heroS); L.hero.position.set(p[0], p[1], p[2]); L.hero.rotation.y = p[3]; for (const c of L.cars) if (c.path === routes[0] && Math.abs(c.g.position.z) < 6 && c.g.position.x < 0 && Math.abs(c.g.position.x - p[0]) < 60) c.g.position.y = -50; }
     { const a = wt * 0.035 + 2.2; L.blimp.position.set(Math.cos(a) * 150 - 30, 96 + Math.sin(wt * 0.3) * 2, Math.sin(a) * 120 - 40); L.blimp.rotation.y = -a + PI; L.blimp.rotation.z = Math.sin(wt * 0.4) * 0.03; }
     let k = 0; const day = night < 0.7;
@@ -130,10 +144,10 @@ export function buildLife(scene, S, R, C) {
       setI(bBody, k, x, y, z, ry, pitch, 0, sc); setI(bWR, k, x, y, z, ry, pitch, flap, sc); setI(bWL, k, x, y, z, ry, pitch, -flap, sc, -1);
     }
     bBody.instanceMatrix.needsUpdate = bWL.instanceMatrix.needsUpdate = bWR.instanceMatrix.needsUpdate = true;
-    for (const p of L.puffs) { const c = (wt * 0.6 + p.ph) % 3, peck = c < 1 ? Math.abs(Math.sin(c * PI * 3)) : 0, hopT = c > 2.2 && c < 2.6 ? Math.sin((c - 2.2) / 0.4 * PI) : 0;
+    for (const p of L.puffs) { if (L.scare && L.scare(p, wt, dtw)) continue; const c = (wt * 0.6 + p.ph) % 3, peck = c < 1 ? Math.abs(Math.sin(c * PI * 3)) : 0, hopT = c > 2.2 && c < 2.6 ? Math.sin((c - 2.2) / 0.4 * PI) : 0;
       p.g.rotation.y = p.ry + Math.floor((wt * 0.6 + p.ph) / 3) * 1.3 + (c > 1.4 && c < 2 ? Math.sin(c * 9) * 0.4 : 0); p.hd.rotation.x = peck * 1.1; p.hd.position.y = 0.3 - peck * 0.1; p.g.position.y = p.y + hopT * 0.16; }
     for (const d of L.ducks) {
-      if (d.kind === 0) { const a = wt * 0.22 + d.ph; d.g.position.set(Math.cos(a) * 3.12, 0.74 + Math.sin(wt * 2.2 + d.ph) * 0.015, Math.sin(a) * 3.12); d.g.rotation.y = -a; d.g.rotation.z = Math.sin(wt * 1.8 + d.ph) * 0.06; }
+      if (d.kind === 0) { d.a = (d.a ?? wt * 0.22 + d.ph) + dtw * (L.basinBusy ? 0.9 : 0.22); const a = d.a; d.g.position.set(Math.cos(a) * 3.12, 0.74 + Math.sin(wt * 2.2 + d.ph) * 0.015, Math.sin(a) * 3.12); d.g.rotation.y = -a; d.g.rotation.z = Math.sin(wt * 1.8 + d.ph) * 0.06; }
       else { const up = d.kind === 1, s = up ? 300 - ((wt * 0.9) % 80) - d.ph * 1.5 : 271 + ((wt * 0.6 + 30) % 80) - d.ph * 1.5, p = rpath.at(s), off = (up ? -3 : 3.5) + Math.sin(d.ph * 2.3) * 0.5; d.g.position.set(p[0] + off, -1.27 + Math.sin(wt * 2 + d.ph) * 0.02, p[1]); d.g.rotation.y = p[2] + (up ? PI : 0); d.g.rotation.z = Math.sin(wt * 1.7 + d.ph) * 0.05; }
     }
     for (const f of L.fish) { const c = (wt * 0.33 + f.ph) % 2.4, u = c < 0.5 ? c / 0.5 : -1, p = rpath.at(f.s + (u > 0 ? u * 3.2 : 0)); f.g.visible = u >= 0; if (u >= 0) { f.g.position.set(p[0] + Math.sin(f.ph * 3) * 3, -1.4 + 2.6 * 4 * u * (1 - u), p[1]); f.g.rotation.set(-(1 - 2 * u) * 1.2, p[2], 0, 'YXZ'); } }
