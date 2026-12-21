@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WILD } from '../terrain';
+import { AIRPORT } from '../airport';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube, instanced } from './core.js';
 import { canvas, tex, rep, T } from './tex.js';
 import { waterMat, fallMat, WU } from './water.js';
@@ -82,7 +83,7 @@ export function buildWorld(scene) {
   const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 });
   // flat land everywhere except the wild lands west of the city (terrain.ts builds those)
   for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
-  const wildNear = (x, z, r) => x - r < WILD.x1 && x + r > WILD.x0 && z + r > WILD.z0 && z - r < WILD.z1;
+  const wildNear = (x, z, r) => (x - r < WILD.x1 && x + r > WILD.x0 && z + r > WILD.z0 && z - r < WILD.z1) || (x - r < AIRPORT.x1 && x + r > AIRPORT.x0 && z + r > AIRPORT.z0 && z - r < AIRPORT.z1);
   const asphaltM = mat(0xffffff, { map: T.asphalt, roughness: 0.92 }); S.wetMats.push([asphaltM, 0.92]);
   const g2 = mesh(landGeo(-226, 226, -228, 228, ROAD_Y - 0.01, 4), asphaltM, scene); g2.castShadow = false;
   const stoneM = mat(0xd9d4cc, { map: rep(T.stone, 1, 1), bumpMap: T.stoneBump, bumpScale: 1, roughness: 0.85, side: THREE.DoubleSide });
