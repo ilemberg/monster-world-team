@@ -36,6 +36,12 @@ export class Player {
   private stuck = 0;
   private jumpBuf = 0;
   private stride = 0;
+  /** sitting on something: where, and which way the child faces */
+  seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
+  /** carrying something in both hands */
+  holding = false;
+  /** where to put the child back if they ever fall out of the world */
+  home = new THREE.Vector3(0, 3, 16);
 
   constructor(private RAPIER: R, private world: InstanceType<R['World']>, scene: THREE.Scene, start: THREE.Vector3) {
     this.kid = makeKid({ shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 });
@@ -60,10 +66,32 @@ export class Player {
     return new THREE.Vector3(t.x, t.y - 0.75, t.z);
   }
 
+  /** Move the child somewhere at once (through a door, out of a car). */
+  teleport(x: number, y: number, z: number, facing?: number) {
+    this.body.setTranslation({ x, y: y + 0.75, z }, true);
+    this.body.setNextKinematicTranslation({ x, y: y + 0.75, z });
+    this.vel.set(0, 0, 0); this.push.set(0, 0, 0);
+    if (facing !== undefined) this.facing = facing;
+  }
+
+  /** Solid or not (the child is not solid while sitting in a car). */
+  setSolid(on: boolean) { this.collider.setEnabled(on); }
+
+  /** Launch upward, as off a bed or a trampoline. */
+  bounce(v: number) { this.vel.y = v; this.grounded = false; this.squash = Math.max(this.squash, 0.9); this.airTime = COYOTE; }
+
   /** A shove from bumping into something. */
   knock(x: number, z: number) { this.push.x += x; this.push.z += z; this.squash = Math.max(this.squash, 0.6); }
 
   update(dt: number, a: Actions, camYaw: number) {
+    if (this.seat) {
+      // sitting still; spinning chairs turn slowly
+      const st = this.seat;
+      if (st.spin) st.facing += st.spin * dt;
+      this.body.setNextKinematicTranslation({ x: st.x, y: st.y + 0.75, z: st.z });
+      this.vel.set(0, 0, 0); this.facing = st.facing; this.grounded = true; this.landed = 0;
+      return;
+    }
     const feet = this.position.y;
     this.wade = this.waterY == null ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
     // movement relative to the camera
@@ -111,7 +139,7 @@ export class Player {
       if (this.stuck > 0.15) { this.vel.y = (this.waterY ?? 0) < 0 ? 12.5 : 8; this.grounded = false; this.stuck = 0; } // river banks are tall
     }
     // safety net: never fall out of the world
-    if (t.y < -30) { this.body.setNextKinematicTranslation({ x: 0, y: 3, z: 16 }); this.vel.set(0, 0, 0); }
+    if (t.y < -30) { this.body.setNextKinematicTranslation({ x: this.home.x, y: this.home.y, z: this.home.z }); this.vel.set(0, 0, 0); }
 
     // turn to face movement
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -137,6 +165,25 @@ export class Player {
     const walk = Math.min(1, hs / 3) * (1 - run);
     this.stride += dt * hs * (run > 0.5 ? 1.55 : 2.3);
     const hop = this.grounded ? 0 : Math.min(0.2, 0.05 + Math.abs(this.vel.y) * 0.02);
-    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: hs > 0.5 ? 'happy' : 'neutral' });
+    if (this.seat) {
+      poseKid(this.kid, this.t, { emo: 'happy' });
+      // sit: thighs forward, shins down, hips on the seat
+      const knee = this.seat.legsOut ? 0.25 : 1.45; // in a car the legs stretch out under the dashboard
+      for (let i = 0; i < 2; i++) { this.kid.legs[i].rotation.x = -1.45; this.kid.knees[i].rotation.x = knee; }
+      this.kid.inner.position.y = 0;
+      this.mesh.position.y = this.seat.y - 0.82;
+      return;
+    }
+    poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop, emo: hs > 0.5 || this.holding ? 'happy' : 'neutral' });
+    if (this.holding) {
+      // both arms forward and up, carrying
+      for (let i = 0; i < 2; i++) { this.kid.arms[i].rotation.x = -1.25; this.kid.arms[i].rotation.z = (i ? 1 : -1) * 0.12; this.kid.elbows[i].rotation.x = -0.5; }
+    }
+  }
+
+  /** Where a carried thing sits: in front of the chest. */
+  handPoint(out: THREE.Vector3) {
+    const p = this.position;
+    return out.set(p.x + Math.sin(this.facing) * 0.55, p.y + 1.25, p.z + Math.cos(this.facing) * 0.55);
   }
 }

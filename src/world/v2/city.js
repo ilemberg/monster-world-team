@@ -118,6 +118,10 @@ export function buildCity(scene, S, R) {
   const tankM = mat(0x8a6f55, { map: T.wood, roughness: 0.9 }), unitM = mat(0xb9bcc6, { roughness: 0.6, metalness: 0.3 }), mastM = mat(0x777b88, { metalness: 0.5 }), tankTop = mat(0x5d4a3a, { roughness: 0.9 });
   const AWN = [0xff5d73, 0x2ec4b6, 0xffb347, 0x7a5cff, 0x3d8bff].map(c => mat(c, { roughness: 0.8 })), TENT = [0x8b6cff, 0x2ec4b6, 0xff7eb6, 0xff9422].map(c => pmat(c, { roughness: 0.4, clearcoat: 0.6 }));
   S.statics = [];
+  S.buildings = [];
+  const DOORM = [0xff5d73, 0x2ec4b6, 0xffb347, 0x7a5cff, 0x3d8bff, 0x58c86a].map(c => pmat(c, { roughness: 0.45, clearcoat: 0.5 }));
+  const knobM = pmat(0xffd23f, { metalness: 0.8, roughness: 0.25 }), doorGlass = mat(0x9fd4ff, { roughness: 0.15, metalness: 0.3, emissive: 0xffd98a, emissiveIntensity: 0 });
+  night(doorGlass, 1.4);
   function building(x0, z0, x1, z1, h, o = {}) {
     const w = x1 - x0, d = z1 - z0, g = new THREE.Group(); g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); city.add(g); S.statics.push(g);
     const style = o.style || pick(['deco', 'deco', 'brick', 'eye', 'stucco', 'glass']), color = o.color ?? pick(WALLS), tile = facadeTile(style, color), bay = BAY[style], fh = style === 'glass' ? 3.2 : 3.5;
@@ -155,15 +159,29 @@ export function buildCity(scene, S, R) {
       if (ft === 'tentacle') { const tm = pick(TENT), k = sz * 0.1; mesh(taperTube([[0, 0, 0], [1 * k, 14 * k / 2, 2 * k], [-2 * k, 22 * k / 2, 3 * k], [-4 * k, 26 * k / 2, 0], [-3 * k, 30 * k / 2, -3 * k], [0, 29 * k / 2, -4 * k]], 1.3 * k, 0.15 * k, 30, 10), tm, g, w * 0.2, H, d * 0.1); }
     }
     // street-level detail on the faces that people see
-    const bb = o.bb || [x0, z0, x1, z1], onEdge = f => (f === 0 ? x1 >= bb[2] - 0.1 : f === 1 ? x0 <= bb[0] + 0.1 : f === 2 ? z1 >= bb[3] - 0.1 : z0 <= bb[1] + 0.1);
+    const doorSigns = {}, bb = o.bb || [x0, z0, x1, z1], onEdge = f => (f === 0 ? x1 >= bb[2] - 0.1 : f === 1 ? x0 <= bb[0] + 0.1 : f === 2 ? z1 >= bb[3] - 0.1 : z0 <= bb[1] + 0.1);
     for (const f of (o.detail || [])) {
       if (!onEdge(f)) continue;
       const len = faceLen(f);
+      doorSigns[f] = SIGNS[signN % SIGNS.length];
       const sg = sign(SIGNS[signN % SIGNS.length], Math.min(len * 0.62, 9), 1.25); onFace(f, 0, gf + 0.15, 0.22, sg);
       const aw = mesh(box(len * 0.8, 0.18, 2.0), pick(AWN), null); onFace(f, 0, gf - 1.0, 1.0, aw); aw.rotation.x = 0.22;
       for (let k = 0; k < 7; k++) { const t = mesh(G.cone, toothM, null); t.scale.set(0.24, 0.6, 0.24); onFace(f, (k - 3) / 7 * 0.8, gf - 1.45, 1.9, t); t.rotation.x = PI; }
       if (style === 'deco' || style === 'stucco') for (let k = 1; k <= Math.min(floors - 1, 7); k++) { const b = mesh(box(len * 0.86, 0.22, 1.3), trim, null); onFace(f, 0, gf + k * fh + 0.1, 0.6, b); const rl = mesh(box(len * 0.86, 0.08, 0.08), dark, null); onFace(f, 0, gf + k * fh + 1.1, 1.2, rl); for (const u of [-0.43, -0.215, 0, 0.215, 0.43]) { const ps = mesh(box(0.08, 1.0, 0.08), dark, null); onFace(f, u, gf + k * fh + 0.6, 1.2, ps); } }
       if (H > 14 && R() < 0.8) { const vs = sign(SIGNS[signN % SIGNS.length], 1.5, Math.min(8, H - gf - 2), true); onFace(f, 0.5, gf + 1.2 + Math.min(8, H - gf - 2) / 2, 0.85, vs); vs.rotation.y += PI / 2; const bk = vs.clone(); bk.rotation.y += PI; g.add(bk); }
+    }
+    // GAME: one street door per building, so the child can walk in
+    if (!o.noDoor) {
+      const edge = [0, 1, 2, 3].filter(onEdge), df = (o.detail || []).find(f => edge.includes(f)) ?? [2, 3, 0, 1].find(f => edge.includes(f)) ?? 2;
+      const nb = S.buildings.length, signed = (o.detail || []).includes(df) && onEdge(df);
+      const name = signed ? doorSigns[df] : 'MONSTER FLATS';
+      const fr = mesh(box(2.1, 3.0, 0.2), dark, null); onFace(df, 0, 1.5, -0.25 + 0.1, fr);
+      const dm = DOORM[nb % DOORM.length], dp = mesh(rbox(1.6, 2.7, 0.14, 0.06), dm, null); onFace(df, 0, 1.38, -0.25 + 0.17, dp);
+      const kn = mesh(G.sph, knobM, null); kn.scale.setScalar(0.08); onFace(df, 0.5 / faceLen(df) * 1.0, 1.25, -0.25 + 0.27, kn);
+      const ph = mesh(new THREE.CircleGeometry(0.3, 20), doorGlass, null); onFace(df, 0, 2.15, -0.25 + 0.245, ph);
+      const step = mesh(box(2.4, 0.12, 0.8), trim, null); onFace(df, 0, 0.06, 0.15, step);
+      const [fx, fz, ry] = FACE[df], half = fx ? w / 2 : d / 2;
+      S.buildings.push({ x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
     }
     if (o.billboard) { const bb = sign(SIGNS[signN % SIGNS.length], Math.min(w * 0.8, 12), 4); bb.position.set(0, H + 4.2, 0); bb.rotation.y = o.billboard; g.add(bb); const fr = mesh(box(Math.min(w * 0.8, 12) + 0.5, 4.5, 0.3), dark, g, 0, H + 4.2, 0); fr.rotation.y = o.billboard; fr.position.x -= Math.sin(o.billboard) * 0.2; fr.position.z -= Math.cos(o.billboard) * 0.2; for (const s of [-1, 1]) mesh(box(0.25, 2.4, 0.25), dark, g, Math.cos(o.billboard) * s * 3, H + 1.4, -Math.sin(o.billboard) * s * 3); }
     return { g, H };
@@ -171,8 +189,8 @@ export function buildCity(scene, S, R) {
   function tower(x0, z0, x1, z1, h, o = {}) {
     const style = o.style || pick(['glass', 'glass', 'deco', 'eye']), color = o.color ?? pick(WALLS);
     const a = building(x0, z0, x1, z1, h * 0.5, { style, color, feats: [], detail: o.detail });
-    const i1 = (x1 - x0) * 0.13, b = building(x0 + i1, z0 + i1, x1 - i1, z1 - i1, h * 0.82, { style, color, feats: [] });
-    const i2 = (x1 - x0) * 0.26; building(x0 + i2, z0 + i2, x1 - i2, z1 - i2, h, { style, color, feats: o.feats || [pick(['horns', 'eye', 'horns', 'tentacle'])], face: o.face });
+    const i1 = (x1 - x0) * 0.13, b = building(x0 + i1, z0 + i1, x1 - i1, z1 - i1, h * 0.82, { style, color, feats: [], noDoor: true });
+    const i2 = (x1 - x0) * 0.26; building(x0 + i2, z0 + i2, x1 - i2, z1 - i2, h, { style, color, feats: o.feats || [pick(['horns', 'eye', 'horns', 'tentacle'])], face: o.face, noDoor: true });
   }
   S.blinkers = [];
 

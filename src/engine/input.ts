@@ -9,6 +9,8 @@ export interface Actions {
   action: boolean; // pressed this frame
   help: boolean; // pressed this frame
   pause: boolean; // pressed this frame
+  /** car buttons 1-4 (keys 1-4, d-pad, or a click on the panel); 0 when none */
+  tool: number;
 }
 
 // Default button indices for a standard-mapped pad. PS3-style pads often differ,
@@ -21,6 +23,9 @@ export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
   private prevPad: boolean[] = [];
+  private queued = 0;
+  /** what the child last touched, so prompts can show the right button */
+  usingPad = false;
   padMap: PadMap;
 
   constructor() {
@@ -40,6 +45,9 @@ export class Input {
     localStorage.setItem(PAD_KEY, JSON.stringify(m));
   }
 
+  /** A click on an on-screen button counts as that button. */
+  press(tool: number) { this.queued = tool; }
+
   private k(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
   private p(...codes: string[]) { return codes.some((c) => this.pressed.has(c)); }
 
@@ -52,7 +60,9 @@ export class Input {
     let action = this.p('KeyE', 'Enter');
     let help = this.p('KeyH');
     let pause = this.p('Escape');
-    this.pressed.clear();
+    let tool = this.p('Digit1', 'Numpad1') ? 1 : this.p('Digit2', 'Numpad2') ? 2 : this.p('Digit3', 'Numpad3') ? 3 : this.p('Digit4', 'Numpad4') ? 4 : this.queued;
+    if (this.pressed.size) this.usingPad = false;
+    this.pressed.clear(); this.queued = 0;
 
     const pad = navigator.getGamepads?.().find((g) => g && g.connected);
     if (pad) {
@@ -65,10 +75,13 @@ export class Input {
       action ||= edge(this.padMap.action);
       help ||= edge(this.padMap.help);
       pause ||= edge(this.padMap.pause);
+      // d-pad: up, down, left, right on a standard-mapped pad
+      if (!tool) tool = edge(12) ? 1 : edge(13) ? 2 : edge(14) ? 3 : edge(15) ? 4 : 0;
+      if (sx || sy || pad.buttons.some((b) => b.pressed)) this.usingPad = true;
       this.prevPad = pad.buttons.map((b) => b.pressed);
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, tool };
   }
 }

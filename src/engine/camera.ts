@@ -17,7 +17,15 @@ export class FollowCam {
     this.look.copy(start);
   }
 
-  update(dt: number, target: THREE.Vector3, facing: number, speed: number) {
+  /** Jump straight to a spot behind the target (after a door or getting out of a car). */
+  snap(target: THREE.Vector3, yaw: number) {
+    this.yaw = yaw; this.dist = 7;
+    this.pos.set(target.x + Math.sin(yaw) * 6.5, target.y + 3.8, target.z + Math.cos(yaw) * 6.5);
+    this.look.copy(target).add(new THREE.Vector3(0, 1.4, 0));
+    this.camera.position.copy(this.pos); this.camera.lookAt(this.look);
+  }
+
+  update(dt: number, target: THREE.Vector3, facing: number, speed: number, far = 0) {
     // swing behind the player only while moving, faster when running
     if (speed > 0.5) {
       let d = facing + Math.PI - this.yaw;
@@ -28,10 +36,10 @@ export class FollowCam {
       const rate = Math.abs(d) > 2.6 ? 0 : 1.6 * Math.min(1, speed / 6) * along * along;
       this.yaw += d * (1 - Math.exp(-rate * dt));
     }
-    const wantDist = 6.5 + Math.min(2, speed * 0.2);
+    const wantDist = 6.5 + Math.min(2, speed * 0.2) + far;
     const head = target.clone().add(new THREE.Vector3(0, 1.4, 0));
     const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    const dir = back.clone().multiplyScalar(wantDist).add(new THREE.Vector3(0, 2.4, 0));
+    const dir = back.clone().multiplyScalar(wantDist).add(new THREE.Vector3(0, 2.4 + far * 0.35, 0));
     const len = dir.length();
     dir.normalize();
 

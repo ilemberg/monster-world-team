@@ -48,7 +48,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
 
   const tmp = new THREE.Vector3();
   let t = 0;
-  function update(dt: number, player: THREE.Vector3, playerVel: THREE.Vector3, onBump: (w: Walker, strength: number) => void) {
+  function update(dt: number, player: THREE.Vector3, playerVel: THREE.Vector3, onBump: (w: Walker, strength: number) => void, reach = 0) {
     t += dt;
     for (const w of all) {
       // where it wants to go next
@@ -68,7 +68,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
       // stop when the child is in the way, a little ahead
       const dx = player.x - w.pos.x, dz = player.z - w.pos.z, dist = Math.hypot(dx, dz);
       const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw);
-      const blocked = dist < w.r + 1.6 && ahead > -0.2 && Math.abs(player.y - w.pos.y) < 1.5;
+      const blocked = dist < w.r + 1.6 + reach * 1.5 && ahead > -0.2 - reach && Math.abs(player.y - w.pos.y) < 1.5;
       w.go += ((blocked ? 0 : 1) - w.go) * Math.min(1, dt * (blocked ? 10 : 2));
       if (w.kind === 'ring') {
         const g = w.ring!; g.a += (g.dir * g.sp * dt * w.go) / g.r;
@@ -79,7 +79,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
         const u = L.s / len; w.pos.set(lerp(L.x0, L.x1, u), 0, lerp(L.z0, L.z1, u));
       }
       // bump: the child touched it
-      const touch = dist < w.r + 0.42 && Math.abs(player.y - w.pos.y) < 1.6;
+      const touch = dist < w.r + 0.42 + reach && Math.abs(player.y - w.pos.y) < 1.6;
       if (touch && w.bump <= 0) {
         const strength = Math.min(1, 0.35 + Math.hypot(playerVel.x, playerVel.z) / 8);
         w.bump = 1.1; w.hop = 0.18 * strength + 0.06;
@@ -106,5 +106,9 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World) {
     }
     void tmp;
   }
-  return { update, all };
+  /** Something startling nearby (a honk): everyone close jumps and looks. */
+  function startle(at: THREE.Vector3, r: number) {
+    for (const w of all) if (w.bump <= 0 && Math.hypot(w.pos.x - at.x, w.pos.z - at.z) < r) { w.bump = 1.1; w.hop = 0.3; }
+  }
+  return { update, all, startle };
 }

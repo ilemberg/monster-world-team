@@ -47,7 +47,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   renderer.getDrawingBufferSize(size);
   const rt = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType });
   const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
   const ao = new GTAOPass(scene, camera, size.x, size.y);
   ao.blendIntensity = 0.9;
   ao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
@@ -147,7 +148,9 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   }
 
   return {
-    scene, camera, composer, ao, update, S,
+    scene, camera, composer, ao, update, S, renderPass,
+    /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
+    show(other: THREE.Scene | null) { renderPass.scene = other ?? scene; ao.scene = other ?? scene; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },
     get timeOfDay() { return clock / DAY_SECONDS; },
   };

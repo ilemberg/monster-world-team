@@ -1,5 +1,5 @@
 // How the city reacts to the child: water you can wade in, birds that flutter off,
-// cars that brake and that you bump into, palms that sway.
+// palms that sway. (Cars live in cars.ts.)
 import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { RIVER, RIVER_W, riverDist, ribbon } from './v2/geo.js';
@@ -28,14 +28,7 @@ export function buildInteract(scene: THREE.Scene, S: any, RAPIER: R, world: Worl
     world.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx)!);
   }
 
-  // cars: solid boxes that follow the drawn cars
   const L = S.life;
-  const cars = L.cars.map((c: any) => {
-    c.g.rotation.order = 'YXZ';
-    const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-    world.createCollider(RAPIER.ColliderDesc.cuboid(1.0, 0.75, 2.25), body);
-    return { c, body };
-  });
 
   // birds on the plaza flutter up when the child comes close, then come back
   const home = new Map<any, { x: number; y: number; z: number }>();
@@ -45,7 +38,8 @@ export function buildInteract(scene: THREE.Scene, S: any, RAPIER: R, world: Worl
     const h = home.get(p)!;
     const d = Math.hypot(player.x - h.x, player.z - h.z), near = d < (playerSpeed > 5 ? 4.5 : 2.6) && Math.abs(player.y - h.y) < 2;
     p.away = p.away ?? 0;
-    if (near && p.away === 0) { p.away = 0.001; p.ang = Math.atan2(h.x - player.x, h.z - player.z); }
+    if ((near || p.startle) && p.away === 0) { p.away = 0.001; p.ang = Math.atan2(h.x - player.x, h.z - player.z); }
+    p.startle = false;
     if (p.away > 0) {
       p.away += dt;
       // flutter up and circle while the child is close; land again when they've moved on
@@ -93,11 +87,11 @@ export function buildInteract(scene: THREE.Scene, S: any, RAPIER: R, world: Worl
     t += dt; sway.value = t;
     player = p; playerSpeed = speed;
     L.player = p; L.basinBusy = inBasin;
-    for (const { c, body } of cars) {
-      const g = c.g, ry = g.rotation.y;
-      body.setNextKinematicTranslation({ x: g.position.x, y: g.position.y + 0.85, z: g.position.z });
-      body.setNextKinematicRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) });
-    }
   }
-  return { update };
+
+  /** A honk: every plaza bird within reach flutters up. */
+  function startle(at: THREE.Vector3, r: number) {
+    for (const p of L.puffs) if (Math.hypot(p.g.position.x - at.x, p.g.position.z - at.z) < r) p.startle = true;
+  }
+  return { update, startle };
 }
