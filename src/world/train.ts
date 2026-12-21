@@ -4,7 +4,8 @@
 // to the platform. Monsters ride along in the seats. Later the line will reach new parts
 // of the world.
 import * as THREE from 'three';
-import { thin } from '../engine/thin';
+import { fuse } from './fuse';
+import { thin, SOFT } from '../engine/thin';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
@@ -58,6 +59,10 @@ export class Train {
   /** Take the first car's roof off so the camera can look in from above (while the child walks about inside). */
   openRoof(on: boolean) { for (const o of this.roofs[0]) o.visible = !on; }
   private len = 0;
+  /** the posts that hold up the line; a car squeezes past them (k = seconds since) */
+  private pillars: { m: THREE.Mesh; k: number }[] = [];
+  /** A car drives through here: any pillar in the way goes thin like rubber for a moment. */
+  push(p: THREE.Vector3) { for (const q of this.pillars) if ((q.m.position.x - p.x) ** 2 + (q.m.position.z - p.z) ** 2 < 6.5) q.k = Math.min(q.k, 0.08); }
   private samples: { p: THREE.Vector3; h: number }[] = [];
   private step = 0.5;
   /** where the front of the train is along the loop (metres) */
@@ -169,11 +174,11 @@ export class Train {
       }
       const gy = heightAt(bx, bz) - 0.5, top = p.y - 0.9, ph = top - gy;
       if (ph < 1) continue;
-      const col = new THREE.Mesh(colG, beamM); col.scale.y = ph; col.position.set(bx, gy + ph / 2, bz); col.castShadow = true; this.group.add(col);
+      const col = new THREE.Mesh(colG, beamM); col.scale.y = ph; col.position.set(bx, gy + ph / 2, bz); col.castShadow = true; this.group.add(col); this.pillars.push({ m: col, k: 9 });
       const cap = new THREE.Mesh(capG, trimM); cap.position.set(p.x, p.y - 1.05, p.z); cap.rotation.y = h; this.group.add(cap);
       const off = Math.hypot(bx - p.x, bz - p.z);
       if (off > 0.3) { const arm = new THREE.Mesh(armG, beamM); arm.scale.x = off + 1; arm.position.set((bx + p.x) / 2, p.y - 1.05, (bz + p.z) / 2); arm.rotation.y = -Math.atan2(bz - p.z, bx - p.x); arm.castShadow = true; this.group.add(arm); }
-      thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(ph / 2, 0.5).setTranslation(bx, gy + ph / 2, bz)).handle);
+      thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(ph / 2, 0.5).setTranslation(bx, gy + ph / 2, bz).setCollisionGroups(SOFT)).handle);
     }
   }
 
@@ -217,12 +222,13 @@ export class Train {
     const cabin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.12, 28), edgeM); cabin.position.set(0, 0.08, lz); g.add(cabin);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshBasicMaterial({ map: label(name), side: THREE.DoubleSide }));
     ground.position.set(0, 3.4, lz + 1.05); g.add(ground);
+    fuse(g, [cabin]);
     g.updateMatrixWorld(true);
     const lift = new THREE.Vector3(0, 0, lz).applyMatrix4(g.matrixWorld); lift.y = gy;
     // the lift's glass is solid from outside (its door faces away from the track)
     const back = new THREE.Vector3(0, 0, lz - 0.9).applyMatrix4(g.matrixWorld);
-    world.createCollider(RAPIER.ColliderDesc.cylinder(1.3, 0.3).setTranslation(back.x, gy + 1.3, back.z));
-    for (const x of [-4, 4]) { const q = new THREE.Vector3(x, 0, pz + 0.6).applyMatrix4(g.matrixWorld); world.createCollider(RAPIER.ColliderDesc.cylinder(top / 2, 0.3).setTranslation(q.x, gy + top / 2, q.z)); }
+    world.createCollider(RAPIER.ColliderDesc.cylinder(1.3, 0.3).setTranslation(back.x, gy + 1.3, back.z).setCollisionGroups(SOFT));
+    for (const x of [-4, 4]) { const q = new THREE.Vector3(x, 0, pz + 0.6).applyMatrix4(g.matrixWorld); world.createCollider(RAPIER.ColliderDesc.cylinder(top / 2, 0.3).setTranslation(q.x, gy + top / 2, q.z).setCollisionGroups(SOFT)); }
     // you can walk about on the platform: a floor, glass walls round it, an invisible fence on the track side
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, g.rotation.y, 0));
     const solid = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => {
@@ -308,6 +314,7 @@ export class Train {
       panels.push({ m: d, dir, side: sd });
     }
     this.doorPanels.push(panels);
+    fuse(g, [...roofParts, ...panels.map((q) => q.m)]);
     return g;
   }
 
@@ -368,11 +375,14 @@ export class Train {
     this.called = st;
     this.next = this.stations.indexOf(st);
     if (this.at && !this.hold) this.dwell = Math.min(this.dwell, 1.2); // close the doors and go
+    // far away? it comes round the last bend at once, so it is here in a few seconds
+    if (this.wrap(st.s - this.s) > 130) { this.at = null; this.doors = 0; this.s = this.wrap(st.s - 120); this.speed = 34; this.place(); }
   }
 
   /** Each frame: drive the train along the loop, stop at stations, open the doors, pose the riders. */
   update(dt: number) {
     this.t += dt;
+    for (const q of this.pillars) if (q.k < 1.5) { q.k += dt; const w = q.k >= 1.5 ? 1 : 1 - 0.85 * Math.min(1, q.k * 9) * Math.exp(-q.k * 2.5) * (0.6 + 0.4 * Math.cos(q.k * 12)); q.m.scale.x = q.m.scale.z = w; }
     if (this.at) {
       this.dwell -= dt;
       const closing = this.dwell <= 1.2 && !this.hold;
@@ -382,7 +392,7 @@ export class Train {
     } else {
       const st = this.stations[this.next];
       const d = this.wrap(st.s - this.s);
-      const rush = this.called === st, acc = rush ? ACC * 2.5 : ACC;
+      const rush = this.called === st, acc = rush ? ACC * 3 : ACC;
       const vmax = rush ? 45 : this.at_(this.s).p.x < -236 ? VWILD : VMAX;
       const want = Math.min(vmax, Math.sqrt(2 * acc * Math.max(0, d)) + 0.4);
       this.speed = Math.min(want, this.speed + acc * dt);

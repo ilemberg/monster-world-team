@@ -21,7 +21,7 @@ import type { Particles } from '../fx/particles';
 import type { FollowCam } from '../engine/camera';
 import { heightAt, trailAt, trailNear, TRAIL_END } from './terrain';
 import { say, monsterVoice, stopVoice } from '../audio/voice';
-import { thin } from '../engine/thin';
+import { thin, noClimb } from '../engine/thin';
 
 type World = InstanceType<R['World']>;
 export interface MissionState { phase: number; crew: number; gates: number; cave: boolean }
@@ -148,8 +148,8 @@ export class Mission {
       const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.07, 8, 16, Math.PI), lockM); shackle.position.set(5, 2.1, 0.2); door.add(shackle);
       g.add(door); this.group.add(g);
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(p.x, y + 1.6, p.z).setRotation({ x: 0, y: Math.sin(p.dir / 2), z: 0, w: Math.cos(p.dir / 2) }));
-      const col = world.createCollider(RAPIER.ColliderDesc.cuboid(5.4, 1.8, 0.3), body);
-      for (const side of [-1, 1]) world.createCollider(RAPIER.ColliderDesc.cuboid(4.5, 2.2, 1.4).setTranslation(side * 9.5, 0.4, 0), body);
+      const col = world.createCollider(RAPIER.ColliderDesc.cuboid(5.4, 1.8, 0.3), body); noClimb.add(col.handle);
+      for (const side of [-1, 1]) noClimb.add(world.createCollider(RAPIER.ColliderDesc.cuboid(4.5, 2.2, 1.4).setTranslation(side * 9.5, 0.4, 0), body).handle);
       const gate: Gate = { g, door, open: 0, opening: false, col, s, u: { p: new THREE.Vector3(p.x, y + 3.2, p.z), reach: 4.5, verb: () => 'Unlock the gate', use: () => { void this.gateQuiz(gate); } } };
       this.gates.push(gate);
     });

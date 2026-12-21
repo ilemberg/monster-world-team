@@ -105,7 +105,9 @@ export function buildWorld(scene) {
   for (let k = -5; k <= 5; k++) for (const vert of [0, 1]) {
     let run = []; const w = hw(k) * 2 + 6.6;
     const flush = () => { if (run.length > 3) { const yf = (x, z) => roadY(x, z) + 0.03; const d = mesh(ribbon(run, w, { y: yf, uv: 8, h: 0.75 }), deckM, scene);
-      for (const s of [-1, 1]) { mesh(ribbon(run, 0.3, { y: (x, z) => roadY(x, z) + 1.15, h: 0.25, off: s * (w / 2 - 0.2) }), railM, scene); mesh(ribbon(run, 0.5, { y: (x, z) => roadY(x, z) + 0.35, h: 0.4, off: s * (w / 2 - 0.2) }), stoneM, scene); } } run = []; };
+      // GAME: rails only where the street is really over the water, and never across another street
+      for (const s of [-1, 1]) { const e = s * (w / 2 - 0.2); let bit = []; const put = () => { if (bit.length > 1) { mesh(ribbon(bit, 0.3, { y: (x, z) => roadY(x, z) + 1.15, h: 0.25, off: e }), railM, scene); mesh(ribbon(bit, 0.5, { y: (x, z) => roadY(x, z) + 0.35, h: 0.4, off: e }), stoneM, scene); } bit = []; };
+        for (const [x, z] of run) { const ex = vert ? x - e : x, ez = vert ? z : z + e, q = vert ? z : x, k2 = Math.round(q / 44); if (riverDist(ex, ez) < RIVER_W / 2 + 4 && (Math.abs(k2) > 5 || Math.abs(q - k2 * 44) > hw(k2) + 3.6)) bit.push([x, z]); else put(); } put(); } } run = []; };
     for (let s = -224; s <= 224; s += 2) { const x = vert ? k * 44 : s, z = vert ? s : k * 44; if (riverDist(x, z) < 30) run.push([x, z]); else flush(); }
     flush();
   }
@@ -247,7 +249,7 @@ export function buildWorld(scene) {
     S.bigEyes.forEach(({ e, ph }, i) => { const bl = ((wt * 0.31 + ph) % 1) < 0.035 ? 1 : 0.12; e.look.rotation.set(Math.sin(wt * 0.4 + ph) * 0.18 + 0.18, Math.sin(wt * 0.27 + ph * 2) * 0.5, 0); e.lidU.rotation.x = lerp(-1.18, 0.5, bl); e.lidL.rotation.x = lerp(-1.18, 0.5, bl * 0.6); });
     S.life.update(wt, night, camera);
   };
-  S.setWet = w => { for (const [m, dry] of S.wetMats) m.roughness = lerp(dry, 0.16, w); };
+  S.setWet = w => { for (const [m, dry] of S.wetMats) m.roughness = lerp(dry, Math.min(dry, 0.36), w); };
   return S;
 }
 function mergeSimple(list) {

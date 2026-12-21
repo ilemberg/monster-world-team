@@ -1,11 +1,15 @@
 // Rain showers that come and go (R starts or stops one). While it rains the sky dims,
 // streets get shiny, puddles fill up with rings of ripples, and the street monsters walk
 // about under umbrellas. Stepping in a puddle splashes; jumping into one makes a big
-// splash that soaks the monsters nearby. A rainbow comes out after a shower. Every other
-// shower is a thunderstorm. In the mountains it snows instead.
+// splash that soaks the monsters nearby. A rainbow comes out after a shower. Showers take
+// turns: rain, snow, thunderstorm. Rain soaks the ground and snow piles up on it, both make it
+// slippery, and the sun dries and melts them away (groundFx.ts draws it). In the mountains it
+// always snows, in the desert never.
 import * as THREE from 'three';
 import type { Walker } from '../actors/crowd';
 import { Kit } from './kit';
+import { sky, isDry } from './groundFx';
+import { snowAt, inWild } from './terrain';
 
 const UMB = [0xff5d9e, 0xffc928, 0x3d8bff, 0x7bdc6a, 0xb388ff, 0xff8a3c];
 
@@ -21,8 +25,14 @@ export class Weather {
   private ringS: { p: THREE.Vector3; t: number; r: number }[] = [];
   private umbrellas = new Map<Walker, THREE.Group>();
   private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)); private v = new THREE.Vector3(); private s = new THREE.Vector3();
-  /** is this shower a thunderstorm? */
-  storm = true;
+  /** is this shower a thunderstorm? or snow, all over the city? */
+  storm = false;
+  snowy = false;
+  private turn = 2;
+  /** how soaked the ground is, and how much snow lies on it (0..1); they fade in the sun */
+  get wet() { return sky.wet.value; }
+  get snow() { return sky.snow.value; }
+  private piles!: THREE.InstancedMesh; private pileAt = ''; private pileS: THREE.Vector4[] = [];
   private boltIn = 3; private flash = 0; private boomIn = -1;
   private bolts: THREE.Mesh[] = [];
   private flakes: THREE.Points; private flakeS: number[][] = [];
@@ -38,7 +48,7 @@ export class Weather {
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     const soft = new THREE.CanvasTexture(c);
     this.puddleM = new THREE.MeshStandardMaterial({ color: 0xb8c8de, roughness: 0.02, metalness: 0.92, alphaMap: soft, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, envMapIntensity: 1.2 });
-    this.makeRings(); this.makeUmbrellas(crowd); this.makeBolts(); this.flakes = this.makeSnow();
+    this.makeRings(); this.makeUmbrellas(crowd); this.makeBolts(); this.flakes = this.makeSnow(); this.makePiles();
   }
   /** puddles: on the plaza, the walking half of the ring and the boulevard (after physics is ready, to find the ground) */
   private makePuddles() {
@@ -72,6 +82,36 @@ export class Weather {
       while (y > 0) { const nx = x + (Math.random() - 0.5) * 20, ny = y - 8 - Math.random() * 7; seg(x, y, nx, ny, 0.5 + y / 110); if (Math.random() < 0.35) { const bx = nx + (Math.random() - 0.5) * 34; seg(nx, ny, bx, ny - 14, 0.4); seg(bx, ny - 14, bx + (Math.random() - 0.5) * 14, ny - 26, 0.28); } x = nx; y = ny; }
       const m = k.mesh(this.scene); (m.material as THREE.Material).dispose(); (m as THREE.Mesh).material = mat; m.scale.set(1.4, 1.9, 1.4); m.castShadow = m.receiveShadow = false; m.visible = false; m.frustumCulled = false; this.bolts.push(m);
     }
+  }
+  /** Heaps of snow along the sidewalks near the child: they grow while it snows and shrink in the sun. */
+  private makePiles() {
+    const g = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.16 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals();
+    this.piles = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xb9c7dc, roughness: 0.85 }), 150);
+    this.piles.count = 0; this.piles.visible = false; this.piles.receiveShadow = true; this.piles.frustumCulled = false; this.scene.add(this.piles);
+  }
+  private pilesNear(x: number, z: number) {
+    const key = Math.round(x / 14) + ',' + Math.round(z / 14); if (key !== this.pileAt) {
+      this.pileAt = key; this.pileS = [];
+      const h = (a: number, b: number, c: number) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
+      const cx = Math.round(x / 6), cz = Math.round(z / 6);
+      for (let i = cx - 9; i <= cx + 9; i++) for (let j = cz - 9; j <= cz + 9; j++) {
+        if (h(i, j, 1) > 0.34 || this.pileS.length >= 150) continue;
+        const px = i * 6 + (h(i, j, 2) - 0.5) * 5, pz = j * 6 + (h(i, j, 3) - 0.5) * 5, d = (v: number) => Math.abs(v - Math.round(v / 44) * 44);
+        if (Math.abs(px) > 232 || Math.abs(pz) > 232 || d(px) < 6 || d(pz) < 6 || Math.hypot(px, pz) < 5) continue; // never in the road
+        const y = this.groundAt(px, pz); if (y == null || y > 1.2 || y < -0.4) continue;
+        this.pileS.push(new THREE.Vector4(px, y - 0.03, pz, 0.45 + h(i, j, 4) * 0.8));
+      }
+    }
+    const k = this.snow; let n = 0; this.piles.visible = k > 0.25;
+    if (!this.piles.visible) return;
+    for (const s of this.pileS) { const g = s.w * Math.min(1, (k - 0.25) * 1.6); this.piles.setMatrixAt(n++, this.m4.makeScale(g * 1.5, g * 0.55, g * 1.2).setPosition(s.x, s.y, s.z)); }
+    this.piles.count = n; this.piles.instanceMatrix.needsUpdate = true;
+  }
+  /** How slippery the ground is at a spot: 0 dry .. 1. */
+  slipAt(x: number, z: number) {
+    if (isDry(x, z)) return 0;
+    return Math.max(this.wet * 0.72, this.snow * 0.85, inWild(x, z) && snowAt(x, z) > 0.6 ? 0.4 : 0);
   }
   private makeSnow() {
     const n = 1400, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -112,20 +152,20 @@ export class Weather {
   warm() {
     const S = this.S, tmp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.puddleM);
     this.scene.add(tmp);
-    const list: THREE.Object3D[] = [S.rain, this.rings, this.flakes, ...this.bolts, ...this.umbrellas.values()];
+    const list: THREE.Object3D[] = [S.rain, this.rings, this.flakes, this.piles, ...this.bolts, ...this.umbrellas.values()];
     const was = list.map((o) => o.visible), op = [S.rainMat.opacity, this.puddleM.opacity];
     list.forEach((o) => { o.visible = true; }); S.rainMat.opacity = 0.01; this.puddleM.opacity = 0.01; tmp.position.y = -3;
     return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op[0]; this.puddleM.opacity = op[1]; this.scene.remove(tmp); tmp.geometry.dispose(); };
   }
 
   /** Start or stop a shower now. */
-  toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.storm = !this.storm; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
+  toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % 3; this.snowy = this.turn === 1; this.storm = this.turn === 2; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
 
   /** The nearest puddle (for the ghost's ideas). */
   nearestPuddle(x: number, z: number) { let b: THREE.Vector3 | null = null, bd = Infinity; for (const p of this.puddles) { const d = Math.hypot(p.p.x - x, p.p.z - z); if (d < bd) { bd = d; b = p.p; } } return b; }
   /** Is this spot in a puddle (that has water in it)? */
   puddleAt(x: number, z: number) {
-    if (this.rain < 0.25) return null;
+    if (this.wet < 0.35 || this.snow > 0.5) return null;
     for (const p of this.puddles) if (Math.hypot(p.p.x - x, p.p.z - z) < p.r) return p.p;
     return null;
   }
@@ -136,16 +176,23 @@ export class Weather {
     if (this.timer <= 0) this.toggle();
     const was = this.rain;
     this.rain += Math.sign(this.want - this.rain) * Math.min(Math.abs(this.want - this.rain), dt / 6);
-    if (was > 0.5 && this.rain <= 0.5) this.onRainbow?.();
-    const r = this.rain, S = this.S;
+    if (was > 0.5 && this.rain <= 0.5 && !this.snowy) this.onRainbow?.();
+    const r = this.rain, S = this.S, dry = isDry(around.x, around.z);
+    if (dry) cold = 0; else if (this.snowy) cold = Math.max(cold, Math.min(1, r * 3 + (this.want ? 1 : 0)));
+    // the ground: rain soaks it, snow piles up; the sun dries and melts (slower at night)
+    const sun = (1 - r) * (S.skyK && S.skyK.night > 0.5 ? 0.45 : 1), up = (v: number) => Math.max(0, Math.min(1, v));
+    if (this.snowy && this.want) sky.snow.value = up(sky.snow.value + (r * dt) / 45);
+    else { const melt = Math.min(sky.snow.value, dt * (r > 0.3 ? 1 / 25 : sun / 75)); sky.snow.value -= melt; sky.wet.value = up(sky.wet.value + melt * 1.6); }
+    sky.wet.value = up(sky.wet.value + (r > 0.15 && !this.snowy ? (r * dt) / 9 : -(sun * dt) / (sky.snow.value > 0.05 ? 400 : 55)));
+    this.pilesNear(around.x, around.z);
     // the sky and the streets
     S.dir.intensity *= 1 - (this.storm ? 0.85 : 0.6) * r;
     S.hemi.intensity *= 1 - (this.storm ? 0.45 : 0.25) * r;
     this.scene.fog!.color.lerp(new THREE.Color(this.storm ? 0x5d6680 : 0x8c97a8), 0.55 * r);
     (this.scene.fog as THREE.FogExp2).density = 0.0015 * (1 + 0.9 * r);
-    S.setWet(Math.min(1, r * 1.4));
+    S.setWet(Math.min(1, this.wet * 1.2) * (1 - 0.7 * this.snow));
     // drops: streaks falling around the camera's target
-    S.rainMat.opacity = 0.75 * r * (1 - cold); S.rain.visible = r > 0.01 && cold < 0.95 && !indoors;
+    S.rainMat.opacity = 0.75 * r * (1 - cold); S.rain.visible = !dry && r > 0.01 && cold < 0.95 && !indoors;
     if (S.rain.visible) {
       const p = S.rain.geometry.attributes.position.array as Float32Array;
       S.rainSeed.forEach((s: number[], i: number) => {
@@ -178,12 +225,16 @@ export class Weather {
     if (this.boomIn > 0) { this.boomIn -= dt; if (this.boomIn <= 0) this.onThunder?.(); }
     if (this.flash > 0) { this.flash = Math.max(0, this.flash - dt * 2.2); const f = this.flash * this.flash; S.hemi.intensity *= 1 + 0.9 * f; this.scene.fog!.color.lerp(new THREE.Color(0xc9d4ff), 0.35 * f); if (this.flash < 0.25) this.bolts.forEach((b) => { b.visible = false; }); }
     // puddles fill up; rings of ripples where drops land
-    this.puddleM.opacity = Math.min(0.85, r * 1.3);
+    this.puddleM.opacity = Math.min(0.85, this.wet * 1.1) * (1 - Math.min(1, this.snow * 1.6));
     let k = 0;
     for (const rs of this.ringS) {
       rs.t += dt * 1.6;
       if (rs.t >= 1) {
         rs.t = 0;
+        if (r > 0.2 && !this.snowy && !dry && Math.random() < 0.6 * r) { // drops landing on the ground round the child
+          const x = around.x + (Math.random() - 0.5) * 22, z = around.z + (Math.random() - 0.5) * 22, y = this.groundAt(x, z);
+          if (y != null) { rs.p.set(x, y + 0.03, z); rs.r = 0.07 + Math.random() * 0.1; continue; }
+        }
         const pd = this.puddles[(Math.random() * this.puddles.length) | 0];
         if (pd && r > 0.2 && Math.random() < r) { const a = Math.random() * 6.28, d = Math.random() * pd.r * 0.8; rs.p.set(pd.p.x + Math.cos(a) * d, pd.p.y + 0.03, pd.p.z + Math.sin(a) * d); rs.r = 0.12 + Math.random() * 0.15; }
         else rs.r = 0;
@@ -193,10 +244,10 @@ export class Weather {
       this.rings.setMatrixAt(k++, rs.r ? this.m4 : this.m4.makeScale(0, 0, 0));
     }
     this.rings.instanceMatrix.needsUpdate = true;
-    this.rings.visible = r > 0.05;
+    this.rings.visible = r > 0.05 && !this.snowy;
     // umbrellas open over the monsters
     for (const [w, g] of this.umbrellas) {
-      const open = Math.max(0, Math.min(1, (r - 0.15) * 3));
+      const open = this.snowy ? 0 : Math.max(0, Math.min(1, (r - 0.15) * 3));
       g.visible = open > 0.02 && !w.duel;
       g.scale.set(open, 0.4 + 0.6 * open, open);
       g.rotation.z = Math.sin(wt * 2 + w.ph) * 0.08 - 0.12;

@@ -16,8 +16,12 @@ export class SeeThrough {
   private hidden = new Map<string, Hidden>();
   private ray = new THREE.Raycaster();
   private t = 0;
+  private sz = new THREE.Vector3();
   private zero = new THREE.Matrix4().makeScale(0, 0, 0);
   private hits: THREE.Intersection[] = [];
+  /** the same tall things and the knee-high ones (benches, hydrants), by where they stand, for cars to bend */
+  private stands = new Map<string, Tall[]>();
+  private bent = new Map<string, { t: Tall; m: THREE.Matrix4; ax: THREE.Vector3; k: number }>();
 
   /** roots: groups whose meshes may fade (the train line); plus every tall instanced thing in the scene */
   constructor(scene: THREE.Scene, roots: THREE.Object3D[]) {
@@ -26,9 +30,15 @@ export class SeeThrough {
       const im = o as THREE.InstancedMesh;
       if (!im.isInstancedMesh || !im.visible || im.count > 8000 || im.parent?.parent?.name === 'facades') return;
       const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox!);
-      if (box.max.y - box.min.y < 1.6 || box.max.y < 1.6) return; // flowers, ferns, little things stay
+      if (box.max.y - box.min.y < 0.5) return; // flowers, ferns, little things stay
+      const small = box.max.y - box.min.y < 1.6 || box.max.y < 1.6;
       im.updateWorldMatrix(true, false);
       const m = new THREE.Matrix4(), b = new THREE.Box3();
+      for (let id = 0; id < im.count; id++) {
+        im.getMatrixAt(id, m); m.premultiply(im.matrixWorld); const x = m.elements[12], z = m.elements[14]; if (b.copy(box).applyMatrix4(m).getSize(this.sz).y < 0.5 || this.sz.x > 7) continue;
+        const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL), t: Tall = { im, id, x, z, y0: Math.min(b.min.y, m.elements[13]), y1: b.max.y, r: 0 }, c = this.stands.get(k); if (c) c.push(t); else this.stands.set(k, [t]);
+      }
+      if (small) return;
       for (let id = 0; id < im.count; id++) {
         im.getMatrixAt(id, m); m.premultiply(im.matrixWorld); b.copy(box).applyMatrix4(m);
         const r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.36; if (!(r > 0)) continue;
@@ -61,9 +71,37 @@ export class SeeThrough {
     }
   }
 
+  /** A car drives through here: lamps, trees, benches and posts bend away from it like rubber, then wobble back. */
+  push(p: THREE.Vector3, dx: number, dz: number) {
+    const i0 = Math.floor(p.x / CELL), j0 = Math.floor(p.z / CELL);
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (const t of this.stands.get(i + ',' + j) ?? []) {
+      if ((t.x - p.x) ** 2 + (t.z - p.z) ** 2 > 5.3 || Math.abs(t.y0 - p.y) > 2.5) continue;
+      const key = t.im.id + ':' + t.id, was = this.bent.get(key);
+      if (was) { if (was.k > 0.35) { was.k = 0.12; } continue; }
+      const m = new THREE.Matrix4(), hd = this.hidden.get(key); if (hd) m.copy(hd.m); else t.im.getMatrixAt(t.id, m);
+      this.bent.set(key, { t, m, ax: new THREE.Vector3(dz, 0, -dx).normalize(), k: 0 });
+    }
+  }
+  private bend(dt: number) {
+    const a = this.mA, b = this.mB;
+    for (const [key, s] of this.bent) {
+      s.k += dt; const t = s.t, done = s.k > 2.6;
+      if (done) { a.copy(s.m); this.bent.delete(key); }
+      else {
+        const ang = Math.min(1, s.k * 9) * 1.25 * Math.exp(-s.k * 2.1) * Math.cos(Math.max(0, s.k - 0.15) * 8);
+        a.makeTranslation(t.x, t.y0, t.z).multiply(b.makeRotationAxis(s.ax, ang)).multiply(b.makeTranslation(-t.x, -t.y0, -t.z));
+        a.multiply(t.im.matrixWorld).multiply(s.m).premultiply(b.copy(t.im.matrixWorld).invert());
+      }
+      const hd = this.hidden.get(key);
+      if (hd) hd.m.copy(a); else { t.im.setMatrixAt(t.id, a); t.im.instanceMatrix.needsUpdate = true; }
+    }
+  }
+  private mA = new THREE.Matrix4(); private mB = new THREE.Matrix4();
+
   /** Each frame after the camera moved. head: the point the camera looks at (the child or the car). */
   update(dt: number, head: THREE.Vector3, cam: THREE.Vector3, on: boolean) {
     this.t += dt; this.look -= dt;
+    if (this.bent.size) this.bend(dt);
     if (on && this.look <= 0) {
       this.look = 0.12; // eight looks a second is plenty
       const dir = head.clone().sub(cam), d = dir.length();

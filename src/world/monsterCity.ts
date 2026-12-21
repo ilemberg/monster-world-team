@@ -17,6 +17,7 @@ import { buildWorld } from './v2/world.js';
 // @ts-ignore
 import { lerp, sstep } from './v2/core.js';
 import type { R } from '../engine/physics';
+import { SOFT } from '../engine/thin';
 import { updateMatrices } from '../engine/cull';
 
 type Sky = { top: number; bot: number; sun: number; si: number; hemi: number; night: number; el: number; az: number; cov: number };
@@ -247,7 +248,7 @@ function addColliders(scene: THREE.Scene, S: any, RAPIER: R, world: InstanceType
   addRoot(S.goods); addRoot(S.cageTop);
   scene.updateMatrixWorld(true);
   let tris = 0, meshes = 0;
-  const v = new THREE.Vector3();
+  const v = new THREE.Vector3(), box = new THREE.Box3();
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || (m as any).isInstancedMesh || skipRoots.has(m)) return;
@@ -264,7 +265,9 @@ function addColliders(scene: THREE.Scene, S: any, RAPIER: R, world: InstanceType
     if (g.index) idx = new Uint32Array(g.index.array);
     else { idx = new Uint32Array(pos.count); for (let i = 0; i < pos.count; i++) idx[i] = i; }
     const desc = RAPIER.ColliderDesc.trimesh(verts, idx);
-    if (desc) { world.createCollider(desc); tris += idx.length / 3; meshes++; }
+    if (desc) {
+      // a single pole or post: cars pass through it
+      box.setFromArray(verts); if (box.max.y - box.min.y > 1.2 && box.max.x - box.min.x < 1.3 && box.max.z - box.min.z < 1.3) desc.setCollisionGroups(SOFT); world.createCollider(desc); tris += idx.length / 3; meshes++; }
   });
   console.info(`[colliders] ${meshes} meshes, ${tris} triangles`);
 }

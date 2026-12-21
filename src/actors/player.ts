@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { R } from '../engine/physics';
 import type { Actions } from '../engine/input';
+import { noClimb, CAR_HITS } from '../engine/thin';
 
 const WALK = 5.2; // m/s
 const RUN = 9.5;
@@ -49,6 +50,18 @@ export class Player {
   swimming = false;
   /** swimming down along the sea floor; Space swims back up */
   diving = false;
+  /** may the child climb walls here? (outside, not in rooms) */
+  canClimb = false;
+  /** out in the wild, pushing against a rock or a cliff is enough to start climbing it */
+  climbEasy = false; private pushT = 0; private pastT = 0;
+  /** holding on to a wall: the way out from it */
+  climbing: THREE.Vector3 | null = null;
+  private lastP = new THREE.Vector3();
+  /** how steep the ground is underfoot, 0 flat .. 1 a cliff (set by the game) */
+  steep = 0;
+  /** how slippery the ground is, 0 dry .. 1 icy (set by the game) */
+  slip = 0;
+  private climbCD = 0; private climbT = 0; private clingT = 0;
   /** carrying something in both hands */
   holding = false;
   /** how big the carried thing is (radius), so the hands wrap round it */
@@ -74,8 +87,8 @@ export class Player {
     this.ctrl = world.createCharacterController(0.02);
     this.ctrl.enableAutostep(0.45, 0.2, true); // walk up kerbs and steps
     this.ctrl.enableSnapToGround(0.3);
-    this.ctrl.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
-    this.ctrl.setMinSlopeSlideAngle((35 * Math.PI) / 180);
+    this.ctrl.setMaxSlopeClimbAngle((78 * Math.PI) / 180); // mountains can be climbed anywhere
+    this.ctrl.setMinSlopeSlideAngle((78 * Math.PI) / 180);
     this.ctrl.setApplyImpulsesToDynamicBodies(true);
     (this.ctrl as any).setCharacterMass?.(45); // heavy enough to knock a bin over
   }
@@ -107,6 +120,18 @@ export class Player {
   /** Solid or not (the child is not solid while sitting in a car). */
   setSolid(on: boolean) { this.collider.setEnabled(on); }
 
+  /** Jammed inside something solid? Hop to the nearest free spot. Returns true if it had to. */
+  unstick(): boolean {
+    const t = this.body.translation(), cap = new this.RAPIER.Capsule(0.4, 0.22), q = { x: 0, y: 0, z: 0, w: 1 };
+    const bad = (x: number, y: number, z: number) => !!this.world.intersectionWithShape({ x, y: y + 0.08, z }, q, cap, this.RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, this.collider);
+    if (!this.collider.isEnabled() || !bad(t.x, t.y, t.z)) return false;
+    for (let r = 0.5; r < 9; r += 0.5) for (const up of [0, 1, 2.5]) for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+      if (!bad(x, t.y + up, z)) { this.teleport(x, t.y - 0.75 + up, z); return true; }
+    }
+    this.teleport(this.home.x, this.home.y, this.home.z); return true;
+  }
+
   /** Launch upward, as off a bed or a trampoline. */
   bounce(v: number) { this.vel.y = v; this.grounded = false; this.squash = Math.max(this.squash, 0.9); this.airTime = COYOTE; }
 
@@ -137,6 +162,7 @@ export class Player {
   }
 
   update(dt: number, a: Actions, camYaw: number) {
+    if (this.carry || this.script || this.seat) this.climbing = null;
     if (this.carry) {
       const c = this.carry;
       this.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.75, z: c.z });
@@ -162,11 +188,12 @@ export class Player {
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const wish = right.multiplyScalar(a.moveX).add(fwd.multiplyScalar(a.moveY));
     const amount = Math.min(1, wish.length());
-    const slow = 1 - Math.min(0.55, this.wade * 0.7); // water drags at your legs
+    const slow = (1 - Math.min(0.55, this.wade * 0.7)) * (1 - 0.45 * this.steep); // water drags at your legs, steep hills are slow
+    if (this.climb(dt, a, wish, amount)) return;
     const speed = swim ? (a.run ? 6 : 4) * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
     if (amount > 0.01) wish.normalize();
     const target = wish.multiplyScalar(speed);
-    const k = 1 - Math.exp(-ACCEL * dt);
+    const k = 1 - Math.exp(-(this.grounded ? ACCEL * (1 - 0.86 * this.slip) : ACCEL * 0.5) * dt); // on ice the feet slide
     this.vel.x += (target.x - this.vel.x) * k;
     this.vel.z += (target.z - this.vel.z) * k;
 
@@ -190,7 +217,9 @@ export class Player {
     const desired = { x: (this.vel.x + this.push.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z) * dt };
     const fallSpeed = -this.vel.y;
     const wasGrounded = this.grounded;
-    this.ctrl.computeColliderMovement(this.collider, desired);
+    // wedged between a tree and a steep hill: slip past the tree
+    this.pastT = this.climbEasy && this.pushT > 0.4 ? 0.7 : Math.max(0, this.pastT - dt);
+    this.ctrl.computeColliderMovement(this.collider, desired, undefined, this.pastT > 0 ? CAR_HITS : undefined);
     const mv = this.ctrl.computedMovement();
     const t = this.body.translation();
     this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
@@ -218,6 +247,55 @@ export class Player {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.facing += d * (1 - Math.exp(-TURN * dt));
     }
+  }
+
+  private ray = { origin: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } } as unknown as InstanceType<R['Ray']>;
+  /** A solid wall in a flat direction at some height above the feet: how far and which way it faces. */
+  private wallAt(dx: number, dz: number, up: number, len: number) {
+    const p = this.position;
+    this.ray.origin = { x: p.x, y: p.y + up, z: p.z }; this.ray.dir = { x: dx, y: 0, z: dz };
+    const f = this.RAPIER.QueryFilterFlags, h = this.world.castRayAndGetNormal(this.ray, len, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC, undefined, this.collider, undefined, (c) => !noClimb.has(c.handle));
+    if (!h || Math.abs(h.normal.y) > 0.45) return null;
+    const n = new THREE.Vector3(h.normal.x, 0, h.normal.z).normalize(); if (n.x * dx + n.z * dz > 0) n.negate();
+    return { d: h.timeOfImpact, n };
+  }
+  /** Climbing: jump at a wall and hold on. Up goes up, sideways goes along, Space lets go, and at the top the child pulls themselves over. */
+  private climb(dt: number, a: Actions, wish: THREE.Vector3, amount: number): boolean {
+    this.climbCD = Math.max(0, this.climbCD - dt);
+    if (!this.canClimb || this.mount || this.swimming || this.holding) { this.climbing = null; return false; }
+    if (!this.climbing) {
+      const p = this.position, still = Math.hypot(p.x - this.lastP.x, p.y - this.lastP.y, p.z - this.lastP.z) < 0.02; this.lastP.copy(p);
+      this.pushT = this.climbEasy && still && amount > 0.5 ? this.pushT + dt : 0;
+      if (this.climbCD > 0 || (this.grounded && this.pushT < 0.3) || amount < 0.5) return false;
+      const x = wish.x / Math.max(wish.length(), 1e-3), z = wish.z / Math.max(wish.length(), 1e-3), w = this.wallAt(x, z, 0.75, 0.62), hi = this.wallAt(x, z, 1.35, 0.8);
+      if (!w || (!hi && !this.climbEasy) || -(w.n.x * x + w.n.z * z) < 0.55) return false;
+      this.climbing = w.n; this.climbT = 0; this.clingT = 0;
+    }
+    const n = this.climbing, t = this.body.translation(); this.climbT += dt;
+    const chest = this.wallAt(-n.x, -n.z, 0.75, 1.15), feet = this.wallAt(-n.x, -n.z, 0.1, 1.15), w = chest ?? feet;
+    if (a.jump) { this.climbing = null; this.climbCD = 0.45; this.vel.set(n.x * 5.5, 6, n.z * 5.5); this.facing = Math.atan2(n.x, n.z); this.grounded = false; this.airTime = COYOTE; return false; }
+    if (!w) { this.climbing = null; this.climbCD = 0.2; this.vel.set(-n.x * 3, 3, -n.z * 3); return false; }
+    n.lerp(w.n, Math.min(1, dt * 10)).normalize();
+    const into = -(wish.x * n.x + wish.z * n.z), side = wish.x * n.z - wish.z * n.x, up = Math.abs(into) > 0.25 ? into * (a.run ? 6 : 4) : 0;
+    // over the top: nothing in front of the chest any more
+    if (!chest && up > 0) {
+      const from = this.position, to = new THREE.Vector3(from.x - n.x * 1.05, 0, from.z - n.z * 1.05);
+      this.ray.origin = { x: to.x, y: from.y + 2, z: to.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
+      const h = this.world.castRay(this.ray, 2.6, true, undefined, undefined, this.collider); to.y = h ? from.y + 2 - h.timeOfImpact + 0.03 : from.y + 0.9;
+      this.climbing = null; this.climbCD = 0.3; this.hopTo(to, 0.38, 0.35); return true;
+    }
+    // a ledge sticking out overhead: lean out and go round it
+    const out = (0.4 - w.d) * 8, lean = this.clingT > 0.1 ? 2.2 : 0;
+    const d = { x: (n.x * (lean || out) + n.z * side * 3) * dt, y: up * dt, z: (n.z * (lean || out) - n.x * side * 3) * dt };
+    this.ctrl.computeColliderMovement(this.collider, d);
+    const mv = this.ctrl.computedMovement();
+    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
+    this.clingT = up > 0 && mv.y < d.y * 0.4 ? Math.min(0.35, this.clingT + dt) : Math.max(0, this.clingT - dt);
+    this.vel.set(0, up, 0); this.facing = Math.atan2(-n.x, -n.z); this.landed = 0; this.airTime = COYOTE;
+    this.stride += dt * (Math.abs(up) + Math.abs(side) * 3) * 1.6;
+    this.grounded = false;
+    if (up < 0 && this.ctrl.computedGrounded()) { this.climbing = null; this.climbCD = 0.3; this.grounded = true; }
+    return true;
   }
 
   /** Copy physics state to the mesh and pose the kid rig from the video. */
@@ -255,6 +333,19 @@ export class Player {
         this.kid.elbows[i].rotation.set(0, 0, 0);
         this.kid.legs[i].rotation.set(Math.sin(this.t * sp * 1.6 + i * Math.PI) * 0.35, 0, -s * 0.05);
         this.kid.knees[i].rotation.x = 0.15 + Math.max(0, Math.sin(this.t * sp * 1.6 + i * Math.PI)) * 0.3;
+      }
+      this.kid.inner.position.y = 0;
+      return;
+    }
+    if (this.climbing || (this.steep > 0.42 && this.grounded && !this.mount && !this.seat && !this.carry)) {
+      // hands and feet on the wall (or the cliff), reaching up one after the other
+      const wall = !!this.climbing, ph = wall ? this.stride : this.stride * 1.6;
+      poseKid(this.kid, this.t, { emo: 'happy' });
+      this.mesh.rotation.x = wall ? 0.05 : 0.5;
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1, u = Math.sin(ph + i * Math.PI);
+        this.kid.arms[i].rotation.set(-2.5 - u * 0.45, 0, -s * 0.25); this.kid.elbows[i].rotation.set(-0.5 + u * 0.35, 0, 0);
+        this.kid.legs[i].rotation.set(-0.75 + u * 0.5, 0, -s * 0.35); this.kid.knees[i].rotation.x = 1.25 - u * 0.4;
       }
       this.kid.inner.position.y = 0;
       return;

@@ -11,6 +11,12 @@ export interface Actions {
   pause: boolean; // pressed this frame
   /** the pad's ○ (B): close what's open, or get out of what you're in */
   back: boolean;
+  /** held down: Shift, Space or ✕ (R1 too while driving): turbo in a car */
+  turbo: boolean;
+  /** Space or ✕ held down (rise in a flying car) */
+  hold: boolean;
+  /** pressed this frame: wings out or in (F, or △ in a car) */
+  wings: boolean;
   /** start or stop the rain (press the right stick) */
   rain: boolean;
   /** open or close the world map: Tab, or Share / the touchpad on the pad */
@@ -27,6 +33,7 @@ export interface Actions {
 // ✕ jump and choose · □ use · △ hint · ○ back · Options pet care · Share or touchpad map ·
 // L1 R1 zoom · R2 run, or gas in a car · L2 brake · right stick looks, pressed in: rain ·
 // d-pad: clothes, pet, Boo, music (in a car: lights, wipers, honk, bounce).
+// In a car ✕ or R1 is turbo and △ puts a flying car's wings out.
 // Unknown pads (many PS3 ones) number their buttons differently, so the setup screen (G)
 // asks for each button once and remembers it for that pad.
 export interface PadMap { action: number; jump: number; help: number; pause: number }
@@ -118,12 +125,13 @@ export class Input {
     let map = this.p('Tab');
     let tool = this.p('Digit1', 'Numpad1') ? 1 : this.p('Digit2', 'Numpad2') ? 2 : this.p('Digit3', 'Numpad3') ? 3 : this.p('Digit4', 'Numpad4') ? 4 : this.queued;
     if (this.pressed.size) this.usingPad = false;
+    const wingsKey = this.p('KeyF');
     this.pressed.clear(); this.queued = 0;
     let lookX = this.dragX * 0.006, lookY = this.dragY * 0.005, zoom = this.wheel;
     this.dragX = this.dragY = this.wheel = 0;
     const dt = Math.min(0.1, (performance.now() - this.lastRead) / 1000); this.lastRead = performance.now();
 
-    let back = false, rain = false;
+    let back = false, rain = false, wings = wingsKey, hold = this.k('Space'), turbo = this.k('ShiftLeft', 'ShiftRight', 'Space');
     const pad = readPad();
     if (pad) {
       if (pad.id !== this.padId) {
@@ -153,12 +161,15 @@ export class Input {
       // right stick turns the camera, shoulder buttons zoom
       const rx = dz(rest(2, pad.ax[2] ?? 0)), ry = dz(rest(3, pad.ax[3] ?? 0));
       lookX += rx * 2.6 * dt; lookY += ry * 1.6 * dt;
-      if (btn(4)) zoom -= 4 * dt; if (btn(5)) zoom += 4 * dt;
+      if (btn(4)) zoom -= 4 * dt; if (btn(5) && !this.pedals) zoom += 4 * dt;
       if ((sx || sy) && x === sx && y === sy || rx || ry || pad.b.some(Boolean)) this.usingPad = true;
+      if (btn(this.padMap.jump)) hold = turbo = true;
+      if (this.pedals && btn(5)) turbo = true;
+      if (this.pedals && edge(this.padMap.help)) { wings = true; help = false; }
       this.prevPad = pad.b.slice();
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, map, tool, lookX, lookY, zoom };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, hold, wings, map, tool, lookX, lookY, zoom };
   }
 }

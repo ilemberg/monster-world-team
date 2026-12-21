@@ -1,3 +1,4 @@
+import { makeCar as carModel, lampM } from '../carModel';
 import * as THREE from 'three';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube } from './core.js';
 import { T } from './tex.js';
@@ -11,31 +12,8 @@ const smooth = (pts, n) => new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vec
 export function buildLife(scene, S, R, C) {
   const rr = (a, b) => lerp(a, b, R()), L = {};
   // ---------- monster cars ----------
-  const tyre = mat(0x1d1f26, { roughness: 0.85 }), hub = mat(0xd8dde8, { metalness: 0.7, roughness: 0.3 }), glassM = pmat(0x243044, { roughness: 0.22, metalness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3 }), toothM = pmat(0xfffbef, { roughness: 0.3 });
-  const head = mat(0xfffbe8, { roughness: 0.2, emissive: 0xfff0c0, emissiveIntensity: 0 }), tailM = mat(0xff3344, { roughness: 0.3, emissive: 0xff2233, emissiveIntensity: 0.2 });
-  S.nightMats.push([head, 6], [tailM, 4]);
-  const pupil = mat(0x1b1b2f, { roughness: 0.2 });
-  const wheelG = new THREE.CylinderGeometry(0.4, 0.4, 0.32, 18).rotateZ(PI / 2), hubG = new THREE.CylinderGeometry(0.22, 0.22, 0.34, 12).rotateZ(PI / 2);
-  const bodyG = rbox(1.95, 0.72, 4.3, 0.34), cabG = rbox(1.72, 0.72, 2.2, 0.34), vanG = rbox(1.9, 1.3, 3.0, 0.3);
-  const CARC = [0xff5d73, 0x2ec4b6, 0xffc233, 0x7a5cff, 0x3d8bff, 0xff8a1f, 0xf4f1ea, 0x58c86a];
-  function makeCar(i) {
-    const g = new THREE.Group(), c = CARC[i % CARC.length], paint = pmat(c, { roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.3, metalness: 0.2 }), van = i % 4 === 3;
-    mesh(bodyG, paint, g, 0, 0.78, 0);
-    if (van) mesh(vanG, paint, g, 0, 1.55, -0.55); else mesh(cabG, glassM, g, 0, 1.38, -0.3);
-    if (van) { const w = mesh(rbox(1.7, 0.6, 0.1, 0.04), glassM, g, 0, 1.75, 0.94); } else { const rf = mesh(rbox(1.6, 0.1, 1.6, 0.04), paint, g, 0, 1.74, -0.3); }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { mesh(wheelG, tyre, g, sx * 0.93, 0.4, sz * 1.38); mesh(hubG, hub, g, sx * 0.95, 0.4, sz * 1.38); }
-    for (const s of [-1, 1]) {
-      const e = mesh(G.sph, head, g, s * 0.58, 1.02, 2.02); e.scale.set(0.3, 0.3, 0.2); const p = mesh(G.sph, pupil, g, s * 0.58, 1.02, 2.2); p.scale.set(0.13, 0.15, 0.05);
-      const lid = mesh(new THREE.SphereGeometry(0.32, 12, 6, 0, PI * 2, 0, PI / 2.6), paint, g, s * 0.58, 1.04, 2.0); lid.scale.z = 0.75;
-      const tl = mesh(G.box, tailM, g, s * 0.62, 0.92, -2.14); tl.scale.set(0.42, 0.16, 0.06);
-    }
-    for (let k = 0; k < 6; k++) { const t = mesh(G.cone, toothM, g, (k - 2.5) * 0.24, 0.6, 2.14); t.scale.set(0.09, 0.2, 0.06); t.rotation.x = k % 2 ? PI : 0; }
-    const acc = i % 3;
-    if (acc === 0) for (const s of [-1, 1]) mesh(taperTube([[s * 0.5, van ? 2.2 : 1.76, -0.2], [s * 0.75, (van ? 2.2 : 1.76) + 0.35, -0.2], [s * 0.7, (van ? 2.2 : 1.76) + 0.7, -0.25]], 0.13, 0.02, 8, 8), toothM, g);
-    if (acc === 1) for (let k = 0; k < 5; k++) { const f = mesh(G.cone, paint, g, 0, (van ? 2.36 : 1.92) - Math.abs(k - 2) * 0.03, 0.5 - k * 0.42); f.scale.set(0.09, 0.34, 0.2); }
-    if (acc === 2) mesh(taperTube([[0, 0.9, -2.1], [0, 1.1, -2.6], [0, 1.6, -2.8], [0, 1.9, -2.5]], 0.14, 0.03, 10, 8), paint, g);
-    scene.add(g); return g;
-  }
+  S.nightMats.push([lampM, 1.6]);
+  const makeCar = i => { const g = carModel(i); scene.add(g); return g; }; // GAME: the cars are built in carModel.ts
   const ln = 2.35, turn = (list) => makePath(smooth(list, Math.round(list.length * 3)));
   const line = (x0, z0, x1, z1, step = 12) => { const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / step)), out = []; for (let i = 0; i <= n; i++) out.push([lerp(x0, x1, i / n), lerp(z0, z1, i / n)]); return out; };
   const routes = [
@@ -147,7 +125,7 @@ export function buildLife(scene, S, R, C) {
     for (const f of flocks) for (let i = 0; i < f.n; i++, k++) {
       const s = bseed[k], t = wt + s[0] * 5.5 - i * 0.07, a = f.c(t), b = f.c(t + 0.1), spread = f.near ? 2.2 : f.n > 20 ? 7 : 3.2;
       const x = a[0] + (s[1] - 0.5) * spread * 2 + Math.sin(wt * 0.7 + s[4] * 9) * 1.2, y = a[1] + (s[2] - 0.5) * spread * 0.8 + Math.sin(wt * 0.9 + s[3] * 9) * 0.6, z = a[2] + (s[3] - 0.5) * spread * 2;
-      const ry = Math.atan2(b[0] - a[0], b[2] - a[2]), cyc = (wt * 0.35 + s[4]) % 1, flap = cyc < 0.7 ? Math.sin(wt * (11 + s[1] * 4) + s[2] * 9) * 0.75 : 0.12, sc = day ? 1 : 0.0001, pitch = -(b[1] - a[1]) * 1.2;
+      const ry = Math.atan2(b[0] - a[0], b[2] - a[2]), cyc = (wt * 0.35 + s[4]) % 1, flap = cyc < 0.7 ? Math.sin(wt * (11 + s[1] * 4) + s[2] * 9) * 0.75 : 0.12, ey = L.eye, sc = !day ? 0.0001 : ey ? Math.max(0.0001, Math.min(1, (Math.hypot(ey.x - x, ey.y - y, ey.z - z) - 5) / 5)) : 1, pitch = -(b[1] - a[1]) * 1.2;
       setI(bBody, k, x, y, z, ry, pitch, 0, sc); setI(bWR, k, x, y, z, ry, pitch, flap, sc); setI(bWL, k, x, y, z, ry, pitch, -flap, sc, -1);
     }
     bBody.instanceMatrix.needsUpdate = bWL.instanceMatrix.needsUpdate = bWR.instanceMatrix.needsUpdate = true;

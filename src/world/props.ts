@@ -2,6 +2,7 @@
 // (palms, lamps, benches, hydrants, planters), and trash bins you can knock over.
 import * as THREE from 'three';
 import type { R } from '../engine/physics';
+import { SOFT } from '../engine/thin';
 
 const BIN_COLOR = 0x2f8f86;
 const SOLID_BELOW = 2.5; // only the part of a prop below this height blocks the child
@@ -41,7 +42,7 @@ export function buildProps(scene: THREE.Scene, RAPIER: R, world: World) {
         const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(ctr.x, ctr.y, ctr.z)
           .setRotation({ x: 0, y: Math.sin(e.y / 2), z: 0, w: Math.cos(e.y / 2) }));
         const desc = round ? RAPIER.ColliderDesc.cylinder(size.y / 2, Math.max(size.x, size.z) / 2) : RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2);
-        world.createCollider(desc, body);
+        world.createCollider(desc.setCollisionGroups(SOFT), body);
       }
       made++;
     }

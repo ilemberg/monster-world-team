@@ -1,12 +1,11 @@
 // Every car in the city, moving or parked, is solid and can be driven.
-// The child gets in, drives with the stick, and has four buttons: lights, wipers,
-// honk (a visual honk, no sound) and bounce. Cars left behind wait where they are
+// The child gets in, drives with the stick (hold Space or ✕ for turbo), and has four buttons:
+// lights, wipers, honk (a visual honk, no sound) and bounce. A third of the cars have wings (F or △). Cars left behind wait where they are
 // and go back home once the child is far away.
 import * as THREE from 'three';
-// @ts-ignore preview code is plain JS
-import { roadY } from './v2/geo.js';
-// @ts-ignore
-import { mat, mesh } from './v2/core.js';
+import { Kit } from './kit';
+import { clearM, litM, lampM, type CarParts } from './carModel';
+import { CAR_HITS } from '../engine/thin';
 import type { R } from '../engine/physics';
 import type { Actions } from '../engine/input';
 
@@ -21,15 +20,16 @@ export interface Car {
   van: boolean;
   moved: boolean;             // the child drove it somewhere
   awayT: number;
+  /** a flying car: its two wings */
+  wings?: THREE.Mesh[];
 }
 
 const HALF = { x: 0.98, y: 0.5, z: 2.2 };
-const MAX_F = 28, MAX_BOOST = 42, MAX_R = 8;
 
 export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   const L = S.life;
   const cars: Car[] = [];
-  const isVan = (g: THREE.Group) => { const b = new THREE.Box3().setFromObject(g); return b.max.y - g.position.y > 2.05; };
+  const isVan = (g: THREE.Group) => (g.userData.car as CarParts).van;
   const solidBox = (car: Car) => {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(car.g.position.x, car.g.position.y + HALF.y, car.g.position.z));
     const ry = car.g.rotation.y; body.setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, true);
@@ -38,6 +38,9 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   };
   for (const c of L.cars) { c.g.rotation.order = 'YXZ'; const car: Car = { g: c.g, traffic: c, body: null, home: { x: 0, y: 0, z: 0, ry: 0 }, van: isVan(c.g), moved: false, awayT: 0 }; car.body = solidBox(car); cars.push(car); }
   for (const g of L.parked as THREE.Group[]) { g.rotation.order = 'YXZ'; const car: Car = { g, traffic: null, body: null, home: { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y }, van: isVan(g), moved: false, awayT: 0 }; car.body = solidBox(car); cars.push(car); }
+  // every third car can fly, and so can the parked one nearest the fountain
+  const parked = cars.filter((c) => !c.traffic).sort((a, b) => Math.hypot(a.home.x, a.home.z) - Math.hypot(b.home.x, b.home.z));
+  parked.forEach((c, i) => { if (i % 3 === 0) addWings(c); }); cars.filter((c) => c.traffic).forEach((c, i) => { if (i % 3 === 1) addWings(c); });
   // cars the child left in the road make traffic wait behind them
   L.blockers = [] as THREE.Vector3[];
 
@@ -99,193 +102,344 @@ export function doorSpot(car: Car, from?: THREE.Vector3) {
   return new THREE.Vector3(g.position.x + lx * Math.cos(h) + lz * Math.sin(h), g.position.y + 0.2, g.position.z - lx * Math.sin(h) + lz * Math.cos(h));
 }
 
+/** Some cars have wings: little ones folded on their sides, which slide out wide when the car flies. */
+let wingG: THREE.BufferGeometry[] | null = null; const wingM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+function addWings(car: Car) {
+  if (!wingG) wingG = [1, -1].map((s) => {
+    const sh = new THREE.Shape(); sh.moveTo(0, -0.75); sh.lineTo(3.1, -0.85); sh.quadraticCurveTo(3.5, -0.7, 3.3, -0.45); sh.lineTo(0, 0.85); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }); g.rotateX(Math.PI / 2);
+    if (s < 0) { g.scale(-1, 1, 1); const i = g.attributes.position.array as Float32Array, n = g.attributes.normal.array as Float32Array; for (let t = 0; t < i.length; t += 9) for (let k = 0; k < 3; k++) { [i[t + 3 + k], i[t + 6 + k]] = [i[t + 6 + k], i[t + 3 + k]]; [n[t + 3 + k], n[t + 6 + k]] = [n[t + 6 + k], n[t + 3 + k]]; } }
+    const k = new Kit(); k.add(g, 0xd6d2c8); k.box(3.0, 0.06, 0.2, 0xffc928, s * 1.6, 0.05, -0.55); k.box(0.3, 0.07, 1.1, 0xff5d73, s * 2.5, 0.05, -0.4); k.box(0.3, 0.07, 1.2, 0x3dbeff, s * 2.0, 0.05, -0.32);
+    k.add(new THREE.CylinderGeometry(0.13, 0.17, 0.9, 12), 0x5b6070, s * 1.5, -0.16, -0.1, { rx: Math.PI / 2 }); k.add(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 12), 0xff8a3c, s * 1.5, -0.16, -0.57, { rx: Math.PI / 2 });
+    return k.geo();
+  });
+  car.wings = [1, -1].map((s, i) => { const m = new THREE.Mesh(wingG![i], wingM); m.position.set(s * 0.96, 0.98, -0.25); m.castShadow = true; car.g.add(m); return m; });
+  foldWings(car, 0);
+}
+/** 0 folded along the side, 1 stretched out. */
+function foldWings(car: Car, k: number, flap = 0) { car.wings?.forEach((m, i) => { const s = i ? -1 : 1; m.scale.set(0.22 + 0.78 * k, 0.7 + 0.3 * k, 0.7 + 0.3 * k); m.rotation.z = s * (0.5 - 0.42 * k + flap); }); }
+
+/** What the ground and the sky are like where the car is; set by main each step. */
+export interface Road { /** 0 dry .. 1 soaking or snowy: the car slides more */ slip: number; /** is this spot over water (no landing here) */ water: (x: number, z: number) => boolean }
+
+const CRUISE = 23, TURBO = 48, MAX_R = 9, FLY = 34, FLY_TURBO = 75, SKY = 380;
+const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// things every driven car shares, made once so getting in never makes the graphics card wait
+let shared: { bubble: THREE.SpriteMaterial; beam: THREE.Mesh; flame: THREE.BufferGeometry; flameM: THREE.MeshBasicMaterial; wiper: THREE.BufferGeometry; wiperM: THREE.Material } | null = null;
+function kitOf() {
+  if (shared) return shared;
+  // a speech-bubble style HONK! that pops over the car
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d')!;
+  x.fillStyle = '#fffbef'; x.strokeStyle = '#23305a'; x.lineWidth = 8;
+  x.beginPath(); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = i % 2 ? 50 : 62; x.lineTo(128 + Math.cos(a) * r * 1.8, 64 + Math.sin(a) * r * 0.9); } x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#ff3d6e'; x.font = '700 50px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HONK!', 128, 68);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const bubble = new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false });
+  // the headlights' pool of light on the road (a real lamp would make every material in the city start over)
+  const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 128; const y = c2.getContext('2d')!;
+  for (const cx of [22, 42]) { const g = y.createRadialGradient(cx, 92, 2, cx, 70, 60); g.addColorStop(0, 'rgba(255,240,200,.75)'); g.addColorStop(0.5, 'rgba(255,235,190,.28)'); g.addColorStop(1, 'rgba(255,235,190,0)'); y.fillStyle = g; y.fillRect(0, 0, 64, 128); }
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(9, 18), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6 }));
+  beam.rotation.x = -Math.PI / 2; beam.rotation.z = 0; beam.position.set(0, 0.14, 11); beam.scale.y = -1; beam.renderOrder = 2;
+  const flame = new THREE.ConeGeometry(0.2, 1.5, 10, 1, true); flame.translate(0, 0.75, 0); flame.rotateX(-Math.PI / 2);
+  const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.1, 0.25), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const wiper = new THREE.BoxGeometry(0.03, 0.55, 0.03); wiper.translate(0, 0.28, 0);
+  return (shared = { bubble, beam, flame, flameM, wiper, wiperM: new THREE.MeshStandardMaterial({ color: 0x20222e, roughness: 0.6 }) });
+}
+/** Draw the shared things once at load so the first drive starts at once. Returns how to put them away again. */
+export function warmDrive(scene: THREE.Scene, at: THREE.Vector3) {
+  const k = kitOf(), g = new THREE.Group(), box = new THREE.BoxGeometry(0.1, 0.1, 0.1).toNonIndexed(), col = new Float32Array(box.attributes.position.count * 3).fill(1);
+  box.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.add(k.beam.clone(), new THREE.Mesh(k.flame, k.flameM), new THREE.Sprite(k.bubble), new THREE.Mesh(box, litM), new THREE.Mesh(box, clearM));
+  g.position.copy(at).y -= 3; g.traverse((o) => { o.frustumCulled = false; }); scene.add(g);
+  return () => { scene.remove(g); };
+}
+
 /** The car the child is driving right now. */
 export class Drive {
   heading: number;
   speed = 0;
   vy = 0;
   steer = 0;
-  private wheels: THREE.Mesh[] = [];
   grounded = true;
   lights = false;
   wipers = false;
   bump = 0;      // >0 just after hitting something
   honkT = 0;
   hopT = 0;
+  /** turbo is on this moment */
+  turbo = false;
+  /** wings out, up in the air */
+  flying = false;
+  landing = false;
   readonly body: Body;
+  readonly parts: CarParts;
   private col: InstanceType<R['Collider']>;
   private ctrl: InstanceType<R['KinematicCharacterController']>;
-  private shape: InstanceType<R['Cuboid']>;
-  private spot: THREE.SpotLight;
-  private headM: THREE.MeshStandardMaterial[] = [];
-  private swapped: [THREE.Mesh, THREE.Material][] = [];
-  private wiperArms: THREE.Group[] = [];
-  private wipeT = 0;
   private pitch = 0;
+  private slope = 0;
   private roll = 0;
   private squash = 0;
   private bubble: THREE.Sprite;
+  private beam: THREE.Mesh;
+  private flames: THREE.Mesh[] = [];
   private extras: THREE.Object3D[] = [];
+  private arms: THREE.Mesh[] = []; private wipeT = 0;
+  private spin = 0;
+  /** the way the car really moves: it lags behind the nose a little, more on a wet road */
+  private going: number;
+  private stuckT = 0; private last = new THREE.Vector3(); private auto: { h: number; t: number } | null = null;
+  /** the line the child chose, the way round things right now, and how far it is clear ahead */
+  private aim = 0; private goal = 0; private side = 1; private ahead = 99; private lookIn = 0; private awayT = 0;
+  /** places the car rolled freely through a moment ago, to go back to if it ever gets wedged */
+  private crumbs: { p: THREE.Vector3; h: number }[] = []; private jams = 0;
+  private wing = 0;
+  private t = 0;
+  private ray: InstanceType<R['Ray']>;
 
   constructor(private RAPIER: R, private world: World, public car: Car) {
     const g = car.g;
-    this.heading = g.rotation.y;
+    this.heading = this.going = this.aim = this.goal = g.rotation.y;
+    this.parts = g.userData.car as CarParts;
     if (car.body) { world.removeRigidBody(car.body); car.body = null; }
     if (car.traffic) car.traffic.taken = true;
     car.moved = true;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(g.position.x, g.position.y + HALF.y + 0.05, g.position.z));
-    // rounded edges glide over seams and kerbs instead of catching on them
-    this.col = world.createCollider(RAPIER.ColliderDesc.roundCuboid(HALF.x - 0.2, HALF.y - 0.2, HALF.z - 0.2, 0.2), this.body);
-    this.setRot(this.heading);
+    // round from above: the car can always turn, right next to a wall too, and glides over kerbs
+    this.col = world.createCollider(RAPIER.ColliderDesc.roundCylinder(HALF.y - 0.25, 0.95, 0.25), this.body);
     this.ctrl = world.createCharacterController(0.05);
-    this.ctrl.enableAutostep(0.35, 0.3, true);
+    this.ctrl.enableAutostep(0.45, 0.3, true);
     this.ctrl.enableSnapToGround(0.5);
-    this.ctrl.setMaxSlopeClimbAngle((40 * Math.PI) / 180);
+    this.ctrl.setMaxSlopeClimbAngle((60 * Math.PI) / 180); this.ctrl.setMinSlopeSlideAngle((60 * Math.PI) / 180);
     this.ctrl.setApplyImpulsesToDynamicBodies(true);
     (this.ctrl as any).setCharacterMass?.(900);
-    this.shape = new RAPIER.Cuboid(HALF.x - 0.05, HALF.y * 0.6, HALF.z - 0.05);
+    this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+    this.last.copy(this.position);
 
-    // this car's own copies of the glass (see-through, so the child shows inside) and headlamps
-    g.traverse((o) => {
-      const m = o as THREE.Mesh; if (!m.isMesh) return;
-      const mm = m.material as THREE.MeshStandardMaterial;
-      if (Array.isArray(mm)) return;
-      if ((mm as any).isMeshPhysicalMaterial && mm.metalness === 0.4 && mm.roughness === 0.22) {
-        this.swapped.push([m, mm]); this.swapped[this.swapped.length - 1][0].material = new THREE.MeshStandardMaterial({ color: 0xcfe6ff, roughness: 0.15, transparent: true, opacity: 0.22, depthWrite: false });
-      } else if ((mm as any).isMeshPhysicalMaterial && (mm as any).clearcoat > 0.5) {
-        // softer shine on our own car: the chase camera sits right where the sun's glint blooms
-        this.swapped.push([m, mm]); const c = (mm as THREE.MeshPhysicalMaterial).clone(); c.clearcoat = 0.25; c.clearcoatRoughness = 0.7; c.roughness = Math.max(c.roughness, 0.5); m.material = c;
-      } else if (mm.emissive && mm.emissive.getHex() === 0xfff0c0) {
-        this.swapped.push([m, mm]); const c = mm.clone(); m.material = c; this.headM.push(c);
-      }
-    });
-    g.traverse((o) => { const m = o as THREE.Mesh; const gp = (m.geometry as any)?.parameters; if (m.isMesh && gp && (gp.radiusTop === 0.4 || gp.radiusTop === 0.22) && m.position.z > 0) { m.rotation.order = 'YXZ'; this.wheels.push(m); } });
-    this.spot = new THREE.SpotLight(0xfff2d0, 0, 40, 0.55, 0.5, 1.2);
-    this.spot.position.set(0, 0.9, 2.7); this.spot.target.position.set(0, 0, 14);
-    g.add(this.spot, this.spot.target); this.extras.push(this.spot, this.spot.target);
-    // wipers on the windscreen
-    const wm = mat(0x1d1f26, { roughness: 0.6 }), wy = car.van ? 1.45 : 1.08, wz = car.van ? 1.0 : 0.86;
-    for (const s of [-1, 1]) {
-      const arm = new THREE.Group(); arm.position.set(s * 0.42 - 0.2, wy, wz); g.add(arm); this.extras.push(arm);
-      const blade = mesh(new THREE.BoxGeometry(0.03, 0.6, 0.03), wm, arm, 0, 0.3, 0); void blade;
-      arm.rotation.z = -1.35; this.wiperArms.push(arm);
-    }
-    // a speech-bubble style HONK! that pops over the car
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d')!;
-    x.fillStyle = '#fffbef'; x.strokeStyle = '#23305a'; x.lineWidth = 8;
-    x.beginPath(); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = i % 2 ? 50 : 62; x.lineTo(128 + Math.cos(a) * r * 1.8, 64 + Math.sin(a) * r * 0.9); } x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = '#ff3d6e'; x.font = '700 50px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HONK!', 128, 68);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-    this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false }));
-    this.bubble.scale.set(2.6, 1.3, 1); this.bubble.position.set(0, 3.0, 0); this.bubble.visible = false; this.bubble.renderOrder = 10;
+    const k = kitOf(), P = this.parts;
+    P.glass.userData.was = P.glass.material; P.glass.material = clearM; // see the child inside
+    this.beam = k.beam.clone(); this.beam.visible = false; g.add(this.beam); this.extras.push(this.beam);
+    for (const s of [-0.55, 0.55]) { const f = new THREE.Mesh(k.flame, k.flameM); f.position.set(s, 0.42, -2.3); f.visible = false; g.add(f); this.flames.push(f); this.extras.push(f); }
+    for (const s of [-0.55, 0.15]) { const arm = new THREE.Mesh(k.wiper, k.wiperM); arm.position.set(s, P.screen.y, P.screen.z); arm.rotation.set(-P.screen.lean, 0, -1.45, 'XYZ'); g.add(arm); this.arms.push(arm); this.extras.push(arm); }
+    this.bubble = new THREE.Sprite(k.bubble); this.bubble.position.set(0, 3.0, 0); this.bubble.visible = false; this.bubble.renderOrder = 10;
     g.add(this.bubble); this.extras.push(this.bubble);
   }
 
-  private setRot(h: number) { this.body.setRotation({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }, true); }
-
   get position() { const t = this.body.translation(); return new THREE.Vector3(t.x, t.y - HALF.y - 0.05, t.z); }
-  get vel() { return new THREE.Vector3(Math.sin(this.heading) * this.speed, this.vy, Math.cos(this.heading) * this.speed); }
+  get vel() { return new THREE.Vector3(Math.sin(this.going) * this.speed, this.vy, Math.cos(this.going) * this.speed); }
 
   honk() { this.honkT = 0.9; this.squash = 1; }
-  hop() { if (this.grounded) { this.vy = 5.5; this.grounded = false; this.hopT = 1; } }
+  hop() { if (this.grounded && !this.flying) { this.vy = 5.5; this.grounded = false; this.hopT = 1; } }
   tool(n: number) {
-    if (n === 1) { this.lights = !this.lights; }
+    if (n === 1) { this.lights = !this.lights; this.parts.lamps.material = this.lights ? litM : lampM; }
     if (n === 2) { this.wipers = !this.wipers; }
     if (n === 3) this.honk();
     if (n === 4) this.hop();
   }
 
+  /** Wings out and up, or come down and fold them. False if this car has no wings. */
+  wings() {
+    if (!this.car.wings) return false;
+    if (this.flying) { this.landing = !this.landing; return true; }
+    this.flying = true; this.landing = false; this.vy = 13; this.ctrl.disableSnapToGround();
+    return true;
+  }
+
+  /** The first real wall along a flat direction: how far, and which way it faces. Slopes and soft things do not count. */
+  private wallAt(from: { x: number; y: number; z: number }, h: number, len: number, up = 0.35) {
+    this.ray.origin = { x: from.x, y: from.y + up, z: from.z }; this.ray.dir = { x: Math.sin(h), y: 0, z: Math.cos(h) };
+    const hit = this.world.castRayAndGetNormal(this.ray, len, true, this.RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, CAR_HITS, this.col, this.body);
+    if (!hit || Math.abs(hit.normal.y) > 0.55) return null;
+    return { d: hit.timeOfImpact, nx: hit.normal.x, nz: hit.normal.z };
+  }
+  /** How far the whole width of the car can go in a direction. */
+  private clear(h: number, len: number) {
+    const t = this.body.translation(), c = Math.cos(h), q = Math.sin(h); let d = len;
+    for (const o of [-1.05, 0, 1.05]) { const w = this.wallAt({ x: t.x + c * o, y: t.y, z: t.z - q * o }, h, d); if (w) d = Math.min(d, w.d); }
+    return d;
+  }
+  private floor(x: number, y: number, z: number, len: number) {
+    this.ray.origin = { x, y, z }; this.ray.dir = { x: 0, y: -1, z: 0 };
+    const h = this.world.castRay(this.ray, len, true, this.RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, CAR_HITS, this.col, this.body);
+    return h ? y - h.timeOfImpact : null;
+  }
+
   /** One fixed physics step of driving. Returns how hard we hit something (0 = nothing). */
-  step(dt: number, a: Actions) {
-    const thr = a.moveY, max = a.run ? MAX_BOOST : MAX_F;
+  step(dt: number, a: Actions, road: Road): number {
+    this.t += dt;
+    this.turbo = a.turbo && (this.flying ? !this.landing : a.moveY > -0.1);
+    if (this.flying) return this.fly(dt, a, road);
+    const thr = this.turbo ? Math.max(1, a.moveY) : a.moveY;
     // smooth the stick a little so keyboard steering isn't twitchy
-    this.steer += (a.moveX - this.steer) * Math.min(1, dt * 10);
-    const target = thr > 0 ? thr * max : thr * MAX_R;
+    this.steer += (a.moveX - this.steer) * Math.min(1, dt * 9);
+    const turny = Math.abs(this.steer);
+    // a hard turn slows the car by itself, so it always gets round the corner
+    const target = thr > 0 ? thr * (this.turbo ? TURBO * (1 - 0.3 * turny) : CRUISE * (1 - 0.38 * turny)) : thr * MAX_R;
     const braking = Math.sign(target) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.3 && Math.abs(target) > 0.05;
-    const rate = braking ? 24 : Math.abs(target) < 0.05 ? 6 : Math.abs(target) > Math.abs(this.speed) ? 17 : 8;
+    const rate = braking ? 30 : Math.abs(target) < 0.05 ? 9 : Math.abs(target) > Math.abs(this.speed) ? (this.turbo ? 38 : 16) : 16;
     this.speed += Math.max(-rate * dt, Math.min(rate * dt, target - this.speed));
-    // steering works from a crawl, and gets gentler at speed
-    const sp = Math.abs(this.speed), turn = -this.steer * 1.7 * Math.min(1, sp / 2.5) * Math.sign(this.speed) / (1 + sp * 0.035);
-    const t = this.body.translation();
-    if (turn !== 0) {
-      // turn unless the car's nose would go into a wall; then try half as much
-      for (const k of [1, 0.5, 0.2]) {
-        const nh = this.heading + turn * dt * k, q = { x: 0, y: Math.sin(nh / 2), z: 0, w: Math.cos(nh / 2) };
-        if (!this.world.intersectionWithShape({ x: t.x, y: t.y + 0.25, z: t.z }, q, this.shape, undefined, undefined, this.col, this.body)) { this.heading = nh; this.setRot(nh); break; }
+    const sp = Math.abs(this.speed), t = this.body.translation();
+    // steering: strong at town speed, and it can turn on the spot when standing still
+    if (sp < 1.5 && Math.abs(thr) < 0.1) this.heading -= this.steer * 1.5 * dt;
+    else this.heading -= this.steer * (2.3 / (1 + sp * 0.022)) * Math.min(1, sp / 3) * Math.sign(this.speed) * dt;
+    // the car helps: it heads where the child last pointed it (straight along the street), goes round what is
+    // in the way, and comes back to its line afterwards
+    let stopAt = 1e9;
+    if (turny > 0.1 || this.speed < 1) { this.aim = this.heading; this.awayT = 0; }
+    if (this.speed > 1 && !this.auto) {
+      if (turny < 0.1 && Math.abs(t.x) < 226 && Math.abs(t.z) < 226 && t.y < 2 && Math.hypot(t.x, t.z) > 34) {
+        const near = Math.round(this.aim / (Math.PI / 2)) * (Math.PI / 2), d = near - this.aim; if (Math.abs(d) < 0.4) this.aim += d * Math.min(1, dt * 3);
       }
+      const len = 3.5 + sp * 0.5;
+      if (--this.lookIn <= 0) { // ten looks a second
+        this.lookIn = 6; this.goal = this.aim;
+        if (this.clear(this.aim, len) < len) {
+          const first = turny > 0.1 ? -Math.sign(this.steer) : this.side; let best = -1;
+          search: for (const off of [0.14, 0.28, 0.45, 0.65, 0.9, 1.2, 1.55]) for (const way of [first, -first]) {
+            if (turny > 0.1 && way !== first) continue;
+            const c = this.clear(this.aim + way * off, len);
+            if (c > best + 0.5) { best = c; this.goal = this.aim + way * off; this.side = way; }
+            if (c >= len) break search;
+          }
+        }
+        this.ahead = this.clear(this.heading, 8);
+      }
+      const d = angle(this.goal - this.heading), hurry = this.ahead < 8 ? 3.5 + (8 - this.ahead) * 0.8 : 2.6;
+      if (Math.abs(d) > 0.01) this.heading += Math.sign(d) * Math.min(Math.abs(d), (Math.abs(d) * hurry + 0.15) * dt);
+      if (turny > 0.1) this.aim = this.heading;
+      // pushed far off its line for a while (the end of a street): that is the new line
+      this.awayT = Math.abs(angle(this.goal - this.aim)) > 0.8 ? this.awayT + dt : 0; if (this.awayT > 0.7) { this.aim = this.heading; this.awayT = 0; }
+      stopAt = Math.max(0, this.ahead - 1.9);
     }
+    // pushing but not getting anywhere? turn to the most open side and roll on; still wedged, hop back to the road
+    const p = this.position, far = Math.hypot(p.x - this.last.x, p.z - this.last.z);
+    if (far > 1.6) { this.stuckT = 0; this.last.copy(p); if (this.jams > 0 && far > 1.6 && !this.auto) this.jams = Math.max(0, this.jams - 0.5); if (sp > 7 && this.grounded && !road.water(t.x, t.z)) { this.crumbs.push({ p: p.clone(), h: this.heading }); if (this.crumbs.length > 12) this.crumbs.shift(); } }
+    else if (Math.abs(thr) > 0.3) {
+      this.stuckT += dt;
+      if (this.stuckT > 0.8 && this.jams < 2) {
+        const cx = Math.cos(this.heading), sx = Math.sin(this.heading); let bh = this.heading, bs = -1;
+        for (let i = 0; i < 16; i++) {
+          const h = this.heading + (i / 16) * Math.PI * 2, c = Math.cos(h), q = Math.sin(h), d = this.clear(h, 14);
+          const k = d + 2 * (q * sx + c * cx); if (k > bs) { bs = k; bh = h; }
+        }
+        this.auto = { h: bh, t: 1 }; this.stuckT = 0; this.jams++; this.hop();
+      } else if (this.stuckT > 0.8) {
+        this.goBack();
+        return 0;
+      }
+    } else this.stuckT = 0;
+    if (this.auto) { this.auto.t -= dt; this.heading += angle(this.auto.h - this.heading) * Math.min(1, dt * 9); this.speed = Math.min(this.speed, 6); this.aim = this.goal = this.heading; if (this.auto.t <= 0) this.auto = null; }
+    if (road.water(t.x, t.z) && p.y < -0.9) { this.sunk += dt; if (this.sunk > 1.1) { this.goBack(); return 0; } } else this.sunk = 0; // splash! and back on the road
+    // tyres: the car follows its nose, and slides wide on a wet or snowy road
+    const grip = sp < 3 ? 40 : (16 - 12.5 * Math.min(1, road.slip)) * (this.turbo ? 0.75 : 1);
+    this.going += angle(this.heading - this.going) * Math.min(1, dt * grip);
     this.vy += -22 * dt;
-    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-    const desired = { x: fx * this.speed * dt, y: this.vy * dt, z: fz * this.speed * dt };
-    this.ctrl.computeColliderMovement(this.col, desired);
-    const mv = this.ctrl.computedMovement();
-    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
+    if (this.speed > 0 && stopAt < 6) this.speed = Math.min(this.speed, stopAt * 5 + 0.5);
+    const fx = Math.sin(this.going), fz = Math.cos(this.going);
+    const mv = this.move({ x: fx * this.speed * dt, y: this.vy * dt, z: fz * this.speed * dt });
     const wasGrounded = this.grounded;
     this.grounded = this.ctrl.computedGrounded();
     if (this.grounded && this.vy < 0) { if (!wasGrounded && this.vy < -4) this.squash = Math.min(1, -this.vy / 8); this.vy = -1; }
     if (t.y < -30) { this.body.setNextKinematicTranslation({ x: this.car.home.x || 0, y: 3, z: this.car.home.z || 16 }); this.vy = 0; }
-    // hitting something: keep the speed we actually made (so we slide along walls);
-    // a hard head-on hit gives a little bounce back and a wobble
-    const along = (mv.x * fx + mv.z * fz) / dt;
+    // rubbing along something: keep the speed we really made
+    const along = Math.abs(mv.x * fx + mv.z * fz) / dt, now = Math.abs(this.speed);
     let hit = 0;
-    // only a real wall counts (not the little seams in the road surface)
-    let wall = false;
-    for (let k = 0; k < this.ctrl.numComputedCollisions(); k++) { const c = this.ctrl.computedCollision(k); if (c && Math.abs(c.normal1.y) < 0.5) { wall = true; break; } }
-    if (wall && sp > 2 && Math.abs(along) < sp * 0.85) {
-      const lost = sp - Math.abs(along);
-      if (Math.abs(along) < sp * 0.25 && sp > 6) { hit = Math.min(1, sp / 16); this.speed = -this.speed * 0.12; this.bump = 0.5; this.squash = Math.max(this.squash, hit); }
-      else this.speed = Math.sign(this.speed) * Math.max(Math.abs(along), sp - lost * 0.5);
+    if (now > 2 && along < now * 0.8) {
+      let wall = false;
+      for (let k = 0; k < this.ctrl.numComputedCollisions(); k++) { const c = this.ctrl.computedCollision(k); if (c && Math.abs(c.normal1.y) < 0.5) { wall = true; break; } }
+      if (wall) { hit = now > 12 && along < now * 0.3 ? Math.min(1, now / 24) : 0; if (hit) { this.bump = 0.5; this.squash = Math.max(this.squash, hit); } this.speed = Math.sign(this.speed) * Math.max(along, now * 0.6); }
     }
     return hit;
   }
+  /** Back to the last good bit of road (wedged somewhere, or in the water). */
+  private goBack() {
+    const p = this.position, c = [...this.crumbs].reverse().find((q) => Math.hypot(q.p.x - p.x, q.p.z - p.z) > 5) ?? { p: new THREE.Vector3(this.car.home.x || 0, this.car.home.y, this.car.home.z || 30), h: this.car.home.ry };
+    this.body.setTranslation({ x: c.p.x, y: c.p.y + HALF.y + 0.6, z: c.p.z }, true); this.heading = this.going = this.aim = this.goal = c.h + Math.PI; this.speed = 0; this.vy = 0; this.stuckT = 0; this.jams = 0; this.auto = null; this.squash = 1; this.last.copy(c.p); this.crumbs = []; this.sunk = 0;
+  }
+  private sunk = 0;
+  private move(d: { x: number; y: number; z: number }) {
+    this.ctrl.computeColliderMovement(this.col, d, undefined, CAR_HITS);
+    const mv = this.ctrl.computedMovement(), t = this.body.translation();
+    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
+    return mv;
+  }
 
-  /** Move the drawn car to the physics, and animate lights, wipers, honk. */
+  /** Flying: go and turn as on the road, hold Space (✕) to rise; it stays at its height, and never flies into things. */
+  private fly(dt: number, a: Actions, road: Road): number {
+    const t = this.body.translation(), top = a.turbo ? FLY_TURBO : FLY;
+    this.steer += (a.moveX - this.steer) * Math.min(1, dt * 6);
+    const want = this.landing ? 6 * Math.max(0, a.moveY) : (this.turbo ? Math.max(1, a.moveY) : a.moveY > 0 ? a.moveY : a.moveY * 0.35) * top;
+    this.speed += (want - this.speed) * Math.min(1, dt * (this.landing ? 3 : 1.6));
+    this.heading -= this.steer * 1.5 * dt; this.going += angle(this.heading - this.going) * Math.min(1, dt * 5);
+    let vy = this.landing ? -10 : a.hold ? 15 : 0;
+    const look = Math.abs(this.speed) * 0.9 + 6, w = this.speed > 1 && !this.landing ? this.wallAt(t, this.going, look, 0) : null;
+    if (w) { vy = 20; if (w.d < 9) this.speed *= Math.exp(-dt * 7); }
+    const gy = this.floor(t.x, t.y, t.z, 500), h = gy == null ? 99 : t.y - HALF.y - gy, wet = road.water(t.x, t.z);
+    if (!this.landing && h < 5) vy = Math.max(vy, (5 - h) * 3);
+    if (wet && this.landing) { this.landing = false; this.onWater?.(); }
+    if (wet && t.y < 5) vy = Math.max(vy, 5);
+    if (t.y > SKY) vy = Math.min(vy, -2);
+    this.vy += (vy - this.vy) * Math.min(1, dt * 3);
+    for (const [v, lim, ax] of [[t.x, 2300, 0], [t.z, 2100, 1]] as const) if (Math.abs(v) > lim) this.heading += angle(Math.atan2(-t.x, -t.z) - this.heading) * dt * (ax ? 1.5 : 1.5);
+    this.move({ x: Math.sin(this.going) * this.speed * dt, y: this.vy * dt, z: Math.cos(this.going) * this.speed * dt });
+    this.grounded = this.ctrl.computedGrounded();
+    if (this.landing && (this.grounded || h < 0.3)) { this.flying = this.landing = false; this.squash = 1; this.vy = -1; this.speed *= 0.6; this.ctrl.enableSnapToGround(0.5); this.last.copy(this.position); }
+    return 0;
+  }
+  /** asked to land on water (main says something) */
+  onWater: (() => void) | null = null;
+
+  /** Move the drawn car to the physics, and animate wheels, lights, wings, honk. */
   sync(dt: number) {
-    const g = this.car.g, p = this.position;
+    const g = this.car.g, p = this.position, P = this.parts;
     g.position.copy(p);
+    if (this.flying) g.position.y += Math.sin(this.t * 2.2) * 0.1;
     g.rotation.y = this.heading;
-    // lean into turns and nod on speed changes
+    // nose up or down with the hill (or the climb), nod on speed changes, lean into turns
     const lastSpeed = (g.userData.ls as number) ?? 0; g.userData.ls = this.speed;
     const accel = (this.speed - lastSpeed) / Math.max(dt, 1e-3);
+    let hill = 0;
+    if (this.flying) hill = Math.max(-0.4, Math.min(0.4, this.vy * 0.022));
+    else if (this.grounded && p.y !== 0) { const sx = Math.sin(this.heading) * 1.5, sz = Math.cos(this.heading) * 1.5, a = this.floor(p.x + sx, p.y + 1.8, p.z + sz, 4), b = this.floor(p.x - sx, p.y + 1.8, p.z - sz, 4); if (a != null && b != null) hill = Math.atan2(a - b, 3); }
+    this.slope += (hill - this.slope) * Math.min(1, dt * 8);
     this.pitch += (Math.max(-0.08, Math.min(0.08, -accel * 0.006)) - this.pitch) * Math.min(1, dt * 6);
-    g.rotation.x = this.pitch;
-    this.roll += ((g.userData.turn ?? 0) - this.roll) * Math.min(1, dt * 5);
-    g.rotation.z = this.roll;
+    g.rotation.x = this.pitch - this.slope;
+    const lean = this.flying ? this.steer * 0.42 : -this.steer * Math.min(1, Math.abs(this.speed) / 12) * 0.08;
+    this.roll += (lean - this.roll) * Math.min(1, dt * 5); g.rotation.z = this.roll;
     this.squash = Math.max(0, this.squash - dt * 3);
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI) * 0.12;
     g.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.3);
     this.bump = Math.max(0, this.bump - dt);
-    // lights
-    this.spot.intensity = this.lights ? 60 : 0;
-    for (const m of this.headM) m.emissiveIntensity = this.lights ? 3 : 0;
+    // wheels roll and steer
+    this.spin += (this.speed / 0.42) * dt;
+    for (const w of P.front) { w.rotation.order = 'YXZ'; w.rotation.y = -this.steer * 0.45; w.rotation.x = this.spin; } P.rear.rotation.x = this.spin;
+    this.beam.visible = this.lights && !this.flying;
+    this.wing += ((this.flying ? 1 : 0) - this.wing) * Math.min(1, dt * 5); foldWings(this.car, this.wing, this.flying ? Math.sin(this.t * 7) * 0.05 : 0);
     // wipers sweep back and forth
-    if (this.wipers || this.wipeT % Math.PI > 0.05) this.wipeT += dt * 5; else this.wipeT = 0;
-    const sw = Math.sin(this.wipeT - Math.PI / 2) * 0.5 + 0.5;
-    this.wiperArms.forEach((w) => { w.rotation.z = -1.35 + sw * 1.9; });
+    if (this.wipers || this.wipeT % (Math.PI * 2) > 0.1) this.wipeT += dt * 5; else this.wipeT = 0;
+    for (const w of this.arms) w.rotation.z = -1.45 + (0.5 - 0.5 * Math.cos(this.wipeT)) * 1.9;
+    // turbo flames
+    this.flames.forEach((f, i) => { f.visible = this.turbo; f.scale.set(1, 1, 0.8 + 0.5 * Math.abs(Math.sin(this.t * 40 + i * 2))); });
     // honk: bubble pops, car puffs up
     this.honkT = Math.max(0, this.honkT - dt);
     this.bubble.visible = this.honkT > 0;
     const k = this.honkT > 0 ? Math.min(1, (0.9 - this.honkT) * 8) : 0;
     this.bubble.scale.set(2.6 * k, 1.3 * k, 1);
     this.hopT = Math.max(0, this.hopT - dt);
-    for (const w of this.wheels) w.rotation.y = -this.steer * 0.45;
   }
-
-  /** Steering lean, set from the stick each frame. */
-  lean(_steer: number) { this.car.g.userData.turn = -this.steer * Math.min(1, Math.abs(this.speed) / 12) * 0.07; }
 
   /** Where the child can stand when getting out: driver side first, then the other side, back, front. */
   exitSpot(): THREE.Vector3 {
-    const g = this.car.g, h = this.heading, p = this.position;
+    const h = this.heading, p = this.position;
     const cap = new this.RAPIER.Capsule(0.45, 0.3);
-    for (const [lx, lz] of [[2.0, 0], [-2.0, 0], [0, -3.4], [0, 3.4], [2.0, -2], [-2.0, 2]]) {
+    for (const [lx, lz] of [[1.8, 0], [-1.8, 0], [0, -3.2], [0, 3.2], [1.8, -2], [-1.8, 2]]) {
       const x = p.x + lx * Math.cos(h) + lz * Math.sin(h), z = p.z - lx * Math.sin(h) + lz * Math.cos(h);
-      const y = Math.max(p.y, roadY(x, z)) + 0.1;
+      const f = this.floor(x, p.y + 1.6, z, 4); if (f == null) continue;
+      const y = f + 0.1;
       const hit = this.world.intersectionWithShape({ x, y: y + 0.8, z }, { x: 0, y: 0, z: 0, w: 1 }, cap, undefined, undefined, this.col, this.body);
       if (!hit) return new THREE.Vector3(x, y, z);
     }
-    void g;
-    return new THREE.Vector3(p.x, p.y + 2.2, p.z); // on the roof, if boxed in
+    return new THREE.Vector3(p.x, p.y + this.parts.roof + 0.3, p.z); // on the roof, if boxed in
   }
 
   /** Seat for the child, in world space. */
@@ -293,10 +447,10 @@ export class Drive {
 
   /** Park it: back to a plain solid box, our extras removed. */
   leave() {
-    const g = this.car.g;
-    g.rotation.x = 0; g.rotation.z = 0; g.scale.set(1, 1, 1);
-    for (const w of this.wheels) w.rotation.y = 0;
-    for (const [m, orig] of this.swapped) { (m.material as THREE.Material).dispose(); m.material = orig; }
+    const g = this.car.g, P = this.parts;
+    g.rotation.x = -this.slope; g.rotation.z = 0; g.scale.set(1, 1, 1); foldWings(this.car, 0);
+    for (const w of P.front) w.rotation.y = 0;
+    P.glass.material = P.glass.userData.was; P.lamps.material = lampM;
     for (const o of this.extras) g.remove(o);
     this.world.removeCharacterController(this.ctrl);
     this.world.removeRigidBody(this.body);
