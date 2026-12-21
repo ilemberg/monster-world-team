@@ -22,6 +22,16 @@ interface ItemState {
   mastered: boolean;
 }
 
+export interface PetState {
+  name: 'Caleb' | 'Logan' | 'Emma';
+  xp: number;
+  stage: 'baby' | 'follower';
+  food: number;                    // snacks bought in the shop
+  cared: Record<string, boolean>;  // feed / wash / nap done since the last game
+  gamesSinceCare: number;
+}
+const GROW_XP = 20;
+
 export interface Profile {
   name: Kid;
   track: Track;
@@ -36,7 +46,8 @@ export interface Profile {
   firstTryRun: number;  // new items right first time in a row (steps the level up early)
   intro: Record<string, number>;
   owned: string[];                 // things bought in the shop
-  wear: Record<string, string>;    // what's being worn, by slot // per kind of question: guided questions left after its worked example
+  wear: Record<string, string>;    // what's being worn, by slot
+  pet?: PetState; // per kind of question: guided questions left after its worked example
   recent: { right: boolean; ms: number }[];
 }
 
@@ -210,6 +221,30 @@ export class Learner {
   }
 
   addCoins(n: number) { this.p.coins += n; saveProfile(this.p); }
+  choosePet(name: PetState['name']) { this.p.pet = { name, xp: 0, stage: 'baby', food: 2, cared: {}, gamesSinceCare: 0 }; saveProfile(this.p); }
+  /** Feed, wash or nap. Returns what happened; feeding needs a snack. */
+  care(kind: 'feed' | 'wash' | 'nap'): { ok: boolean; grew: boolean; why?: string } {
+    const pet = this.p.pet; if (!pet) return { ok: false, grew: false };
+    if (kind === 'feed' && pet.food <= 0) return { ok: false, grew: false, why: 'nofood' };
+    if (pet.cared[kind]) return { ok: false, grew: false, why: 'done' };
+    if (kind === 'feed') pet.food--;
+    pet.cared[kind] = true; pet.gamesSinceCare = 0; pet.xp += 1;
+    const grew = this.checkGrow();
+    saveProfile(this.p); return { ok: true, grew };
+  }
+  /** Care since the last game gives a super move in the next one. */
+  get petBonus() { const c = this.p.pet?.cared ?? {}; return !!(c.feed || c.wash || c.nap); }
+  /** After a game: growth from the win, care needs come back. */
+  petAfterGame(): boolean {
+    const pet = this.p.pet; if (!pet) return false;
+    pet.xp += 3; pet.cared = {}; pet.gamesSinceCare++;
+    const grew = this.checkGrow();
+    saveProfile(this.p); return grew;
+  }
+  private checkGrow() { const pet = this.p.pet!; if (pet.stage === 'baby' && pet.xp >= GROW_XP) { pet.stage = 'follower'; return true; } return false; }
+  get petMood(): 'happy' | 'sleepy' | 'grumpy' { const n = this.p.pet?.gamesSinceCare ?? 0; return n >= 5 ? 'grumpy' : n >= 3 ? 'sleepy' : 'happy'; }
+  buyFood(price: number) { if (!this.p.pet || this.p.coins < price) return false; this.p.coins -= price; this.p.pet.food++; saveProfile(this.p); return true; }
+
   /** Buy something: false when there aren't enough coins. */
   buy(id: string, price: number) {
     if (this.p.owned.includes(id)) return true;

@@ -1,10 +1,11 @@
 // Things to buy with coins and wear: hats, glasses, shirt, shoe and backpack colours.
 import * as THREE from 'three';
 
-export type Slot = 'hat' | 'glasses' | 'shirt' | 'shoes' | 'pack';
+export type Slot = 'hat' | 'glasses' | 'shirt' | 'shoes' | 'pack' | 'food';
 export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number }
 
 export const CATALOG: ShopItem[] = [
+  { id: 'snack', slot: 'food', name: 'Pet snack', price: 3, icon: '🍪' },
   { id: 'party', slot: 'hat', name: 'Party hat', price: 15, icon: '🥳' },
   { id: 'cap', slot: 'hat', name: 'Red cap', price: 20, icon: '🧢' },
   { id: 'bunny', slot: 'hat', name: 'Bunny ears', price: 25, icon: '🐰' },

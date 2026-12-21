@@ -13,6 +13,7 @@ import type { Asked, Learner } from './engine';
 import { asChoices } from './skills';
 import type { FollowCam } from '../engine/camera';
 import type { Particles } from '../fx/particles';
+import type { Pet } from '../actors/pet';
 
 export type GameKind = 'duel' | 'race' | 'balloon';
 export const GAME_VERB: Record<GameKind, string> = { duel: 'Pie duel', race: 'Race', balloon: 'Balloon pop' };
@@ -81,8 +82,9 @@ export class Duel {
   private raceDir = new THREE.Vector3();
   private raceStart = new THREE.Vector3();
   private side = new THREE.Vector3();
+  private petJump: { from: THREE.Vector3; to: THREE.Vector3 } | null = null;
 
-  constructor(private scene: THREE.Scene, private player: Player, private ui: LearnUi, private cam: FollowCam, private fx: Particles, private learner: () => Learner, private onCoins: () => void) {}
+  constructor(private scene: THREE.Scene, private player: Player, private ui: LearnUi, private cam: FollowCam, private fx: Particles, private learner: () => Learner, private onCoins: () => void, private pet: () => Pet | null = () => null) {}
 
   private anim(dur: number, fn: (u: number) => void = () => {}) {
     return new Promise<void>((done) => this.anims.push({ t: 0, dur, fn, done }));
@@ -171,6 +173,8 @@ export class Duel {
     if (!yes) { this.stop(); return; }
     const L = this.learner(), reading = L.track === 'reading';
     L.startGame();
+    let superMove = L.petBonus;
+    await this.petOut();
     this.ui.startDuel(w.name, kind === 'race' ? '🏁' : kind === 'balloon' ? '🎈' : '😆');
     let rights = 0, asked = 0, streak = 0, coins = 0, note = '', kidAt = 0, monAt = 0;
     while (rights < WIN_RIGHTS && asked < MAX_QUESTIONS) {
@@ -197,8 +201,10 @@ export class Duel {
       if (ans.right) {
         rights++; streak++;
         coins += streak >= 3 ? 2 : 1;
-        this.ui.right(streak >= 3 ? `Yes! ${streak} in a row!` : 'Yes!');
-        if (kind === 'duel') await this.hitMonster(w, streak);
+        // care before the game: the pet's first move is a super move worth two
+        const sup = superMove; if (sup) { rights = Math.min(WIN_RIGHTS, rights + 1); superMove = false; }
+        this.ui.right(sup ? `Super move from ${this.pet()?.name ?? 'your pet'}!` : streak >= 3 ? `Yes! ${streak} in a row!` : 'Yes!');
+        if (kind === 'duel') await this.hitMonster(w, sup ? 3 : streak);
         if (kind === 'race') { kidAt = rights >= WIN_RIGHTS ? RACE_LEN + 1.5 : Math.min(RACE_LEN - 1, kidAt + RACE_LEN / WIN_RIGHTS); await this.dash(true, kidAt); }
         if (kind === 'balloon') await this.popBalloon(a, ans.given, true);
         this.ui.meter(rights / WIN_RIGHTS);
@@ -222,6 +228,8 @@ export class Duel {
     if (kind === 'race' && kidAt < RACE_LEN) await this.dash(true, RACE_LEN + 1.5);
     coins += WIN_COINS;
     L.addCoins(coins);
+    if (L.petAfterGame()) { this.pet()?.grow(); this.ui.toast(`⭐ ${this.pet()?.name} grew up! ⭐`, 3); }
+    const pt = this.pet(); if (pt) pt.mood = L.petMood;
     this.onCoins();
     this.mPose.emo = 'laugh';
     this.player.act = { emo: 'laugh' };
@@ -235,10 +243,21 @@ export class Duel {
 
   // ---------- pie duel ----------
   private async hitMonster(w: Walker, streak: number) {
-    this.player.act = { emo: 'happy', throwArm: -2.6 };
-    await this.anim(0.25, (u) => { this.player.act!.throwArm = -1.2 - u * 1.6; });
-    this.player.act.throwArm = -1.1;
-    await this.throwPie(() => this.kidHead().add(new THREE.Vector3(Math.sin(this.player.facing) * 0.4, 0.3, Math.cos(this.player.facing) * 0.4)), () => this.monFace(w), streak >= 3 ? 1.6 : 1.1);
+    const pet = this.pet();
+    if (pet) {
+      // the pet's move: it hops up and throws the pie
+      pet.pose = { emo: 'brave', waveR: 1 };
+      await this.anim(0.3, (u) => { pet.pose.hop = Math.sin(u * Math.PI) * 0.4; });
+      pet.pose = { emo: 'laugh', cheer: 1 };
+      const pf = () => pet.pos.clone().add(new THREE.Vector3(Math.sin(pet.yaw) * 0.3, pet.m.top * pet.m.g.scale.y + 0.2, Math.cos(pet.yaw) * 0.3));
+      this.player.act = { emo: 'happy' };
+      await this.throwPie(pf, () => this.monFace(w), streak >= 3 ? 1.6 : 1.1);
+    } else {
+      this.player.act = { emo: 'happy', throwArm: -2.6 };
+      await this.anim(0.25, (u) => { this.player.act!.throwArm = -1.2 - u * 1.6; });
+      this.player.act.throwArm = -1.1;
+      await this.throwPie(() => this.kidHead().add(new THREE.Vector3(Math.sin(this.player.facing) * 0.4, 0.3, Math.cos(this.player.facing) * 0.4)), () => this.monFace(w), streak >= 3 ? 1.6 : 1.1);
+    }
     this.player.act = { emo: 'laugh' };
     this.drop(this.held); this.held = null;
     this.mPose = { ...this.mPose, emo: 'laugh', cream: 1, waveR: 0 };
@@ -291,14 +310,22 @@ export class Duel {
     const i = a.q.choices!.findIndex((c) => c.label === given), b = this.balloons[i];
     if (!b) return;
     if (right) {
-      this.player.act = { emo: 'happy', throwArm: -2.6 };
-      await this.anim(0.2);
+      const pet = this.pet();
+      if (pet) {
+        // the pet's move: a big jump up to the balloon
+        const a = pet.pos.clone(), top = b.position.clone().add(new THREE.Vector3(0, -0.3, 0));
+        pet.pose = { emo: 'brave', cheer: 1 };
+        await this.anim(0.35, (u) => { pet.pos.lerpVectors(a, top, u); pet.pos.y = a.y + (top.y - a.y) * Math.sin(u * Math.PI / 2); });
+        this.petJump = { from: top, to: a };
+      } else { this.player.act = { emo: 'happy', throwArm: -2.6 }; await this.anim(0.2); }
       this.player.act = { emo: 'laugh' };
       this.fx.dust(b.position, 0.9, BALLOON_HEX[i % 3]);
       this.fx.dust(b.position, 0.6, 0xffd23f);
       this.drop(b);
       this.mPose.emo = 'laugh';
-      await this.anim(0.9, (u) => { this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 3)) * 0.15; });
+      const jump = this.petJump; this.petJump = null;
+      await this.anim(0.9, (u) => { this.mPose.hop = Math.abs(Math.sin(u * Math.PI * 3)) * 0.15; if (jump && pet) { const k = Math.min(1, u * 2); pet.pos.lerpVectors(jump.from, jump.to, k); pet.pos.y = jump.to.y + (jump.from.y - jump.to.y) * (1 - k * k); } });
+      if (pet) pet.pose = {};
     } else {
       // the wrong balloon was full of water: it flies at the child and bursts
       const from = b.position.clone(), to = this.kidHead();
@@ -311,11 +338,31 @@ export class Duel {
   }
   private clearBalloons() { this.balloons.forEach((b) => this.drop(b)); this.balloons = []; }
 
+  private petReady = false;
+  /** The pet hops out of the backpack (or walks up) to stand beside the child. */
+  private async petOut() {
+    const pet = this.pet(); this.petReady = false; if (!pet) return;
+    const p = this.player.position, f = this.player.facing;
+    // beside the child, on the camera's side so it is seen
+    const cy = this.camYaw() + Math.PI, cam = new THREE.Vector3(Math.sin(cy), 0, Math.cos(cy));
+    const side = new THREE.Vector3(Math.cos(f), 0, -Math.sin(f)); if (side.dot(cam) < 0) side.multiplyScalar(-1);
+    const to = p.clone().addScaledVector(side, 1.0).add(new THREE.Vector3(Math.sin(f) * 0.6, 0, Math.cos(f) * 0.6));
+    if (this.kind === 'race') to.copy(p).addScaledVector(this.raceDir, -1.1).addScaledVector(this.side, 0.5);
+    const from = pet.m.g.position.clone(), s0 = pet.m.g.scale.x, s1 = Math.max(0.45, pet.size);
+    pet.mode = 'free'; pet.pose = { cheer: 1, emo: 'happy' };
+    await this.anim(0.5, (u) => { pet.pos.lerpVectors(from, to, u); pet.pos.y += Math.sin(u * Math.PI) * 0.9; pet.setScale(s0 + (s1 - s0) * u); pet.yaw = f; });
+    pet.pose = {};
+    this.petReady = true;
+  }
+
   stop() {
+    this.petReady = false;
     this.ui.endDuel();
     for (const o of [...this.extras]) this.drop(o);
     this.held = null; this.balloons = [];
     this.player.act = null;
+    const pet = this.pet();
+    if (pet) { pet.pose = {}; pet.mode = pet.stage === 'baby' ? 'pack' : 'follow'; }
     if (this.w) {
       const w = this.w;
       // a racing monster carries on along its sidewalk from where it stopped
@@ -339,6 +386,15 @@ export class Duel {
     poseMonster(w.m, this.t + 100, { emo: mp.emo, cream: mp.cream, lean: mp.lean, hop: mp.hop, waveR: mp.waveR, step: mp.step, lookAt: this.kind === 'race' ? undefined : [h.x, h.y, h.z] });
     if (this.held) { this.held.position.copy(this.monTop(w)); this.held.position.y += Math.sin(this.t * 6) * 0.05; this.held.rotation.z = Math.sin(this.t * 4) * 0.2; }
     this.balloons.forEach((b, i) => { b.rotation.z = Math.sin(this.t * 1.6 + i * 2) * 0.08; });
+    const pet = this.pet();
+    if (pet && pet.mode === 'free' && this.petReady) {
+      if (this.kind === 'race') {
+        // the pet runs along just behind the child
+        const k = this.player.position, want = k.clone().addScaledVector(this.raceDir, -1.1).addScaledVector(this.side, 0.5);
+        const d = want.distanceTo(pet.pos); pet.pos.lerp(want, Math.min(1, dt * 8)); pet.yaw = Math.atan2(this.raceDir.x, this.raceDir.z);
+        pet.pose = { ...pet.pose, hop: d > 0.2 ? Math.abs(Math.sin(this.t * 14)) * 0.25 : 0, step: d > 0.2 ? this.t * 14 : 0 };
+      } else if (!this.petJump) pet.yaw = Math.atan2(w.pos.x - pet.pos.x, w.pos.z - pet.pos.z);
+    }
     const flag = this.extras.find((o) => o.userData.flag)?.userData.flag as THREE.Mesh | undefined;
     if (flag) flag.rotation.y = Math.sin(this.t * 3) * 0.25;
     // the card sits on the right, so look a little right of the pair to keep them on the left

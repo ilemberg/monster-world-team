@@ -17,6 +17,9 @@ import { buildRoom, roomHooks, type Room, type Usable } from './world/interiors'
 import { buildCars, Drive, seatOf, doorSpot } from './world/cars';
 import { LearnUi } from './ui/learnUi';
 import { buildWindows } from './world/windows';
+import { Music } from './audio/music';
+import { Pet } from './actors/pet';
+import { Care } from './learn/care';
 import { Learner, whoIsPlaying, setWho } from './learn/engine';
 import { Duel, GAME_VERB, type GameKind } from './learn/duel';
 
@@ -46,7 +49,6 @@ async function main() {
   const cam = new FollowCam(camera, start);
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   let drive: Drive | null = null;
-  let room: Room | null = null, roomDoor: any = null;
   cam.probe = (from, dir, len) => {
     ray.origin = { x: from.x, y: from.y, z: from.z }; ray.dir = { x: dir.x, y: dir.y, z: dir.z };
     const hit = world.castRay(ray, len, true, undefined, undefined, player.collider, drive?.body);
@@ -67,15 +69,31 @@ async function main() {
 
   // ---------- learning: who's playing, and pie duels with monsters ----------
   const learnUi = new LearnUi();
+  const music = new Music();
   let learner: Learner | null = null;
-  const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
+  let pet: Pet | null = null;
+  let room: Room | null = null, roomDoor: any = null;
+  const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins), () => pet);
+  const care = new Care(() => (room ? room.scene : scene), player, () => pet, learnUi, () => learner, cam, fx);
+  /** The kid's pet: choose a starter the first time, then it rides along. */
+  async function ensurePet() {
+    if (!learner) return;
+    if (!learner.p.pet) { const name = await learnUi.pickPet(learner.p.name); learner.choosePet(name); }
+    pet?.dispose();
+    const ps = learner.p.pet!;
+    pet = new Pet(ps.name, ps.stage, room ? room.scene : scene);
+    pet.mood = learner.petMood;
+  }
   const dress = () => { if (learner) { player.restyle(learner.p.wear as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
     const k = await learnUi.pickKid();
     setWho(k); learner = new Learner(k); dress();
+    await ensurePet();
   }
   const saved = whoIsPlaying();
-  if (saved) { learner = new Learner(saved); dress(); } else choose();
+  if (saved) { learner = new Learner(saved); dress(); ensurePet(); } else choose();
+  addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.shiftKey && !e.repeat) openCare(); });
+  function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet) care.open(); }
   // the shop: the market stall by the fountain, and the till in every shop
   let shopping = false;
   async function openShop(name: string) {
@@ -140,6 +158,7 @@ async function main() {
         roomDoor = b;
         room.onExit = () => leave();
         room.scene.add(player.mesh);
+        pet?.moveTo(room.scene);
         const s = room.spawn;
         player.teleport(s.x, s.y, s.z + 2.6, Math.PI);
         player.home.set(s.x, s.y + 1, s.z);
@@ -163,6 +182,7 @@ async function main() {
         const b = roomDoor, r = room!;
         r.dispose(); room = null;
         scene.add(player.mesh);
+        pet?.moveTo(scene);
         city.show(null);
         cam.setIndoor(false);
         door = doorAnim(b); door.set(1);
@@ -284,6 +304,7 @@ async function main() {
   function simulate(dt: number) {
     runScenes(dt);
     // a learning screen is up: the pad drives it, the world ignores the controls
+    if (actions.pause && !learnUi.open) openCare();
     if (learnUi.open) {
       if (input.usingPad) learnUi.nav(actions);
       actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0 };
@@ -292,7 +313,7 @@ async function main() {
     cam.turn(actions.lookX, actions.lookY, actions.zoom);
     actions = { ...actions, lookX: 0, lookY: 0, zoom: 0 };
     // the action button and the car buttons
-    if (!busy && !duel.active) {
+    if (!busy && !duel.active && !care.active) {
       if (actions.action) { usable = current(); usable?.use(); }
       if (drive) { if (actions.tool) drive.tool(actions.tool); if (actions.jump) drive.honk(); }
       // walking off a chair: any push on the stick stands the child up
@@ -311,7 +332,7 @@ async function main() {
         player.seat = drive.seat();
         player.update(STEP, actions, cam.yaw);
       } else {
-        player.update(STEP, busy || duel.active ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
+        player.update(STEP, busy || duel.active || care.active ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
       }
       world.step();
       room?.step(player);
@@ -330,6 +351,9 @@ async function main() {
     // in a duel the world holds still around the two of them
     const wdt = duel.active ? 0 : dt;
     duel.tick(dt);
+    care.tick(dt, !!room);
+    pet?.update(dt, player, !!drive);
+    music.setQuiet(duel.active);
     if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
       // bounce off the monster a little
@@ -350,7 +374,7 @@ async function main() {
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
       if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), 1.5, true);
-      else if (!duel.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
+      else if (!duel.active && !care.active) cam.update(dt, player.position, player.facing, Math.hypot(player.vel.x, player.vel.z));
       city.update(wdt, focus);
     }
     windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
@@ -358,7 +382,7 @@ async function main() {
   }
 
   function drawUi() {
-    usable = busy || drive || duel.active || learnUi.open ? null : current();
+    usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
     hud.prompt(usable ? usable.p : null, usable ? usable.verb() : '', usable?.name ?? '', camera);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
@@ -395,7 +419,7 @@ async function main() {
   (window as any).game = {
     player, cam, scene, renderer, city, world, THREE, crowd, fx, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
-    current, enter, leave, getIn, getOut, duel, learnUi, get learner() { return learner; },
+    current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */
     draw() { drawUi(); renderer.info.reset(); city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing

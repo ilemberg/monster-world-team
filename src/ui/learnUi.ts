@@ -5,6 +5,7 @@ import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
 import { KIDS, progressOf, type Learner } from '../learn/engine';
 import { CATALOG } from '../actors/outfit';
+import { STARTERS, type PetName } from '../actors/pet';
 
 const css = `
 .mw-ov { position: fixed; inset: 0; display: none; place-items: center; font-family: Fredoka, system-ui, sans-serif; color: #23305a; z-index: 20; }
@@ -200,6 +201,48 @@ export class LearnUi {
       this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); if (e.code === 'Digit1') this.buttons()[0].click(); if (e.code === 'Digit2') this.buttons()[1].click(); };
     });
   }
+  /** Choose your starter monster (plan: Caleb, Logan or Emma). */
+  pickPet(kid: string): Promise<PetName> {
+    this.who.innerHTML = `<div><h1>Choose your monster, ${kid}!</h1><div class="row">${STARTERS.map((p) => `<button class="mw-b" data-k="${p.name}"><span class="face" style="display:grid;place-items:center;width:110px;height:110px;border-radius:50%;background:${p.color};font-size:56px">${p.name === 'Caleb' ? '👁️' : p.name === 'Logan' ? '🤘' : '🎀'}</span>${p.name}<small style="background:${p.color}">${p.blurb}</small></button>`).join('')}</div></div>`;
+    this.who.classList.add('on'); this.setFocus(1);
+    return new Promise((res) => {
+      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k as PetName); }));
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-3])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
+    });
+  }
+
+  /** The pet care card: feed, wash, nap. act() runs the little scene and returns a line to show. */
+  petCard(L: Learner, act: (k: 'feed' | 'wash' | 'nap') => Promise<string>): Promise<void> {
+    this.duel.classList.add('on'); this.top.innerHTML = '';
+    let msg = '', busy = false;
+    return new Promise((res) => {
+      const close = () => { if (busy) return; this.hideCard(); this.duel.classList.remove('on'); res(); };
+      const draw = (focus = 0) => {
+        const pet = L.p.pet!, grown = pet.stage === 'follower';
+        const mood = L.petMood === 'sleepy' ? 'is sleepy' : L.petMood === 'grumpy' ? 'is grumpy' : 'is happy';
+        const done = (k: string) => (pet.cared[k] ? ' ✔' : '');
+        this.showCard(`<p style="font-size:32px;font-weight:700;margin-top:0">${pet.name} ${mood}</p>
+          <div style="display:flex;align-items:center;gap:10px;justify-content:center;font-size:20px">${grown ? '⭐ Grown up: follows you around!' : `Growing: <div id="mw-meter" style="width:220px"><i style="width:${Math.min(100, (pet.xp / 20) * 100)}%"></i></div> ${pet.xp}/20`}</div>
+          <p class="note" style="min-height:30px;color:#ff5d73;font-weight:600">${msg}</p>
+          <div class="row2"><button class="mw-b" data-k="feed">🍪 Feed (${pet.food})${done('feed')}</button><button class="mw-b" data-k="wash">🛁 Wash${done('wash')}</button><button class="mw-b" data-k="nap">😴 Nap${done('nap')}</button></div>
+          <p class="note">Caring for ${pet.name} gives a super move in your next game.</p>
+          <div class="row2"><button class="mw-b go" data-k="close">Done</button></div>`);
+        this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', async () => {
+          if (busy) return;
+          const k = b.dataset.k!;
+          if (k === 'close') { close(); return; }
+          busy = true; this.card.style.opacity = '0.6';
+          msg = await act(k as any);
+          busy = false; this.card.style.opacity = '1';
+          draw(this.buttons().indexOf(b));
+        }));
+        this.setFocus(focus);
+      };
+      draw();
+      this.onKey = (e) => { if (e.code === 'Escape' || e.code === 'KeyP') close(); else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
+    });
+  }
+
   setBadge(name: string, coins: number) {
     const k = KIDS.find((x) => x.name === name)!;
     this.badge.style.display = 'flex';
@@ -378,11 +421,18 @@ export class LearnUi {
           <div class="grid">${CATALOG.map((it) => {
             const own = p.owned.includes(it.id), on = p.wear[it.slot] === it.id;
             const sw = it.color ? `<i class="sw" style="background:#${it.color.toString(16).padStart(6, '0')}"></i>` : '';
-            return `<button class="mw-b it${on ? ' on' : ''}${!own && p.coins < it.price ? ' poor' : ''}" data-id="${it.id}"><span class="ic">${it.icon}${sw}</span><span class="nm">${it.name}</span><span class="pr">${on ? 'Wearing ✔' : own ? 'Wear' : `🪙 ${it.price}`}</span></button>`;
+            const food = it.slot === 'food';
+            return `<button class="mw-b it${on ? ' on' : ''}${(food || !own) && p.coins < it.price ? ' poor' : ''}" data-id="${it.id}"><span class="ic">${it.icon}${sw}</span><span class="nm">${it.name}</span><span class="pr">${food ? `🪙 ${it.price}${p.pet ? ` · have ${p.pet.food}` : ''}` : on ? 'Wearing ✔' : own ? 'Wear' : `🪙 ${it.price}`}</span></button>`;
           }).join('')}</div></div>`;
         sh.querySelector('[data-a="close"]')!.addEventListener('click', close);
         sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => b.addEventListener('click', () => {
           const it = CATALOG.find((i) => i.id === b.dataset.id)!;
+          if (it.slot === 'food') {
+            if (!L.p.pet) msg = 'Choose a pet first!';
+            else if (!L.buyFood(it.price)) msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters to get more!`;
+            else msg = `Yum! Your pet has ${L.p.pet.food} snacks. Press P to feed it.`;
+            onChange(); draw(it.id); return;
+          }
           if (!L.p.owned.includes(it.id)) {
             if (!L.buy(it.id, it.price)) { msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters to get more!`; draw(it.id); return; }
             msg = `You bought the ${it.name}!`;
