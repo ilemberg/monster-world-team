@@ -18,6 +18,7 @@ import { Weather } from './world/weather';
 import { Wild, type Critter } from './world/wild';
 import { heightAt } from './world/terrain';
 import { Airport, type Plane } from './world/airport';
+import { Ocean, OCEAN_Y, SEA, seaFloor, oceanAt } from './world/ocean';
 import { Ghost, type Idea } from './actors/ghost';
 import { say as speak, monsterVoice } from './audio/voice';
 import { Hud } from './ui/hud';
@@ -55,6 +56,8 @@ async function main() {
   const train = new Train(scene, RAPIER, world);
   const wild = new Wild(scene, RAPIER, world, sparkles);
   const airport = new Airport(scene, RAPIER, world);
+  const ocean = new Ocean(scene, RAPIER, world, sparkles, fx);
+  city.waters.push(ocean.water, ocean.underside);
   const downRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   const groundAt = (x: number, z: number) => { const y0 = Math.max(0, heightAt(x, z)) + 6; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 12, true); return h ? y0 - h.timeOfImpact : null; };
   /** The first solid thing below a point (roofs, trees, the ground), for flying. */
@@ -534,6 +537,30 @@ async function main() {
   }
   airport.onArrive = () => { hud.title('Welcome back! Press E to get off.'); };
 
+  // ---------- the beach: swimming, diving and the little boat ----------
+  let boat = false;
+  const boatUsable: Usable = { p: new THREE.Vector3(), reach: 5, verb: () => 'Drive the boat', use: () => getInBoat() };
+  const boatOut: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get out', name: 'boat', use: () => getOutOfBoat() };
+  const diveUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Dive', name: 'swim under the sea', use: () => { player.diving = true; } };
+  const upUsable: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Swim up', use: () => { player.diving = false; } };
+  const climbUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Climb up', name: 'dock', use: () => {} };
+  const boatBlocked = (from: THREE.Vector3, dir: THREE.Vector3, len: number) => { ray.origin = { x: from.x, y: from.y, z: from.z }; ray.dir = { x: dir.x, y: dir.y, z: dir.z }; return !!world.castRay(ray, len, true, undefined, undefined, player.collider); };
+  function getInBoat() {
+    if (busy || boat) return;
+    player.diving = false; boat = true; ocean.boat.driven = true;
+    const sp = ocean.driveBoat(0, { moveX: 0, moveY: 0, run: false }, () => false);
+    player.hopTo(new THREE.Vector3(sp.x, sp.y - 0.82, sp.z), 0.6, 1.2);
+    player.seat = { x: sp.x, y: sp.y, z: sp.z, facing: ocean.boat.yaw };
+    hud.title('Push up to go, left and right to steer. E gets out.');
+  }
+  function getOutOfBoat() {
+    if (!boat) return;
+    const b = ocean.boat, nd = ocean.nearDeck(b.pos);
+    boat = false; b.driven = false; b.speed = 0; player.seat = null;
+    if (nd.d < 4.5) player.teleport(nd.p.x, nd.p.y + 0.05, nd.p.z, b.yaw);
+    else { const sx = b.pos.x + Math.cos(b.yaw) * 2.6, sz = b.pos.z - Math.sin(b.yaw) * 2.6; player.teleport(sx, OCEAN_Y - 1.1, sz, b.yaw); fx.splash(new THREE.Vector3(sx, OCEAN_Y, sz), OCEAN_Y, 0.9); }
+  }
+
   // ---------- Boo the helper ghost: ideas for what to do next ----------
   const ghost = new Ghost(scene, sparkles);
   function ghostIdeas(): Idea[] {
@@ -541,6 +568,7 @@ async function main() {
     const near = <T,>(list: T[], at: (x: T) => THREE.Vector3) => { let b: T | null = null, bd = Infinity; for (const x of list) { const q = at(x), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = x; } } return b; };
     const st = near(train.stations, (s) => s.lift);
     if (st) out.push({ text: 'Let\'s take the sky train out to the jungle and the mountains!', how: 'Go up the glass lift with E, get on, and ride all the way out west.', at: () => st.lift });
+    out.push({ text: 'Let\'s go to the beach! You can swim and drive a boat!', how: 'Walk south past the park to the sand. Walk into the sea to swim, press E to dive, and E by the boat at the end of the dock to drive it.', at: () => ocean.dockBase });
     out.push({ text: 'Let\'s go to the airport and fly a plane!', how: 'Go east out of the city. Press E by a little plane to fly it, or by the stairs to ride the big jet.', at: () => airport.terminal.clone().add(new THREE.Vector3(14, 0, 0)) });
     const c = wild.nearest(p, 150);
     if (c) out.push({ text: `Look, a ${c.name}! Let's say hi!`, how: c.flyer ? 'Press E to pet it, then E again to climb on and FLY!' : c.rideable ? 'Press E to pet it, then E again to ride it!' : 'Walk up and press E to pet it.', at: () => c.g.position });
@@ -584,6 +612,19 @@ async function main() {
       landUsable.p.copy(flight.pos).add(new THREE.Vector3(0, (flight.c?.saddle ?? 2) + 2.2, 0)); return flight.landing ? null : landUsable;
     }
     if (jetRide) { if (!airport.parked) return null; jetOff.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return jetOff; }
+    if (boat) { boatOut.p.copy(ocean.boat.pos).add(new THREE.Vector3(0, 2.6, 0)); return boatOut; }
+    if (player.swimming) {
+      const me = player.mesh.position;
+      const o = ocean.best(p); if (o) return o.u;
+      const b = ocean.boat; if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < boatUsable.reach) { boatUsable.p.copy(b.pos).add(new THREE.Vector3(0, 2.4, 0)); return boatUsable; }
+      if (!player.diving) {
+        const nd = ocean.nearDeck(p);
+        if (nd.d < climbUsable.reach) { climbUsable.p.copy(nd.p).add(new THREE.Vector3(0, 1.6, 0)); climbUsable.use = () => { player.teleport(nd.p.x, nd.p.y + 0.05, nd.p.z, player.facing); hud.title('Up on the dock!'); }; return climbUsable; }
+        const f = player.seaFloorY; if (f != null && f < OCEAN_Y - 3.2) { diveUsable.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return diveUsable; }
+        return null;
+      }
+      upUsable.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return upUsable;
+    }
     if (mounted) { offAnimal.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.4, 0)); offAnimal.name = mounted.name; return offAnimal; }
     if (ride) {
       // on the train: talk to a monster close by, sit down, or get off at a stop
@@ -640,6 +681,10 @@ async function main() {
       }
     }
     { const w = wild.best(p); if (w && w.d < bd) { best = w.u; bd = w.d; } }
+    if (p.z > SEA.z0 - 40) {
+      const o = ocean.best(p); if (o && o.d < bd) { best = o.u; bd = o.d; }
+      const b = ocean.boat, d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z) - 1.2; if (d < boatUsable.reach && d < bd) { boatUsable.p.copy(b.pos).add(new THREE.Vector3(0, 2.4, 0)); best = boatUsable; bd = d; }
+    }
     if (p.x > 230) {
       if (airport.parked) { const d = dist(airport.stairs.bottom); if (d < boardUsable.reach && d < bd) { boardUsable.p.copy(airport.stairs.bottom).add(new THREE.Vector3(0, 3, 0)); best = boardUsable; bd = d; } }
       for (const pl of airport.planes) { if (pl.flying) continue; const d = dist(pl.g.position) - 1.5; if (d < flyUsable.reach && d < bd) { flyUsable.p.copy(pl.g.position).add(new THREE.Vector3(0, 4.2, 0)); flyUsable.name = pl.name; flyUsable.use = () => flyPlane(pl); best = flyUsable; bd = d; } }
@@ -659,6 +704,10 @@ async function main() {
     const pud = room || drive ? null : weather.puddleAt(p.x, p.z);
     if (pud && player.landed) { fx.splash(p, pud.y + 0.05, 1); crowd.startle(p, 4); cam.kick(0.06, 0.25); } // SPLOSH
     stepT -= dt;
+    if (player.swimming && stepT <= 0) {
+      if (!player.diving && hs > 0.8) { fx.splash(p.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.4, 0, Math.cos(player.facing) * 0.4)), OCEAN_Y, 0.18 + hs / 30); stepT = 0.3; }
+      else if (player.diving) { sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.7, 0.4, Math.cos(player.facing) * 0.7)), 3, [0xe8fbff, 0xbfefff], 0.6, 0.06, -1.5); stepT = 0.4; }
+    }
     if (pud && player.grounded && hs > 1 && stepT <= 0) { fx.splash(p, pud.y + 0.05, 0.25 + hs / 20); stepT = 0.25; }
     else if (player.grounded && hs > 1 && stepT <= 0) {
       if (player.wade > 0.05 && player.waterY != null) { fx.splash(p, player.waterY, 0.15 + hs / 30); stepT = 0.28; }
@@ -666,10 +715,27 @@ async function main() {
     }
   }
 
+  // under the sea: thick blue water all round and a blue tint over the screen
+  const seaFog = new THREE.FogExp2(0x1a6fa8, 0.035);
+  const tint = document.createElement('div');
+  tint.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 20%, rgba(40,150,230,0.16), rgba(5,45,110,0.5));display:none;z-index:1';
+  document.body.appendChild(tint);
+  let airFog: THREE.Fog | THREE.FogExp2 | null = null, under = false;
+  function underwater() {
+    const c = camera.position, now = !room && c.y < OCEAN_Y - 0.05 && oceanAt(c.x, c.z);
+    if (now && !under) { airFog = scene.fog; scene.fog = seaFog; }
+    if (!now && under) scene.fog = airFog;
+    if (now) { const d = Math.max(0, OCEAN_Y - c.y); seaFog.color.setHSL(0.565, 0.85, Math.max(0.1, 0.27 - d * 0.008)); seaFog.density = 0.075 + d * 0.002; }
+    under = !!now; tint.style.display = under ? 'block' : 'none';
+  }
+  /** before the city sets up the sky and fog for the frame, put the air back */
+  function surfaceFog() { if (under) { scene.fog = airFog; under = false; } }
+
   const FAR = new THREE.Vector3(1e5, -100, 1e5);
   let usable: Usable | null = null;
   /** One frame of game logic without drawing. */
   function simulate(dt: number) {
+    surfaceFog();
     runScenes(dt);
     // a learning screen is up: the pad drives it, the world ignores the controls
     if (actions.pause && ghost.active) { ghost.dismiss(); actions = { ...actions, pause: false }; }
@@ -694,12 +760,18 @@ async function main() {
     acc += dt;
     while (acc >= STEP) {
       const pp = player.position;
-      player.waterY = room || drive ? null : waterAt(pp.x, pp.z);
+      player.waterY = room || drive ? null : waterAt(pp.x, pp.z) ?? (oceanAt(pp.x, pp.z) ? OCEAN_Y : null);
+      player.seaFloorY = room || drive || boat ? null : seaFloor(pp.x, pp.z);
       const wasWading = player.wade;
       train.update(STEP); train.setKid(ride ? player.mesh.position : null);
       airport.update(STEP);
       if (jetRide) { const sw = airport.seatWorld(); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing }; player.update(STEP, actions, cam.yaw); }
       else if (flight) { flightStep(STEP, busy ? { ...actions, moveX: 0, moveY: 0 } : actions); player.update(STEP, actions, cam.yaw); }
+      else if (boat) {
+        const sp = ocean.driveBoat(STEP, busy ? { ...actions, moveX: 0, moveY: 0 } : actions, boatBlocked);
+        player.seat = { x: sp.x, y: sp.y, z: sp.z, facing: ocean.boat.yaw };
+        player.update(STEP, actions, cam.yaw);
+      }
       else if (drive) {
         const hit = drive.step(STEP, busy ? { ...actions, moveX: 0, moveY: 0 } : actions);
         if (hit > 0.3) fx.dust(drive.position.clone().add(new THREE.Vector3(Math.sin(drive.heading) * 2.2, 0.6, Math.cos(drive.heading) * 2.2)), hit, 0xffffff);
@@ -727,15 +799,15 @@ async function main() {
     player.sync(dt);
     if (drive) { drive.lean(actions.moveX); drive.sync(dt); player.mesh.scale.setScalar(0.85); }
     // who the city reacts to: the child, the car they drive, or nobody while indoors
-    const focus = drive ? drive.position : flight ? flight.pos : jetRide ? airport.view().p : room ? FAR : player.position;
+    const focus = drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : jetRide ? airport.view().p : room ? FAR : player.position;
     const fvel = drive ? drive.vel : player.vel;
     const hs = Math.hypot(fvel.x, fvel.z);
     // in a duel the world holds still around the two of them
     const wdt = duel.active ? 0 : dt;
     duel.tick(dt);
     care.tick(dt, !!room);
-    pet?.update(dt, player, !!drive || onTrain || !!mounted || !!flight || jetRide);
-    if (!room) wild.update(dt, focus);
+    pet?.update(dt, player, !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming);
+    if (!room) { wild.update(dt, focus); ocean.update(dt, focus); }
     music.setQuiet(duel.active);
     if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
@@ -760,6 +832,7 @@ async function main() {
     } else {
       if (jetRide) { const v = airport.view(); cam.update(dt, v.p.clone().add(new THREE.Vector3(0, 4, 0)), v.h, v.v, 24, !airport.parked); }
       else if (flight) cam.update(dt, flight.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), flight.yaw, flight.speed, flight.plane ? 7 : 9, true);
+      else if (boat) cam.update(dt, ocean.boat.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), ocean.boat.yaw, Math.abs(ocean.boat.speed), 3, true);
       else if (drive) cam.update(dt, drive.position, drive.heading, Math.abs(drive.speed), 1.5, true);
       else if (ride && !ride.walk) { const v = train.view(); cam.update(dt, player.mesh.position, v.h, train.speed, 1.5); }
       else if (ride) cam.update(dt, player.mesh.position, player.facing, 0, -1.8);
@@ -768,8 +841,9 @@ async function main() {
       city.update(wdt, focus);
     }
     ghost.hidden = !!room;
-    ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !learnUi.open && !!learner, ghostIdeas);
+    ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !learnUi.open && !!learner, ghostIdeas);
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room);
+    underwater();
     windows.update(dt, drive ? drive.position : player.position, !!room, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt);
   }
@@ -810,7 +884,7 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
-    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, train, weather, ghost, wild, airport, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
+    player, cam, scene, renderer, city, world, THREE, crowd, fx, sparkles, train, weather, ghost, wild, airport, ocean, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */

@@ -42,6 +42,11 @@ export class Player {
   seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
   /** riding an animal: it carries the child faster and jumps higher; height = the saddle above the ground */
   mount: { speed: number; jump: number; height: number } | null = null;
+  /** sea floor under the child while at the beach (null elsewhere); deep water means swimming */
+  seaFloorY: number | null = null;
+  swimming = false;
+  /** swimming down along the sea floor; Space swims back up */
+  diving = false;
   /** carrying something in both hands */
   holding = false;
   /** how big the carried thing is (radius), so the hands wrap round it */
@@ -147,13 +152,16 @@ export class Player {
     }
     const feet = this.position.y;
     this.wade = this.waterY == null ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
+    const swim = !this.mount && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
+    this.swimming = swim;
+    if (!swim) this.diving = false;
     // movement relative to the camera
     const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const wish = right.multiplyScalar(a.moveX).add(fwd.multiplyScalar(a.moveY));
     const amount = Math.min(1, wish.length());
     const slow = 1 - Math.min(0.55, this.wade * 0.7); // water drags at your legs
-    const speed = (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
+    const speed = swim ? (a.run ? 6 : 4) * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
     if (amount > 0.01) wish.normalize();
     const target = wish.multiplyScalar(speed);
     const k = 1 - Math.exp(-ACCEL * dt);
@@ -163,11 +171,17 @@ export class Player {
     // jumping with coyote time and a press buffer
     this.jumpBuf = a.jump ? JUMP_BUFFER : Math.max(0, this.jumpBuf - dt);
     this.airTime = this.grounded ? 0 : this.airTime + dt;
-    if (this.jumpBuf > 0 && this.airTime < COYOTE) {
+    if (swim) {
+      // float at the top, or glide along just over the sea floor when diving; Space swims up
+      if (a.jump) { if (this.diving) this.diving = false; else this.vel.y = 3.5; this.jumpBuf = 0; }
+      const want = this.diving ? Math.min(this.waterY! - 2.2, this.seaFloorY! + 1.1) : this.waterY! - 1.1;
+      const vy = Math.max(-5, Math.min(5, (want - feet) * 2.5));
+      this.vel.y += (vy - this.vel.y) * Math.min(1, dt * (this.vel.y > 2 ? 1.5 : 4));
+    } else if (this.jumpBuf > 0 && this.airTime < COYOTE) {
       // in deep water the jump is a big scramble, so the child can always climb out
       this.vel.y = this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : JUMP_V; this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
-    this.vel.y += GRAVITY * dt;
+    if (!swim) this.vel.y += GRAVITY * dt;
 
     // shoves decay quickly
     this.push.multiplyScalar(Math.exp(-8 * dt));
@@ -181,11 +195,11 @@ export class Player {
     this.grounded = this.ctrl.computedGrounded();
     this.landed = !wasGrounded && this.grounded && fallSpeed > 2 ? fallSpeed : 0;
     if (this.landed) this.squash = Math.max(this.squash, Math.min(1, this.landed / 12));
-    if (this.grounded && this.vel.y < 0) this.vel.y = -1;
+    if (this.grounded && this.vel.y < 0 && !swim) this.vel.y = -1;
     if (!this.grounded && mv.y > desired.y + 1e-4 && this.vel.y > 0) this.vel.y = 0; // bonked a ceiling
 
     // pushing into a river bank while wading: hop up and out
-    if (this.wade > 0.4 && amount > 0.5 && this.grounded) {
+    if (this.wade > 0.4 && amount > 0.5 && this.grounded && !swim) {
       const wanted2 = desired.x * desired.x + desired.z * desired.z;
       const progress = wanted2 > 1e-8 ? (mv.x * desired.x + mv.z * desired.z) / wanted2 : 1;
       this.stuck = progress < 0.6 ? this.stuck + dt : 0;
@@ -216,12 +230,32 @@ export class Player {
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;
     const ks = this.act?.scale ?? 1;
     this.mesh.scale.set((1 + sq * 0.6) * ks, (1 - sq) * ks, (1 + sq * 0.6) * ks);
-    this.mesh.rotation.y = this.facing + (this.act?.spin ?? 0);
+    this.mesh.rotation.order = 'YXZ';
+    this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);
     const hs = Math.hypot(this.vel.x, this.vel.z);
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
     const walk = Math.min(1, hs / 3) * (1 - run);
     this.stride += dt * hs * (run > 0.5 ? 1.55 : 2.3);
     const hop = this.grounded ? 0 : Math.min(0.2, 0.05 + Math.abs(this.vel.y) * 0.02);
+    if (this.swimming && !this.seat && !this.carry) {
+      // swimming: lying in the water, arms stroking over and over, legs kicking
+      const pitch = this.diving ? 1.5 - Math.max(-0.5, Math.min(0.5, this.vel.y * 0.12)) : 1.2;
+      this.mesh.rotation.x = pitch;
+      const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+      this.mesh.position.x -= fx * 0.55; this.mesh.position.z -= fz * 0.55;
+      this.mesh.position.y += this.diving ? 0.9 : 0.85;
+      poseKid(this.kid, this.t, { emo: this.diving ? 'happy' : 'laugh' });
+      const sp = 5 + hs * 1.2;
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1;
+        this.kid.arms[i].rotation.set(-((this.t * sp * 0.55 + i * Math.PI) % (Math.PI * 2)), 0, -s * 0.15);
+        this.kid.elbows[i].rotation.set(0, 0, 0);
+        this.kid.legs[i].rotation.set(Math.sin(this.t * sp * 1.6 + i * Math.PI) * 0.35, 0, -s * 0.05);
+        this.kid.knees[i].rotation.x = 0.15 + Math.max(0, Math.sin(this.t * sp * 1.6 + i * Math.PI)) * 0.3;
+      }
+      this.kid.inner.position.y = 0;
+      return;
+    }
     if (this.mount) {
       // astride the animal: legs apart round its back, hands forward holding on
       poseKid(this.kid, this.t, { emo: hs > 2 ? 'laugh' : 'happy' });

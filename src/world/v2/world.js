@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WILD } from '../terrain';
 import { AIRPORT } from '../airport';
+import { SEA } from '../ocean';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube, instanced } from './core.js';
 import { canvas, tex, rep, T } from './tex.js';
 import { waterMat, fallMat, WU } from './water.js';
@@ -82,13 +83,13 @@ export function buildWorld(scene) {
   // ---------- land ----------
   const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 });
   // flat land everywhere except the wild lands west of the city (terrain.ts builds those)
-  for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
-  const wildNear = (x, z, r) => (x - r < WILD.x1 && x + r > WILD.x0 && z + r > WILD.z0 && z - r < WILD.z1) || (x - r < AIRPORT.x1 && x + r > AIRPORT.x0 && z + r > AIRPORT.z0 && z - r < AIRPORT.z1);
+  for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, SEA.z0], [SEA.x1, 3200, SEA.z0, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
+  const wildNear = (x, z, r) => (x - r < WILD.x1 && x + r > WILD.x0 && z + r > WILD.z0 && z - r < WILD.z1) || (x - r < AIRPORT.x1 && x + r > AIRPORT.x0 && z + r > AIRPORT.z0 && z - r < AIRPORT.z1) || (z + r > SEA.z0 - 12 && x + r > SEA.x0 && x - r < SEA.x1);
   const asphaltM = mat(0xffffff, { map: T.asphalt, roughness: 0.92 }); S.wetMats.push([asphaltM, 0.92]);
   const g2 = mesh(landGeo(-226, 226, -228, 228, ROAD_Y - 0.01, 4), asphaltM, scene); g2.castShadow = false;
   const stoneM = mat(0xd9d4cc, { map: rep(T.stone, 1, 1), bumpMap: T.stoneBump, bumpScale: 1, roughness: 0.85, side: THREE.DoubleSide });
-  for (const s of [-1, 1]) mesh(bankGeo(s, -260, 900), stoneM, scene);
-  const rpts = RIVER.slice(); { const a = RIVER[RIVER.length - 2], b = RIVER[RIVER.length - 1]; for (let k = 1; k <= 60; k++) rpts.push([b[0] + (b[0] - a[0]) * k * 2.5, b[1] + (b[1] - a[1]) * k * 2.5]); }
+  for (const s of [-1, 1]) mesh(bankGeo(s, -260, 420), stoneM, scene); // the river runs out into the sea at the beach
+  const rpts = RIVER.slice(); { const a = RIVER[RIVER.length - 2], b = RIVER[RIVER.length - 1]; for (let k = 1; k <= 60; k++) if (b[1] + (b[1] - a[1]) * k * 2.5 < 440) rpts.push([b[0] + (b[0] - a[0]) * k * 2.5, b[1] + (b[1] - a[1]) * k * 2.5]); }
   S.riverMat = waterMat({ uvScale: [1.5, 0.75], flow: [0, -0.05], bump: 0.26, foam: 0.07, deep: 0x0f6aa8, shallow: 0x3fc0dc });
   const river = new THREE.Mesh(ribbon(rpts, RIVER_W + 5, { y: -1.25, uv: 14 }), S.riverMat); scene.add(river);
   // parapets along the banks, broken where streets cross

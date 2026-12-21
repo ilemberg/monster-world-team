@@ -84,6 +84,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   const reflRT = new THREE.WebGLRenderTarget(Math.max(2, size.x >> 1), Math.max(2, size.y >> 1), { type: THREE.HalfFloatType });
   WU.tRefl.value = reflRT.texture as any;
   const mirrorCam = new THREE.PerspectiveCamera();
+  const SKY_LAYER = 5;
   const waters: THREE.Mesh[] = [];
   scene.traverse((o: any) => { if (o.isMesh && o.material?.uniforms?.uDeep) waters.push(o); });
   const basin = waters.filter((w) => S.fWater?.includes(w.material)).map((w) => { w.updateWorldMatrix(true, false); const p = new THREE.Vector3().setFromMatrixPosition(w.matrixWorld); return { p, r: (w.geometry as any).parameters?.radius ?? 1 }; }).sort((x, y) => y.r - x.r)[0];
@@ -104,13 +105,19 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     vB.copy(cp).add(vA); vB.y = 2 * h - vB.y;
     mirrorCam.up.set(0, 1, 0); mirrorCam.lookAt(vB);
     mirrorCam.far = 400; mirrorCam.updateProjectionMatrix(); mirrorCam.updateMatrixWorld();
+    S.sky.layers.enable(SKY_LAYER);
     WU.uTexMat.value.copy(bias).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
     WU.uReflY.value = h;
     clip.constant = -h + 0.02;
     for (const w of waters) w.visible = false;
     const oldClip = renderer.clippingPlanes, oldShadow = renderer.shadowMap.autoUpdate, oldTarget = renderer.getRenderTarget();
     renderer.clippingPlanes = [clip]; renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mirrorCam);
+    renderer.setRenderTarget(reflRT); renderer.clear();
+    // the sky dome first (it is far beyond the mirror's reach), then the world near the water on top
+    const oldAuto = renderer.autoClear; renderer.autoClear = false;
+    mirrorCam.far = 4000; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(SKY_LAYER); renderer.render(scene, mirrorCam);
+    mirrorCam.far = 400; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
+    renderer.autoClear = oldAuto;
     renderer.setRenderTarget(oldTarget); renderer.clippingPlanes = oldClip; renderer.shadowMap.autoUpdate = oldShadow;
     for (const w of waters) w.visible = true;
     WU.uReflOn.value = 1;
@@ -191,6 +198,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
 
   return {
     scene, camera, composer, ao, update, S, renderPass, reflRT,
+    /** water meshes hidden while the mirror picture is taken (add the sea's) */
+    waters,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
     show(other: THREE.Scene | null) { renderPass.scene = other ?? scene; ao.scene = other ?? scene; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },

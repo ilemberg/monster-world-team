@@ -16,10 +16,11 @@ export function waterMat(o = {}) {
     uniforms: {
       ...WU, tN: { value: T.waterN }, uDeep: { value: new THREE.Color(o.deep ?? 0x0f6fb8) }, uShallow: { value: new THREE.Color(o.shallow ?? 0x35c6e8) },
       uvScale: { value: new THREE.Vector2(...(o.uvScale || [1, 1])) }, uFlow: { value: new THREE.Vector2(...(o.flow || [0, 0.25])) }, uBump: { value: o.bump ?? 0.5 },
-      uFoam: { value: o.foam ?? 0.0 }, uGlow: { value: new THREE.Color(o.glow ?? 0x000000) }, uGlowAmt: { value: 0 }, uWorldUv: { value: o.worldUv ? 1 : 0 },
+      uFoam: { value: o.foam ?? 0.0 }, uGlow: { value: new THREE.Color(o.glow ?? 0x000000) }, uGlowAmt: { value: 0 }, uWorldUv: { value: o.worldUv ? 1 : 0 }, uAlpha: { value: o.alpha ?? 1 },
     },
+    transparent: o.alpha != null,
     vertexShader: VS,
-    fragmentShader: `uniform sampler2D tN; uniform sampler2D tRefl; uniform mat4 uTexMat; uniform float uReflOn,uReflY; uniform float uTime,uBump,uFoam,fogDensity,uGlowAmt,uWorldUv; uniform vec2 uvScale,uFlow; uniform vec3 uSky,uHorizon,uSunDir,uSunCol,uLight,fogColor,uDeep,uShallow,uGlow; varying vec2 vUv; varying vec3 vW;
+    fragmentShader: `uniform float uAlpha; uniform sampler2D tN; uniform sampler2D tRefl; uniform mat4 uTexMat; uniform float uReflOn,uReflY; uniform float uTime,uBump,uFoam,fogDensity,uGlowAmt,uWorldUv; uniform vec2 uvScale,uFlow; uniform vec3 uSky,uHorizon,uSunDir,uSunCol,uLight,fogColor,uDeep,uShallow,uGlow; varying vec2 vUv; varying vec3 vW;
     vec3 nrm(vec2 uv){ return texture2D(tN,uv).xyz*2.0-1.0; }
     void main(){ vec2 uv=mix(vUv,vW.xz,uWorldUv)*uvScale;
       // three layers of ripples moving different ways: big slow swells, medium waves, fine chop
@@ -41,7 +42,7 @@ export function waterMat(o = {}) {
       float caust=smoothstep(0.55,0.95,abs(a.x*b.y)*6.0); base+=uShallow*caust*0.12*gz*uLight*(1.0-fr);
       vec3 c=mix(base,sky*(0.85+0.15*uLight),fr)+uSunCol*spec*1.8+uGlow*uGlowAmt*(0.6+0.4*m);
       float e=min(vUv.x,1.0-vUv.x); float foam=smoothstep(uFoam,0.0,e+a.x*0.02+f.y*0.015)*step(0.0001,uFoam); float fn=texture2D(tN,uv*3.0+uTime*0.05).z; c=mix(c,vec3(0.95)*uLight,foam*(0.45+0.4*fn));
-      ${FOG} gl_FragColor=vec4(c,1.0); }`,
+      ${FOG} gl_FragColor=vec4(c,mix(uAlpha,1.0,clamp(fr*1.2,0.0,1.0))); }`,
   });
 }
 // falling water: streaks scroll down the v axis
