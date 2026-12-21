@@ -78,7 +78,7 @@ export function buildLife(scene, S, R, C) {
     { n: 7, c: t => [64 + Math.sin(t * 0.21) * 12, 9 + Math.sin(t * 0.4) * 3, Math.cos(t * 0.21) * 120] },
     { n: 7, c: t => [Math.sin(t * 0.25) * 24, 12 + Math.sin(t * 0.45) * 2.5, 96 + Math.cos(t * 0.25) * 16] },
     // GAME: a little flock that keeps near the child, swooping down past them and back up
-    { n: 10, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 2.4 + 2.8 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
+    { n: 7, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 4.2 + 2.6 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
   ];
   L.flocks = flocks;
   const bseed = Array.from({ length: NB }, () => [R(), R(), R(), R(), R()]);

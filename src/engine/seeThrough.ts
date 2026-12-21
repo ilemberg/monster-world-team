@@ -32,8 +32,10 @@ export class SeeThrough {
       for (let id = 0; id < im.count; id++) {
         im.getMatrixAt(id, m); m.premultiply(im.matrixWorld); b.copy(box).applyMatrix4(m);
         const r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.36; if (!(r > 0)) continue;
-        const t: Tall = { im, id, x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, y0: b.min.y, y1: b.max.y, r };
-        for (let i = Math.floor((t.x - r) / CELL); i <= Math.floor((t.x + r) / CELL); i++) for (let j = Math.floor((t.z - r) / CELL); j <= Math.floor((t.z + r) / CELL); j++) { const k = i + ',' + j, c = this.cells.get(k); if (c) c.push(t); else this.cells.set(k, [t]); }
+        const list: Tall[] = [{ im, id, x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, y0: b.min.y, y1: b.max.y, r }];
+        // a lamp's arm reaches out to one side: its pole stands where the lamp was placed
+        const ox = m.elements[12], oz = m.elements[14]; if (Math.hypot(ox - list[0].x, oz - list[0].z) > r && ox > b.min.x && ox < b.max.x && oz > b.min.z && oz < b.max.z) list.push({ ...list[0], x: ox, z: oz, r: 0.4 });
+        for (const t of list) for (let i = Math.floor((t.x - t.r) / CELL); i <= Math.floor((t.x + t.r) / CELL); i++) for (let j = Math.floor((t.z - t.r) / CELL); j <= Math.floor((t.z + t.r) / CELL); j++) { const k = i + ',' + j, c = this.cells.get(k); if (c) c.push(t); else this.cells.set(k, [t]); }
       }
     });
     for (const r of roots) r.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as any).isInstancedMesh) this.cands.push(m); });

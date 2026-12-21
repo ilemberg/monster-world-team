@@ -37,7 +37,7 @@ export const TV_POS = new THREE.Vector3(17, 0, -17);
 export const JAIL_POS = new THREE.Vector3(-22, 0, -22);
 const VILLAIN = 'Grumbo';
 
-const CREW: { name: string; spec: any; attack: 'mud' | 'sneeze' | 'goo'; line: string[] }[] = [
+export const CREW: { name: string; spec: any; attack: 'mud' | 'sneeze' | 'goo'; line: string[] }[] = [
   { name: 'Snarf', spec: { color: 0x5d6b7a, shape: 'bean', eyes: 2, iris: 0xe8590c, top: 'spikes', teeth: 'fang', brows: true, tail: 'devil', size: 1.0 }, attack: 'mud', line: ['Nobody gets past Snarf!', 'Mud ball time!'] },
   { name: 'Bonkers', spec: { color: 0x8a5a2b, shape: 'round', eyes: 1, iris: 0x2f9e44, top: 'tuft', teeth: 'grin', fur: true, brows: true, tail: 'fluff', size: 1.05 }, attack: 'sneeze', line: ['Ah... ah... you shall not pass!', 'My sneezes are super sneezy!'] },
   { name: 'Grizzle', spec: { color: 0x3f7a5a, shape: 'pear', eyes: 3, iris: 0x7048e8, top: 'stalks', acc: 'bowtie', teeth: 'one', brows: true, tail: 'dino', size: 0.95 }, attack: 'goo', line: ['Grizzle guards the trail!', 'Gloopy goo for you!'] },
@@ -95,6 +95,9 @@ export class Mission {
   /** world-space objective shown in the pill at the top */
   private pill: HTMLDivElement;
   onPet2: (i: number) => void = () => {};
+  /** the friends made here (actors/friends.ts): they change how the rest of the mission goes */
+  friends: { beaten(name: string, at: THREE.Vector3): Promise<boolean>; isWith(n: 'Bonkers' | 'Grizzle'): boolean; turnedAway(n: 'Bonkers' | 'Grizzle'): boolean } | null = null;
+  private knocked = false;
 
   constructor(private scene: THREE.Scene, private RAPIER: R, private world: World, private player: Player, private duel: Duel, private ui: LearnUi, private learner: () => Learner | null, private map: WorldMap, private sp: Sparkles, private fx: Particles, private cam: FollowCam, private onCoins: () => void) {
     scene.add(this.group);
@@ -347,14 +350,16 @@ export class Mission {
     const c = CREW[i], w = this.crew[i];
     say(pick(c.line), monsterVoice(w.m.seed, w.m.size));
     const done = await this.duel.start(w, 'duel', { rights: 3, maxQ: 4, noInvite: true, attacks: [c.attack], coins: 3, icon: '😤', windup: c.line, winText: ['😵', 'gives up and runs home!'], winLine: pick(['Okay okay, you can pass!', 'Too strong! I\'m going home!', 'Mommy!']) });
-    this.busy = false;
     w.m.g.visible = true;
-    if (!done) { this.place(); return; }
+    if (!done) { this.busy = false; this.place(); return; }
+    // some of the crew would rather be friends
+    const joined = await this.friends?.beaten(c.name, w.pos.clone()) ?? false;
+    this.busy = false;
     // it runs off down the hill, then is gone
     const from = w.pos.clone(), away = new THREE.Vector3(Math.cos(trailAt(CREW_AT[i]).dir), 0, -Math.sin(trailAt(CREW_AT[i]).dir)).multiplyScalar(i % 2 ? 1 : -1);
-    this.runOff = { w, from, dir: away, t: 0 };
+    if (!joined) this.runOff = { w, from, dir: away, t: 0 };
     this.st.crew |= 1 << i;
-    this.save();
+    this.save(); if (joined) this.place();
     const n = [0, 1, 2].filter((k) => this.st.crew & (1 << k)).length;
     if (n >= 3) {
       this.ui.toast(`🎉 The crew is gone! Keep going up the trail!`, 3.5);
@@ -400,7 +405,10 @@ export class Mission {
       this.busy = false; this.cur = null;
     }
     if (quit) return;
-    // the gate swings open and Grumbo runs to the next one
+    this.openGate(g);
+  }
+  /** The gate swings open and Grumbo runs to the next one. */
+  private openGate(g: Gate) {
     g.opening = true; g.col.setEnabled(false);
     this.sp.burst(g.u.p.clone(), 40, [0xffc928, 0xffffff, 0xff9ecb], 4, 0.1, -2);
     this.st.gates++; this.save();
@@ -530,7 +538,8 @@ export class Mission {
     if (ph === PHASE.MUD && onTrail && tk.s > MUD_FROM - 25) {
       this.mudT -= dt;
       if (tk.s > MUD_FROM && this.mudT <= 0) {
-        this.mudT = 1.1 + Math.random() * 0.5;
+        // Bonkers catches half the mud balls; told no, he helps Grumbo throw more
+        this.mudT = (1.1 + Math.random() * 0.5) * (this.friends?.isWith('Bonkers') ? 2 : this.friends?.turnedAway('Bonkers') ? 0.75 : 1);
         let ball = this.mud.find((m) => !m.alive);
         if (!ball) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshStandardMaterial({ color: 0x6e4424, roughness: 0.95 })); m.castShadow = true; this.group.add(m); ball = { m, s: 0, side: 0, sp: 0, alive: false }; this.mud.push(ball); }
         // aim near the child's side of the trail so there is something to dodge
@@ -566,6 +575,11 @@ export class Mission {
       }
     }
 
+    // Grizzle knows the secret knock for the last gate
+    if (ph === PHASE.GATES && this.st.gates === 2 && !this.knocked && this.friends?.isWith('Grizzle') && !this.busy && near(this.gates[2].u.p, 9)) {
+      this.knocked = true; say('Knock knock... knock! There! The secret knock!', monsterVoice(this.crew[2].m.seed, this.crew[2].m.size)); this.ui.toast('Grizzle: Knock knock... knock! The secret knock!', 3.5);
+      this.openGate(this.gates[2]);
+    }
     // gates swing open
     for (const g of this.gates) if (g.opening && g.open < 1) { g.open = Math.min(1, g.open + dt * 1.2); g.door.rotation.y = -1.6 * (1 - Math.pow(1 - g.open, 3)); }
 

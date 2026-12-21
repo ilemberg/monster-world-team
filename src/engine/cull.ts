@@ -6,6 +6,8 @@ import * as THREE from 'three';
 const HIDDEN = 9; // a layer no camera looks at
 /** tiny things live here: the player's camera sees them, the water's mirror and the shadows leave them out */
 export const TINY = 1;
+/** small things: seen and shadowed, but left out of the water's mirror */
+export const SMALL = 2;
 type Part = { o: THREE.Mesh; r: number; layer: number };
 type Actor = { g: THREE.Object3D; far: number; parts: Part[]; lod: number };
 type Zone = { box: THREE.Box3; far: number; parts: Part[]; on: boolean };
@@ -36,12 +38,12 @@ export class Culler {
   zone(root: THREE.Object3D, box: THREE.Box3, far = 160, maxR = 3) { this.zones.push({ box, far, parts: partsOf(root, maxR), on: true }); }
 
   /** Once, when the world is built: tiny things cast no shadow and are left out of the mirror. */
-  static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } }
+  static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } for (const p of partsOf(scene, 0.55)) if (p.layer === 0) { p.o.layers.set(SMALL); if (p.r < 0.26) p.o.castShadow = false; } }
 
   /** Last: every other thing in the world, each hidden once it is far enough to be a speck. */
   rest(scene: THREE.Scene, never: THREE.Object3D) {
     const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) for (const p of a.parts) mine.add(p.o);
-    for (const p of partsOf(scene, 6)) if (!mine.has(p.o) && (p.layer === 0 || p.layer === TINY)) this.loose.push({ ...p, on: true });
+    for (const p of partsOf(scene, 6)) if (!mine.has(p.o) && p.layer <= SMALL) this.loose.push({ ...p, on: true });
   }
 
   update(cam: THREE.Vector3) {

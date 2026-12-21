@@ -104,10 +104,9 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     return false;
   }
   const boxes = new Map<THREE.Mesh, THREE.Box3>();
-  let reflN = 0;
   function reflect() {
     if (renderPass.scene !== scene || !waterInView()) { WU.uReflOn.value = 0; return; }
-    if (WU.uReflOn.value && ++reflN % 2) return; // every other frame is plenty for a rippling mirror
+    if (WU.uReflOn.value && frameN % 2) return; // every other frame is plenty for a rippling mirror
     WU.uReflOn.value = 0;
     const cp = camera.position;
     const h = basin && Math.hypot(cp.x - basin.p.x, cp.z - basin.p.z) < 40 ? basin.p.y : -1.25;
@@ -143,7 +142,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     // place everything once a frame (three.js would do it again for every picture it draws)
     const other = renderPass.scene !== scene;
     if (!other) { scene.matrixWorldAutoUpdate = false; updateMatrices(scene); }
-    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = other || frameN++ % 2 === 0; // shadows every other frame
+    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = other || frameN++ % 2 === 0; // shadows every other frame, the frames the mirror rests, so every frame costs the same
     reflect(); composerRender(dt);
   };
 
