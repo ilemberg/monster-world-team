@@ -25,6 +25,9 @@ const SUITS: Record<string, Suit> = {
   'suit-astro': { arms: 0xc8ccd6, hands: 0xff8a3c, shirt: 0xc8ccd6, pants: 0xc8ccd6, shoes: 0xff8a3c, pack: 0xff8a3c, print: 'panel', hat: 'astro' },
   'suit-pirate': { arms: 0xd4d0c6, shirt: 0xd4d0c6, pants: 0x7a1d2e, shoes: 0x2a2028, pack: 0x7a5236, print: 'print-stripes', hat: 'pirate', hood: 'patch' },
   'suit-bee': { arms: 0x2a2440, shirt: 0xffc928, pants: 0x2a2440, shoes: 0x2a2440, pack: 0xffc928, print: 'bee', hood: 'bee', back: 'back-fairy' },
+  // from the mountain caves (world/caves)
+  'suit-cave': { shirt: 0xc98a45, pants: 0xc98a45, shoes: 0x7a5236, pack: 0x7a5236, print: 'cave', legs: 'legs-shorts', hat: 'cave-bone' },
+  'suit-yeti': { arms: 0xdce8f2, hands: 0x8fb8d8, shirt: 0xdce8f2, pants: 0xdce8f2, shoes: 0x8fb8d8, pack: 0x8fb8d8, print: 'yeti', hood: 'yeti' },
   // out in space (space.ts), not for sale
   space: { arms: 0xd4dae6, hands: 0xff8a3c, shirt: 0xd4dae6, pants: 0xc8d0de, shoes: 0xe2e6ee, pack: 0xff8a3c, print: 'panel', hood: 'helmet', back: 'none' },
   // the robot suits: only from the robots themselves (world/isles/bots.ts)
@@ -41,7 +44,7 @@ const SUITS: Record<string, Suit> = {
   'suit-gold': { arms: 0xb8203a, shirt: 0xe0a92e, pants: 0xb8203a, shoes: 0xe0a92e, pack: 0xb8203a, print: 'royal', hat: 'crown', back: 'cape-gold' },
 };
 /** hats that cover the top of the head, so tall hair must stay down */
-const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner', 'fisher', ...GOOD_COVERS], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova'], TOP = ['crown', 'party', 'halo', 'tophat', 'pearls', 'coil', 'octopus', 'shell', ...GOOD_TOPS];
+const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner', 'fisher', ...GOOD_COVERS], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova', 'yeti'], TOP = ['crown', 'party', 'halo', 'tophat', 'pearls', 'coil', 'octopus', 'shell', ...GOOD_TOPS];
 
 // ---------- shirts ----------
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -70,6 +73,8 @@ function shirtMap(print: string, color: number): THREE.CanvasTexture | undefined
     case 'panel': x.fillStyle = '#3a4258'; x.fillRect(fx - 48, fy - 34, 96, 74); ['#ff5d5d', '#ffd23f', '#4fd06a', '#5ce1ff', '#ff7ab8', '#b388ff'].forEach((q, i) => { x.fillStyle = q; x.beginPath(); x.arc(fx - 30 + (i % 3) * 30, fy - 14 + Math.floor(i / 3) * 32, 10, 0, 7); x.fill(); }); x.strokeStyle = mix(0x000000, 0.35); x.lineWidth = 4; x.strokeRect(fx - 74, fy - 62, 148, 132); break;
     case 'bee': x.fillStyle = '#2a2440'; for (let i = 0; i < 4; i++) x.fillRect(0, 70 + i * 62, W, 31); break;
     case 'em-zip': case 'em-fire': case 'em-ice': case 'em-cat': case 'em-goo': case 'em-stink': case 'em-bow': case 'em-nova': emblem(x, print.slice(3), fx, fy, W, H); break;
+    case 'cave': for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) { x.fillStyle = (i + j) % 3 ? '#5a3418' : '#7a4a22'; x.beginPath(); x.ellipse(i * 57 + (j % 2) * 28 + (i * 7) % 13, j * 50 + 22 + (i * 11) % 17, 15 + (i * 5 + j) % 9, 11 + (i + j * 3) % 6, i + j, 0, 7); x.fill(); } x.fillStyle = '#e8d8b0'; for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(i * 20, 0); x.lineTo(i * 20 + 20, 0); x.lineTo(i * 20 + 10, 26); x.fill(); } break;
+    case 'yeti': x.strokeStyle = '#b8cede'; x.lineWidth = 5; x.lineCap = 'round'; for (let j = 0; j < 9; j++) for (let i = 0; i < 18; i++) { const a = i * 29 + (j % 2) * 14, b = j * 40 + 8; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 4, b + 13, a + 11, b + 20); x.stroke(); } x.fillStyle = '#a8cbe2'; x.beginPath(); x.ellipse(fx, 190, 56, 84, 0, 0, 7); x.fill(); break;
     case 'royal': x.fillStyle = '#b8203a'; x.fillRect(fx - 26, 0, 52, H); x.fillStyle = '#ffe9a8'; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(fx, 70 + i * 42, 8, 0, 7); x.fill(); } break;
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping; return t;
@@ -162,6 +167,7 @@ function hoodPiece(id: string): THREE.Object3D {
     case 'cowl-stink': open(0x8a9a3a); k.cyl(0.14, 0.27, 0.22, 0xd9463a, 0, 0.6, -0.02, {}, 22).cyl(0.05, 0.05, 0.62, 0xc98a4a, 0, 0.98, -0.02, {}, 10).ball(0.06, 0xc98a4a, 0, 1.3, -0.02).add(new THREE.TorusGeometry(0.27, 0.035, 8, 26), 0xb8302a, 0, 0.5, -0.02, { rx: PI / 2 }); break;
     case 'cowl-bow': { open(0xe8e0f0); for (let i = 0; i < 8; i++) { const a = -0.25 + i * 0.34; k.ball(0.14, [0xff4d4d, 0xff9a3c, 0xffe14d, 0x4fd06a, 0x3d8bff, 0x9b5cff][i % 6], 0, Math.cos(a) * 0.55, -Math.sin(a) * 0.55, { sx: 0.8 }); } for (const s of [-1, 1]) k.cone(0.1, 0.26, 0xe8e0f0, s * 0.36, 0.54, 0, { rz: -s * 0.45, sz: 0.6 }, 10).cone(0.055, 0.17, 0xff8ad0, s * 0.36, 0.53, 0.045, { rz: -s * 0.45, sz: 0.5 }, 10); for (let i = 0; i < 7; i++) k.cyl(0.075 - i * 0.011, 0.086 - i * 0.011, 0.085, i % 2 ? 0xffe9a8 : GOLD, 0, 0.56 + i * 0.075, 0.33 + i * 0.03, { rx: 0.36 }, 12); break; }
     case 'cowl-nova': { open(0x5a2ac8); const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2 + PI / 2, q = i % 2 ? 0.08 : 0.19; i ? sh.lineTo(Math.cos(a) * q, Math.sin(a) * q) : sh.moveTo(Math.cos(a) * q, Math.sin(a) * q); } const e = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }); k.add(e, 0xffd23f, 0, 0.46, 0.42, { rx: -0.45 }); for (const s of [-1, 1]) k.add(e.clone().scale(0.75, 0.75, 1), 0xffd23f, s * 0.53, 0.16, 0.0, { ry: s * PI / 2 }); const h = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 8, 40), new THREE.MeshStandardMaterial({ color: 0xffe9a0, emissive: 0xffc93a, emissiveIntensity: 0.9, roughness: 0.4 })); h.position.y = 0.78; h.rotation.x = PI / 2 - 0.25; g.add(h); break; }
+    case 'yeti': open(0xdce8f2); for (let i = 0; i < 74; i++) { const y = 1 - (i / 73) * 1.7, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 0.42 && y < 0.62) continue; const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y - 0.5, z).normalize())); k.cone(0.085, 0.26, i % 3 ? 0xdce8f2 : 0xb8cede, x * 0.55, y * 0.55, z * 0.55, { rx: e.x, ry: e.y, rz: e.z }, 5); } for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) k.ball(0.105 - i * 0.017, 0x8fa8c0, s * (0.47 + Math.sin(i * 0.55) * 0.2), 0.36 + i * 0.075, -0.02, {}); k.cone(0.035, 0.13, 0xfffdf0, s * 0.15, -0.3, 0.44, { rx: -0.15 }, 8); } break;
     case 'bee': for (const s of [-1, 1]) { k.cyl(0.018, 0.022, 0.36, INK, s * 0.2, 0.6, 0.06, { rz: -s * 0.42 }, 8).ball(0.08, 0xffc928, s * 0.28, 0.78, 0.06); } k.add(new THREE.TorusGeometry(0.47, 0.03, 8, 28, PI), INK, 0, 0.02, 0); break;
   }
   k.mesh(g, { roughness: 0.6 }); return g;

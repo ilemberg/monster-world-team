@@ -147,7 +147,10 @@ export const UFO_SPOT = new THREE.Vector3(-1100, 13 + LAND_Y, 84);
 export const HERMIT = new THREE.Vector3(-760, 10, 340);
 const PADS = [{ p: HERMIT, r: 13, out: 34 }, { p: CABIN, r: 11, out: 32 }, { p: UFO_SPOT, r: 19, out: 46 }];
 /** Is this inside a clearing (no trees or animals)? */
-export const inClearing = (x: number, z: number) => byWater(x, z) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+/** the stone monster whose mouth is the way into the mountain caves (world/caves/mouth.ts) */
+export const CAVE = { x: -748, z: -292.5, y: 6.1 };
+export const atCave = (x: number, z: number, more = 0) => Math.abs(x - CAVE.x) < 6.4 + more && z > CAVE.z - 14 && z < CAVE.z + 9 + more;
+export const inClearing = (x: number, z: number) => byWater(x, z) || atCave(x, z, 4) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
 
 // ---------- lakes, ponds and rivers ----------
 /** Villages sit round these: water height `y`, water radius `r`, and `pad` metres of flat ground round it. */

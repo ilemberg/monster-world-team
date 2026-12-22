@@ -60,17 +60,17 @@ export function rockTex() {
   const t = noiseT = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.userData.keep = true; return t;
 }
 /** the cave's rock: bumps, cracks, thin glowing veins and tiny gems that twinkle as you walk */
-export function rockMat(own = false) {
+export function rockMat(own = false, cracks = 1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uni, { uN: { value: rockTex() } });
+    Object.assign(sh.uniforms, uni, { uN: { value: rockTex() }, uCrack: { value: cracks }, uBump: { value: cracks < 1 ? 0.8 : 1.5 } });
     sh.vertexShader = `varying vec3 vRp, vRn, vGl;\n${own ? '' : 'attribute vec3 aGlow;'}\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vRp = position; vRn = normal; vGl = ${own ? 'vec3(0.0)' : 'aGlow'};`);
-    sh.fragmentShader = `varying vec3 vRp, vRn, vGl; uniform sampler2D uN; uniform float uT, uLit; vec3 rTri(vec3 p, vec3 w) { return texture2D(uN, p.zy).rgb * w.x + texture2D(uN, p.xz).rgb * w.y + texture2D(uN, p.xy).rgb * w.z; }\n` + sh.fragmentShader
+    sh.fragmentShader = `varying vec3 vRp, vRn, vGl; uniform sampler2D uN; uniform float uT, uLit, uCrack, uBump; vec3 rTri(vec3 p, vec3 w) { return texture2D(uN, p.zy).rgb * w.x + texture2D(uN, p.xz).rgb * w.y + texture2D(uN, p.xy).rgb * w.z; }\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 rw = pow(abs(normalize(vRn)), vec3(4.0)); rw /= dot(rw, vec3(1.0)); vec3 rA = rTri(vRp * 0.055, rw), rB = rTri(vRp * 0.19 + 0.37, rw); float rh = rA.r * 0.55 + rB.r * 0.45 - rB.g * 0.12;
+        vec3 rw = pow(abs(normalize(vRn)), vec3(4.0)); rw /= dot(rw, vec3(1.0)); vec3 rA = rTri(vRp * 0.055, rw), rB = rTri(vRp * 0.19 + 0.37, rw); float rh = rA.r * 0.55 + rB.r * 0.45 - rB.g * 0.12 * uCrack;
         diffuseColor.rgb *= 0.34 + rh * 1.3; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.8, 1.08), smoothstep(0.45, 0.65, rA.b));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition); float bx = dFdx(rh), by = dFdy(rh); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1) * faceDirection; vec3 gr = sign(dt) * (bx * r1 + by * r2) * 1.5; normal = normalize(abs(dt) * normal + gr); }`)
+        { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition); float bx = dFdx(rh), by = dFdy(rh); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1) * faceDirection; vec3 gr = sign(dt) * (bx * r1 + by * r2) * uBump; normal = normalize(abs(dt) * normal + gr); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float vein = (1.0 - smoothstep(0.0, 0.022, abs(rA.b - 0.5 + (rB.r - 0.5) * 0.09))) * smoothstep(0.4, 0.62, rB.b); totalEmissiveRadiance += vGl * vein * (0.42 + 0.6 * uLit) * (0.75 + 0.25 * sin(uT * 0.9 + vRp.x * 0.35 + vRp.y * 0.6 + vRp.z * 0.3));
         vec3 gc = floor(vRp * 5.0); float gh = fract(sin(dot(gc, vec3(12.99, 78.23, 37.72))) * 43758.55); vec3 gf = fract(vRp * 5.0) - 0.5; totalEmissiveRadiance += (vGl + 0.25) * step(0.985, gh) * (1.0 - smoothstep(0.08, 0.2, length(gf))) * pow(0.5 + 0.5 * sin(uT * 2.0 + gh * 900.0 + dot(vViewPosition, vec3(1.7))), 6.0) * 1.6;`);
@@ -82,7 +82,7 @@ export interface Lamp { p: THREE.Vector3; c: THREE.Color; k: number }
 export interface Zone { k: Kit; lit: Kit }
 /** a world like this one but with a shape of its own (the deep sea) */
 export interface World2 {
-  name: string; /** what the things found here start with */ id: string; fog: [number, number]; back: number; /** sky and ground colour of the soft light, and its strength */ hemi: [number, number, number]; sun: [number, number]; env: number;
+  name: string; /** what the things found here start with */ id: string; fog: [number, number]; back: number; /** sky and ground colour of the soft light, and its strength */ hemi: [number, number, number]; sun: [number, number]; env: number; /** no light from above, so nothing casts a shadow from there */ dark?: boolean;
   /** puts the ground there */ ground(U: Under): void;
 }
 export class Under {
@@ -102,7 +102,7 @@ export class Under {
     if (own) { this.hemi.color.set(own.hemi[0]); this.hemi.groundColor.set(own.hemi[1]); this.sun.color.set(own.sun[0]); own.ground(this); }
     else { const G = shell(), rock = rockMat(); for (const g of [G.floor, G.walls, G.roof]) { const m = new THREE.Mesh(g, rock); m.receiveShadow = g !== G.roof; m.userData.keep = true; this.root.add(m); } thin.add(world.createCollider(RAPIER.ColliderDesc.trimesh(G.hard.v, G.hard.i), this.body).handle); }
     this.root.add(this.hanging);
-    S.add(this.hemi, this.sun, this.sun.target, this.head); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 70; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
+    S.add(this.hemi, this.sun, this.sun.target, this.head); this.sun.castShadow = !own?.dark; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 70; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffffff, 0, 22, 1.7); S.add(l); this.pool.push({ l, on: null, k: 0 }); }
     this.room = {
       scene: S, name: own?.name ?? 'THE UNDERGROUND', theme: 'lobby', big: true, spawn: V(O.x, O.y, O.z), usables: this.usables, items: [], held: null, grab() {}, throwHeld() {}, step() {}, camera() {}, onExit() {},

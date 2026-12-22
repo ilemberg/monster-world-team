@@ -50,7 +50,7 @@ export function surfShack(S: Stage) {
     };
     S.hold = { verb: 'Hop off', how: 'surf', off: () => end(false), step: (dt, x) => {
       t += dt; next -= dt; if (next < 0) { push = (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.min(4.2, t * 0.15)); next = Math.max(0.5, 1.6 - t * 0.03) * (0.7 + Math.random() * 0.6); }
-      vel += (push + x * -6.4 + bal * (0.9 + Math.min(1.8, t * 0.07)) - vel * 1.7) * dt; push *= 1 - dt * 1.6; bal += vel * dt; const j = Math.sin(t * (6 + t * 0.08)) * 0.09;
+      vel += (push + x * 6.4 + bal * (0.9 + Math.min(1.8, t * 0.07)) - vel * 1.7) * dt; push *= 1 - dt * 1.6; bal += vel * dt; const j = Math.sin(t * (6 + t * 0.08)) * 0.09;
       kid.carry = { x: at.x + bal * 0.18, y: at.y + j, z: at.z, facing: PI / 2 }; kid.act = { emo: Math.abs(bal) > 0.65 ? 'scared' : 'laugh' }; kid.arms = (q: any) => { for (let i = 0; i < 2; i++) { q.arms[i].rotation.set(0, 0, (i ? 1 : -1) * (1.35 + Math.sin(t * 9 + i) * 0.2)); q.elbows[i].rotation.set(-0.1, 0, 0); } };
       ride.rotation.set(bal * -0.0, 0, -bal * 0.75); ride.position.y = 0.92 + j; if (said < 3 && t > [6, 14, 24][said]) say(['You are surfing!', 'Whoa! A big one!', 'Almost a champion!'][said++], kai.v);
       if (Math.abs(bal) > 1 || t >= 30) { end(t < 30); return false; } return true;
