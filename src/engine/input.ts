@@ -32,7 +32,7 @@ export interface Actions {
 // Pads the browser knows (PS4, PS5, Xbox) all work the same with no setup:
 // ✕ jump and choose · □ use · △ hint · ○ back · Options pet care · Share or touchpad map ·
 // L1 R1 zoom · R2 run, or gas in a car · L2 brake · right stick looks, pressed in: rain ·
-// d-pad: clothes, pet, Boo, music (in a car: lights, wipers, honk, bounce).
+// d-pad: clothes, backpack, Boo, music (in a car: lights, wipers, honk, bounce).
 // In a car ✕ or R1 is turbo and △ puts a flying car's wings out.
 // Unknown pads (many PS3 ones) number their buttons differently, so the setup screen (G)
 // asks for each button once and remembers it for that pad.

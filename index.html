@@ -6,14 +6,73 @@
 <title>Monster World</title>
 <link rel="icon" href="/favicon.svg" />
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; font-family: system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; font-family: Fredoka, system-ui, sans-serif; }
   #app { position: fixed; inset: 0; }
   #debug { position: fixed; right: 8px; top: 8px; color: #9f9; font: 12px monospace; background: #0008; padding: 6px 8px; border-radius: 6px; display: none; white-space: pre; }
+
+  /* The loading screen is one giant monster face. When the game is ready it opens its mouth and you go in.
+     Everything moves with transforms only, so it keeps moving while the game is busy getting ready. */
+  #load { position: fixed; inset: 0; z-index: 1000; overflow: hidden; }
+  #load .jaw { position: absolute; left: -4vw; right: -4vw; height: 72vh; will-change: transform; }
+  #load .up { top: -22vh; background: linear-gradient(#5b34d6 30%, #7a4bff); z-index: 2; }
+  #load .down { bottom: -28vh; background: linear-gradient(#7a4bff, #4a26bb 60%); }
+  #load .teeth { position: absolute; left: 0; right: 0; height: 13vh; }
+  #load .up .teeth { top: calc(100% - 2vh); transform: scaleY(-1); background: radial-gradient(ellipse 5.4vh 12vh at 50% 100%, #fffbe9 97%, #0000) 0 0 / 12vh 100%; }
+  #load .down .teeth { bottom: calc(100% - 2vh); background: radial-gradient(ellipse 5.4vh 12vh at 50% 100%, #fff3d0 97%, #0000) 6vh 0 / 12vh 100%; }
+  #load .spot { position: absolute; border-radius: 50%; background: #ffffff1c; }
+  #load .face { position: absolute; left: 0; right: 0; bottom: 3vh; height: 40vh; }
+  #load .eye { position: absolute; bottom: 3vh; width: 21vh; height: 21vh; margin-left: -10.5vh; border-radius: 50%; background: #fff; overflow: hidden; box-shadow: 0 1vh 0 #0002; }
+  #load .eye i { position: absolute; left: 50%; top: 50%; width: 11vh; height: 11vh; margin: -5.5vh; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 14%, #0000 15%), radial-gradient(circle, #15121f 46%, #22c9a0 48%); animation: look 5s infinite; will-change: transform; }
+  #load .eye b { position: absolute; inset: -1px; background: #6a3df0; transform: translateY(-101%); animation: blink 3.4s infinite; will-change: transform; }
+  #load .horn { position: absolute; top: 24vh; width: 0; height: 0; border-left: 5vh solid #0000; border-right: 5vh solid #0000; border-bottom: 17vh solid #ffd23f; }
+  #load h1 { position: absolute; left: 0; right: 0; bottom: 31vh; margin: 0; text-align: center; font-size: min(11vh, 11vw); font-weight: 700; letter-spacing: .02em; color: #ffe14d; text-shadow: 0 .06em 0 #ff5ca8, 0 .12em 0 #2b1675; }
+  #load h1 span { display: inline-block; animation: hop 1.5s infinite; will-change: transform; }
+  #load .gang { position: absolute; left: 0; right: 0; top: 13vh; height: 26vh; }
+  #load .m { position: absolute; bottom: 0; width: 15vh; height: 15vh; margin-left: -7.5vh; animation: bounce .9s infinite cubic-bezier(.3,.1,.6,1) alternate; transform-origin: 50% 100%; will-change: transform; }
+  #load .run { position: absolute; bottom: 0; left: 0; width: 15vh; height: 15vh; animation: run 5s linear infinite; will-change: transform; }
+  #load .run .m { position: static; margin: 0; animation-duration: .28s; }
+  @keyframes look { 0%, 18% { transform: translate(-3.4vh, 1vh); } 26%, 46% { transform: translate(3.4vh, 1vh); } 54%, 72% { transform: translate(0, 3.6vh); } 80%, 100% { transform: translate(-3.4vh, 1vh); } }
+  @keyframes blink { 0%, 90%, 100% { transform: translateY(-101%); } 94%, 96% { transform: translateY(0); } }
+  @keyframes hop { 0%, 40%, 100% { transform: none; } 20% { transform: translateY(-.18em) rotate(-4deg); } }
+  @keyframes bounce { from { transform: translateY(0) scale(1.14, .84); } 25% { transform: translateY(-1vh) scale(.95, 1.06); } to { transform: translateY(-9vh); } }
+  @keyframes run { from { transform: translateX(-20vh); } to { transform: translateX(110vw); } }
+  #load.open .up { transform: translateY(-86vh); transition: transform .95s .15s cubic-bezier(.6,-.25,.6,1); }
+  #load.open .down { transform: translateY(84vh); transition: transform .95s .15s cubic-bezier(.6,-.25,.6,1); }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="debug"></div>
+<div id="load" role="img" aria-label="Monster World is loading">
+  <div class="jaw down"><div class="teeth"></div><div class="gang" id="gang"></div></div>
+  <div class="jaw up">
+    <div class="spot" style="left:6%;top:66%;width:12vh;height:12vh"></div><div class="spot" style="left:17%;top:72%;width:6vh;height:6vh"></div>
+    <div class="spot" style="right:8%;top:60%;width:14vh;height:14vh"></div><div class="spot" style="right:19%;top:46%;width:7vh;height:7vh"></div>
+    <div class="horn" style="left:12%;transform:rotate(-24deg)"></div><div class="horn" style="right:12%;transform:rotate(24deg)"></div>
+    <h1 id="ttl"></h1>
+    <div class="face"><div class="eye" style="left:calc(50% - 13vh)"><i></i><b></b></div><div class="eye" style="left:calc(50% + 13vh)"><i></i><b></b></div></div>
+    <div class="teeth"></div>
+  </div>
+</div>
+<script>
+  (function () {
+    var t = document.getElementById('ttl'), g = document.getElementById('gang'), L = document.getElementById('load');
+    'MONSTER WORLD'.split('').forEach(function (c, i) { var s = document.createElement('span'); s.textContent = c === ' ' ? '\u00a0' : c; s.style.animationDelay = i * 0.09 + 's'; t.appendChild(s); });
+    // little monsters jumping about on the big one's chin, and one that keeps running past
+    function mon(col, eyes, top) {
+      var e = '', n = eyes, k;
+      for (k = 0; k < n; k++) { var x = 50 + (k - (n - 1) / 2) * 24, r = n === 1 ? 17 : 11; e += '<circle cx="' + x + '" cy="46" r="' + r + '" fill="#fff"/><circle cx="' + (x + 2) + '" cy="48" r="' + r * 0.55 + '" fill="#15121f"/>'; }
+      var h = top === 'horn' ? '<path d="M22 28 14 4 38 18zM78 28 86 4 62 18z" fill="#ffd23f"/>' : top === 'ant' ? '<path d="M36 20 28 4M64 20 72 4" stroke="' + col + '" stroke-width="5"/><circle cx="28" cy="5" r="6" fill="#ff5ca8"/><circle cx="72" cy="5" r="6" fill="#ff5ca8"/>' : '<path d="M30 22 40 2 50 18 60 2 70 22z" fill="' + col + '"/>';
+      return '<svg viewBox="0 0 100 100" width="100%" height="100%">' + h + '<path d="M10 60C10 30 26 16 50 16s40 14 40 44c0 26-14 34-40 34S10 86 10 60z" fill="' + col + '"/><ellipse cx="50" cy="76" rx="22" ry="14" fill="#fff5"/>' + e + '<path d="M34 66q16 16 32 0z" fill="#5a1030"/><path d="M42 68h7v5h-7z" fill="#fff"/><rect x="24" y="90" width="16" height="9" rx="4" fill="' + col + '"/><rect x="60" y="90" width="16" height="9" rx="4" fill="' + col + '"/></svg>';
+    }
+    [['#ff7a3d', 2, 'horn', 14], ['#22c9a0', 1, 'ant', 30], ['#ffd23f', 3, 'tuft', 70], ['#ff5ca8', 2, 'ant', 86]].forEach(function (a, i) {
+      var d = document.createElement('div'); d.className = 'm'; d.style.left = a[3] + '%'; d.style.animationDelay = -i * 0.37 + 's'; d.innerHTML = mon(a[0], a[1], a[2]); g.appendChild(d);
+    });
+    var r = document.createElement('div'); r.className = 'run'; r.innerHTML = '<div class="m">' + mon('#3db8ff', 1, 'tuft') + '</div>'; g.appendChild(r);
+    /** The game is ready: open wide! */
+    window.__open = function (now) { if (!L) return; var l = L; L = null; if (now) { l.remove(); return; } l.className = 'open'; setTimeout(function () { l.remove(); }, 1300); };
+  })();
+</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

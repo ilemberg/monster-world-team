@@ -45,7 +45,7 @@ export function buildLife(scene, S, R, C) {
   // ---------- birds ----------
   const wingG = new THREE.BufferGeometry(); wingG.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0.72, 0, 0.02, 0.45, 0, -0.2, 0, 0, 0.18, 0.45, 0, -0.2, 0, 0, -0.2], 3)); wingG.computeVertexNormals();
   const birdBody = new THREE.SphereGeometry(1, 10, 8); birdBody.scale(0.13, 0.12, 0.34);
-  const NB = 18, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
+  const NB = 15, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
   const bm = mat(0xffffff, { roughness: 0.7, side: THREE.DoubleSide });
   const bBody = new THREE.InstancedMesh(birdBody, bm, NB), bWL = new THREE.InstancedMesh(wingG, bm, NB), bWR = new THREE.InstancedMesh(wingG, bm, NB);
   for (const im of [bBody, bWL, bWR]) { im.frustumCulled = false; im.castShadow = true; scene.add(im); for (let i = 0; i < NB; i++) im.setColorAt(i, bc.set(BC[i % BC.length])); }

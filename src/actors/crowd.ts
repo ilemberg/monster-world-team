@@ -6,6 +6,7 @@ import { makeMonster, poseMonster } from '../world/v2/actors.js';
 // @ts-ignore
 import { rng, lerp, faceTo } from '../world/v2/core.js';
 import type { R } from '../engine/physics';
+import { TOYS } from '../world/cityFun';
 import { dressFor, actPose, animateProp } from './life';
 
 type World = InstanceType<R['World']>;
@@ -56,11 +57,11 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     const it = { m, r, name: NAMES[all.length % NAMES.length], body, pos: new THREE.Vector3(), yaw: 0, go: 1, bump: 0, hop: 0, ph: cr() * 9, ...w } as Walker;
     all.push(it);
   };
-  cols.slice(0, 7).forEach((c, i) => {
+  cols.slice(0, 2).forEach((c, i) => { // only two at the fountain: the others live all over the town
     const m = randomMonster(c, i, lerp(0.7, 1.1, cr()));
-    add(m, { kind: 'ring', ring: { r: 10 + (i % 4) * 2.2, a: cr() * 6.28, dir: i % 2 ? 1 : -1, sp: lerp(0.9, 1.4, cr()) } });
+    add(m, { kind: 'ring', ring: { r: 10.5 + i * 4, a: cr() * 6.28, dir: i % 2 ? 1 : -1, sp: lerp(0.9, 1.4, cr()) } });
   });
-  [[-150, 7.3, -34, 7.3], [-60, -7.3, -170, -7.3], [-120, 7.9, -40, 7.9], [-36, -7.6, -110, -7.6], [-90, 6.9, -150, 6.9], [7.3, -40, 7.3, -130], [-3.6, 84, -3.6, 50], [3.4, 52, 3.4, 86], [-7.4, -120, -7.4, -36], [40, 7.4, 120, 7.4], [-6.9, 36, -6.9, 78], [-48, -7.2, -130, -7.2]].filter((_, i) => i % 2 === 0).forEach((w, i) => {
+  [[-150, 7.3, -34, 7.3], [-60, -7.3, -170, -7.3], [-120, 7.9, -40, 7.9], [-36, -7.6, -110, -7.6], [-90, 6.9, -150, 6.9], [7.3, -40, 7.3, -130], [-3.6, 84, -3.6, 50], [3.4, 52, 3.4, 86], [-7.4, -120, -7.4, -36], [40, 7.4, 120, 7.4], [-6.9, 36, -6.9, 78], [-48, -7.2, -130, -7.2]].filter((_, i) => i === 0 || i === 5 || i === 7).forEach((w, i) => {
     const m = randomMonster(cols[(i * 3 + 2) % cols.length], i + 4, lerp(0.75, 1.15, cr()));
     const len = Math.hypot(w[2] - w[0], w[3] - w[1]);
     add(m, { kind: 'line', line: { x0: w[0], z0: w[1], x1: w[2], z1: w[3], s: cr() * len, sp: lerp(1.1, 1.7, cr()), fwd: true } });
@@ -71,7 +72,9 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     const hw = (k: number) => (k === 0 ? 5 : 4);
     const blocks = new Map<string, [number, number]>();
     for (const b of buildings) { const i = Math.floor((b.x0 + b.x1) / 2 / 44), j = Math.floor((b.z0 + b.z1) / 2 / 44); if (i >= -5 && i < 5 && j >= -5 && j < 5 && !((i === -1 || i === 0) && (j === -1 || j === 0))) blocks.set(i + ',' + j, [i, j]); }
-    const list = [...blocks.values()].sort((a, b) => Math.hypot(a[0] + 0.5, a[1] + 0.5) - Math.hypot(b[0] + 0.5, b[1] + 0.5)).slice(0, 9);
+    // one block near the middle, then always the block furthest from the ones already chosen: the whole town gets its share
+    const rest = [...blocks.values()].filter(([i, j]) => !TOYS.some((t) => t[1] === i && t[2] === j)), list: [number, number][] = [rest.splice(rest.findIndex(([i, j]) => i === -2 && j === 0), 1)[0]];
+    while (list.length < 16 && rest.length) { let bi = 0, bd = -1; rest.forEach((q, n) => { const d = Math.min(...list.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1]))); if (d > bd) { bd = d; bi = n; } }); list.push(rest.splice(bi, 1)[0]); }
     const acts: Act[] = ['broom', 'jog', 'dog', 'paper', 'skate', 'phone', 'bags', 'icecream', 'window', 'balloon', 'jog', 'dog', 'skate', 'broom', 'phone', 'paper', 'balloon', 'icecream'];
     list.forEach(([i, j], k) => {
       const x0 = i * 44 + hw(i) + 2.0, x1 = (i + 1) * 44 - hw(i + 1) - 2.0, z0 = j * 44 + hw(j) + 2.0, z1 = (j + 1) * 44 - hw(j + 1) - 2.0;
@@ -83,12 +86,15 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
       const w = all[all.length - 1]; w.pos.set(pts[start][0], 0, pts[start][1]);
     });
     // busy spots: chatting pairs, a juggler and a musician on the park stage, a painter, two playing catch
+    // near the street toys and at the three new parks, so there is somebody to play with everywhere
+    const at = (n: number, dx = 6): [number, number] => { const [, i, j] = TOYS[n]; return [i * 44 + hw(i) + 2 + dx, j * 44 + hw(j) + 1.6]; };
     const spots: [number, number, number, number, Act][] = [
       [-1.4, 0.5, 103.5, 0.3, 'juggle'], [4.2, 0.5, 104.5, -0.3, 'guitar'], [-26, 0, 104, 2.4, 'paint'],
-      [-18, 0, 108, -2.2, 'catch'], [-25, 0, 115.5, 0.9, 'catch'],
-      [26.5, 0, 6.4, -1.57, 'chat'], [26.5, 0, 9.0, -1.57 + Math.PI, 'chat'], [-7.2, 0, 27, 1.57, 'chat'], [-7.2, 0, 29.6, 1.57 + Math.PI, 'chat'],
-      [24, 0, 96, 3.0, 'chat'], [26, 0, 97.5, -0.6, 'chat'],
-    ];
+      [98, 0, 206, 1, 'catch'], [98, 0, 199, 1, 'catch'],
+      [...at(5), 1.57, 'chat'], [...at(5, 8.6), -1.57, 'chat'], [...at(13), 1.57, 'chat'], [...at(13, 8.6), -1.57, 'chat'],
+      [...at(2), 1.57, 'chat'], [...at(2, 8.6), -1.57, 'chat'], [100, 0, -160, 1.57, 'chat'], [100, 0, -157.4, 1.57, 'chat'],
+      [...at(3), Math.PI, 'juggle'], [...at(12, 14), Math.PI, 'guitar'], [...at(7), Math.PI, 'juggle'], [...at(10, 14), Math.PI, 'guitar'], [...at(14), Math.PI, 'paint'],
+    ].map((s) => (s.length === 4 ? [s[0], 0, s[1], s[2], s[3]] : s) as [number, number, number, number, Act]);
     spots.forEach(([x, y, z, yaw, act], k) => {
       const m = randomMonster(cols[(k * 7 + 3) % cols.length], k + 31, lerp(0.8, 1.1, cr()));
       add(m, { kind: 'spot', act, spot: { x, y, z, yaw } });

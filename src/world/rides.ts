@@ -1,0 +1,224 @@
+// Getting about on wheels and in the air. Monsters ride bikes, motorcycles and skateboards round
+// the town and fly over it with jetpacks. Walk up to one and it stops and lends you its ride.
+// Skateboards, skates and jetpacks go in the backpack (V, or d-pad down) and stay there for good;
+// bikes and motorcycles stay where you leave them, and more stand parked about the world.
+import * as THREE from 'three';
+import type { Player, Wheels } from '../actors/player';
+import type { Usable } from './interiors';
+import type { LearnUi } from '../ui/learnUi';
+import type { Learner } from '../learn/engine';
+import type { Sparkles } from '../fx/sparkles';
+import { boardModel, skateModel, bikeModel, motoModel, jetModel, type RideModel } from './rideModel';
+import { say, monsterVoice } from '../audio/voice';
+// @ts-ignore preview code is plain JS
+import { makeMonster, poseMonster } from './v2/actors.js';
+
+export type Gear = 'board' | 'skates' | 'jet';
+type Kind = 'board' | 'bike' | 'moto' | 'jet';
+export const WHEELS: Record<'board' | 'skates' | 'bike' | 'moto', Wheels> = {
+  board: { kind: 'board', max: 10, fast: 15, acc: 11, turn: 3.4, glide: 2.2, jump: 8, up: 0.2 },
+  skates: { kind: 'skates', max: 9.5, fast: 14, acc: 13, turn: 4.2, glide: 3, jump: 7.6, up: 0.12 },
+  bike: { kind: 'bike', max: 12.5, fast: 18, acc: 10, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
+  moto: { kind: 'moto', max: 21, fast: 32, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
+};
+const NAME: Record<string, string> = { board: 'skateboard', skates: 'roller skates', jet: 'jetpack', bike: 'bike', moto: 'motorcycle' };
+const ICON: Record<Gear, string> = { board: '🛹', skates: '🛼', jet: '🚀' };
+const TINT: Record<Kind, number[]> = { board: [0x7a5cff, 0x22c9a0, 0xff5ca8], bike: [0x3d8bff, 0xff7a3d, 0x2ec4b6, 0xffc928], moto: [0xff4d5e, 0x7a5cff, 0x22c9a0, 0xff8a3c], jet: [0xff7a3d, 0x7a5cff, 0x2ec4b6] };
+const make = (k: Kind, c: number) => (k === 'board' ? boardModel(c) : k === 'bike' ? bikeModel(c) : k === 'moto' ? motoModel(c) : jetModel(c));
+/** how high a riding monster sits */
+const SIT: Record<Kind, number> = { board: 0.2, bike: 0.72, moto: 0.72, jet: 0 };
+
+export interface RideTools {
+  ui: LearnUi; sp: Sparkles; player: Player; learner: () => Learner | null;
+  groundAt: (x: number, z: number) => number | null;
+  title: (t: string) => void; usingPad: () => boolean;
+}
+/** A bike or motorcycle standing somewhere. */
+interface Parked { kind: 'bike' | 'moto'; color: number; m: RideModel; home: THREE.Vector3; homeYaw: number; pos: THREE.Vector3; yaw: number; ready: boolean; used: boolean; awayT: number; owner: Rider | null }
+interface Rider { kind: Kind; name: string; m: any; v: RideModel; color: number; pts: THREE.Vector3[]; i: number; sp: number; now: number; pos: THREE.Vector3; yaw: number; lean: number; ph: number; /** its ride is with the child: it waits here */ lent: boolean; lentT: number; hi: number; hop: number }
+
+/** the middle of a street, and how far out from it bikes keep (close to the kerb) */
+const ST = (k: number) => k * 44, KERB = 3.1;
+/** round some blocks, along the kerb: block columns i0..i1 and rows j0..j1 */
+const loop = (i0: number, j0: number, i1: number, j1: number, back = false, off = KERB) => {
+  const x0 = ST(i0) + off, x1 = ST(i1) - off, z0 = ST(j0) + off, z1 = ST(j1) - off, c = 4;
+  const p = [[x0 + c, z0], [x1 - c, z0], [x1, z0 + c], [x1, z1 - c], [x1 - c, z1], [x0 + c, z1], [x0, z1 - c], [x0, z0 + c]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  return back ? p.reverse() : p;
+};
+const RIDERS: [Kind, string, THREE.Vector3[]][] = [
+  ['bike', 'Pedalina', loop(-4, -3, -2, -1)], ['bike', 'Dingdong', loop(-3, 1, -1, 3, true)], ['bike', 'Wheelie', loop(2, -2, 4, 1)],
+  ['moto', 'Vroomba', loop(-4, 1, -1, 4)], ['moto', 'Zoomer', loop(-2, -4, 1, -1, true)],
+  ['board', 'Kickflip', [[99, 99], [121, 99], [121, 121], [99, 121]].map(([x, z]) => new THREE.Vector3(x, 0, z))], ['board', 'Ollie', loop(-2, -2, 0, 0, true)], ['board', 'Grindy', loop(-1, 1, 1, 2)],
+  ['jet', 'Whoosh', [[-20, 26], [30, 40], [90, -10], [60, -70], [-40, -60], [-90, 10]].map(([x, z], i) => new THREE.Vector3(x, 26 + (i % 3) * 9, z))],
+  ['jet', 'Rocketta', [[-120, 60], [-150, 140], [-60, 170], [20, 120], [-30, 60]].map(([x, z], i) => new THREE.Vector3(x, 44 + (i % 2) * 12, z))],
+];
+/** parked about the world: [kind, x, z, which way it faces] */
+const PARKED: ['bike' | 'moto', number, number, number][] = [
+  ['bike', 23, 24.6, 2.4], ['moto', -24, 23, -2.4], ['bike', -50.5, 92, 0], ['moto', -50.5, 95, 0], ['bike', 98, 97, 0.8], ['moto', -40.6, -226, Math.PI], ['bike', 34, 388, 0], ['moto', 236, -92, 1.57],
+  ['bike', -233, 118, -1.57], ['moto', -66, -476, 0], ['bike', -574, -262, -1.57], ['moto', -590, 262, -1.57], ['bike', 9, 96.5, 1.57],
+];
+
+export class Rides {
+  group = new THREE.Group();
+  /** what the child is on or wearing right now */
+  on: 'board' | 'skates' | 'bike' | 'moto' | null = null;
+  jet = false;
+  riders: Rider[] = [];
+  parked: Parked[] = [];
+  private using: Parked | null = null;
+  private worn: THREE.Object3D[] = []; private wornOn: any = null; private model: RideModel | null = null; private jetM: RideModel | null = null; private color = 0;
+  private t = 0; private puff = 0;
+  private u: Usable = { p: new THREE.Vector3(), reach: 3, verb: () => '', use: () => {} };
+  private off: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => `Get off the ${NAME[this.on!]}`, use: () => this.stop() };
+  private down: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Land', use: () => { this.k.player.jetDrop = true; } };
+
+  constructor(scene: THREE.Scene, private k: RideTools) {
+    scene.add(this.group); this.group.name = 'rides';
+    const cols = [0xffc44d, 0x9be15d, 0xff9ecb, 0x7fd8ff, 0xb388ff, 0xff7a59], shapes = ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], tops = ['ears', 'horns', 'tuft', 'antenna', 'spikes', 'floppy'];
+    RIDERS.forEach(([kind, name, pts], n) => {
+      const m = makeMonster({ color: cols[n % 6], shape: shapes[(n * 2 + 1) % 6], eyes: 1 + (n % 3), top: tops[(n * 5) % 6], acc: 'cap', accColor: [0xff4d5e, 0x3d8bff, 0xffe14d][n % 3], teeth: 'grin', size: 0.72 }), color = TINT[kind][n % TINT[kind].length], v = make(kind, color);
+      this.group.add(m.g, v.g);
+      this.riders.push({ kind, name, m, v, color, pts, i: 1, sp: { board: 6.5, bike: 7, moto: 12, jet: 11 }[kind], now: 0, pos: pts[0].clone(), yaw: 0, lean: 0, ph: n * 1.7, lent: false, lentT: 0, hi: 0, hop: 0 });
+    });
+    PARKED.forEach(([kind, x, z, yaw], n) => this.park(kind, TINT[kind][n % 4], new THREE.Vector3(x, 0, z), yaw));
+  }
+  /** Leave a bike or motorcycle standing here from now on. */
+  park(kind: 'bike' | 'moto', color: number, at: THREE.Vector3, yaw: number, owner: Rider | null = null, ready = false) {
+    const m = make(kind, color); m.g.position.copy(at); m.g.rotation.set(0, yaw, ready ? 0.14 : 0); m.g.visible = ready; this.group.add(m.g);
+    const p: Parked = { kind, color, m, home: at.clone(), homeYaw: yaw, pos: at.clone(), yaw, ready, used: false, awayT: 0, owner }; this.parked.push(p); return p;
+  }
+  /** who the culler should hide when far away */
+  get actors() { return [...this.riders.flatMap((r) => [r.m.g, r.v.g]), ...this.parked.map((p) => p.m.g)]; }
+
+  // ---------- the backpack ----------
+  private get gear() { return (this.k.learner()?.p.gear ?? []) as Gear[]; }
+  give(g: Gear) {
+    const L = this.k.learner(); if (!L || this.gear.includes(g)) return;
+    (L.p.gear ??= []).push(g); L.save();
+    this.k.ui.toast(`${ICON[g]} The ${NAME[g]} ${g === 'skates' ? 'are' : 'is'} yours! Press ${this.k.usingPad() ? 'd-pad down' : 'V'} to open your backpack.`, 5);
+  }
+  async backpack() {
+    if (this.on || this.jet) { this.stop(); return; }
+    const own = this.gear;
+    if (!own.length) { this.k.ui.toast('🎒 Nothing to ride in your backpack yet. Find a monster on a skateboard or with a jetpack!', 4); return; }
+    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', own.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}` })), 'What do you want to use?');
+    if (own[i]) this.wear(own[i]);
+  }
+  wear(g: Gear) {
+    this.stop();
+    if (g === 'jet') { this.jet = true; this.k.player.jet = true; } else this.start(g, g === 'board' ? 0x7a5cff : 0xff5ca8);
+    this.k.sp.burst(this.k.player.position.add(new THREE.Vector3(0, 0.8, 0)), 24, undefined, 3, 0.1, -1);
+  }
+  private start(on: NonNullable<Rides['on']>, color: number) { this.on = on; this.color = color; const p = this.k.player; p.wheels = WHEELS[on]; p.roll = Math.min(p.wheels.max, Math.hypot(p.vel.x, p.vel.z)); p.lean = 0; p.trick = 0; }
+  /** Get off: the board, the skates and the jetpack go in the backpack, a bike stays standing here. */
+  stop() {
+    const p = this.k.player;
+    if (this.using) { const b = this.using, q = p.position; b.used = false; b.awayT = 0; b.pos.copy(q); b.yaw = p.facing; b.m.g.position.copy(q); b.m.g.rotation.set(0, b.yaw, 0.14); b.m.g.visible = true; this.using = null; if (this.on) p.knock(Math.cos(p.facing) * 5, -Math.sin(p.facing) * 5); }
+    this.on = null; p.wheels = null; p.roll = 0; this.jet = false; p.jet = false; p.jetFlying = false; this.undress();
+  }
+  private undress() { for (const o of this.worn) o.parent?.remove(o); this.worn = []; this.wornOn = null; this.model = this.jetM = null; }
+  /** Put the ride on the child (again after a change of clothes). */
+  private dress() {
+    const p = this.k.player; if (this.wornOn === p.kid && this.worn.length) return;
+    this.undress(); this.wornOn = p.kid;
+    const add = (o: THREE.Object3D, to: THREE.Object3D) => { to.add(o); this.worn.push(o); };
+    if (this.on === 'skates') for (const k of p.kid.knees) add(skateModel(), k);
+    else if (this.on) { this.model = make(this.on, this.color); add(this.model.g, p.mesh); }
+    if (this.jet) { this.jetM = jetModel(); this.jetM.g.position.set(0, 0.38, -0.55); add(this.jetM.g, p.kid.torso); }
+  }
+
+  // ---------- the action button ----------
+  best(p: THREE.Vector3): { u: Usable; d: number } | null {
+    if (this.k.player.jetFlying) { if (this.k.player.jetDrop) return null; this.down.p.copy(p).add(new THREE.Vector3(0, 2.4, 0)); return { u: this.down, d: -5 }; }
+    if (this.on === 'bike' || this.on === 'moto') { if (this.k.player.roll > 9) return null; this.off.p.copy(p).add(new THREE.Vector3(0, 2.3, 0)); return { u: this.off, d: -5 }; }
+    if (this.on || !this.k.learner()) return null;
+    let b: { u: Usable; d: number } | null = null; const u = this.u;
+    for (const q of this.parked) {
+      if (q.used || !q.ready || Math.abs(q.pos.y - p.y) > 2) continue;
+      const d = Math.hypot(q.pos.x - p.x, q.pos.z - p.z); if (d > 1.9 || (b && d > b.d)) continue;
+      u.p.copy(q.pos).add(new THREE.Vector3(0, 1.9, 0)); u.verb = () => `Ride the ${NAME[q.kind]}`; u.use = () => this.ride(q); b = { u, d };
+    }
+    for (const r of this.riders) {
+      if (r.lent || Math.abs(r.pos.y - p.y) > 3) continue;
+      const have = (r.kind === 'board' || r.kind === 'jet') && this.gear.includes(r.kind); if (have) continue;
+      const d = Math.hypot(r.pos.x - p.x, r.pos.z - p.z) - 0.6; if (d > 3 || (b && d > b.d)) continue;
+      u.p.copy(r.pos).add(new THREE.Vector3(0, r.m.top * 0.72 + SIT[r.kind] + 0.9, 0)); u.verb = () => `Borrow the ${NAME[r.kind]}`; u.use = () => this.borrow(r); b = { u, d };
+    }
+    return b;
+  }
+  private ride(q: Parked) { q.used = true; q.m.g.visible = false; this.using = q; const p = this.k.player; p.teleport(q.pos.x, q.pos.y + 0.05, q.pos.z, q.yaw); this.start(q.kind, q.color); }
+  private borrow(r: Rider) {
+    const talk = (t: string) => { say(t, monsterVoice(r.m.seed, r.m.size)); this.k.ui.toast(`${r.name}: ${t}`, 3); };
+    r.hop = 1;
+    if (r.kind === 'board' || r.kind === 'jet') {
+      talk(r.kind === 'board' ? 'You want to skate? Here, I have a spare one! And skates too!' : 'You want to fly? Take my spare jetpack! Hold on tight!');
+      this.give(r.kind); if (r.kind === 'board') setTimeout(() => this.give('skates'), 5200);
+      this.wear(r.kind); return;
+    }
+    talk(r.kind === 'bike' ? 'Sure, take a spin! Ring ring!' : 'Vroom vroom! Take her for a ride!');
+    // the child takes its bike; it waits, and gets a new one later when nobody is looking
+    r.lent = true; r.lentT = 0; r.v.g.visible = false;
+    const q = this.park(r.kind, r.color, r.pos.clone(), r.yaw, r, true); this.ride(q);
+  }
+
+  /** `out`: walking about outside, so wheels and wings are allowed here. */
+  update(dt: number, out: boolean, kid: THREE.Vector3) {
+    this.t += dt; const p = this.k.player, sp = this.k.sp;
+    if ((this.on || this.jet) && (!out || p.swimming || (this.on && p.wade > 0.75))) this.stop();
+    if (this.on || this.jet) {
+      this.dress();
+      const v = p.roll;
+      if (this.model) {
+        for (const w of this.model.wheels) w.rotation.x += (v / 0.38) * dt;
+        if (this.model.pedals) this.model.pedals.rotation.x += v * 0.55 * dt * 2;
+        if (this.on === 'board') { const u = p.trick > 0 ? Math.min(1, p.trick / 0.5) : 0; this.model.g.rotation.z = u * Math.PI * 2; this.model.g.position.y = u ? 0.12 : 0; }
+      }
+      this.puff -= dt;
+      if (this.on === 'moto' && v > 24 && this.puff <= 0) { this.puff = 0.05; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 1.1, kid.y + 0.4, kid.z - Math.cos(p.facing) * 1.1), 2, [0xff8a3c, 0xffc928], 1, 0.1, 0); }
+      if (this.jetM) for (const f of this.jetM.flames!) { f.visible = p.jetFlying; f.scale.set(1, (0.4 + p.jetThrust * 1.2) * (0.85 + Math.random() * 0.3), 1); }
+      if (p.jetFlying && p.jetThrust > 0.6 && this.puff <= 0) { this.puff = 0.06; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.4, kid.y + 0.4, kid.z - Math.cos(p.facing) * 0.4), 2, [0xffc928, 0xff8a3c, 0xffffff], 0.8, 0.12, -4); }
+    }
+    for (const q of this.parked) {
+      if (!q.ready) { const y = this.k.groundAt(q.pos.x, q.pos.z); if (y == null) continue; q.ready = true; q.pos.y = q.home.y = y; q.m.g.position.y = y; q.m.g.rotation.z = 0.14; q.m.g.visible = true; }
+      // left far away: after a while it is back in its usual place
+      if (!q.used && (q.owner || q.pos.distanceToSquared(q.home) > 9)) { q.awayT = q.pos.distanceTo(kid) > 110 ? q.awayT + dt : 0; if (q.awayT > 20) { q.awayT = 0; if (q.owner) { q.ready = false; q.pos.set(0, -999, 0); this.group.remove(q.m.g); } else { q.pos.copy(q.home); q.yaw = q.homeYaw; q.m.g.position.copy(q.home); q.m.g.rotation.set(0, q.yaw, 0.14); } } }
+    }
+    for (let i = this.parked.length - 1; i >= 0; i--) if (this.parked[i].pos.y < -900) this.parked.splice(i, 1);
+    for (const r of this.riders) this.roll(r, dt, kid, out);
+  }
+
+  private roll(r: Rider, dt: number, kid: THREE.Vector3, out: boolean) {
+    const d = Math.hypot(r.pos.x - kid.x, r.pos.z - kid.z), fly = r.kind === 'jet';
+    r.hop = Math.max(0, r.hop - dt); r.hi -= dt;
+    if (r.lent) {
+      r.lentT += dt; if (r.lentT > 25 && d > 80) { r.lent = false; r.v.g.visible = true; }
+    } else {
+      const to = r.pts[r.i], dx = to.x - r.pos.x, dz = to.z - r.pos.z, dd = Math.hypot(dx, dz);
+      if (dd < (fly ? 6 : 1.2)) r.i = (r.i + 1) % r.pts.length;
+      // it stops for a child on foot who comes close (the jetpack monster floats down to say hello)
+      const near = out && !this.on && !this.jet && d < (fly ? 16 : 6.5) && !((r.kind === 'board' || fly) && this.gear.includes(r.kind as Gear));
+      r.now += ((near ? 0 : r.sp) - r.now) * Math.min(1, dt * (near ? 5 : 1.5));
+      const want = near && r.now < 1.5 ? Math.atan2(kid.x - r.pos.x, kid.z - r.pos.z) : Math.atan2(dx, dz), a = Math.atan2(Math.sin(want - r.yaw), Math.cos(want - r.yaw)), st = a * Math.min(1, dt * (fly ? 2 : 4.5));
+      if (!near || r.now > 1.5 || r.kind === 'jet' || r.kind === 'board') r.yaw += st;
+      r.lean += (Math.max(-0.4, Math.min(0.4, (st / Math.max(dt, 1e-3)) * r.now * 0.03)) - r.lean) * Math.min(1, dt * 6);
+      r.pos.x += (dx / (dd || 1)) * r.now * dt; r.pos.z += (dz / (dd || 1)) * r.now * dt;
+      if (fly) { const gy = near ? kid.y + 0.7 : to.y; r.pos.y += Math.max(-9 * dt, Math.min(9 * dt, gy - r.pos.y)); }
+      if (near && r.hi <= 0 && d < 9) { r.hi = 45; say(r.kind === 'jet' ? 'Hi down there! Want to fly?' : 'Hi! Want a turn?', monsterVoice(r.m.seed, r.m.size)); }
+    }
+    const far = d > 130; if (far) return; // the culler hides it out there
+    const y = r.pos.y + (r.lent ? 0 : SIT[r.kind]), G = r.m.g as THREE.Group, stop = r.now < 1.5;
+    G.position.set(r.pos.x, y, r.pos.z);
+    if (r.kind === 'bike' || r.kind === 'moto') if (!r.lent) { G.position.x -= Math.sin(r.yaw) * 0.25; G.position.z -= Math.cos(r.yaw) * 0.25; }
+    G.rotation.set(0, r.yaw + (r.kind === 'board' && !stop ? 0.9 : 0), 0);
+    poseMonster(r.m, this.t + r.ph, { emo: stop ? 'happy' : 'laugh', tilt: -r.lean, lean: r.kind === 'moto' || r.kind === 'bike' ? 0.16 : r.kind === 'jet' && !stop ? 0.35 : 0, waveR: stop ? 0.5 + 0.5 * Math.sin(this.t * 7) : 0, cheer: r.hop, hop: r.lent ? Math.abs(Math.sin(this.t * 4)) * 0.12 : 0, lookAt: stop ? [kid.x, kid.y + 1.3, kid.z] : undefined });
+    if (r.lent) return;
+    const V = r.v; V.g.rotation.order = 'YXZ';
+    if (r.kind === 'jet') {
+      V.g.scale.setScalar(1.25); V.g.position.set(r.pos.x - Math.sin(r.yaw) * 0.62, y + r.m.top * 0.72 * 0.55, r.pos.z - Math.cos(r.yaw) * 0.62); V.g.rotation.set(stop ? 0 : 0.35, r.yaw, 0);
+      for (const f of V.flames!) { f.visible = true; f.scale.set(1, 0.6 + Math.random() * 0.5, 1); }
+    } else {
+      V.g.position.copy(r.pos); V.g.rotation.set(0, r.yaw, -r.lean);
+      for (const w of V.wheels) w.rotation.x += (r.now / 0.38) * dt; if (V.pedals) V.pedals.rotation.x += r.now * 1.1 * dt;
+    }
+  }
+}

@@ -432,6 +432,7 @@ export function poseKid(k, t, p = {}) {
     k.elbows[i].rotation.x = -(mv * (0.45 + run * 0.9) + think * 2.1 + 0.12 + e.br * 0.1);
     k.elbows[i].rotation.z = (i ? 1 : -1) * up * (0.35 + Math.sin(t * 11 + i * 2.2) * 0.4);
   }
+  k.inner.rotation.x = k.inner.rotation.y = k.inner.position.x = k.inner.position.z = 0; // GAME: left behind by riding
   k.inner.position.y = Math.abs(Math.cos(ph)) * (0.07 + run * 0.08) * mv + hopv;
   k.inner.rotation.z = (p.tilt ?? 0) + Math.sin(ph) * 0.045 * mv;
   k.torso.rotation.x = 0.07 * walk + 0.24 * run - air * 0.1 + Math.max(0, -e.ba) * 0.06;
