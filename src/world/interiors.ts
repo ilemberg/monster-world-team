@@ -3,6 +3,7 @@
 // leave. Everything in it is solid; small things can be picked up and thrown, and
 // furniture does something: chairs to sit on, beds to bounce on, lights, doors and drawers.
 import * as THREE from 'three';
+import type { Shot } from '../fx/rocket';
 // @ts-ignore preview code is plain JS
 import { mat, pmat, mesh, G, rbox, rng, lerp, glow } from './v2/core.js';
 // @ts-ignore
@@ -130,6 +131,12 @@ export interface Room {
   flying?: boolean;
   /** where the camera looks while flying */
   view?: () => { p: THREE.Vector3; h: number; v: number; far: number };
+  /** a film shot that takes the camera for now, or null (the way up to space) */
+  shot?: () => Shot | null;
+  /** Esc during such a film */
+  skip?: () => void;
+  /** the player's hands: hold for more power */
+  push?: boolean;
   /** the stick, while flying */
   steer?: (x: number, y: number) => void;
   onExit: () => void;

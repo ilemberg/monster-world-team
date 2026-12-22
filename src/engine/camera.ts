@@ -88,6 +88,13 @@ export class FollowCam {
     const e = new THREE.Vector3(0, 0, 1).applyQuaternion(want); if (Math.hypot(e.x, e.z) > 0.3) this.yaw = Math.atan2(e.x, e.z); this.look.copy(p); this.dist = back;
   }
 
+  /** A film shot (the rocket launch): the camera stands exactly there; `update` takes over again afterwards. */
+  film(v: { eye: THREE.Vector3; at: THREE.Vector3; fov?: number; shake?: number; up?: THREE.Vector3 }) {
+    const c = this.camera, t = performance.now() / 1000, a = v.shake ?? 0; if (!this.rideOn) { this.rideOn = true; this.fov0 = c.fov; }
+    c.position.copy(v.eye).add(new THREE.Vector3(Math.sin(t * 61) * a, Math.sin(t * 47 + 1) * a, Math.sin(t * 39 + 2) * a)); if (v.up) c.up.copy(v.up); c.lookAt(v.at); c.up.set(0, 1, 0); if (a) c.rotateZ(Math.sin(t * 53) * a * 0.1);
+    const f = v.fov ?? this.fov0; if (Math.abs(c.fov - f) > 0.01) { c.fov = f; c.updateProjectionMatrix(); } this.pos.copy(c.position); this.look.copy(v.at);
+  }
+
   private climbPitch: number | null = null;
   /** On a wall the camera sinks low so the child sees where they are going, and comes back up after. */
   climb(dt: number, on: boolean) {

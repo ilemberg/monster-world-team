@@ -45,6 +45,7 @@ import { topicQueue } from './learn/topics';
 import { Mission, BABIES, CREW, TV_POS, PHASE } from './world/mission';
 import { DEFAULT_WEAR } from './actors/outfit';
 import { DressingRoom } from './ui/dressing';
+import { filmMode } from './fx/rocket';
 import { buildFacades } from './world/facades';
 import { SpaceBase, BASE } from './world/spaceBase';
 import { buildSpace } from './world/space';
@@ -193,7 +194,7 @@ async function main() {
   const island = new Island(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
   const ski = new SkiHill(scene, RAPIER, world, { sp: sparkles, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, rides });
   let petsAway = false; // the pets wait at home while the child is in the spaceship
-  const base = new SpaceBase(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n), reading: () => learner?.track === 'reading', onSpace: () => toSpace(), hidePets: (on) => { petsAway = on; } });
+  const base = new SpaceBase(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n), reading: () => learner?.track === 'reading', onSpace: () => toSpace(), hidePets: (on) => { petsAway = on; }, usingPad: () => input.usingPad });
   const openPack = () => { if (!busy && !room && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !player.seat && !learnUi.open && !care.active && learner) void rides.backpack(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) openPack(); });
   const care = new Care(() => (room ? room.scene : scene), player, () => pet, learnUi, () => learner, cam, fx);
@@ -396,9 +397,10 @@ async function main() {
     const L = learner; if (!L) return; L.p.space = { in: true, trips: (L.p.space?.trips ?? 0) + 1 }; L.save();
     const space = buildSpace(RAPIER, world, scene.environment as THREE.Texture, {
       ui: learnUi, sp: sparkles, cam, player, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), fade: (on) => hud.setFade(on), suit: (on) => { if (on) player.suit(); else dress(); },
-      home: () => { player.seat = null; space.dispose(); room = null; scene.add(player.mesh); sparkles.moveTo(scene); city.show(null); cam.setIndoor(false); hud.setFade(false); player.home.set(0, 3, 16); base.land(); if (L.p.space!.trips === 1) { roomHooks.pay!(20); learnUi.toast('🚀 Your first trip to space! 🪙 +20', 4); } },
+      usingPad: () => input.usingPad, home: () => { player.seat = null; space.dispose(); room = null; scene.add(player.mesh); sparkles.moveTo(scene); city.show(null); cam.setIndoor(false); hud.setFade(false); player.home.set(0, 3, 16); base.land(); if (L.p.space!.trips === 1) { roomHooks.pay!(20); learnUi.toast('🚀 Your first trip to space! 🪙 +20', 4); } },
     });
-    hud.setFade(true); setTimeout(() => { room = space; roomDoor = { door: [BASE.x, BASE.z], nx: -1, nz: 0 }; space.scene.add(player.mesh); sparkles.moveTo(space.scene); city.show(space.scene); space.tick(player); cam.setIndoor(false); cam.snap(new THREE.Vector3(player.seat!.x, player.seat!.y, player.seat!.z), 0); hud.setFade(false); }, 350);
+    // the screen is white (inside a cloud) while the other scene takes over
+    room = space; roomDoor = { door: [BASE.x, BASE.z], nx: -1, nz: 0 }; space.scene.add(player.mesh); sparkles.moveTo(space.scene); city.show(space.scene); space.tick(player); cam.setIndoor(false);
   }
   roomHooks.onElevator = (to) => goFloor(to);
   home.onElevator = (to) => goFloor(to);
@@ -423,7 +425,7 @@ async function main() {
   // ---------- always a way out ----------
   // in a room: walk into the doorway, press Esc or ○, or click the little door button
   const outBtn = document.createElement('button');
-  outBtn.textContent = '🚪'; outBtn.setAttribute('aria-label', 'Go outside');
+  outBtn.id = 'mw-out'; outBtn.textContent = '🚪'; outBtn.setAttribute('aria-label', 'Go outside');
   outBtn.style.cssText = 'position:fixed;left:16px;bottom:72px;z-index:11;width:52px;height:52px;border-radius:50%;border:0;padding:0;background:#fffbef;font-size:26px;box-shadow:0 3px 0 #0003;cursor:pointer;display:none';
   outBtn.addEventListener('click', () => { outBtn.blur(); leave(); }); document.body.appendChild(outBtn);
   /** pushing a direction but not moving: `t` seconds at `p` */
@@ -1267,7 +1269,9 @@ async function main() {
     if (actions.pause && ghost.active) { ghost.dismiss(); actions = { ...actions, pause: false }; }
     if (actions.pause && duel.active) duel.quit();
     else if (actions.pause && learnUi.open) { if (input.usingPad || learnUi.onQuit) learnUi.back(); } // a job, gate or trouble question quits like a game
+    else if (actions.pause && room?.shot?.()) room.skip?.();
     else if (actions.pause && room && !input.usingPad) leave(); // Esc in a room: straight back outside
+    else if (actions.pause && base.fly) base.skip(); // Esc: on to space at once
     else if (actions.pause) openCare();
     if (learnUi.open) {
       if (dressing?.on) dressing.turn(actions.lookX);
@@ -1310,7 +1314,7 @@ async function main() {
       train.update(STEP); train.setKid(ride ? player.mesh.position : null);
       airport.update(STEP);
       home.step(STEP, player); drift(STEP);
-      villages.step(STEP); ski.step(STEP); island.step(STEP); base.step(STEP); (room as any)?.tick?.(player);
+      villages.step(STEP); ski.step(STEP); island.step(STEP); base.hands = { x: actions.moveX, y: actions.moveY, push: actions.turbo || actions.hold || actions.jump }; base.step(STEP); (room as any)?.tick?.(player);
       if (jetRide) { const sw = airport.seatWorld(); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing }; player.update(STEP, actions, cam.yaw); }
       else if (flight) { flightStep(STEP, busy ? { ...actions, moveX: 0, moveY: 0 } : actions); player.update(STEP, actions, cam.yaw); }
       else if (boat) {
@@ -1391,7 +1395,7 @@ async function main() {
       const moving = Math.hypot(actions.moveX, actions.moveY) > 0.5;
       desert.update(dt, focus, free, moving && free, !!room, city.S.skyK ? city.S.skyK.night : 0);
       ninjas.update(dt, free && !trouble.busy && !friends.busy && !mission?.busy && !mission2?.busy && !ghost.active && !desert.playing && !desert.dancing && (mission?.st.phase ?? 0) !== PHASE.MUD);
-      critters.update(dt, focus, !room && !flight && !boat);
+      critters.group.visible = !base.fly; critters.update(dt, focus, !room && !flight && !boat && !base.fly);
     }
     music.setQuiet(duel.active, dt);
     if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
@@ -1412,13 +1416,16 @@ async function main() {
     if (room) {
       const k = city.S.skyK;
       room.update(dt, player, k ? k.top : new THREE.Color(0x9fd4ff), k ? k.night : 0);
-      room.steer?.(actions.moveX, actions.moveY);
-      if (room.view) { const v = room.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
+      room.steer?.(actions.moveX, actions.moveY); room.push = actions.turbo || actions.hold;
+      const film = room.shot?.() ?? null;
+      if (film) cam.film(film);
+      else if (room.view) { const v = room.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
       else cam.update(dt, player.position, player.facing, room.exit ? Math.hypot(player.vel.x, player.vel.z) : 0, room.exit ? 1.5 : 0);
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
       cam.rush = flight?.plane && !flight.landing && actions.turbo && !busy || boat && actions.turbo || rides.on && player.boosting || drive?.turbo ? 1 : 0;
       if (binoc.on) { /* the binoculars hold the camera */ }
+      else if (base.fly) cam.film(base.shot());
       else if (home.ride?.kind === 'coaster') cam.ride(dt, home.coaster.seat, home.coaster.q, Math.max(0, Math.min(1, (home.coaster.speed - 14) / 44)));
       else if (home.ride) { const v = home.view(); cam.update(dt, v.p, v.h, v.v, v.far, false); }
       else if (jetRide) { const v = airport.view(); cam.update(dt, v.p.clone().add(new THREE.Vector3(0, 4, 0)), v.h, v.v, 24, !airport.parked); }
@@ -1445,9 +1452,9 @@ async function main() {
     underwater();
     // once the sky and lights are set up: get the graphics card ready for rain now, so a shower never stalls the game
     if (unwarm) { unwarm(); unwarm = null; }
-    if (!warmed && scene.environment && !room) { warmed = true; const a = weather.warm(), b = warmDrive(scene, focus); unwarm = () => { a(); b(); }; } // drawn once this frame, put back next frame
+    if (!warmed && scene.environment && !room) { warmed = true; const a = weather.warm(), b = warmDrive(scene, focus), c = base.warm(); unwarm = () => { a(); b(); c(); }; } // drawn once this frame, put back next frame
     { const at = room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : focus, f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
-      worldMap.hideMini = binoc.on || !!room?.exit || duel.active || learnUi.open || care.active;
+      worldMap.hideMini = !!base.fly || binoc.on || !!room?.exit || duel.active || learnUi.open || care.active;
       worldMap.update(dt, at, f, cam.yaw, !room, drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.mesh.position); }
     chute.update(dt);
     // through the binoculars everything is drawn round the place they look at
@@ -1455,7 +1462,7 @@ async function main() {
     facades.update(eye);
     culler.update(eye); wild.show(eye);
     windows.update(cam.camera.position, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
-    hud.update(dt);
+    hud.update(dt); filmMode(!!base.fly || !!room?.shot?.());
   }
 
   function drawUi() {
