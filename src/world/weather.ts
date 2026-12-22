@@ -11,7 +11,7 @@ import { inLot } from './v2/city.js';
 import * as THREE from 'three';
 import type { Walker } from '../actors/crowd';
 import { Kit } from './kit';
-import { sky, isDry } from './groundFx';
+import { sky, isDry, year, winterHere } from './groundFx';
 import { snowAt, inWild } from './terrain';
 
 const UMB = [0xff5d9e, 0xffc928, 0x3d8bff, 0x7bdc6a, 0xb388ff, 0xff8a3c];
@@ -29,10 +29,14 @@ export class Weather {
   /** is this shower a thunderstorm? or snow, all over the city? */
   storm = false;
   snowy = false;
-  private turn = 2;
+  private turn = -1;
   /** how soaked the ground is, and how much snow lies on it (0..1); they fade in the sun */
   get wet() { return sky.wet.value; }
-  get snow() { return sky.snow.value; }
+  get snow() { return Math.max(sky.snow.value, this.lies); }
+  /** winter's own snow where the child is: it stays until spring */
+  private lies = 0;
+  /** what falls in this season, in turns: rain, snow or a thunderstorm */
+  kinds: ('rain' | 'snow' | 'storm')[] = ['rain', 'storm'];
   private piles!: THREE.InstancedMesh; private pileAt = ''; private pileS: THREE.Vector4[] = [];
   private boltIn = 3; private flash = 0; private boomIn = -1;
   private bolts: THREE.Mesh[] = [];
@@ -84,7 +88,7 @@ export class Weather {
   /** How slippery the ground is at a spot: 0 dry .. 1. */
   slipAt(x: number, z: number) {
     if (isDry(x, z)) return 0;
-    return Math.max(this.wet * 0.72, this.snow * 0.85, inWild(x, z) && snowAt(x, z) > 0.6 ? 0.4 : 0);
+    return Math.max(this.wet * 0.72, sky.snow.value * 0.85, winterHere(x, z) ? year.winter.value * 0.2 : 0, inWild(x, z) && snowAt(x, z) > 0.6 ? 0.4 : 0);
   }
   private makeSnow() {
     const n = 1400, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -132,7 +136,7 @@ export class Weather {
   }
 
   /** Start or stop a shower now. */
-  toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % 3; this.snowy = this.turn === 1; this.storm = this.turn === 2; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
+  toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % this.kinds.length; const k = this.kinds[this.turn]; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
 
   update(dt: number, wt: number, around: THREE.Vector3, indoors: boolean, cold = 0, look = 0) {
     this.timer -= dt;
@@ -142,6 +146,7 @@ export class Weather {
     if (was > 0.5 && this.rain <= 0.5 && !this.snowy) this.onRainbow?.();
     const r = this.rain, S = this.S, dry = isDry(around.x, around.z);
     if (dry) cold = 0; else if (this.snowy) cold = Math.max(cold, Math.min(1, r * 3 + (this.want ? 1 : 0)));
+    this.lies = winterHere(around.x, around.z) ? year.winter.value : 0;
     // the ground: rain soaks it, snow piles up; the sun dries and melts (slower at night)
     const sun = (1 - r) * (S.skyK && S.skyK.night > 0.5 ? 0.45 : 1), up = (v: number) => Math.max(0, Math.min(1, v));
     if (this.snowy && this.want) sky.snow.value = up(sky.snow.value + (r * dt) / 45);

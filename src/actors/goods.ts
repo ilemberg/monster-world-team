@@ -3,6 +3,8 @@
 // `outfit.ts` puts them in the catalog, `goodHat` and `goodBack` build them.
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
+import { decoMat, hatG } from '../world/year/deco';
+import type { FestId } from '../world/year/months';
 import type { ShopItem, Slot } from './outfit';
 
 const PI = Math.PI, L = PI / 2, INK = 0x23263a, WHITE = 0xe8e4da, GOLD = 0xe0a92e;
@@ -16,12 +18,13 @@ export const GOODS: ShopItem[] = [
   ...of('pool', [['shower', 'hat', 'Shower cap', 10, '🚿'], ['ducky', 'hat', 'Rubber duck', 25, '🐥'], ['octopus', 'hat', 'Octopus hug', 40, '🐙'], ['swim', 'glasses', 'Racing goggles', 12, '🥽'], ['fin', 'back', 'Shark fin', 25, '🦈']]),
   ...of('cave', [['bats', 'hat', 'Bat ears', 30, '🦇'], ['gloomy', 'hat', 'Gloomy on your head', 60, '👀'], ['bone', 'hat', 'Bone in your hair', 35, '🦴']]), // prizes from the mountain caves, never in a shop
   ...of('aqua', [['bowl', 'hat', 'Fish bowl', 40, '🐠'], ['jelly', 'hat', 'Jellyfish', 35, '🪼'], ['shark', 'hat', 'Shark bite', 35, '🦈'], ['shell', 'back', 'Turtle shell', 30, '🐢'], ['bag', 'back', 'Fish in a bag', 25, '🐟']]), // the gift shop of the aquarium
+  ...of('holiday', [['newyear', 'hat', 'Party hat', 40, '🎉'], ['hearts', 'hat', 'Heart antennas', 40, '💖'], ['lucky', 'hat', 'Lucky hat', 40, '🍀'], ['eggs', 'hat', 'Bunny ears', 40, '🐰'], ['flowers', 'hat', 'Flower crown', 40, '🌸'], ['splash', 'hat', 'Swim cap with snorkel', 40, '💦'], ['fireworks', 'hat', 'Stars and stripes hat', 40, '🎆'], ['lanterns', 'hat', 'Lantern hat', 40, '🏮'], ['apples', 'hat', 'Wormy apple', 40, '🍎'], ['halloween', 'hat', 'Witch hat', 40, '🧙'], ['thanks', 'hat', 'Turkey hat', 40, '🦃'], ['winter', 'hat', 'Santa hat', 40, '🎅']]), // prizes for the holidays (world/year)
   ...of('zoo', [['keeper', 'hat', 'Zookeeper hat', 25, '👒'], ['lion', 'hat', 'Lion mane', 40, '🦁'], ['giraffe', 'hat', 'Giraffe horns', 25, '🦒'], ['panda', 'hat', 'Panda ears', 25, '🐼'], ['croc', 'hat', 'Croc bite', 35, '🐊'], ['monkey', 'back', 'Monkey friend', 45, '🐵'], ['flamingo', 'back', 'Flamingo ring', 30, '🦩'], ['wings', 'back', 'Butterfly wings', 40, '🦋']]), // the shop of the zoo
   ...of('market', [['taco', 'hat', 'Taco hat', 25, '🌮'], ['poop', 'hat', 'Golden poop', 30, '💩'], ['chicken', 'hat', 'Chicken', 35, '🐔'], ['nose', 'glasses', 'Funny nose', 15, '🥸'], ['rocket', 'back', 'Toy rockets', 45, '🚀'], ['key', 'back', 'Wind-up key', 25, '🔑']]),
 ];
 /** hats that leave no room for hair on top */
-export const GOOD_COVERS = ['air-pilot', 'beach-straw', 'snow-pom', 'snow-snowman', 'jungle-safari', 'park-melon', 'pool-shower', 'pool-octopus', 'aqua-shark', 'zoo-keeper', 'zoo-croc'];
-export const GOOD_TOPS = ['air-cloud', 'air-ufo', 'park-cone', 'park-nest', 'pool-ducky', 'market-taco', 'market-poop', 'market-chicken', 'jungle-frog', 'jungle-banana', 'beach-crab', 'cave-gloomy', 'aqua-bowl', 'aqua-jelly', 'zoo-giraffe'];
+export const GOOD_COVERS = ['air-pilot', 'beach-straw', 'snow-pom', 'snow-snowman', 'jungle-safari', 'park-melon', 'pool-shower', 'pool-octopus', 'holiday-splash', 'holiday-lucky', 'holiday-lanterns', 'holiday-halloween', 'holiday-winter', 'holiday-fireworks', 'holiday-thanks', 'aqua-shark', 'zoo-keeper', 'zoo-croc'];
+export const GOOD_TOPS = ['air-cloud', 'air-ufo', 'park-cone', 'park-nest', 'pool-ducky', 'market-taco', 'market-poop', 'market-chicken', 'jungle-frog', 'jungle-banana', 'beach-crab', 'cave-gloomy', 'holiday-apples', 'holiday-newyear', 'aqua-bowl', 'aqua-jelly', 'zoo-giraffe'];
 
 const dome = (r: number, part = 0.5) => new THREE.SphereGeometry(r, 26, 12, 0, PI * 2, 0, PI * part);
 const star = (r: number, d: number) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2 + L, q = i % 2 ? r * 0.45 : r; i ? s.lineTo(Math.cos(a) * q, Math.sin(a) * q) : s.moveTo(Math.cos(a) * q, Math.sin(a) * q); } return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); };
@@ -30,6 +33,7 @@ const mover = (parent: THREE.Object3D, k: Kit, x: number, y: number, z: number, 
 
 export function goodHat(id: string): THREE.Object3D | null {
   const g = new THREE.Group(), k = new Kit(); let o: THREE.MeshStandardMaterialParameters = { roughness: 0.65 };
+  if (id.startsWith('holiday-')) { const m = new THREE.Mesh(hatG(id.slice(8) as FestId), decoMat()); m.scale.setScalar(1.42); m.position.set(0, 0.38, -0.02); m.rotation.x = -0.1; g.add(m); return g; }
   switch (id) {
     case 'air-pilot': k.add(dome(0.5), 0x24386e, 0, 0.1, 0, { rx: -0.15, sy: 0.8 }).cyl(0.56, 0.47, 0.2, 0x24386e, 0, 0.42, -0.04, { rx: -0.12 }, 28).cyl(0.48, 0.48, 0.09, INK, 0, 0.28, 0, { rx: -0.12 }, 28).add(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 24, 1, false, -L, PI), INK, 0, 0.24, 0.3, { rx: 0.28, sx: 1.1 }).add(star(0.1, 0.03), GOLD, 0, 0.42, 0.5, { rx: -0.15 }); for (const s of [-1, 1]) k.ball(0.08, GOLD, s * 0.16, 0.42, 0.49, { sx: 1.5, sy: 0.4, sz: 0.3, rz: s * 0.3 }); break;
     case 'air-cloud': { for (const [x, y, z, r] of [[0, 0.92, 0, 0.27], [-0.27, 0.86, 0.02, 0.2], [0.28, 0.87, -0.02, 0.21], [0.1, 1.02, 0.05, 0.2], [-0.12, 0.99, -0.08, 0.2], [0.02, 0.86, 0.18, 0.18]]) k.ball(r, 0xb9c4d6, x, y, z); const d = new Kit(); for (let i = 0; i < 9; i++) d.ball(0.022, 0x4aa8f0, Math.sin(i * 2.4) * 0.3, -((i * 0.37) % 1) * 0.42, Math.cos(i * 1.7) * 0.2, { sy: 2.4 }); mover(g, d, 0, 0.8, 0, (q, t) => { q.position.y = 0.86 - ((t * 1.3) % 0.21); q.rotation.y = Math.floor(t * 6) * 0.7; }); break; }

@@ -338,7 +338,7 @@ export function terrainMesh(bump: THREE.Texture | null) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, bumpMap: bump ?? undefined, bumpScale: 0.6 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, bumpMap: bump ?? undefined, bumpScale: 0.6 }); mat.userData.plant = 1;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.castShadow = false;
   mesh.userData.noCollide = true; // it gets its own collider (built straight from these arrays)

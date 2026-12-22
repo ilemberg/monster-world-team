@@ -32,7 +32,7 @@ export interface Walker {
   /** floating up in the spaceship's beam (metres) */
   lift?: number;
   /** a snowball in the face: it laughs, then throws one back (seconds since it was hit; `arm` is the throwing arm) */
-  snow?: { t: number; back: boolean; arm: number } | null;
+  snow?: { t: number; back: boolean; arm: number; /** it was water: no snow on its nose */ wet?: boolean } | null;
   silly?: { kind: Silly; t: number; dur: number; puffed?: boolean } | null; sillyIn?: number;
 }
 export type Silly = 'fart' | 'dance' | 'wobble' | 'flop' | 'bounce';
@@ -61,7 +61,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
   };
   cols.slice(0, 2).forEach((c, i) => { // only two at the fountain: the others live all over the town
     const m = randomMonster(c, i, lerp(0.7, 1.1, cr()));
-    add(m, { kind: 'ring', ring: { r: 10.5 + i * 4, a: cr() * 6.28, dir: i % 2 ? 1 : -1, sp: lerp(0.9, 1.4, cr()) } });
+    add(m, { kind: 'ring', ring: { r: 7.2 + i * 1.6, a: cr() * 6.28, dir: i % 2 ? 1 : -1, sp: lerp(0.9, 1.4, cr()) } });
   });
   [[-150, 7.3, -34, 7.3], [-60, -7.3, -170, -7.3], [-120, 7.9, -40, 7.9], [-36, -7.6, -110, -7.6], [-90, 6.9, -150, 6.9], [7.3, -40, 7.3, -130], [-3.6, 84, -3.6, 50], [3.4, 52, 3.4, 86], [-7.4, -120, -7.4, -36], [40, 7.4, 120, 7.4], [-6.9, 36, -6.9, 78], [-48, -7.2, -130, -7.2]].filter((_, i) => i === 0 || i === 5 || i === 7).forEach((w, i) => {
     const m = randomMonster(cols[(i * 3 + 2) % cols.length], i + 4, lerp(0.75, 1.15, cr()));
@@ -216,7 +216,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
         hop: walkHop + sHop + A.hop + (b > 0.75 ? Math.sin((1.1 - b) / 0.35 * Math.PI) * w.hop : 0),
         squash: sSquash + A.squash + (b > 0.9 ? (b - 0.9) * 2.5 : 0),
         lean: sLean + A.lean + (b > 0 ? -0.25 * b : 0),
-        tilt: sTilt + A.tilt, cheer: Math.max(sCheer, A.cheer), waveR: w.snow ? w.snow.arm : A.waveR, talk: A.talk, cream: w.snow ? Math.max(0, 1 - w.snow.t / 2.6) : 0,
+        tilt: sTilt + A.tilt, cheer: Math.max(sCheer, A.cheer), waveR: w.snow ? w.snow.arm : A.waveR, talk: A.talk, cream: w.snow && !w.snow.wet ? Math.max(0, 1 - w.snow.t / 2.6) : 0,
         emo: (w.snow ? 'laugh' : null) ?? sEmo ?? (b > 0 ? 'wow' : A.emo ?? (w.go < 0.5 && w.kind !== 'spot' ? 'think' : 'happy')),
         lookAt: (w.go < 0.5 && w.kind !== 'spot' && !busy) || b > 0 ? [player.x, player.y + 1.3, player.z] : A.look,
       });

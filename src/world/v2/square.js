@@ -168,7 +168,7 @@ export function buildSquare(scene, S, R, C) {
   }
   for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2 + 0.11, r = 24.6, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x) < 7.5 || Math.abs(z) < 7.5 || (z > 6 && Math.abs(x) < 19)) continue; palm(x, z); }
   for (const [x, z] of [[-30, 96], [-18, 97], [18, 97], [30, 96], [-36, 110], [36, 110], [-24, 124], [31, 126], [-13.5, 104], [13.5, 104], [-15, 118], [15, 118]]) palm(x, z);
-  scatter(city, lampParts(S), lamps);
+  scatter(city, lampParts(S), lamps); S.lampSpots = lamps; // GAME: dressed up for the holidays
   S.palmSpots = [...palmsA, ...palmsB]; // GAME: they get fairy lights at night
   const pp = palmParts(); scatter(city, pp(0x2bb673), palmsA); scatter(city, pp(0xe2569b), palmsB);
   S.lampPoolMat = new THREE.MeshBasicMaterial({ map: T.soft, color: 0xffb860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 });
@@ -231,7 +231,7 @@ export function buildSquare(scene, S, R, C) {
   S.tvRing = mesh(new THREE.TorusGeometry(1.5, 0.12, 8, 40), glow(0xffe14d, { transparent: true }), tv, 0, 0.2, 0.6); S.tvRing.rotation.x = PI / 2; S.tvRing.castShadow = false;
 
   // ---------- park and starter stage ----------
-  const grassM = mat(0xffffff, { map: rep(T.grass, 0.12, 0.12), bumpMap: rep(T.grassBump, 0.4, 0.4), bumpScale: 0.6, roughness: 1 });
+  const grassM = mat(0xffffff, { map: rep(T.grass, 0.12, 0.12), bumpMap: rep(T.grassBump, 0.4, 0.4), bumpScale: 0.6, roughness: 1 }); grassM.userData.plant = 1;
   C.slab(C.rect(-40, 92, -5.01, 128), grassM); C.slab(C.rect(5.01, 92, 40, 128), grassM);
   for (const s of [-1, 1]) for (const [a, b, c, d] of [[5, 92, 40, 93], [5, 127, 40, 128], [39, 92, 40, 128]]) { const k = mesh(new THREE.BoxGeometry(c - a, 0.14, d - b), C.paveM, city, s * (a + c) / 2, 0.07, (b + d) / 2); k.castShadow = false; }
   const st = new THREE.Group(); st.position.set(0, 0, 110); city.add(st); S.stage = st;
@@ -273,7 +273,7 @@ export function buildSquare(scene, S, R, C) {
     { leaf: merge([tf(blob, 0, 5.2, 0, 0, 0, 0, 1.15, 3.0, 1.15)]), trunk: taperTube([[0, 0, 0], [0, 1.5, 0], [0, 3, 0]], 0.26, 0.16, 8, 4) },
   ];
   const greens = [0x35b56b, 0x2aa59a, 0x6ad06f, 0x4f9e3a, 0x8bcf4a, 0x2f8f55], brights = [0xff8fc0, 0xffc24d, 0xff7a3d, 0xb07cff, 0xe94b5a, 0x5ce1e6];
-  const allC = [...greens, ...brights], leafMats = allC.map(c => mat(c, { roughness: 0.85, map: rep(T.fine, 3, 3) }));
+  const allC = [...greens, ...brights], leafMats = allC.map(c => { const m = mat(c, { roughness: 0.85, map: rep(T.fine, 3, 3) }); m.userData.plant = 2; return m; }); // GAME: leaves change with the seasons (groundFx.ts)
   const trees = new Map();
   S.tree = (x, z, s, y = 0) => {
     const shape = (R() * shapes.length) | 0, col = R() < 0.8 || shape === 1 || shape === 5 ? (R() * greens.length) | 0 : greens.length + ((R() * brights.length) | 0), key = shape * 100 + col;
@@ -295,7 +295,7 @@ export function buildSquare(scene, S, R, C) {
     for (let z = 51; z <= 82; z += 7.7) string(-8.3, z, 8.3, z, 8.6);
     for (const x of [34, 37.5]) string(x, -8.4, x, 8.4, 9.5);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bcl, 3)); g.computeVertexNormals();
-    const m = mesh(g, mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), city); }
+    const m = mesh(g, mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), city); S.bunting = g; } // GAME: its flags take the colours of the month
   // hydrants, bins and planters along the main avenues
   { const hyd = [], bins = [], plant = [];
     const ok = (x, z) => riverDist(x, z) > 13 && Math.hypot(x, z) > 27;
@@ -306,8 +306,9 @@ export function buildSquare(scene, S, R, C) {
     const binG = merge([tf(new THREE.CylinderGeometry(0.34, 0.28, 0.95, 14), 0, 0.48, 0), tf(new THREE.CylinderGeometry(0.37, 0.37, 0.1, 14), 0, 0.98, 0)]);
     const potG = merge([tf(new THREE.CylinderGeometry(0.62, 0.45, 0.7, 14), 0, 0.35, 0)]), bushG = merge([tf(blob, 0, 1.05, 0, 0, 0, 0, 0.62), tf(blob, 0.3, 0.9, 0.15, 0, 1, 0, 0.42), tf(blob, -0.28, 0.92, -0.1, 0, 2, 0, 0.45)]);
     const budG = merge([0, 1, 2, 3, 4, 5].map(i => tf(G.sphLo, Math.cos(i * 1.05) * 0.5, 1.15 + (i % 2) * 0.3, Math.sin(i * 1.05) * 0.5, 0, 0, 0, 0.1)));
+    const bushM = mat(0x3fb56a, { roughness: 0.85 }); bushM.userData.plant = 2; S.hydrants = hyd; // GAME: they spray in summer
     scatter(city, [[hydG, pmat(0xff4d5e, { roughness: 0.35, clearcoat: 0.6 })]], hyd);
     scatter(city, [[binG, mat(0x2f8f86, { roughness: 0.6, metalness: 0.3 })]], bins);
-    scatter(city, [[potG, mat(0xd98a5a, { roughness: 0.9 })], [bushG, mat(0x3fb56a, { roughness: 0.85 })], [budG, mat(0xff7ab8, { roughness: 0.6 })]], plant); }
+    scatter(city, [[potG, mat(0xd98a5a, { roughness: 0.9 })], [bushG, bushM], [budG, mat(0xff7ab8, { roughness: 0.6 })]], plant); }
   return { palm, lamp };
 }

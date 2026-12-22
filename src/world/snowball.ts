@@ -31,16 +31,17 @@ export class Snowballs {
   readonly group = new THREE.Group();
   /** the child has one in its hand */
   holding = false;
+  /** summer: water balloons instead (year/scenes.ts), and who wants to know about a hit */ water = false; /** a game is on: no label about snowballs over it */ hush = false; onHit: (() => void) | null = null; private mat = new THREE.MeshStandardMaterial({ color: 0xcfdcf0, roughness: 0.9 }); private made = 0;
   private balls: Ball[] = []; private splats: THREE.InstancedMesh; private splatAt: { m: THREE.Matrix4; t: number }[] = []; private nextSplat = 0;
   private hand: THREE.Mesh; private still = 0; private keep = 0; private act: { t: number; from: number } | null = null; private wet = 0; private streak = 0; private city = 4; private lines = 0;
   private forts: Fighter[] = []; private t = 0; private known = false;
-  private u: Usable = { p: V(), reach: 9, verb: () => (this.holding ? 'Throw the snowball' : 'Make a snowball'), use: () => (this.holding ? this.throwIt() : this.scoop()) };
+  private u: Usable = { p: V(), reach: 9, verb: () => (this.water ? (this.holding ? 'Throw the water balloon' : 'Take a water balloon') : this.holding ? 'Throw the snowball' : 'Make a snowball'), use: () => (this.holding ? this.throwIt() : this.scoop()) };
   private back: { w: Walker | null; f: Fighter | null; t: number }[] = [];
 
   constructor(scene: THREE.Scene, private RAPIER: R, private world: World, private k: SnowTools) {
     scene.add(this.group); this.group.name = 'snowballs';
     const g = new THREE.IcosahedronGeometry(0.15, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const s = 1 + Math.sin(p.getX(i) * 40) * Math.sin(p.getY(i) * 37 + 1) * Math.sin(p.getZ(i) * 43 + 2) * 0.09; p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s); } g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0xcfdcf0, roughness: 0.9 });
+    const mat = this.mat;
     for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(g, mat); m.visible = false; m.castShadow = true; this.group.add(m); this.balls.push({ m, v: V(), t: 0, mine: false, at: null, on: false }); }
     this.hand = new THREE.Mesh(g, mat); this.hand.visible = false; this.hand.castShadow = true; this.group.add(this.hand);
     const s = new THREE.SphereGeometry(0.3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.32, 1); this.splats = new THREE.InstancedMesh(s, mat, 26); this.splats.frustumCulled = false; this.splats.count = 0; this.group.add(this.splats);
@@ -62,11 +63,12 @@ export class Snowballs {
   // ---------- the action button ----------
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     const pl = this.k.player; if (!this.k.free() || pl.wheels || pl.swimming || pl.holding) return null;
-    if (!this.holding && (!pl.onSnow || !pl.grounded || (this.still < 0.35 && this.keep <= 0))) return null;
+    if (!this.holding && (this.water ? !pl.grounded : !pl.onSnow || !pl.grounded || (this.still < 0.35 && this.keep <= 0))) return null;
+    this.u.quiet = (this.made > 4 || this.hush) && !this.water; // it was explained: in winter there is snow everywhere
     this.u.p.copy(p).add(V(0, 2.5, 0)); return { u: this.u, d: this.holding ? -1 : 8 };
   }
   private scoop() {
-    this.holding = true; this.act = { t: 0, from: 0 }; this.k.fx.dust(this.k.player.handPoint(V()).setY(this.k.player.position.y + 0.1), 0.6, 0xffffff);
+    this.made++; this.holding = true; this.act = { t: 0, from: 0 }; if (!this.water) this.k.fx.dust(this.k.player.handPoint(V()).setY(this.k.player.position.y + 0.1), 0.6, 0xffffff);
     if (!this.known) { this.known = true; say('Now throw it at somebody!'); }
   }
   /** Drop it (a car door, a chat, water). */
@@ -84,7 +86,7 @@ export class Snowballs {
   }
   private targets(near: THREE.Vector3): Target[] {
     const out: Target[] = [], ski = this.k.ski;
-    for (const w of this.k.crowd) { if (w.duel || w.pos.distanceToSquared(near) > 1000) continue; const up = 0.95 * w.m.size; out.push({ p: V(w.pos.x, w.pos.y + up + 0.2, w.pos.z), r: w.r + 0.35, hit: () => { w.snow = { t: 0, back: Math.random() < 0.75, arm: 0 }; w.silly = null; this.laugh(w.m); if (w.snow.back) this.back.push({ w, f: null, t: 1.3 }); } }); }
+    for (const w of this.k.crowd) { if (w.duel || w.pos.distanceToSquared(near) > 1000) continue; const up = 0.95 * w.m.size; out.push({ p: V(w.pos.x, w.pos.y + up + 0.2, w.pos.z), r: w.r + 0.35, hit: () => { w.snow = { t: 0, back: Math.random() < 0.75, arm: 0, wet: this.water }; w.silly = null; this.laugh(w.m); if (w.snow.back) this.back.push({ w, f: null, t: 1.3 }); } }); }
     if (Math.hypot(near.x - SKI_BASE.x, near.z - SKI_BASE.z + 110) < 260) {
       for (const f of this.forts) if (f.up > 0.4) out.push({ p: V(f.p.x, f.p.y + 0.9, f.p.z), r: 0.95, hit: () => { f.snow = 2.6; f.next = Math.max(f.next, 1.6); f.hits++; this.laugh(f.m); this.back.push({ w: null, f, t: 1.6 }); } });
       for (const s of ski.crowd.all) if (s.p.distanceToSquared(near) < 900) out.push({ p: V(s.p.x, s.p.y + 0.75, s.p.z), r: 1.0, hit: () => { if (s.m) { s.snow = 2.6; this.laugh(s.m); } else ski.crowd.trip(s); } });
@@ -92,16 +94,16 @@ export class Snowballs {
     return out;
   }
   private laugh(m: any) { if (this.lines > 0) return; this.lines = 2.5; say(LAUGH[(Math.random() * LAUGH.length) | 0], monsterVoice(m.seed, m.size)); }
-  private me(): Target { const p = this.k.player.position; return { p: V(p.x, p.y + 1.25, p.z), r: 0.62, hit: () => { this.wet = 2.2; this.k.cam.kick(0.05, 0.2); if (this.lines <= 0) { this.lines = 2; say(['Splat! Right on the nose!', 'Got you! Hee hee!', 'Snowy face!'][(Math.random() * 3) | 0], monsterVoice(this.t, 0.8)); } } }; }
+  private me(): Target { const p = this.k.player.position; return { p: V(p.x, p.y + 1.25, p.z), r: 0.62, hit: () => { this.wet = 2.2; this.k.cam.kick(0.05, 0.2); if (this.lines <= 0) { this.lines = 2; say((this.water ? ['Splash! You are all wet!', 'Got you! Hee hee!', 'Time for a bath!'] : ['Splat! Right on the nose!', 'Got you! Hee hee!', 'Snowy face!'])[(Math.random() * 3) | 0], monsterVoice(this.t, 0.8)); } } }; }
 
   private splat(p: THREE.Vector3, n: THREE.Vector3 | null) {
-    const fx = this.k.fx; fx.dust(p, 1, 0xffffff); fx.dust(p, 0.7, WHITE); if (!n) return;
+    const fx = this.k.fx; if (this.water) { fx.splash(p, p.y - 0.4, 1.1, false, 0); return; } fx.dust(p, 1, 0xffffff); fx.dust(p, 0.7, WHITE); if (!n) return;
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), n), s = 0.8 + Math.random() * 0.5, i = this.nextSplat; this.nextSplat = (i + 1) % 26; this.splatAt[i] = { m: new THREE.Matrix4().compose(p, q, V(s, s, s)), t: 0 }; this.splats.count = this.splatAt.length; this.splats.setMatrixAt(i, this.splatAt[i].m); this.splats.instanceMatrix.needsUpdate = true;
   }
 
   private ray!: InstanceType<R['Ray']>;
   update(dt: number, out: boolean) {
-    this.t += dt; const pl = this.k.player, p = pl.position; this.lines -= dt; this.keep -= dt; this.group.visible = out;
+    this.t += dt; const pl = this.k.player, p = pl.position; this.lines -= dt; const c = this.water ? [0xff5ca8, 0x35c8ff, 0xffc928][Math.floor(this.t) % 3] : 0xcfdcf0; if (!this.holding && this.mat.color.getHex() !== c && !this.balls.some((b) => b.on)) this.mat.color.setHex(c); this.keep -= dt; this.group.visible = out;
     this.still = Math.hypot(pl.vel.x, pl.vel.z) < 0.4 && !pl.wheels ? this.still + dt : 0;
     if (this.holding && (!out || pl.swimming || pl.wheels || pl.seat || pl.carry || pl.mount || pl.jetFlying || pl.climbing)) this.drop();
     // the arm: up behind the head while it is held, a quick swing to throw
@@ -109,7 +111,7 @@ export class Snowballs {
     const face = this.wet > 0; if (face) this.wet -= dt;
     if (this.holding || this.act || face) {
       const u = this.act ? this.act.t / 0.35 : 1, a = this.act?.from === 1 ? -2.7 + Math.min(1, u * 2.2) * 2.4 : this.act ? -0.4 - Math.sin(u * Math.PI / 2) * 1.5 : this.holding ? -1.9 + Math.sin(this.t * 3) * 0.04 : null;
-      if (!pl.act || pl.act === this.mine) pl.act = this.mine = { emo: face ? 'laugh' : this.holding ? 'smug' : 'laugh', cream: face ? Math.min(1, this.wet / 1.6) : 0, throwArm: a };
+      if (!pl.act || pl.act === this.mine) pl.act = this.mine = { emo: face ? 'laugh' : this.holding ? 'smug' : 'laugh', cream: face && !this.water ? Math.min(1, this.wet / 1.6) : 0, throwArm: a };
     } else if (this.mine) { if (pl.act === this.mine) pl.act = null; this.mine = null; }
     if (this.holding) { this.hand.visible = !this.act || this.act.t > 0.12; const el = pl.kid.elbows[0] as THREE.Object3D; el.updateWorldMatrix(true, false); this.hand.position.set(0, -0.42, 0.02).applyMatrix4(el.matrixWorld); }
     if (!out) { for (const b of this.balls) if (b.on) { b.on = false; b.m.visible = false; } return; }
@@ -130,13 +132,13 @@ export class Snowballs {
     // monsters who were hit throw one back
     for (const r of [...this.back]) { r.t -= dt; const w = r.w, f = r.f; if (w?.snow) w.snow.arm = r.t < 0.5 ? 1 : 0; if (r.t > 0) continue; this.back.splice(this.back.indexOf(r), 1); const from = w ? V(w.pos.x, w.pos.y + 1.3 * w.m.size, w.pos.z) : V(f!.p.x, f!.p.y + 1.1, f!.p.z); if (w?.snow) w.snow.arm = 0; if (from.distanceToSquared(p) < 700 && (w || f!.up > 0.5)) this.launch(from, this.dodge(), null, false); }
     // snow lies in the city: now and then a monster starts it
-    this.city -= dt; if (this.city <= 0) { this.city = 2.2 + Math.random() * 3; if (!inWild(p.x, p.z) && this.k.snowy(p.x, p.z)) { const near = this.k.crowd.filter((w) => !w.duel && !w.snow && w.pos.distanceToSquared(p) < 900); if (near.length) { const w = near[(Math.random() * near.length) | 0], from = V(w.pos.x, w.pos.y + 1.3 * w.m.size, w.pos.z), t = this.targets(from).filter((q) => Math.hypot(q.p.x - from.x, q.p.z - from.z) > 2.5 && q.p.distanceToSquared(from) < 260), kid = from.distanceToSquared(p) < 200 && this.k.free() && Math.random() < 0.3; if (kid || t.length) this.launch(from, kid ? this.dodge() : t[(Math.random() * t.length) | 0], null, false); } } }
+    this.city -= dt; if (this.city <= 0) { this.city = 2.2 + Math.random() * 3; if (!inWild(p.x, p.z) && (this.water || this.k.snowy(p.x, p.z))) { const near = this.k.crowd.filter((w) => !w.duel && !w.snow && w.pos.distanceToSquared(p) < 900); if (near.length) { const w = near[(Math.random() * near.length) | 0], from = V(w.pos.x, w.pos.y + 1.3 * w.m.size, w.pos.z), t = this.targets(from).filter((q) => Math.hypot(q.p.x - from.x, q.p.z - from.z) > 2.5 && q.p.distanceToSquared(from) < 260), kid = from.distanceToSquared(p) < 200 && this.k.free() && Math.random() < 0.3; if (kid || t.length) this.launch(from, kid ? this.dodge() : t[(Math.random() * t.length) | 0], null, false); } } }
     this.fight(dt, p);
   }
   private mine: any = null;
   /** At the child, but it can jump out of the way: it only counts if the child is still there. */
   private dodge(): Target { const p = this.k.player.position.clone(), m = this.me(); return { p: m.p, r: 0.7, hit: () => { if (this.k.player.position.distanceTo(p) < 1.1 && this.k.free()) m.hit(); } }; }
-  private scored() { if (++this.streak % 5 === 0) { this.k.coins(2); this.k.ui.toast(`❄️ ${this.streak} hits! +2 coins`, 2.5); } }
+  private scored() { this.onHit?.(); if (this.water) return; if (++this.streak % 5 === 0) { this.k.coins(2); this.k.ui.toast(`❄️ ${this.streak} hits! +2 coins`, 2.5); } }
 
   /** Pop up, throw, duck. They throw at each other, and at the child once it joins in. */
   private fight(dt: number, kid: THREE.Vector3) {
