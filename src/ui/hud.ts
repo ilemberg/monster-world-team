@@ -43,6 +43,7 @@ const HOW: Record<string, [string, string]> = {
   skates: ['Space to jump, Space again in the air for flips, land on benches and walls to GRIND, Shift for TURBO', '✕ to jump, ✕ again in the air for flips, land on benches and walls to GRIND, R2 for TURBO'],
   snowboard: ['Point downhill! A and D to turn, Space to jump, Shift for TURBO, V puts it away', 'Point downhill! Stick to turn, ✕ to jump, R2 for TURBO, d-pad down puts it away'],
   skis: ['Point downhill! A and D to turn, Space to jump, Shift for TURBO, V puts them away', 'Point downhill! Stick to turn, ✕ to jump, R2 for TURBO, d-pad down puts them away'],
+  slide: ['A and D to swing up the sides, hold Space to go FASTER', 'Stick to swing up the sides, hold ✕ to go FASTER'],
   parkride: ['Press E to get off', 'Press □ to get off'],
   bumper: ['Press W to go, A and D to turn, E to get out', 'Hold the stick forward to go, left and right to turn, □ to get out'],
   cups: ['Press A or D to spin your cup faster, E to get off', 'Push the stick left or right to spin your cup faster, □ to get off'],

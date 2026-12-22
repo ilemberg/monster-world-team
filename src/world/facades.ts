@@ -5,12 +5,13 @@
 // blocks far from the camera hide their small parts, so it stays quick to draw.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+// @ts-ignore preview code is plain JS
+import { roofKind } from './v2/city.js';
 
 interface F { x0: number; z0: number; x1: number; z1: number; w: number; d: number; H: number; gf: number; fh: number; floors: number; nS: number; nF: number; style: 'deco' | 'brick' | 'eye' | 'glass' | 'stucco'; color: number; win: number[]; street: boolean; shop: boolean }
 
 const NEAR = 85;             // small parts show within this many metres
 const FACE: [number, number, number][] = [[1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2], [0, 1, 0], [0, -1, Math.PI]];
-const HOME: [number, number] = [-66, 66]; // the child's building keeps a clear roof
 
 /** a part of a kit: white takes the building's trim colour, anything else keeps its own */
 function part(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
@@ -87,7 +88,7 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
     let blk = blocks.get(bk); if (!blk) blocks.set(bk, blk = { x: cx, z: cz, put: {} });
     const base = new THREE.Color(f.color), trim = base.clone().lerp(white, 0.62), dark = base.clone().multiplyScalar(0.62), acc = new THREE.Color(ACC[(R() * 6) | 0]);
     const put = (k: string, x: number, y: number, z: number, ry: number, c: THREE.Color = white, sx = 1, sy = 1, sz = 1) => { (blk!.put[k] ??= []).push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(Y, ry), new THREE.Vector3(sx, sy, sz)), c }); };
-    const isHome = Math.abs(cx - HOME[0]) < 1 && Math.abs(cz - HOME[1]) < 1;
+    const clear = !!roofKind(cx, cz); // the child walks on this roof
     const lived = f.style === 'brick' || f.style === 'stucco' || f.style === 'deco';
     const escape = f.style === 'brick' && f.H > 9 && f.H < 45 ? (R() * 4) | 0 : -1;
     FACE.forEach(([fx, fz, ry], side) => {
@@ -111,8 +112,8 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
       // a ledge between floors, brackets under the roof edge
       if (f.style !== 'glass') for (let k = 1; k < f.floors; k += f.style === 'deco' ? 1 : 3) on('ledge', 0, f.gf + k * f.fh, trim, len + 0.4, 1, 1);
       { const nb = Math.max(3, Math.round(len / 1.5)); for (let i = 0; i <= nb; i++) on('bracket', (i / nb - 0.5) * (len - 0.4), f.H - 0.42, trim); }
-      // the edge wall round the roof (the child's own roof has its own railing)
-      if (!isHome) { put('parapet', cx + fx * (half - 0.25), f.H + 1.1, cz + fz * (half - 0.25), ry, trim, len - 0.1, 1, 1); }
+      // the edge wall round the roof (roofs to walk on have their own railing)
+      if (!clear) { put('parapet', cx + fx * (half - 0.25), f.H + 1.1, cz + fz * (half - 0.25), ry, trim, len - 0.1, 1, 1); }
       // drain pipe down one corner
       if (lived) { const u = len / 2 - 0.55, h = f.H - 0.6; on('pipe', u, h / 2, dark, 1, h, 1); for (let y = 2; y < h; y += 4) on('clamp', u, y); }
       // street level: pillars between the shop windows, awnings, a proper doorway
@@ -127,7 +128,7 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
     // big corner stones
     if (f.style === 'brick' || f.style === 'stucco') for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let y = f.gf + 0.6; y < f.H - 1.2; y += 0.95) put('quoin', cx + sx * (f.w / 2 - 0.2), y, cz + sz * (f.d / 2 - 0.2), 0, trim);
     // the roof
-    if (!isHome && f.w > 8) {
+    if (!clear && f.w > 8) {
       const ty = f.H + 1.16, kinds = f.H > 62 ? ['vent', 'dish'] : ['solar', 'solar', 'vent', 'garden', 'garden', 'skylight', 'dish', 'chairs', 'vent'];
       const nx = Math.floor((f.w - 3) / 4.4), nz = Math.floor((f.d - 3) / 4.4);
       let hut = f.H < 62;

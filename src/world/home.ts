@@ -57,7 +57,7 @@ export class Home {
       for (let i = 0; i <= n; i++) add(Bx(0.09, 1.2, 0.09), steel, x0 + (x1 - x0) * i / n, 0.6, z0 + (z1 - z0) * i / n);
       solid(cx, 1.4, cz, ry ? 0.2 : len, 2.8, ry ? len : 0.2);
     };
-    rail(-80.7, 51.3, -51.3, 51.3); rail(-80.7, 51.3, -80.7, 76.6); rail(-51.3, 51.3, -51.3, 76.6);
+    rail(-80.7, 51.3, -58.4, 51.3); rail(-55.6, 51.3, -51.3, 51.3); /* the sky walk comes in between */ rail(-80.7, 51.3, -80.7, 76.6); rail(-51.3, 51.3, -51.3, 76.6);
     rail(-80.7, 76.6, -69.6, 76.6); rail(-66.4, 76.6, -51.3, 76.6);
     solid(-68, 1.4, 76.6, 3.2, 2.8, 0.2); // the gate: get in with the action button
     // ---------- the pool ----------
