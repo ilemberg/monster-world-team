@@ -240,6 +240,8 @@ export class Mission {
   private save() { const L = this.learner(); if (!L) return; L.p.mission = { ...this.st }; L.save(); }
   private setPhase(p: number) { this.st.phase = p; this.save(); this.objective(true); this.place(); this.setTv(); }
 
+  /** another mission puts its own news on the town TV */
+  tv(lines: [string, string, string]) { const m = this.tvScreen.material as THREE.MeshBasicMaterial; m.map?.dispose(); m.map = screenTex(lines); m.needsUpdate = true; }
   private setTv() {
     const ph = this.st.phase;
     const lines: [string, string, string] = ph === PHASE.NEWS ? ['BREAKING NEWS', '😈🏔️', 'Baby monsters missing!'] : ph < PHASE.PICK ? ['LIVE', '🏔️🧒', 'A hero is on the trail!'] : ph < PHASE.DONE ? ['GOOD NEWS', '🎉🐣', 'The babies are safe!'] : ['MONSTER TV', '😂🎈', 'Party at the fountain!'];

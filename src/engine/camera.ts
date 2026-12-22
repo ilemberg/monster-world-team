@@ -14,6 +14,8 @@ export class FollowCam {
   /** 1 = normal distance; smaller is closer */
   zoom = 1;
   indoor = false;
+  /** a long hall: look further ahead */
+  low = false;
   /** keep the camera this close (inside the train car), or null */
   cap: number | null = null;
   private pos = new THREE.Vector3();
@@ -31,7 +33,7 @@ export class FollowCam {
     this.look.copy(start);
   }
 
-  private limits() { return this.indoor ? { p0: 0.6, p1: 1.3, z0: 0.45, z1: 1.6 } : { p0: 0.05, p1: 1.45, z0: 0.3, z1: 40 }; }
+  private limits() { return this.indoor ? { p0: this.low ? 0.34 : 0.6, p1: 1.3, z0: 0.45, z1: 1.6 } : { p0: 0.05, p1: 1.45, z0: 0.3, z1: 40 }; }
 
   /** Turn and zoom by hand: dx, dy in radians, zoomSteps > 0 zooms out. */
   turn(dx: number, dy: number, zoomSteps: number) {
@@ -46,8 +48,8 @@ export class FollowCam {
 
   /** Switch between the street camera and the room camera. */
   setIndoor(on: boolean) {
-    this.indoor = on;
-    this.pitch = on ? 0.8 : 0.36;
+    this.indoor = on; if (!on) this.low = false;
+    this.pitch = on ? (this.low ? 0.48 : 0.8) : 0.36;
     this.zoom = 1;
   }
 

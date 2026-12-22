@@ -114,7 +114,9 @@ export const TRAIL_END = TRAIL_LEN[TRAIL_LEN.length - 1];
 /** The child's cabin in the mountain woods, and the crop circle where the spaceship is parked. */
 export const CABIN = new THREE.Vector3(-450, 18.2 + LAND_Y, -280);
 export const UFO_SPOT = new THREE.Vector3(-1100, 13 + LAND_Y, 84);
-const PADS = [{ p: CABIN, r: 11, out: 32 }, { p: UFO_SPOT, r: 19, out: 46 }];
+/** Old Mossbeard lives here, all alone in the forest (mission2.ts). */
+export const HERMIT = new THREE.Vector3(-760, 10, 340);
+const PADS = [{ p: HERMIT, r: 13, out: 34 }, { p: CABIN, r: 11, out: 32 }, { p: UFO_SPOT, r: 19, out: 46 }];
 /** Is this inside a clearing (no trees or animals)? */
 export const inClearing = (x: number, z: number) => byWater(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
 

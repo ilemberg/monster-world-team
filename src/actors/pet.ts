@@ -20,6 +20,8 @@ export class Pet {
   name: string;
   /** a second pet (rescued on the mission) walks on the other side and hides while you ride */
   second = false;
+  /** the third pet walks behind on the other side */
+  third = false;
   stage: 'baby' | 'follower';
   /** pack: on the backpack · follow: walking behind · free: a game or the care screen moves it */
   mode: 'pack' | 'follow' | 'free' = 'pack';
@@ -73,7 +75,7 @@ export class Pet {
       this.setScale(FOLLOWER);
       // trail a little behind and to the side, hopping along
       const k = player.position, ry = player.facing;
-      const sd = this.second ? -0.9 : 0.7, back = this.second ? 1.3 : 1.5;
+      const sd = this.third ? 1.7 : this.second ? -0.9 : 0.7, back = this.third ? 0.8 : this.second ? 1.3 : 1.5;
       const want = new THREE.Vector3(k.x - Math.sin(ry) * back + Math.cos(ry) * sd, k.y, k.z - Math.cos(ry) * back - Math.sin(ry) * sd);
       const d = want.clone().sub(this.pos); d.y = 0;
       const dist = d.length();

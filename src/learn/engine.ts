@@ -53,6 +53,9 @@ export interface Profile {
   mission?: { phase: number; crew: number; gates: number; cave: boolean };
   /** the baby rescued on the mission, who follows as a second pet */
   pet2?: { name: string; i: number };
+  /** the second mission (world/mission2.ts) and the baby the town gives you for it */
+  mission2?: { phase: number; hall: boolean };
+  pet3?: { name: string; i: number };
   /** which hidden treasure chests have been opened (world/extras.ts) */
   treasure?: number[];
   /** monster friends made on the mission (actors/friends.ts) */
