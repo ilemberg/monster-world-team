@@ -72,6 +72,8 @@ export class FollowCam {
     return { head, dir, len: d, pos: head.clone().addScaledVector(dir, d) };
   }
 
+  /** turbo on, 0 or 1: the view widens so it feels fast */
+  rush = 0; private rushed = 0;
   private fov0 = 0; private rq = new THREE.Quaternion(); private rideOn = false;
   private static TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   /** On the roller coaster: right behind the car, turning over with it, the view stretching with speed. */
@@ -97,6 +99,7 @@ export class FollowCam {
   update(dt: number, target: THREE.Vector3, facing: number, speed: number, far = 0, chase = false) {
     this.manualT += dt;
     if (this.rideOn) { this.rideOn = false; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); }
+    if (this.rush || this.rushed > 0.002) { const b = this.camera.fov - this.rushed * 14; this.rushed += (this.rush - this.rushed) * Math.min(1, dt * 3); if (!this.rush && this.rushed < 0.003) this.rushed = 0; this.camera.fov = b + this.rushed * 14; this.camera.updateProjectionMatrix(); }
     // swing behind the player only while moving, and not right after a hand turn
     if ((speed > 0.5 || chase) && !this.indoor && this.manualT > 2.5) {
       let d = facing + Math.PI - this.yaw;

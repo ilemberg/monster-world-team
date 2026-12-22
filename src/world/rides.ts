@@ -8,21 +8,24 @@ import type { Usable } from './interiors';
 import type { LearnUi } from '../ui/learnUi';
 import type { Learner } from '../learn/engine';
 import type { Sparkles } from '../fx/sparkles';
-import { boardModel, skateModel, bikeModel, motoModel, jetModel, type RideModel } from './rideModel';
+import { boardModel, skateModel, bikeModel, motoModel, jetModel, snowboardModel, skisModel, poleModel, type RideModel } from './rideModel';
+import { flame } from './planeModel';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 
-export type Gear = 'board' | 'skates' | 'jet';
+export type Gear = 'board' | 'skates' | 'jet' | 'snowboard' | 'skis';
 type Kind = 'board' | 'bike' | 'moto' | 'jet';
-export const WHEELS: Record<'board' | 'skates' | 'bike' | 'moto', Wheels> = {
-  board: { kind: 'board', max: 10, fast: 15, acc: 11, turn: 3.4, glide: 2.2, jump: 8, up: 0.2 },
-  skates: { kind: 'skates', max: 9.5, fast: 14, acc: 13, turn: 4.2, glide: 3, jump: 7.6, up: 0.12 },
-  bike: { kind: 'bike', max: 12.5, fast: 18, acc: 10, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
-  moto: { kind: 'moto', max: 21, fast: 32, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
+export const WHEELS: Record<'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis', Wheels> = {
+  snowboard: { kind: 'snowboard', snow: true, max: 7, fast: 7, turbo: 34, acc: 7, turn: 2.6, glide: 1, jump: 8.5, up: 0.12 },
+  skis: { kind: 'skis', snow: true, max: 8, fast: 8, turbo: 37, acc: 8, turn: 2.3, glide: 1, jump: 7.5, up: 0.08 },
+  board: { kind: 'board', max: 10, fast: 15, turbo: 27, acc: 11, turn: 3.4, glide: 2.2, jump: 8, up: 0.2 },
+  skates: { kind: 'skates', max: 9.5, fast: 14, turbo: 25, acc: 13, turn: 4.2, glide: 3, jump: 7.6, up: 0.12 },
+  bike: { kind: 'bike', max: 12.5, fast: 18, turbo: 26, acc: 10, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
+  moto: { kind: 'moto', max: 21, fast: 32, turbo: 46, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
 };
-const NAME: Record<string, string> = { board: 'skateboard', skates: 'roller skates', jet: 'jetpack', bike: 'bike', moto: 'motorcycle' };
-const ICON: Record<Gear, string> = { board: '🛹', skates: '🛼', jet: '🚀' };
+const NAME: Record<string, string> = { board: 'skateboard', skates: 'roller skates', jet: 'jetpack', snowboard: 'snowboard', skis: 'skis', bike: 'bike', moto: 'motorcycle' };
+const ICON: Record<Gear, string> = { board: '🛹', skates: '🛼', jet: '🚀', snowboard: '🏂', skis: '⛷️' };
 const TINT: Record<Kind, number[]> = { board: [0x7a5cff, 0x22c9a0, 0xff5ca8], bike: [0x3d8bff, 0xff7a3d, 0x2ec4b6, 0xffc928], moto: [0xff4d5e, 0x7a5cff, 0x22c9a0, 0xff8a3c], jet: [0xff7a3d, 0x7a5cff, 0x2ec4b6] };
 const make = (k: Kind, c: number) => (k === 'board' ? boardModel(c) : k === 'bike' ? bikeModel(c) : k === 'moto' ? motoModel(c) : jetModel(c));
 /** how high a riding monster sits */
@@ -61,7 +64,7 @@ const PARKED: ['bike' | 'moto', number, number, number][] = [
 export class Rides {
   group = new THREE.Group();
   /** what the child is on or wearing right now */
-  on: 'board' | 'skates' | 'bike' | 'moto' | null = null;
+  on: 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis' | null = null;
   jet = false;
   riders: Rider[] = [];
   parked: Parked[] = [];
@@ -95,7 +98,7 @@ export class Rides {
   give(g: Gear) {
     const L = this.k.learner(); if (!L || this.gear.includes(g)) return;
     (L.p.gear ??= []).push(g); L.save();
-    this.k.ui.toast(`${ICON[g]} The ${NAME[g]} ${g === 'skates' ? 'are' : 'is'} yours! Press ${this.k.usingPad() ? 'd-pad down' : 'V'} to open your backpack.`, 5);
+    this.k.ui.toast(`${ICON[g]} The ${NAME[g]} ${g === 'skates' || g === 'skis' ? 'are' : 'is'} yours! Press ${this.k.usingPad() ? 'd-pad down' : 'V'} to open your backpack.`, 5);
   }
   async backpack() {
     if (this.on || this.jet) { this.stop(); return; }
@@ -107,6 +110,7 @@ export class Rides {
   wear(g: Gear) {
     this.stop();
     if (g === 'jet') { this.jet = true; this.k.player.jet = true; } else this.start(g, g === 'board' ? 0x7a5cff : 0xff5ca8);
+    if ((g === 'snowboard' || g === 'skis') && !this.k.player.onSnow) this.k.ui.toast('❄️ This needs snow! Try the ski hill in the mountains.', 4);
     this.k.sp.burst(this.k.player.position.add(new THREE.Vector3(0, 0.8, 0)), 24, undefined, 3, 0.1, -1);
   }
   private start(on: NonNullable<Rides['on']>, color: number) { this.on = on; this.color = color; const p = this.k.player; p.wheels = WHEELS[on]; p.roll = Math.min(p.wheels.max, Math.hypot(p.vel.x, p.vel.z)); p.lean = 0; p.trick = 0; }
@@ -116,14 +120,20 @@ export class Rides {
     if (this.using) { const b = this.using, q = p.position; b.used = false; b.awayT = 0; b.pos.copy(q); b.yaw = p.facing; b.m.g.position.copy(q); b.m.g.rotation.set(0, b.yaw, 0.14); b.m.g.visible = true; this.using = null; if (this.on) p.knock(Math.cos(p.facing) * 5, -Math.sin(p.facing) * 5); }
     this.on = null; p.wheels = null; p.roll = 0; this.jet = false; p.jet = false; p.jetFlying = false; this.undress();
   }
+  /** Turbo fire behind the board, or behind each skate. */
+  private fires: THREE.Object3D[] = [];
+  private rocket(on: boolean) { for (const f of this.fires) { f.visible = on; if (on) f.scale.set(1, 1, 0.7 + Math.random() * 0.6); } }
   private undress() { for (const o of this.worn) o.parent?.remove(o); this.worn = []; this.wornOn = null; this.model = this.jetM = null; }
   /** Put the ride on the child (again after a change of clothes). */
   private dress() {
     const p = this.k.player; if (this.wornOn === p.kid && this.worn.length) return;
-    this.undress(); this.wornOn = p.kid;
+    this.undress(); this.wornOn = p.kid; this.fires = [];
     const add = (o: THREE.Object3D, to: THREE.Object3D) => { to.add(o); this.worn.push(o); };
-    if (this.on === 'skates') for (const k of p.kid.knees) add(skateModel(), k);
-    else if (this.on) { this.model = make(this.on, this.color); add(this.model.g, p.mesh); }
+    if (this.on === 'skates') for (const k of p.kid.knees) { const m = skateModel(); this.fires.push(flame(m, 0, -0.5, -0.16, 0.09, 0.8)); add(m, k); }
+    else if (this.on === 'snowboard' || this.on === 'skis') {
+      const m = this.on === 'skis' ? skisModel() : snowboardModel(); add(m, p.mesh); for (const x of [-0.13, 0.13]) this.fires.push(flame(m, x, 0.12, -0.85, 0.1, 1.5));
+      if (this.on === 'skis') for (const e of p.kid.elbows) add(poleModel(), e);
+    } else if (this.on) { this.model = make(this.on, this.color); add(this.model.g, p.mesh); const [y, z, r, n] = this.on === 'moto' ? [0.42, -1.08, 0.12, 1.8] : this.on === 'bike' ? [0.4, -0.9, 0.09, 1.1] : [0.16, -0.55, 0.1, 1.3]; for (const x of this.on === 'moto' ? [-0.24, 0.24] : [-0.09, 0.09]) this.fires.push(flame(this.model.g, x, y, z, r, n)); }
     if (this.jet) { this.jetM = jetModel(); this.jetM.g.position.set(0, 0.38, -0.55); add(this.jetM.g, p.kid.torso); }
   }
 
@@ -174,6 +184,10 @@ export class Rides {
         if (this.on === 'board') { const u = p.trick > 0 ? Math.min(1, p.trick / 0.5) : 0; this.model.g.rotation.z = u * Math.PI * 2; this.model.g.position.y = u ? 0.12 : 0; }
       }
       this.puff -= dt;
+      // snow flies up from the edge in the turns
+      if ((this.on === 'snowboard' || this.on === 'skis') && p.grounded && p.onSnow && v > 5 && this.puff <= 0 && !p.boosting) { this.puff = 0.03; const s = -Math.sign(p.lean || 1); sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.6 + Math.cos(p.facing) * s * 0.3, kid.y + 0.1, kid.z - Math.cos(p.facing) * 0.6 - Math.sin(p.facing) * s * 0.3), Math.abs(p.lean) > 0.2 ? 4 : 1, [0xdfe9f8, 0xc4d4ea], 1.2 + Math.abs(p.lean) * 4, 0.12, -5); }
+      this.rocket(p.boosting && !!this.on);
+      if (p.boosting && this.on && this.puff <= 0) { this.puff = 0.04; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.8, kid.y + 0.15, kid.z - Math.cos(p.facing) * 0.8), 2, [0xff8a3c, 0xffc928, 0xffffff], 1.2, 0.11, 0); }
       if (this.on === 'moto' && v > 24 && this.puff <= 0) { this.puff = 0.05; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 1.1, kid.y + 0.4, kid.z - Math.cos(p.facing) * 1.1), 2, [0xff8a3c, 0xffc928], 1, 0.1, 0); }
       if (this.jetM) for (const f of this.jetM.flames!) { f.visible = p.jetFlying; f.scale.set(1, (0.4 + p.jetThrust * 1.2) * (0.85 + Math.random() * 0.3), 1); }
       if (p.jetFlying && p.jetThrust > 0.6 && this.puff <= 0) { this.puff = 0.06; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.4, kid.y + 0.4, kid.z - Math.cos(p.facing) * 0.4), 2, [0xffc928, 0xff8a3c, 0xffffff], 0.8, 0.12, -4); }

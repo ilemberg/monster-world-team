@@ -7,7 +7,7 @@ import { Kit } from './kit';
 import type { Usable } from './interiors';
 import type { Sparkles } from '../fx/sparkles';
 import { say, monsterVoice } from '../audio/voice';
-import { heightAt, slopeAt, inDesert } from './terrain';
+import { heightAt, slopeAt, inDesert, inWild, snowAt } from './terrain';
 
 const SNAKES = 6, SEG = 18, SCORPS = 5, BUGS = 26, CATS = 6, CSEG = 6, FLIES = 10;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -89,7 +89,7 @@ export class Critters {
 
   /** a spot of wild ground, a little way off from the child */
   private spot(kid: THREE.Vector3, r0: number, r1: number): THREE.Vector3 | null {
-    for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, r = rnd(r0, r1), x = kid.x + Math.cos(a) * r, z = kid.z + Math.sin(a) * r; if (this.okAt(x, z) && slopeAt(x, z) < 0.25) return new THREE.Vector3(x, heightAt(x, z), z); }
+    for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, r = rnd(r0, r1), x = kid.x + Math.cos(a) * r, z = kid.z + Math.sin(a) * r; if (this.okAt(x, z) && !(inWild(x, z) && snowAt(x, z) > 0.5) && slopeAt(x, z) < 0.25) return new THREE.Vector3(x, heightAt(x, z), z); }
     return null;
   }
   private put(im: THREE.InstancedMesh, i: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy = sx, sz = sx) { this.m4.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz)), this.s.set(sx, sy, sz)); im.setMatrixAt(i, this.m4); }

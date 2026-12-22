@@ -14,6 +14,25 @@ export function boardModel(color = 0x7a5cff, wheel = 0xffe14d): RideModel {
   k.mesh(g, { roughness: 0.5 });
   return { g, wheels: [] };
 }
+/** A snowboard with turned-up ends and two bindings. */
+export function snowboardModel(color = 0x22c9a0): THREE.Group {
+  const g = new THREE.Group(), k = new Kit();
+  k.box(0.4, 0.04, 1.2, color, 0, 0.05, 0).box(0.38, 0.04, 0.26, color, 0, 0.09, 0.7, { rx: -0.4 }).box(0.38, 0.04, 0.26, color, 0, 0.09, -0.7, { rx: 0.4 }).cyl(0.19, 0.19, 0.04, color, 0, 0.135, 0.8, { rx: -0.4 }, 18).cyl(0.19, 0.19, 0.04, color, 0, 0.135, -0.8, { rx: 0.4 }, 18);
+  k.box(0.08, 0.045, 1.2, 0xffe14d, 0.09, 0.053, 0).box(0.05, 0.045, 1.2, 0xff5ca8, -0.06, 0.053, 0);
+  for (const z of [-0.3, 0.3]) k.box(0.4, 0.05, 0.22, 0x2b2440, 0, 0.09, z).box(0.42, 0.1, 0.06, 0xff8a3c, 0, 0.14, z + 0.02);
+  k.mesh(g, { roughness: 0.35 }); return g;
+}
+/** Two skis side by side, tips turned up. */
+export function skisModel(color = 0xff4d5e): THREE.Group {
+  const g = new THREE.Group(), k = new Kit();
+  for (const x of [-0.14, 0.14]) k.box(0.13, 0.035, 1.7, color, x, 0.04, 0.05).box(0.12, 0.035, 0.3, color, x, 0.1, 1.0, { rx: -0.45 }).box(0.13, 0.04, 0.3, 0xffe14d, x, 0.042, 0.6).box(0.13, 0.04, 0.2, 0xffffff, x, 0.042, -0.6).box(0.16, 0.09, 0.36, 0x2b2440, x, 0.09, 0);
+  k.mesh(g, { roughness: 0.35 }); return g;
+}
+/** A ski pole, held in a hand (hangs from the lower arm). */
+export function poleModel(): THREE.Group {
+  const g = new THREE.Group(), k = new Kit(); k.cyl(0.02, 0.014, 0.95, 0xc9ced8, 0, -0.3, -0.42, { rx: 1.15 }).cyl(0.035, 0.035, 0.16, 0x2b2440, 0, -0.29, -0.02, { rx: 1.15 }).cyl(0.08, 0.08, 0.02, 0xff8a3c, 0, -0.46, -0.78, { rx: 1.15 }, 12);
+  k.mesh(g, { roughness: 0.4 }); return g;
+}
 /** One skate: goes on the end of a shin. */
 export function skateModel(color = 0xff5ca8): THREE.Group {
   const g = new THREE.Group(), k = new Kit();

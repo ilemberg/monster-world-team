@@ -17,7 +17,7 @@ import { makeKid, poseKid } from '../world/v2/actors.js';
 import { accessory, item, type Slot } from './outfit';
 const BASE_LOOK = { shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 };
 
-export interface Wheels { kind: 'board' | 'skates' | 'bike' | 'moto'; max: number; fast: number; acc: number; turn: number; glide: number; jump: number; up: number }
+export interface Wheels { kind: 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis'; /** slides on snow: slopes make it go */ snow?: boolean; max: number; fast: number; /** top speed with the turbo held */ turbo: number; acc: number; turn: number; glide: number; jump: number; up: number }
 
 export class Player {
   mesh: THREE.Group;
@@ -74,10 +74,12 @@ export class Player {
   private ground = new THREE.Vector3(0, 1, 0);
   /** which wall to hold on to once a hop round a corner ends */
   private after: THREE.Vector3 | null = null;
+  /** there is snow under the feet (set by the game): a snowboard and skis slide on it */
+  onSnow = false;
   /** rolling along on something: a skateboard, skates, a bike or a motorcycle (world/rides.ts) */
   wheels: Wheels | null = null;
   /** how fast it rolls, how hard it leans into the turn, how far through a jump trick (0 = none) */
-  roll = 0; lean = 0; trick = 0;
+  roll = 0; lean = 0; trick = 0; /** the turbo is burning */ boosting = false;
   private rise = 0;
   /** wearing a jetpack: hold jump to go up, let go to float down */
   jet = false; jetFlying = false; jetThrust = 0;
@@ -317,16 +319,34 @@ export class Player {
 
   /** Rolling: it speeds up and glides on, turns in curves and brakes when the stick is pulled back. */
   private rollOn(dt: number, a: Actions, dir: THREE.Vector3, amount: number) {
-    const w = this.wheels!; let turned = 0;
+    const w = this.wheels!; let turned = 0; this.boosting = a.boost && this.wade < 0.3;
+    if (this.boosting && amount < 0.05) { amount = 1; dir = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)); }
+    if (w.snow) { this.slide(dt, a, dir, amount); return; }
     if (amount > 0.05) {
       const want = Math.atan2(dir.x, dir.z), d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing));
       if (Math.abs(d) > 2.1 && this.roll > 3) this.roll = Math.max(0, this.roll - 26 * dt);
       else {
         const rate = w.turn * (this.roll < 3 ? 2.2 : 1) * (this.grounded ? 1 : 0.6); turned = Math.max(-rate * dt, Math.min(rate * dt, d * Math.min(1, dt * 9))); this.facing += turned;
-        const top = (a.run ? w.fast : w.max) * amount * (1 - Math.min(0.6, this.wade)); this.roll += Math.max(-9 * dt, Math.min(w.acc * dt, top - this.roll));
+        const top = (this.boosting ? w.turbo : a.run ? w.fast : w.max) * amount * (1 - Math.min(0.6, this.wade)); this.roll += Math.max(-9 * dt, Math.min(w.acc * (this.boosting ? 2.2 : 1) * dt, top - this.roll));
       }
     } else this.roll = Math.max(0, this.roll - w.glide * dt);
     this.lean += (Math.max(-0.5, Math.min(0.5, (turned / dt) * this.roll * 0.018)) - this.lean) * Math.min(1, dt * 7);
+    this.vel.x = Math.sin(this.facing) * this.roll; this.vel.z = Math.cos(this.facing) * this.roll;
+  }
+
+  /** Down the snow: the slope pulls, the stick steers and brakes, turbo goes even uphill. Without snow it only shuffles. */
+  private slide(dt: number, a: Actions, dir: THREE.Vector3, amount: number) {
+    const w = this.wheels!, g = this.ground, down = this.grounded ? g.x * Math.sin(this.facing) + g.z * Math.cos(this.facing) : 0; let turned = 0, brake = false;
+    if (amount > 0.05) {
+      const want = Math.atan2(dir.x, dir.z), d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing));
+      brake = Math.abs(d) > 2.3 && this.roll > 2;
+      if (!brake) { const rate = w.turn * (this.roll < 4 ? 1.8 : 1) * (this.grounded ? 1 : 0.55); turned = Math.max(-rate * dt, Math.min(rate * dt, d * Math.min(1, dt * 7))); this.facing += turned; }
+    }
+    const v = this.roll, top = !this.onSnow ? 3.5 : this.boosting ? w.turbo : 99;
+    let acc = this.grounded ? 15 * down - 0.3 - v * v * 0.0062 : 0;
+    if (brake) acc = -24; else if (this.boosting && v < top) acc = Math.max(acc, 20); else if (amount > 0.3 && v < w.max) acc = Math.max(acc, w.acc * (1 - v / w.max) + 1.5);
+    this.roll = Math.max(0, v + acc * dt); if (this.roll > top) this.roll = Math.max(top, this.roll - 20 * dt);
+    this.lean += (Math.max(-0.75, Math.min(0.75, (turned / dt) * this.roll * 0.022)) - this.lean) * Math.min(1, dt * 6);
     this.vel.x = Math.sin(this.facing) * this.roll; this.vel.z = Math.cos(this.facing) * this.roll;
   }
 
@@ -554,7 +574,19 @@ export class Player {
     const w = this.wheels!, K = this.kid, air = !this.grounded, g = this.ground, up = (g.x * Math.sin(this.facing) + g.z * Math.cos(this.facing));
     this.mesh.rotation.x = air ? -Math.max(-0.35, Math.min(0.45, this.vel.y * 0.05)) : Math.asin(Math.max(-0.9, Math.min(0.9, up)));
     this.mesh.rotation.z = -this.lean;
-    if (w.kind === 'board') {
+    const spin = this.trick > 0 && this.trick < 0.8 ? (this.trick / 0.8) * Math.PI * 2 : 0;
+    if (w.kind === 'snowboard') {
+      const low = air ? 0.85 : 0.4 + Math.min(0.35, hs * 0.012) + Math.abs(this.lean) * 0.4;
+      poseKid(K, this.t, { emo: hs > 5 || air ? 'laugh' : 'happy' }); K.inner.rotation.y = 1.25 + spin;
+      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set(-low * 0.8, 0, q * (0.36 + low * 0.2)); K.knees[i].rotation.x = low * 1.6; K.arms[i].rotation.set(-0.2, 0, q * (1.05 + Math.sin(this.t * 4 + i) * 0.1 + (air ? 0.4 : 0))); K.elbows[i].rotation.set(-0.2, 0, 0); }
+      K.inner.position.y = w.up - low * 0.17; K.torso.rotation.x = 0.16; K.torso.rotation.y = -0.5; K.head.rotation.y = -0.65;
+    } else if (w.kind === 'skis') {
+      // knees together and bent, poles back; it crouches lower the faster it goes and pushes with the poles when slow
+      const low = air ? 0.8 : 0.3 + Math.min(0.5, hs * 0.018), push = !air && hs > 0.4 && hs < w.max * 0.9 ? Math.sin(this.t * 6) : 0;
+      poseKid(K, this.t, { emo: hs > 6 || air ? 'laugh' : 'happy' }); K.inner.rotation.y = spin;
+      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set(-low * 0.9, 0, q * 0.05); K.knees[i].rotation.x = low * 1.7; K.arms[i].rotation.set(-0.45 + push * 0.6 + low * 0.3, 0, q * (air ? 0.9 : 0.35)); K.elbows[i].rotation.set(-0.7, 0, 0); }
+      K.inner.position.y = w.up - low * 0.18; K.torso.rotation.x = 0.25 + low * 0.5; K.head.rotation.x = -0.2 - low * 0.4;
+    } else if (w.kind === 'board') {
       // sideways on the board, knees bent, arms out for balance; a push with the back foot now and then
       const push = !air && hs > 1 && this.roll < w.max * 0.9 ? Math.max(0, Math.sin(this.t * 5)) : 0, low = air ? 0.75 : 0.35 + Math.abs(this.lean) * 0.8;
       poseKid(K, this.t, { emo: hs > 5 || air ? 'laugh' : 'happy' });

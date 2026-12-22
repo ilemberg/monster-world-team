@@ -6,33 +6,51 @@ import { Kit } from './kit';
 
 /** The parts of the wings and tail that tilt when the plane turns, climbs and dives. */
 export interface Flaps { ailL: THREE.Object3D; ailR: THREE.Object3D; elev: THREE.Object3D; rud: THREE.Object3D }
-export interface Plane { g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; home: THREE.Vector3; homeYaw: number; flying: boolean; name: string; flaps: Flaps }
+/** How a plane flies: speeds in m/s, sizes in metres. */
+export interface PlaneStats {
+  cruise: number; turbo: number; accel: number; lift: number; turn: number;
+  /** how far back the camera goes, how high the prompt floats, how far to the side the child gets out */
+  cam: number; tall: number; out: number;
+  /** nose and tail along the body, how wide it is, half the span and the height of the wing tips */
+  nose: number; tail: number; wide: number; tip: [number, number, number];
+}
+export const SMALL_STATS: PlaneStats = { cruise: 28, turbo: 62, accel: 9, lift: 24, turn: 1.3, cam: 9, tall: 4.2, out: 3.5, nose: 2.9, tail: 3.4, wide: 1.1, tip: [4.9, 1.5, 0.4] };
+export interface Plane { stats: PlaneStats; /** more things that turn with the engine */ spin: THREE.Object3D[]; /** turbo fire */ flames: THREE.Object3D[]; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; home: THREE.Vector3; homeYaw: number; flying: boolean; name: string; flaps: Flaps }
 export type SmallStyle = 'racer' | 'biplane' | 'bee';
 
-const INK = 0x23263a, STEEL = 0xaeb7c6, DARKSTEEL = 0x6b7283, RUBBER = 0x24242c, CREAM = 0xc9c3b6, GOLD = 0xffc928, SEAT = 0x7a4a32;
+export const INK = 0x23263a, STEEL = 0xaeb7c6, DARKSTEEL = 0x6b7283, RUBBER = 0x24242c, CREAM = 0xc9c3b6, GOLD = 0xffc928, SEAT = 0x7a4a32;
 const paintM = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.5 });
-const glassM = new THREE.MeshStandardMaterial({ color: 0xcff0ff, roughness: 0.12, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
-const lightM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+export const glassM = new THREE.MeshStandardMaterial({ color: 0xcff0ff, roughness: 0.12, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+export const lightM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
-const made = (k: Kit, parent: THREE.Object3D, m: THREE.Material = paintM) => { const o = new THREE.Mesh(k.geo(), m); o.castShadow = m === paintM; o.receiveShadow = m === paintM; parent.add(o); return o; };
+export const made = (k: Kit, parent: THREE.Object3D, m: THREE.Material = paintM) => { const o = new THREE.Mesh(k.geo(), m); o.castShadow = m === paintM; o.receiveShadow = m === paintM; parent.add(o); return o; };
 /** A round body from [z, radius] pairs, nose toward +z. */
-const tube = (pts: [number, number][], seg = 28) => new THREE.LatheGeometry(pts.map(([z, r]) => new THREE.Vector2(r, z)), seg).rotateX(Math.PI / 2);
+export const tube = (pts: [number, number][], seg = 28) => new THREE.LatheGeometry(pts.map(([z, r]) => new THREE.Vector2(r, z)), seg).rotateX(Math.PI / 2);
 /** A flat plate (wing, fin) from its outline [x, z], soft edged. */
-function plate(pts: [number, number][], thick: number) {
+export function plate(pts: [number, number][], thick: number) {
   const s = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), b = thick * 0.4;
   return new THREE.ExtrudeGeometry(s, { depth: thick - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -(thick - b * 2) / 2).rotateX(-Math.PI / 2);
 }
-const mir = (pts: [number, number][], s: number) => (s > 0 ? pts : pts.map(([x, z]) => [-x, z] as [number, number]).reverse());
-const rod = (k: Kit, c: number, a: [number, number, number], b: [number, number, number], r: number) => {
+export const mir = (pts: [number, number][], s: number) => (s > 0 ? pts : pts.map(([x, z]) => [-x, z] as [number, number]).reverse());
+export const rod = (k: Kit, c: number, a: [number, number, number], b: [number, number, number], r: number) => {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(r, r, l, 7);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
   k.add(g, c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
 };
-const wheel = (k: Kit, x: number, y: number, z: number, r: number, w: number) => {
+export const wheel = (k: Kit, x: number, y: number, z: number, r: number, w: number) => {
   k.add(new THREE.TorusGeometry(r * 0.72, r * 0.3, 10, 22), RUBBER, x, y, z, { ry: Math.PI / 2, sz: (w / r) * 1.2 });
   k.cyl(r * 0.62, r * 0.62, w * 0.9, STEEL, x, y, z, { rz: Math.PI / 2 }, 16); k.cyl(r * 0.2, r * 0.2, w * 1.15, GOLD, x, y, z, { rz: Math.PI / 2 }, 10);
 };
-const eye = (k: Kit, x: number, y: number, z: number, r: number) => { k.ball(r, 0xffffff, x, y, z, { sz: 0.75 }); k.ball(r * 0.5, 0x1b1b2f, x * 1.02, y, z + r * 0.52, { sz: 0.7 }); k.ball(r * 0.15, 0xffffff, x * 1.02 + r * 0.18, y + r * 0.2, z + r * 0.86); };
+export const eye = (k: Kit, x: number, y: number, z: number, r: number) => { k.ball(r, 0xffffff, x, y, z, { sz: 0.75 }); k.ball(r * 0.5, 0x1b1b2f, x * 1.02, y, z + r * 0.52, { sz: 0.7 }); k.ball(r * 0.15, 0xffffff, x * 1.02 + r * 0.18, y + r * 0.2, z + r * 0.86); };
+
+const fireA = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+const fireB = new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+const fireG = new THREE.ConeGeometry(1, 1, 14, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2);
+/** Turbo fire that shoots out backwards from here: hidden until the turbo is on. */
+export function flame(parent: THREE.Object3D, x: number, y: number, z: number, r: number, len: number) {
+  const f = new THREE.Group(); f.position.set(x, y, z); f.visible = false; parent.add(f);
+  const a = new THREE.Mesh(fireG, fireA), b = new THREE.Mesh(fireG, fireB); a.scale.set(r, r, len); b.scale.set(r * 0.55, r * 0.55, len * 0.6); f.add(a, b); return f;
+}
 
 export function makeSmallPlane(color: number, trim: number, style: SmallStyle): Plane {
   const g = new THREE.Group(), k = new Kit(), Y = 1.7, bi = style === 'biplane';
@@ -91,7 +109,8 @@ export function makeSmallPlane(color: number, trim: number, style: SmallStyle): 
   { const q = new Kit(); q.cone(0.24, 0.55, trim, 0, 0, 0.2, { rx: Math.PI / 2 }, 20); q.cyl(0.24, 0.24, 0.12, STEEL, 0, 0, -0.1, { rx: Math.PI / 2 }, 20);
     for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; q.add(new THREE.SphereGeometry(0.5, 12, 8), 0x5a4032, Math.sin(a) * 0.72, Math.cos(a) * 0.72, -0.05, { rz: -a, sx: 0.26, sy: 1.25, sz: 0.09 }); q.box(0.2, 0.16, 0.06, GOLD, Math.sin(a) * 1.22, Math.cos(a) * 1.22, -0.05, { rz: -a }); }
     made(q, prop); }
-  return { g, prop, seat: new THREE.Vector3(0, 1.85, -0.3), home: new THREE.Vector3(), homeYaw: 0, flying: false, name: 'Plane', flaps: { ailL, ailR, elev, rud } };
+  const flames = [-1, 1].map((q) => flame(g, q * 0.8, Y - 0.62, 0.8, 0.2, 2.6));
+  return { stats: SMALL_STATS, spin: [], flames, g, prop, seat: new THREE.Vector3(0, 1.85, -0.3), home: new THREE.Vector3(), homeYaw: 0, flying: false, name: 'Plane', flaps: { ailL, ailR, elev, rud } };
 }
 
 /** The Monster Air jet. */

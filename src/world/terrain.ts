@@ -110,6 +110,29 @@ export function trailAt(s: number) {
   return { x, z, dir: Math.atan2(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1]) };
 }
 export const TRAIL_END = TRAIL_LEN[TRAIL_LEN.length - 1];
+// ---------- the ski hill ----------
+/** The ski run beside the mission trail: a winding groomed slope, from the top hut down to the ski hut: [x, z, height]. */
+export const SKI: [number, number, number][] = [[-552, -534, 112], [-545, -518, 109], [-528, -492, 97], [-526, -470, 85], [-544, -448, 73], [-549, -428, 63], [-534, -404, 51], [-526, -386, 42], [-541, -362, 31], [-543, -346, 24], [-530, -326, 15], [-524, -310, 11]];
+export const SKI_BASE = new THREE.Vector3(-524, 11 + LAND_Y, -304), SKI_TOP = new THREE.Vector3(-552, 112 + LAND_Y, -534);
+/** The chair lift's two ends. */
+export const LIFT_A = new THREE.Vector3(-508, 11 + LAND_Y, -306), LIFT_B = new THREE.Vector3(-536, 112 + LAND_Y, -536);
+const smoothSki = new THREE.CatmullRomCurve3(SKI.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal').getSpacedPoints(70);
+/** The run's points in order, 0 (top) to 1 (bottom). */
+export function skiAt(u: number, out = new THREE.Vector3()) { const f = Math.max(0, Math.min(69.999, u * 70)), i = Math.floor(f); return out.copy(smoothSki[i]).lerp(smoothSki[i + 1], f - i); }
+/** How far from the middle of the run, its height there, and how far down it (0..1); null when nowhere near. */
+export function skiNear(x: number, z: number) {
+  if (x < -600 || x > -470 || z < -590 || z > -262) return null;
+  let d = 1e9, h = 0, u = 0;
+  for (let i = 0; i < 70; i++) {
+    const a = smoothSki[i], b = smoothSki[i + 1], dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz))), q = Math.hypot(x - a.x - dx * k, z - a.z - dz * k);
+    if (q < d) { d = q; h = a.y + (b.y - a.y) * k; u = (i + k) / 70; }
+  }
+  // round, flat places at both ends for the hut and the lift
+  for (const [p, hh, uu] of [[SKI_BASE, 11, 1], [LIFT_A, 11, 1], [SKI_TOP, 112, 0], [LIFT_B, 112, 0]] as const) { const q = Math.max(0, Math.hypot(x - p.x, z - p.z) - 6); if (q < d) { d = q; h = hh; u = uu; } }
+  return { d, h, u };
+}
+/** Under the lift's cable (no trees there). */
+const underLift = (x: number, z: number) => { const dx = LIFT_B.x - LIFT_A.x, dz = LIFT_B.z - LIFT_A.z, k = ((x - LIFT_A.x) * dx + (z - LIFT_A.z) * dz) / (dx * dx + dz * dz); return k > -0.05 && k < 1.05 && Math.hypot(x - LIFT_A.x - dx * k, z - LIFT_A.z - dz * k) < 6; };
 // ---------- flat clearings ----------
 /** The child's cabin in the mountain woods, and the crop circle where the spaceship is parked. */
 export const CABIN = new THREE.Vector3(-450, 18.2 + LAND_Y, -280);
@@ -118,7 +141,7 @@ export const UFO_SPOT = new THREE.Vector3(-1100, 13 + LAND_Y, 84);
 export const HERMIT = new THREE.Vector3(-760, 10, 340);
 const PADS = [{ p: HERMIT, r: 13, out: 34 }, { p: CABIN, r: 11, out: 32 }, { p: UFO_SPOT, r: 19, out: 46 }];
 /** Is this inside a clearing (no trees or animals)? */
-export const inClearing = (x: number, z: number) => byWater(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+export const inClearing = (x: number, z: number) => byWater(x, z) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
 
 // ---------- lakes, ponds and rivers ----------
 /** Villages sit round these: water height `y`, water radius `r`, and `pad` metres of flat ground round it. */
@@ -194,6 +217,7 @@ function shape(x: number, z: number) {
   // the trail is cut into the hillside: flat across, gently sloped along
   const t = trailNear(x, z);
   if (t.d < 26) { const k2 = ss(5, 26, t.d); h = trailH(t.s) + (h - trailH(t.s)) * k2; }
+  const sk = skiNear(x, z); if (sk && sk.d < 30) h = sk.h + (h - sk.h) * ss(8, 30, sk.d);
   return LAND_Y + dig(x, z, h * edge);
 }
 
@@ -269,7 +293,8 @@ export function slopeAt(x: number, z: number) {
 
 /** How snowy the ground is, 0 to 1: the mountains from half way up, and the dell round the cabin. */
 export function snowAt(x: number, z: number, y = heightAt(x, z), s = slopeAt(x, z), nz = fbm(x / 20, z / 20, 2)) {
-  return Math.max(ss(46, 72, y + nz * 26 - s * 34), 1 - ss(20, 55, Math.hypot(x - CABIN.x, z - CABIN.z) + nz * 14), 1 - ss(30, 58, Math.hypot(x + 880, z + 90) + nz * 14));
+  const sk = skiNear(x, z), run = sk ? 1 - ss(11, 20, sk.d + nz * 6) : 0;
+  return Math.max(run, ss(46, 72, y + nz * 26 - s * 34), 1 - ss(20, 55, Math.hypot(x - CABIN.x, z - CABIN.z) + nz * 14), 1 - ss(30, 58, Math.hypot(x + 880, z + 90) + nz * 14));
 }
 
 /** The ground mesh with vertex colours (jungle green, meadow, rock, snow) and its triangles for the collider. */

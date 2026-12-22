@@ -13,6 +13,8 @@ export interface Actions {
   back: boolean;
   /** held down: Shift, Space or ✕ (R1 too while driving): turbo in a car */
   turbo: boolean;
+  /** Shift or R2 held down: turbo on a skateboard, skates, a snowboard (Space jumps there) */
+  boost: boolean;
   /** Space or ✕ held down (rise in a flying car) */
   hold: boolean;
   /** pressed this frame: wings out or in (F, or △ in a car) */
@@ -132,6 +134,7 @@ export class Input {
     const dt = Math.min(0.1, (performance.now() - this.lastRead) / 1000); this.lastRead = performance.now();
 
     let back = false, rain = false, wings = wingsKey, hold = this.k('Space'), turbo = this.k('ShiftLeft', 'ShiftRight', 'Space');
+    let boost = this.k('ShiftLeft', 'ShiftRight');
     const pad = readPad();
     if (pad) {
       if (pad.id !== this.padId) {
@@ -148,7 +151,7 @@ export class Input {
       const l2 = pad.v[6] ?? 0, r2 = pad.v[7] ?? 0;
       if (this.pedals && r2 - l2 && Math.max(r2, l2) > 0.08) sy = r2 - l2;
       if ((sx || sy) && !x && !y) { x = sx; y = sy; run = run || Math.hypot(sx, sy) > 0.92; }
-      if (!this.pedals && r2 > 0.4) run = true;
+      if (!this.pedals && r2 > 0.4) run = boost = turbo = true;
       jump ||= edge(this.padMap.jump);
       action ||= edge(this.padMap.action);
       help ||= edge(this.padMap.help);
@@ -170,6 +173,6 @@ export class Input {
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, hold, wings, map, tool, lookX, lookY, zoom };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, wings, map, tool, lookX, lookY, zoom };
   }
 }

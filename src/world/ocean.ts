@@ -10,6 +10,7 @@ import type { Sparkles } from '../fx/sparkles';
 import type { Particles } from '../fx/particles';
 import type { Usable } from './interiors';
 import { Yacht } from './yacht';
+import { flame } from './planeModel';
 import { Reef, seaLit } from './reef';
 import { Kit } from './kit';
 import { SeaLife } from './seaLife';
@@ -119,7 +120,18 @@ function makeBoat() {
   return { g, prop, seat: new THREE.Vector3(0, 0.55, -1.2) };
 }
 
-export interface Boat { g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; len: number; max: number; turn: number; draft: number; half: number }
+/** A jet ski with a grin: a pointed hull, a seat, handlebars, a stripe. */
+function makeJetSki(color: number, trim: number) {
+  const g = new THREE.Group(), k = new Kit(), D = 0x2a2440;
+  k.add(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), D, 0, 0.35, 0, { sx: 0.62, sy: 0.5, sz: 1.55 }).ball(1, color, 0, 0.38, 0.1, { sx: 0.62, sy: 0.24, sz: 1.5 }).ball(1, color, 0, 0.55, 0.75, { sx: 0.4, sy: 0.32, sz: 0.75 });
+  k.ball(1, D, 0, 0.72, -0.45, { sx: 0.25, sy: 0.17, sz: 0.72 }).box(0.5, 0.12, 0.5, trim, 0, 0.55, -1.2).cyl(0.05, 0.05, 0.5, 0xaeb7c6, 0, 0.98, 0.42, { rx: -0.5 }).cyl(0.035, 0.035, 0.95, D, 0, 1.18, 0.32, { rz: Math.PI / 2 });
+  for (const s of [-1, 1]) k.cyl(0.05, 0.05, 0.2, trim, s * 0.42, 1.18, 0.32, { rz: Math.PI / 2 }).box(0.05, 0.1, 1.7, trim, s * 0.55, 0.42, 0.1, { ry: s * -0.08 }).ball(0.17, 0xffffff, s * 0.2, 0.82, 1.18).ball(0.085, 0x1b1b2f, s * 0.21, 0.83, 1.32).cyl(0.12, 0.15, 0.3, 0x6b7283, s * 0.2, 0.3, -1.5, { rx: Math.PI / 2 });
+  k.mesh(g, { roughness: 0.3 });
+  return { g, prop: new THREE.Object3D(), seat: new THREE.Vector3(0, 0.98, -0.38), flames: [-0.2, 0.2].map((x) => flame(g, x, 0.3, -1.6, 0.14, 2)) };
+}
+/** Where the jet skis wait: along the dock, off the beach, and by the secret island. */
+const SKIS: [number, number, number, number, number][] = [[34.5, 500, -1.57, 0xff5ca8, 0xffe14d], [34.5, 512, -1.57, 0x22c9a0, 0xff8a3c], [34.5, 524, -1.57, 0x7a5cff, 0x5ce1e6], [-60, 448, 0, 0xff8a3c, 0x5ce1e6], [627, 846, 0, 0x3d8bff, 0xffe14d]];
+export interface Boat { g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; /** turbo: how fast, and its fire */ turbo: number; flames: THREE.Object3D[]; len: number; max: number; turn: number; draft: number; half: number }
 
 export class Ocean {
   readonly group = new THREE.Group();
@@ -129,6 +141,9 @@ export class Ocean {
   /** the little boat and the yacht; `boat` is the one being driven (or driven last) */
   readonly small: Boat;
   readonly yacht: Yacht;
+  readonly skis: (Boat & { home: THREE.Vector3; homeYaw: number })[];
+  /** monsters out on jet skis of their own */
+  private racers: { g: THREE.Group; m: any; a: number; r: number; cx: number; cz: number; sp: number }[] = [];
   readonly reef: Reef;
   readonly life: SeaLife;
   boat: Boat;
@@ -173,7 +188,9 @@ export class Ocean {
     this.beach(RAPIER, world);
     this.dock(RAPIER, world);
     const b = makeBoat();
-    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), speed: 0, driven: false, len: 3.4, max: 10, turn: 1.2, draft: 0.7, half: 0 });
+    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), speed: 0, driven: false, turbo: 27, flames: [-0.45, 0.45].map((x) => flame(b.g, x, 0.35, -2.5, 0.24, 2.6)), len: 3.4, max: 10, turn: 1.2, draft: 0.7, half: 0 });
+    this.skis = SKIS.map(([x, z, yaw, c, t]) => { const s = makeJetSki(c, t); this.group.add(s.g); return Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.45, half: 0 }); });
+    [[0x9be15d, 'round', 110, 520, 46, 13], [0xffc44d, 'pear', -70, 560, 60, -11]].forEach(([c, shape, cx, cz, r, sp], i) => { const s = makeJetSki(i ? 0xff4d5e : 0x5ce1e6, 0xffe14d), m = makeMonster({ color: c, shape, eyes: 2 - i, top: i ? 'antenna' : 'horns', acc: 'cap', accColor: 0xff4d5e, teeth: 'grin', size: 0.7 }); m.g.position.set(0, 0.62, -0.4); s.g.add(m.g); this.group.add(s.g); this.racers.push({ g: s.g, m, a: i * 2, r: r as number, cx: cx as number, cz: cz as number, sp: sp as number }); });
     this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0);
     this.group.add(b.g);
     this.reef = new Reef(this.group, RAPIER, world, seaFloor, OCEAN_Y, sp); this.jelly();
@@ -332,7 +349,7 @@ export class Ocean {
   /** Each frame. focus = the child (or the boat). */
   private placed = false;
   update(dt: number, focus: THREE.Vector3) {
-    { const b = this.small.driven ? this.small : this.yacht.driven ? this.yacht : null; this.life.update(dt, focus, b ? b.yaw : 0, b ? Math.abs(b.speed) : 0); }
+    { const b = this.boat.driven ? this.boat : null; this.life.update(dt, focus, b ? b.yaw : 0, b ? Math.abs(b.speed) : 0); }
     this.t += dt; this.voiceCool -= dt; this.sway.value = this.t;
     if (focus.z < SEA.z0 - 120 && this.placed) return;
     this.placed = true; // the first time everything is put in its place, even with the child far away
@@ -356,15 +373,27 @@ export class Ocean {
     for (const b of this.balls) { const t = b.body.translation(), r = b.body.rotation(); b.m.position.set(t.x, t.y, t.z); b.m.quaternion.set(r.x, r.y, r.z, r.w); if (t.y < -30) { b.body.setTranslation({ x: 0, y: 2, z: SEA.z0 + 22 }, true); b.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
     // the boat bobs when nobody drives it
     this.yacht.update(dt, Math.hypot(this.yacht.pos.x - focus.x, this.yacht.pos.z - focus.z) < 90);
+    for (const s of this.skis) {
+      if (s.driven) continue;
+      // left far away: it drifts home when nobody looks
+      if (s.pos.distanceToSquared(s.home) > 100 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > 160 && Math.hypot(s.home.x - focus.x, s.home.z - focus.z) > 60) { s.pos.copy(s.home); s.yaw = s.homeYaw; }
+      s.g.position.set(s.pos.x, OCEAN_Y - 0.12 + Math.sin(this.t * 1.5 + s.home.x) * 0.07, s.pos.z); s.g.rotation.set(Math.sin(this.t * 1.2 + s.home.z) * 0.04, s.yaw, Math.sin(this.t + s.home.z) * 0.06, 'YXZ');
+    }
+    for (const r of this.racers) {
+      r.a += (r.sp / r.r) * dt; const w = r.r * (1 + 0.25 * Math.sin(r.a * 3)), x = r.cx + Math.cos(r.a) * w, z = r.cz + Math.sin(r.a) * w * 0.5, near = Math.hypot(x - focus.x, z - focus.z) < 110;
+      const ya = Math.atan2(x - r.g.position.x, z - r.g.position.z); r.g.position.set(x, OCEAN_Y + Math.abs(Math.sin(r.a * 9)) * 0.35, z); r.g.rotation.set(-0.12, ya, -Math.sign(r.sp) * 0.25, 'YXZ');
+      if (near) { poseMonster(r.m, this.t, { emo: 'laugh', cheer: Math.max(0, Math.sin(this.t * 0.7 + r.r)), lean: 0.1 }); if (Math.random() < dt * 12) this.fx.splash(new THREE.Vector3(x, OCEAN_Y, z), OCEAN_Y, 0.4); }
+    }
     const bt = this.small;
     if (!bt.driven) { bt.g.position.set(bt.pos.x, OCEAN_Y + Math.sin(this.t * 1.3) * 0.08, bt.pos.z); bt.g.rotation.set(Math.sin(this.t * 1.1) * 0.03, bt.yaw, Math.sin(this.t * 0.9) * 0.04, 'YXZ'); }
   }
 
+  private lean = 0;
   /** Drive the boat one step: up goes, left/right steers; it stops at the shore and at posts. */
-  driveBoat(dt: number, a: { moveX: number; moveY: number; run: boolean }, blocked: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) {
+  driveBoat(dt: number, a: { moveX: number; moveY: number; turbo: boolean }, blocked: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) {
     const b = this.boat;
-    const big = b === this.yacht, max = a.run ? b.max * 1.6 : b.max;
-    if (a.moveY > 0.2) b.speed = Math.min(max, b.speed + 6 * a.moveY * dt); else if (a.moveY < -0.2) b.speed = Math.max(-3, b.speed - 8 * dt); else b.speed *= Math.exp(-0.8 * dt);
+    const big = b === this.yacht, ski = b.len < 2, on = a.turbo, max = on ? b.turbo : b.max; for (const f of b.flames) { f.visible = on; f.scale.set(1, 1, 0.75 + Math.random() * 0.5); }
+    if (a.moveY > 0.2 || on) { const top = max * (on ? 1 : a.moveY); b.speed = b.speed > top ? Math.max(top, b.speed - 9 * dt) : Math.min(top, b.speed + (on ? 17 : ski ? 11 : 6) * dt); } else if (a.moveY < -0.2) b.speed = Math.max(-3, b.speed - 8 * dt); else b.speed *= Math.exp(-0.8 * dt);
     b.yaw -= a.moveX * b.turn * dt * Math.min(1, 0.25 + Math.abs(b.speed) / 5) * Math.sign(b.speed || 1);
     const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), dir = Math.sign(b.speed) || 1;
     const nx = b.pos.x + fx * b.speed * dt, nz = b.pos.z + fz * b.speed * dt;
@@ -374,11 +403,13 @@ export class Ocean {
     const hit = [0, ...(b.half ? [-b.half, b.half] : [])].some((o) => blocked(from.set(b.pos.x + fz * o, OCEAN_Y + 0.6, b.pos.z - fx * o), way, b.len + 0.2 + Math.abs(b.speed) * 0.2));
     if (shallow || hit) b.speed = 0;
     else { b.pos.x = nx; b.pos.z = nz; }
-    const sp = Math.abs(b.speed), t = this.t, k = big ? 0.4 : 1;
+    const sp = Math.abs(b.speed), t = this.t, k = big ? 0.4 : ski ? 0.7 : 1; this.lean += (a.moveX * Math.min(1, sp / 12) - this.lean) * Math.min(1, dt * 5);
     b.g.position.set(b.pos.x, OCEAN_Y + Math.sin(t * 1.6) * 0.06 + sp * 0.012, b.pos.z);
-    b.g.rotation.set((-sp * 0.012 + Math.sin(t * 1.3) * 0.02) * k, b.yaw, a.moveX * sp * 0.012 * k, 'YXZ');
+    b.g.rotation.set((-sp * 0.012 + Math.sin(t * 1.3) * 0.02) * k, b.yaw, ski ? this.lean * 0.5 : a.moveX * Math.min(sp, 12) * 0.012 * k, 'YXZ');
+    if (ski) { b.g.position.y += -0.12 + Math.abs(Math.sin(t * 5.5)) * Math.max(0, sp - 15) * 0.022; b.g.rotation.x = -0.05 - Math.min(0.16, sp * 0.006) + Math.sin(t * 5.5) * Math.max(0, sp - 15) * 0.004; }
+    else b.g.rotation.x = Math.max(b.g.rotation.x, -0.2);
     b.prop.rotation.z += dt * b.speed * 6;
-    if (sp > 3 && Math.random() < dt * (big ? 26 : 12)) { const s = big ? rr(-2.4, 2.4) : 0, back = big && Math.random() < 0.4 ? -8 : b.len; this.fx.splash(new THREE.Vector3(b.pos.x - fx * back + fz * (back < 0 ? Math.sign(s) * 2.6 : s), OCEAN_Y, b.pos.z - fz * back - fx * (back < 0 ? Math.sign(s) * 2.6 : s)), OCEAN_Y, (big ? 0.5 : 0.25) + sp / 40); }
+    if (sp > 3 && Math.random() < dt * (big ? 26 : on || ski ? 30 : 12)) { const s = big ? rr(-2.4, 2.4) : 0, back = big && Math.random() < 0.4 ? -8 : b.len; this.fx.splash(new THREE.Vector3(b.pos.x - fx * back + fz * (back < 0 ? Math.sign(s) * 2.6 : s), OCEAN_Y, b.pos.z - fz * back - fx * (back < 0 ? Math.sign(s) * 2.6 : s)), OCEAN_Y, (big ? 0.5 : 0.25) + sp / 40); }
     if (big) this.yacht.place();
     b.g.updateMatrixWorld(true);
     return b.seat.clone().applyMatrix4(b.g.matrixWorld);

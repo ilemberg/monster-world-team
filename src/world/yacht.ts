@@ -2,6 +2,7 @@
 // tub and sun beds, a cabin with a sofa, stairs to the top deck with the wheel, and a slide
 // into the sea. Its own space: +z is the front, y 0 is the water.
 import * as THREE from 'three';
+import { flame } from './planeModel';
 import type { R } from '../engine/physics';
 import type { Usable } from './interiors';
 import { Kit } from './kit';
@@ -21,7 +22,7 @@ export interface YachtHooks { sit(p: THREE.Vector3, facing: number, name: string
 export class Yacht {
   readonly g = new THREE.Group();
   readonly prop = new THREE.Group();
-  readonly pos: THREE.Vector3; yaw: number; speed = 0; driven = false;
+  readonly pos: THREE.Vector3; yaw: number; speed = 0; driven = false; readonly turbo = 44; readonly flames: THREE.Object3D[] = [-1.5, 1.5].map((x) => flame(this.g, x, 0.7, -10.6, 0.55, 5));
   readonly seat = new THREE.Vector3(0, TOP + 0.62, 2.0);
   readonly len = 11; readonly max = 22; readonly turn = 0.75; readonly draft = 1.3; readonly half = 2.6;
   readonly handles = new Set<number>();

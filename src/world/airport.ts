@@ -3,11 +3,12 @@
 // board), and little monster planes you fly yourself.
 import * as THREE from 'three';
 import { makeJet, makeSmallPlane, type Plane, type SmallStyle } from './planeModel';
+import { makeZapper, makeComet, makeHumongo, makeGulp } from './bigPlanes';
 import type { R } from '../engine/physics';
 
 export type { Plane };
 type World = InstanceType<R['World']>;
-export const AIRPORT = { x0: 236, x1: 470, z0: -470, z1: 24 };
+export const AIRPORT = { x0: 236, x1: 505, z0: -470, z1: 24 };
 const GROUND = -0.27;
 const RUNWAY_X = 405, RUN_Z0 = -70, RUN_Z1 = -440;
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
@@ -32,6 +33,9 @@ function face(parent: THREE.Object3D, z: number, y: number, r: number, gap: numb
 
 export class Airport {
   readonly group = new THREE.Group();
+  /** the planes to fly, on their own because they go everywhere */
+  readonly fleet = new THREE.Group();
+  private solids = new Map<Plane, InstanceType<R['RigidBody']>>();
   readonly planes: Plane[] = [];
   readonly jet: ReturnType<typeof makeJet>;
   /** the stairs up to the jet's door: bottom and top, and a point inside the door */
@@ -50,13 +54,14 @@ export class Airport {
   onArrive: (() => void) | null = null;
 
   constructor(scene: THREE.Scene, RAPIER: R, world: World) {
-    scene.add(this.group);
+    scene.add(this.group, this.fleet);
     const solid = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z));
     // ground: tarmac, the runway with stripes, the apron, a road from the city
     const tar = std(0x5a5f70, { roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const flat = (w: number, d: number, x: number, z: number, m: THREE.Material, y = GROUND + 0.04) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.position.set(x, y, z); o.receiveShadow = true; this.group.add(o); return o; };
     flat(40, RUN_Z0 - RUN_Z1 + 30, RUNWAY_X, (RUN_Z0 + RUN_Z1) / 2, tar);
     flat(52, 190, 360, -230, tar);
+    flat(80, 185, 460, -195, tar); // the giants' parking, across the runway
     flat(16, 30, 290, -10, tar); flat(60, 12, 260, 0, tar); flat(14, 200, 290, -110, tar);
     const lineM = std(0xffffff, { roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), yel = std(0xffc928, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     for (let z = RUN_Z0 - 10; z > RUN_Z1 + 10; z -= 18) flat(0.8, 9, RUNWAY_X, z, lineM, GROUND + 0.05);
@@ -108,7 +113,15 @@ export class Airport {
       const p = makeSmallPlane(c, t, st); p.name = ['Zoomer', 'Puffy', 'Buzzy'][i];
       p.home.set(352, GROUND, -z); p.homeYaw = Math.PI / 2; // facing east, toward the runway
       p.g.position.copy(p.home); p.g.rotation.y = p.homeYaw;
-      this.group.add(p.g); this.planes.push(p);
+      this.fleet.add(p.g); this.planes.push(p);
+    });
+    // two jets by the terminal and the giants across the runway
+    ([[makeZapper(), 346, -166, 1], [makeComet(), 346, -186, 1], [makeHumongo(sign), 463, -141, -1], [makeGulp(), 460, -205, -1]] as [Plane, number, number, number][]).forEach(([p, x, z, way]) => {
+      p.home.set(x, GROUND, z); p.homeYaw = way * Math.PI / 2; p.g.position.copy(p.home); p.g.rotation.y = p.homeYaw; this.fleet.add(p.g); this.planes.push(p);
+      const st = p.stats, b = world.createRigidBody(RAPIER.RigidBodyDesc.fixed()), top = st.tall - 2.5, low = st.wide > 3.5 ? 0 : st.wide > 3 ? 2.6 : 0.4;
+      world.createCollider(RAPIER.ColliderDesc.cuboid(st.wide * 0.8, (top - low) / 2, (st.nose + st.tail) / 2 - 1).setTranslation(0, (top + low) / 2, (st.nose - st.tail) / 2), b);
+      this.solids.set(p, b); this.park(p);
+      for (const s of [-1, 1]) flat(0.5, st.nose + st.tail + 8, x, z + s * (Math.abs(st.tip[0]) + 1.5), yel, GROUND + 0.055).rotation.z = Math.PI / 2;
     });
 
     // the jet's sightseeing trip: taxi, take off north, round the mountains and the jungle, over the city, land from the south
@@ -132,6 +145,13 @@ export class Airport {
     this.block = solid(2.2, 2, 14, this.gate.x, GROUND + 3.6, this.gate.z);
   }
 
+  /** Solid where it stands; `off` while it flies. */
+  park(p: Plane, off = false) {
+    const b = this.solids.get(p); if (!b) return;
+    b.setEnabled(!off); if (off) return;
+    b.setTranslation(p.g.position, true); b.setRotation({ x: 0, y: Math.sin(p.g.rotation.y / 2), z: 0, w: Math.cos(p.g.rotation.y / 2) }, true);
+  }
+
   private speedAt(s: number) {
     const L = this.speeds; if (s <= L[0].s) return L[0].v;
     for (let k = 0; k < L.length - 1; k++) if (s < L[k + 1].s) { const u = (s - L[k].s) / (L[k + 1].s - L[k].s); return L[k].v + (L[k + 1].v - L[k].v) * u; }
@@ -151,6 +171,8 @@ export class Airport {
     this.t += dt;
     for (const p of this.planes) {
       if (!p.flying) p.prop.rotation.z += dt * 2;
+      for (const s of p.spin) s.rotation.z = p.prop.rotation.z;
+      for (const f of p.flames) if (f.visible) f.scale.set(1, 1, 0.75 + Math.random() * 0.5);
       // the wing flaps and the tail tilt the way the plane is turning and climbing
       const r = p.g.rotation, was = this.was.get(p) ?? { yaw: r.y, pitch: r.x }, f = p.flaps, e = Math.min(1, dt * 8);
       const yaw = Math.max(-1, Math.min(1, (r.y - was.yaw) / Math.max(dt, 1e-3))), pit = Math.max(-1, Math.min(1, (r.x - was.pitch) / Math.max(dt, 1e-3) * 1.5 + r.x * 0.5));
