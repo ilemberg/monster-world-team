@@ -90,6 +90,8 @@ import { buildGameStore } from './world/stores/gameStore';
 import { Arcade } from './ui/arcade/play';
 import { GAMES } from './ui/arcade/games';
 import { buildBookStore } from './world/stores/bookStore';
+import { buildHeroStore } from './world/stores/heroStore';
+import { HeroPowers } from './world/stores/heroPowers';
 import { FUN, FUN_GATE, inFun } from './world/terrain';
 import { SLEIGH_TOWN } from './world/sleigh';
 import { RobotIsle } from './world/isles/robotIsle';
@@ -270,6 +272,7 @@ async function main() {
   const OWN: Record<string, () => Room> = {
     nature: () => buildNature(RAPIER, world, scene.environment as THREE.Texture, hallTools), wonders: () => buildWonders(RAPIER, world, scene.environment as THREE.Texture, hallTools),
     games: () => buildGameStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, play: (g) => arcade.run(g), stars: (id) => arcade.stars(id) }),
+    heroes: () => buildHeroStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, tryOn: (s) => { if (trying === s) return; trying = s; dress(); }, powers: () => heroes!, wearNow: () => suits?.look ?? trying ?? learner?.p.wear.suit, sell: () => void openShop('Hero shop', 'shop', 'hero'), dress }),
     books: () => buildBookStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, read: (s, price) => shelves.read(s, price) }),
     under: () => buildUnder(RAPIER, world, scene.environment as THREE.Texture, hallTools),
     library: () => buildLibrary(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, choose: (s) => shelves.choose(s), read: (s) => shelves.read(s) }),
@@ -281,7 +284,7 @@ async function main() {
   /** on something that carries the child by itself: the pool slide, the coasters, anything in the park, the giant slide */
   const onRide = () => !!home.ride || park.busy || !!sky.ride || !!lots?.busy || !!drakes?.held || !!express?.held || !!robots?.held || !!race?.held;
   let drakes: Drakes | null = null;
-  let express: Express | null = null, robots: RobotIsle | null = null, libr: LibraryIsle | null = null, suits: Suits | null = null, raceIsle: RaceIsle | null = null, race: Race | null = null;
+  let express: Express | null = null, robots: RobotIsle | null = null, libr: LibraryIsle | null = null, suits: Suits | null = null, heroes: HeroPowers | null = null, /** a hero suit that is only being tried on, in the store */ trying: string | null = null, raceIsle: RaceIsle | null = null, race: Race | null = null;
   let lots: Lots | null = null;
   let petsAway = false; // the pets wait at home while the child is in the spaceship
   await step('space');
@@ -311,7 +314,7 @@ async function main() {
     const b = learner?.p.pet2 ? BABIES[learner.p.pet2.i] : null;
     if (b) { pet2 = new Pet(b.name, 'follower', room ? room.scene : scene, b.spec); pet2.pos.copy(player.position); }
   }
-  const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; player.restyle((suits?.look ? { ...learner.p.wear, suit: suits.look } : learner.p.wear) as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
+  const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; const suit = suits?.look ?? trying; player.restyle((suit ? { ...learner.p.wear, suit } : learner.p.wear) as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
     let k = await learnUi.pickKid(); while (k === 'code') { await typeCode(learnUi); k = await learnUi.pickKid(); }
     setWho(k); learner = new Learner(k); dress();
@@ -326,11 +329,11 @@ async function main() {
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet) care.open(); }
   // the shop: the market stall by the fountain, and the till in every shop
   let shopping = false, dressing: DressingRoom | null = null;
-  async function openShop(name: string, mode: 'shop' | 'closet' = 'shop') {
+  async function openShop(name: string, mode: 'shop' | 'closet' = 'shop', only?: string) {
     if (!learner || shopping) return;
     shopping = true;
     dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null);
-    await learnUi.openShop(learner, name, dressing, dress, mode);
+    await learnUi.openShop(learner, name, dressing, dress, mode, only);
     shopping = false;
   }
   const openCloset = () => { if (!busy && !duel.active && !drive && !learnUi.open && !care.active) openShop('My closet', 'closet'); };
@@ -1088,6 +1091,7 @@ async function main() {
     out.push({ text: 'In the Natural History Museum the dinosaur bones can DANCE!', how: 'It is by the square: look for the T. rex in the wall. Press E at things to make them move, and ask the professor for a treasure hunt!', at: () => doorOf('nature') });
     out.push({ text: 'There is a whole world UNDER the city! A stone giant is asleep down there!', how: 'Go to the giant mushroom in the park and press E at its door. Digby the mole shows you around.', at: () => new THREE.Vector3(underGate.b.door[0] + 1.5, 0, underGate.b.door[1]) });
     out.push({ text: 'There is a store where you go in and PLAY! It is called GAME ON!', how: 'Walk up the north street and look for the giant controller. Press E at a machine to play. Upstairs you can bop monsters!', at: () => doorOf('games') });
+    out.push({ text: 'There is a store for SUPERHEROES! You can try on every suit, and they have real powers!', how: 'Walk up the north street and look for the giant hero. Try a suit, then press the big red button to train!', at: () => doorOf('heroes') });
     out.push({ text: 'A giant worm has a store full of books! And a machine that prints YOUR story!', how: 'Walk south from the square and look for the row of giant books. Press E at a book and it flies into your hands!', at: () => doorOf('books') });
     out.push({ text: 'The Museum of Monster Wonders has a mirror that makes you TINY!', how: 'Look for the rainbow gate with the big eye, east of the square. Press E at everything!', at: () => doorOf('wonders') });
     const tr = extras.nextTreasure(p);
@@ -1335,6 +1339,7 @@ async function main() {
     { name: 'Natural history museum', icon: '🦕', p: doorOf('nature'), at: V(-66, -10) },
     { name: 'Museum of wonders', icon: '🔮', p: doorOf('wonders'), at: V(110, -34) },
     { name: 'Game store', icon: '🎮', p: doorOf('games'), at: V(-26, -116) },
+    { name: 'Superhero store', icon: '🦸', p: doorOf('heroes'), at: V(26, -116) },
     { name: 'Book store', icon: '📚', p: doorOf('books'), at: V(-15, 62) },
     { name: 'Underground', icon: '🍄', p: V(underGate.b.door[0] + 2.2, underGate.b.door[1]), at: V(-28, 100) },
     { name: 'Fire station', icon: '🚒', get p() { return lots!.door('fire'); }, at: V(22, -66) },
@@ -1407,6 +1412,7 @@ async function main() {
   const isleTools = { ui: learnUi, sp: sparkles, fx, player, cam, learner: () => learner, pay: (n: number) => roomHooks.pay!(n), title: (t: string) => hud.title(t), pad: () => input.usingPad, ask: (t: string, i: string, n: string) => roomHooks.ask!(t, i, n), startle: (at: THREE.Vector3, r: number) => crowd.startle(at, r), nightMats: city.S.nightMats };
   await step('robots');
   robots = new RobotIsle(scene, RAPIER, world, isleTools);
+  heroes = new HeroPowers(scene, { player, cam, sp: sparkles, fx, learner: () => learner, crowd: crowd.all, suit: () => suits?.look ?? trying ?? learner?.p.wear.suit, riding: () => !!rides.on || rides.jet, groundAt: (x, z) => groundAt(x, z) ?? -9 });
   suits = new Suits(scene, { player, cam, ui: learnUi, sp: sparkles, fx, learner: () => learner, crowd: crowd.all, dress, stopRides: () => rides.stop(), riding: () => !!rides.on || rides.jet, pad: () => input.usingPad, title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r) });
   await step('library');
   libr = new LibraryIsle(scene, RAPIER, world, isleTools);
@@ -1644,6 +1650,7 @@ async function main() {
     libr!.update(dt, focus === FAR ? player.position : focus, camera.position, !room && !flight && !busy && !express!.held, city.S.skyK?.night ?? 0);
     raceIsle!.update(dt, focus === FAR ? player.position : focus, camera.position, city.S.skyK?.night ?? 0, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide() && !player.seat);
     suits!.update(dt, !player.sky && !room && !busy && !duel.active && !care.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !onRide() && !player.seat && !desert.playing, actions.fire && !learnUi.open, actions.hold, city.S.skyK?.night ?? 0, renderer.domElement.height);
+    heroes!.update(dt, !player.sky && (!room || !!room.powers) && !busy && !duel.active && !care.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !onRide() && !player.seat && !desert.playing, actions.fire && !learnUi.open, actions.hold, renderer.domElement.height);
     helis.update(dt, camera.position); travel.update(dt, camera.position, focus);
     rides.update(dt, !player.sky && !room && !busy && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !onRide() && !player.seat && !desert.playing, focus);
     fun.update(dt, player.position, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped);
@@ -1741,7 +1748,7 @@ async function main() {
   function drawUi() {
     usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
     hud.prompt(usable && !usable.quiet ? usable.p : null, usable && !usable.quiet ? usable.verb() : '', camera, learnUi.toastEnd);
-    hud.how(race?.driving ? (race.free ? 'freerace' : 'race') : drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : HOW_CAR[drive.parts.style] ?? 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : express!.held ? 'isleplane' : player.jetFlying && !suits!.live ? 'jet' : suits!.live && !rides.on ? suits!.how : rides.on ? rides.on : boat ? (ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.dragon ? 'dragon' : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? 'animal' : player.swimming ? (player.diving ? 'dive' : 'swim') : null);
+    hud.how(race?.driving ? (race.free ? 'freerace' : 'race') : drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : HOW_CAR[drive.parts.style] ?? 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : express!.held ? 'isleplane' : player.jetFlying && !suits!.live && !heroes!.live ? 'jet' : suits!.live && !rides.on ? suits!.how : heroes!.live && !rides.on ? heroes!.how : rides.on ? rides.on : boat ? (ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.dragon ? 'dragon' : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? 'animal' : player.swimming ? (player.diving ? 'dive' : 'swim') : null);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
       drive.parts.siren ? { id: 2, icon: '🚨', label: 'Siren', on: drive.siren } : { id: 2, icon: '🌧️', label: 'Wipers', on: drive.wipers },
@@ -1795,7 +1802,7 @@ async function main() {
   }
   (window as any).game = {
     night, newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b,
-    drakes, robots, libr, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    drakes, robots, libr, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },

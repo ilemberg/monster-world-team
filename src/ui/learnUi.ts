@@ -603,10 +603,10 @@ export class LearnUi {
   // ---------- the dressing room: closet and shops ----------
   /** Change the look: the child stands on a stage on the left (dressing.ts), everything it can wear is on
    *  the right. The first press tries something on; what is not yours yet asks for its coins on the second. */
-  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop'): Promise<void> {
+  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop', /** only the things of this one shop */ only?: string): Promise<void> {
     const sh = this.shop, p = L.p, w = p.wear as Wear; sh.classList.add('on', 'look');
-    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (mode === 'shop') tabs.push('food');
-    let tab: Slot = mode === 'shop' ? 'suit' : 'style', trying: ShopItem | null = null, msg = '';
+    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (mode === 'shop' && !only) tabs.push('food'); if (only) tabs.splice(0, tabs.length, ...tabs.filter((t) => CATALOG.some((i) => i.slot === t && i.shop === only)));
+    let tab: Slot = only ? tabs[0] : mode === 'shop' ? 'suit' : 'style', trying: ShopItem | null = null, msg = '';
     const has = (id: string) => isFree(id) || p.owned.includes(id), css = (c: number) => '#' + c.toString(16).padStart(6, '0'), need = (it: ShopItem) => `You need ${it.price - p.coins} more coins. Win games with monsters, or work a shift at a shop!`;
     /** what the child looks like with this on: a costume hides clothes, so those take it off; hats come off to show the hair */
     const withIt = (it: ShopItem | null, slot: Slot): Wear => { const o: Wear = { ...w }; if (slot !== 'suit' && !['eyes', 'skin', 'glasses'].includes(slot)) delete o.suit; if (slot === 'style' || slot === 'hair') delete o.hat; if (it) o[slot] = it.id; return o; };
@@ -615,7 +615,7 @@ export class LearnUi {
     return new Promise((res) => {
       const close = () => { sh.classList.remove('on', 'look'); sh.onpointerdown = sh.onpointermove = sh.onpointerup = null; this.onKey = null; room.close(); onChange(); res(); };
       const $ = <T extends HTMLElement>(q: string) => sh.querySelector<T>(q)!;
-      const list = () => CATALOG.filter((i) => i.slot === tab).sort((a, b) => a.price - b.price);
+      const list = () => CATALOG.filter((i) => i.slot === tab && (only ? i.shop === only : !i.shop || has(i.id))).sort((a, b) => a.price - b.price);
       /** colours, prices and marks of the buttons, without building them again */
       const paint = () => {
         $('.coins').textContent = `🪙 ${p.coins}`; $('.msg').textContent = msg;
@@ -642,7 +642,7 @@ export class LearnUi {
       const build = () => {
         const col = COLOR_SLOTS.includes(tab), items = list();
         sh.innerHTML = `<div class="mir"></div><div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins"></span><button class="mw-b rnd">🎲 Surprise!</button><button class="mw-b go x">Done</button></div>
-          <div class="tabs">${tabs.map((t) => `<button class="mw-b tab${t === tab ? ' on' : ''}" data-tab="${t}"><i>${SLOT_ICON[t]}</i>${SLOT_NAME[t]}</button>`).join('')}</div>
+          <div class="tabs"${tabs.length < 8 ? ` style="grid-template-columns:repeat(${Math.max(4, tabs.length)},minmax(0,1fr))"` : ''}>${tabs.map((t) => `<button class="mw-b tab${t === tab ? ' on' : ''}" data-tab="${t}"><i>${SLOT_ICON[t]}</i>${SLOT_NAME[t]}</button>`).join('')}</div>
           <div class="grid${col ? ' cols' : ''}">${items.map((it) => `<button class="mw-b it" data-id="${it.id}">${col ? `<span class="sw" style="background:${css(it.color!)}"></span>` : tab === 'food' ? `<span class="ic">${it.icon}</span>` : '<canvas width="150" height="150"></canvas>'}<span class="nm">${it.name}</span><span class="pr"></span></button>`).join('')}</div>
           <div class="low"><span class="msg"></span><button class="mw-b go buy"></button></div></div>`;
         $('.x').onclick = close; $('.rnd').onclick = surprise; $('.buy').onclick = () => { if (trying) press(trying); };

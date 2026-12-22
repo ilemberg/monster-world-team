@@ -38,7 +38,7 @@ function plain(v: string) {
   return v[0].toLowerCase() + v.slice(1);
 }
 /** What to press while riding something: shown for a few seconds as you start, then it goes away. */
-const HOW: Record<string, [string, string]> = {
+export const HOW: Record<string, [string, string]> = {
   car: ['Press W to go, A and D to turn, hold Space for TURBO', 'Hold R2 to go, L2 to stop, hold ✕ for TURBO'],
   firetruck: ['Press F to shoot WATER, 2 for the siren, 4 for the ladder', '△ shoots WATER, d-pad down is the siren, d-pad right the ladder'],
   police: ['Press 2 for the siren, hold Space for TURBO', 'D-pad down for the siren, hold ✕ for TURBO'],

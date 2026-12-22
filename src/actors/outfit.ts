@@ -1,10 +1,11 @@
 // Everything the child can look like and wear: skin, hair, eyes, face paint, clothes, hats, capes,
 // wings and whole costumes. Some are free from the start, the rest cost coins. `look.ts` puts them on.
 import * as THREE from 'three';
+import { HEROES } from './heroes';
 
 export type Slot = 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
 /** price 0 = free for everyone from the start */
-export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number }
+export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number; /** only sold in this one place (hero: HERO HQ) */ shop?: string }
 export const SLOT_NAME: Record<Slot, string> = { suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair colour', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants colour', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
 export const SLOT_ICON: Record<Slot, string> = { suit: '🦖', hat: '🎩', glasses: '🕶️', style: '💇', hair: '🎨', face: '🎭', eyes: '👁️', skin: '✋', shirt: '👕', print: '⭐', legs: '🩳', pants: '👖', shoes: '👟', pack: '🎒', back: '🦋', food: '🍪' };
 /** the slots that are just a colour, and the ones that can be empty */
@@ -71,6 +72,10 @@ export const CATALOG: ShopItem[] = [
   { id: 'back-fairy', slot: 'back', name: 'Fairy wings', price: 40, icon: '🧚' }, { id: 'back-angel', slot: 'back', name: 'Feather wings', price: 45, icon: '🪽' }, { id: 'back-dragon', slot: 'back', name: 'Dragon wings', price: 55, icon: '🐉' },
   { id: 'suit-dino', slot: 'suit', name: 'Dinosaur', price: 50, icon: '🦖' }, { id: 'suit-hero', slot: 'suit', name: 'Superhero', price: 50, icon: '🦸' }, { id: 'suit-royal', slot: 'suit', name: 'Princess', price: 50, icon: '👸' }, { id: 'suit-ninja', slot: 'suit', name: 'Ninja', price: 55, icon: '🥷' }, { id: 'suit-shark', slot: 'suit', name: 'Shark', price: 60, icon: '🦈' },
   { id: 'suit-robot', slot: 'suit', name: 'Robot', price: 70, icon: '🤖' }, { id: 'suit-astro', slot: 'suit', name: 'Astronaut', price: 80, icon: '🧑‍🚀' }, { id: 'suit-pirate', slot: 'suit', name: 'Pirate', price: 55, icon: '🏴‍☠️' }, { id: 'suit-bee', slot: 'suit', name: 'Bumblebee', price: 55, icon: '🐝' }, { id: 'suit-gold', slot: 'suit', name: 'King of gold', price: 150, icon: '🤴' },
+  // HERO HQ
+  ...HEROES.map((h): ShopItem => ({ id: `hero-${h.id}`, slot: 'suit', name: h.name, price: h.price, icon: h.icon, shop: 'hero' })),
+  ...([['paper', 'Toilet paper cape', 12, '🧻'], ['goo', 'Slime cape', 25, '🟢'], ['zip', 'Lightning cape', 30, '⚡'], ['fire', 'Flame cape', 30, '🔥'], ['ice', 'Snow cape', 30, '❄️'], ['bat', 'Bat cape', 35, '🦇']] as const).map(([id, name, price, icon]): ShopItem => ({ id: `cape-${id}`, slot: 'back', name, price, icon, shop: 'hero' })),
+  ...([['2456d6', 'Blue mask', '🔵'], ['1c1c2a', 'Black mask', '⚫'], ['2f9e44', 'Green mask', '🟢'], ['e0a92e', 'Gold mask', '🟡'], ['ff5ca8', 'Pink mask', '🩷'], ['8a4cff', 'Purple mask', '🟣']] as const).map(([c, name, icon]): ShopItem => ({ id: `mask-${c}`, slot: 'face', name, price: 12, icon, shop: 'hero' })),
   ...colors('skin', '✋', '', [['green', 'Monster green', 0x7ec850, 20], ['blue', 'Monster blue', 0x5aa9e6, 20], ['purple', 'Monster purple', 0xa98be8, 20], ['pink', 'Monster pink', 0xff9ec4, 20], ['silver', 'Robot silver', 0xaab2c0, 40], ['gold', 'Gold', 0xe0a92e, 60]]),
   ...colors('hair', '💇', 'hair', [['white', 'White', 0xd8d4cc, 0], ['orange', 'Orange', 0xe87a2a, 0], ['darkbrown', 'Dark brown', 0x3a2416, 0], ['teal', 'Teal', 0x22b8a0, 20], ['red', 'Bright red', 0xe0303a, 20], ['silver', 'Silver', 0x9aa4b4, 20]]),
   ...colors('eyes', '👁️', 'eyes', [['grey', 'Grey', 0x7a8896, 0], ['black', 'Black', 0x1e1a1a, 0], ['pink', 'Pink', 0xff5ca8, 15], ['ice', 'Ice blue', 0x7fe0ff, 15], ['red', 'Red', 0xe0303a, 15], ['lime', 'Lime', 0x9be15d, 15]]),

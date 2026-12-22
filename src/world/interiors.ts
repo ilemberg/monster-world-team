@@ -140,6 +140,8 @@ export interface Room {
   view?: () => { p: THREE.Vector3; h: number; v: number; far: number };
   /** a film shot that takes the camera for now, or null (the way up to space) */
   shot?: () => Shot | null;
+  /** the hero suits' powers work in here (HERO HQ), and its sign shows the child's hero name */
+  powers?: boolean; renamed?: () => void;
   /** Esc during such a film */
   skip?: () => void;
   /** the player's hands: hold for more power */

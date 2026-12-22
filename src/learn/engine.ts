@@ -88,6 +88,7 @@ export interface Profile {
   books?: string[];
   /** the best score in every arcade game (ui/arcade) */
   scores?: Record<string, number>;
+  /** the child's superhero name, from the name machine at HERO HQ */ hero?: string;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */

@@ -3,9 +3,9 @@
 // It is warm and pretty, and it never hurts anybody.
 import * as THREE from 'three';
 
-export type BreathKind = 'fire' | 'ice' | 'bubbles' | 'bolt' | 'rainbow' | 'royal';
+export type BreathKind = 'fire' | 'ice' | 'bubbles' | 'bolt' | 'rainbow' | 'royal' | 'stink';
 /** colours from the mouth outwards */
-const RAMP: Record<BreathKind, number[]> = { fire: [0xfff6c2, 0xffc23a, 0xff6a1f, 0xb8321a], ice: [0xffffff, 0xb8f1ff, 0x5cc6ff, 0x4a6cf0], bubbles: [0xffffff, 0xffc2ec, 0x8ff0e4, 0xb9a4ff], bolt: [0xffffff, 0xfff27a, 0xc98bff, 0x6a4dff], rainbow: [0xff5a5a, 0xffc83a, 0x5fe07a, 0x5a9bff], royal: [0xffffff, 0xffe27a, 0xff9ad8, 0x9a5cff] };
+const RAMP: Record<BreathKind, number[]> = { fire: [0xfff6c2, 0xffc23a, 0xff6a1f, 0xb8321a], ice: [0xffffff, 0xb8f1ff, 0x5cc6ff, 0x4a6cf0], bubbles: [0xffffff, 0xffc2ec, 0x8ff0e4, 0xb9a4ff], bolt: [0xffffff, 0xfff27a, 0xc98bff, 0x6a4dff], rainbow: [0xff5a5a, 0xffc83a, 0x5fe07a, 0x5a9bff], royal: [0xffffff, 0xffe27a, 0xff9ad8, 0x9a5cff], stink: [0xf0ffb0, 0xb8e04a, 0x7ab83a, 0x4f7a2a] };
 const N = 420;
 interface Puff { p: THREE.Vector3; v: THREE.Vector3; t: number; life: number; size: number; kind: BreathKind; hue: number; seed: number }
 

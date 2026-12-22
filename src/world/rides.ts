@@ -77,7 +77,7 @@ const PARKED: [Stand, number, number, number][] = [
   ['ebike', -50.5, 98.4, 0], ['ebike', 25.4, 24.6, 2.4], ['ebike', -233, 121.5, -1.57], ['ebike', 38, 388, 0], ['ebike', 236, -96, 1.57],
 ];
 /** places with a row of e-scooters: [x, z, which way they face] */
-const DOCKS: [number, number, number][] = [[38.6, 30, Math.PI / 2], [-82.7, 69, -Math.PI / 2], [6.3, -110, -Math.PI / 2], [49.4, 102, -Math.PI / 2], [-137.3, -22, Math.PI / 2]];
+const DOCKS: [number, number, number][] = [[38.6, 30, Math.PI / 2], [-82.7, 69, -Math.PI / 2], [6.3, -97.6, -Math.PI / 2], [49.4, 102, -Math.PI / 2], [-137.3, -22, Math.PI / 2]];
 const PER_DOCK = 3;
 
 export class Rides {
