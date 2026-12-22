@@ -7,6 +7,8 @@ export interface Put { rx?: number; ry?: number; rz?: number; sx?: number; sy?: 
 
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
+  /** `beads`: every ball gets few sides (for hundreds of light bulbs) */
+  constructor(private beads = false) {}
   /** everything added from now on sits at this spot, turned by `ry` */
   at = new THREE.Matrix4();
   origin(x: number, y: number, z: number, ry = 0) { this.at.makeRotationY(ry).setPosition(x, y, z); return this; }
@@ -23,7 +25,7 @@ export class Kit {
   }
   box(w: number, h: number, d: number, color: number, x: number, y: number, z: number, o: Put = {}) { return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, o); }
   cyl(r0: number, r1: number, h: number, color: number, x: number, y: number, z: number, o: Put = {}, seg = 12) { return this.add(new THREE.CylinderGeometry(r0, r1, h, seg), color, x, y, z, o); }
-  ball(r: number, color: number, x: number, y: number, z: number, o: Put = {}) { return this.add(new THREE.SphereGeometry(r, 14, 10), color, x, y, z, o); }
+  ball(r: number, color: number, x: number, y: number, z: number, o: Put = {}) { return this.add(this.beads ? new THREE.IcosahedronGeometry(r, 0) : new THREE.SphereGeometry(r, 14, 10), color, x, y, z, o); }
   cone(r: number, h: number, color: number, x: number, y: number, z: number, o: Put = {}, seg = 12) { return this.add(new THREE.ConeGeometry(r, h, seg), color, x, y, z, o); }
   /** Everything so far as one geometry (to share between several meshes). */
   geo() { const g = mergeGeometries(this.parts)!; this.parts.forEach((p) => p.dispose()); this.parts = []; return g; }

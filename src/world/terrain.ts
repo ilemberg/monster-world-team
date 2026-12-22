@@ -9,12 +9,16 @@ import { islandAt } from './islandShape';
 export const WILD = { x0: -1398, x1: -228, z0: -1000, z1: 900 };
 const CELL = 5;
 const NX = Math.round((WILD.x1 - WILD.x0) / CELL), NZ = Math.round((WILD.z1 - WILD.z0) / CELL);
-const LAND_Y = -0.27;
+export const LAND_Y = -0.27;
 
 /** Where the sky train goes once it leaves the city (in travel order), and its two wild stations. */
-export const WILD_OUT: [number, number][] = [[-290, 129.6], [-330, 100], [-348, 20], [-342, -90], [-306, -210], [-244, -330], [-176, -420], [-134, -480], [-122, -530], [-136, -590], [-190, -628], [-270, -612], [-350, -540], [-410, -455], [-458, -375], [-486, -300], [-520, -258], [-572, -250], [-630, -254], [-720, -182], [-762, -40], [-742, 100], [-682, 222], [-560, 300], [-440, 292], [-362, 222], [-312, 162], [-290, 134.4]];
+export const WILD_OUT: [number, number][] = [[-290, 129.6], [-330, 100], [-348, 20], [-342, -90], [-306, -210], [-244, -330], [-176, -420], [-134, -480], [-122, -530], [-136, -590], [-190, -628], [-270, -612], [-350, -540], [-410, -455], [-458, -375], [-486, -300], [-520, -258], [-572, -250], [-630, -254], [-720, -268], [-860, -292], [-1000, -318], [-1150, -330], [-1300, -334], [-1400, -336], [-1470, -336], [-1520, -326], [-1550, -298], [-1540, -262], [-1500, -244], [-1440, -248], [-1370, -282], [-1300, -304], [-1150, -312], [-1000, -300], [-880, -276], [-800, -244], [-766, -180], [-762, -40], [-742, 100], [-682, 222], [-560, 300], [-440, 292], [-362, 222], [-312, 162], [-290, 134.4]];
 export const MOUNTAIN_STATION = new THREE.Vector3(-560, 0, -252);
 export const JUNGLE_STATION = new THREE.Vector3(-610, 0, 276);
+/** The theme park on the flat land past the mountains (world/park): its middle, how far it reaches, its gate, and its train stop. */
+export const FUN = { x0: -2060, x1: -1600, z0: -590, z1: -30, x: -1760, z: -290 };
+export const FUN_GATE = new THREE.Vector3(-1600, LAND_Y, -290), FUN_STATION = new THREE.Vector3(-1470, 0, -336), FUN_SIDE = new THREE.Vector3(-1470, 0, -290);
+export const inFun = (x: number, z: number) => x > FUN.x0 && x < -1410 && z > FUN.z0 && z < FUN.z1;
 /** The party desert north of the city, the middle of the party, and its train stop. */
 export const DESERT = { x0: -225, x1: 225, z0: -1000, z1: -340 };
 export const PARTY = new THREE.Vector3(-44, 0, -530);

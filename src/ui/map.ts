@@ -9,7 +9,7 @@ const spot = (pl: Place) => pl.at ?? pl.p;
 const W = 1600, H = 900;   // the cartoon's own size
 const MINI = 150;          // css px across
 /** The city is drawn bigger than it is, and the empty land smaller, so every place has room. */
-const XS = [[-1400, 0], [-262, 0.34], [262, 0.74], [520, 0.88], [1100, 1]], ZS = [[-1000, 0], [-262, 0.2], [262, 0.7], [560, 0.84], [1400, 1]];
+const XS = [[-2080, 0], [-1400, 0.125], [-262, 0.365], [262, 0.75], [520, 0.885], [1100, 1]], ZS = [[-1000, 0], [-262, 0.2], [262, 0.7], [560, 0.84], [1400, 1]];
 const warp = (v: number, t: number[][]) => {
   if (v <= t[0][0]) return 0.015; if (v >= t[t.length - 1][0]) return 0.985;
   let i = 0; while (v > t[i + 1][0]) i++;
@@ -63,12 +63,16 @@ function cartoon() {
   const blob = (pts: number[][], fill: string) => { x.fillStyle = fill; x.beginPath(); pts.forEach(([a, b], i) => { const [p, q] = pts[(i + 1) % pts.length]; if (!i) x.moveTo((a + p) / 2, (b + q) / 2); else x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); }); const [a, b] = pts[0], [p, q] = pts[1]; x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); x.fill(); };
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#a6e07a'); g.addColorStop(1, '#8fd46a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   // the snowy mountains and the jungle, out west
-  blob([[-60, -60], [560, -60], [540, 210], [470, 330], [220, 380], [-60, 350]], '#cfd8ea');
-  blob([[-60, 400], [260, 400], [500, 400], [530, 560], [480, 780], [200, 800], [-60, 790]], '#4fae52');
+  blob([[190, -60], [590, -60], [570, 210], [500, 330], [330, 380], [200, 340], [175, 160]], '#cfd8ea');
+  blob([[150, 400], [320, 400], [530, 400], [560, 560], [510, 780], [300, 800], [150, 780], [130, 600]], '#4fae52');
   const peak = (px: number, py: number, s: number) => { x.fillStyle = '#8b93bd'; x.beginPath(); x.moveTo(px - s, py); x.lineTo(px, py - s * 1.35); x.lineTo(px + s, py); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(px - s * 0.4, py - s * 0.8); x.lineTo(px, py - s * 1.35); x.lineTo(px + s * 0.4, py - s * 0.8); x.lineTo(px + s * 0.16, py - s * 0.68); x.lineTo(px, py - s * 0.84); x.lineTo(px - s * 0.18, py - s * 0.66); x.fill(); };
-  for (const [a, b, s] of [[70, 170, 80], [200, 150, 100], [330, 180, 85], [440, 160, 60], [120, 300, 70], [430, 300, 50]]) peak(a, b, s);
+  for (const [a, b, s] of [[255, 170, 62], [340, 150, 90], [440, 180, 78], [520, 160, 52], [275, 300, 56], [470, 300, 48]]) peak(a, b, s);
   const tree = (px: number, py: number, s: number, col: string) => { x.fillStyle = '#7a5236'; x.fillRect(px - s * 0.12, py - s * 0.2, s * 0.24, s * 0.6); x.fillStyle = col; for (const [a, b, r] of [[0, -0.55, 0.5], [-0.35, -0.3, 0.36], [0.35, -0.3, 0.36]]) { x.beginPath(); x.arc(px + a * s, py + b * s, r * s, 0, 7); x.fill(); } };
-  for (let i = 0; i < 26; i++) tree(40 + (i * 173) % 430, 460 + (i * 97) % 290, 34 + (i % 3) * 10, ['#2f8f3f', '#3fae4a', '#2a7f45', '#ff8fc0'][i % 9 === 8 ? 3 : i % 3]);
+  for (let i = 0; i < 26; i++) tree(180 + (i * 173) % 340, 460 + (i * 97) % 290, 34 + (i % 3) * 10, ['#2f8f3f', '#3fae4a', '#2a7f45', '#ff8fc0'][i % 9 === 8 ? 3 : i % 3]);
+  // the fun park, past the mountains: tents, a big wheel and a loop of coaster track
+  blob([[-60, 50], [90, 30], [178, 90], [176, 250], [120, 340], [-60, 350]], '#ffc7de');
+  { x.lineWidth = 7; x.strokeStyle = '#7a5cff'; x.beginPath(); x.moveTo(8, 318); x.bezierCurveTo(60, 200, 40, 330, 90, 300); x.bezierCurveTo(130, 260, 60, 236, 84, 292); x.bezierCurveTo(100, 330, 140, 300, 162, 250); x.stroke();
+    for (const [a, b, col] of [[24, 118, '#ff3d6e'], [146, 120, '#3d8bff'], [28, 236, '#ffb703'], [150, 206, '#2ec4b6']] as const) { x.fillStyle = '#fffbef'; x.fillRect(a - 15, b, 30, 24); x.fillStyle = col; x.beginPath(); x.moveTo(a - 22, b + 2); x.lineTo(a, b - 24); x.lineTo(a + 22, b + 2); x.fill(); x.fillRect(a - 3, b, 6, 24); } }
   // the party desert, up north: sand, cactuses and coloured lights
   blob([[590, -60], [1290, -60], [1270, 120], [1180, 168], [900, 160], [660, 172], [600, 110]], '#f0c67a');
   for (const [a, b] of [[660, 60], [1090, 50], [1200, 110], [1010, 120]]) { x.strokeStyle = '#4f9a4a'; x.lineWidth = 11; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(a, b + 24); x.lineTo(a, b - 22); x.moveTo(a, b + 2); x.lineTo(a + 17, b + 2); x.lineTo(a + 17, b - 12); x.moveTo(a, b + 8); x.lineTo(a - 16, b + 8); x.lineTo(a - 16, b - 6); x.stroke(); }

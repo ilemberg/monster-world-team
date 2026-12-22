@@ -2,6 +2,8 @@
 // on its sign. The room is built when the child walks in and thrown away when they
 // leave. Everything in it is solid; small things can be picked up and thrown, and
 // furniture does something: chairs to sit on, beds to bounce on, lights, doors and drawers.
+import { Kit } from './kit';
+import { PLUSH, plush } from './park/games';
 import * as THREE from 'three';
 import type { Shot } from '../fx/rocket';
 // @ts-ignore preview code is plain JS
@@ -23,6 +25,7 @@ export interface Usable {
   verb: () => string;
   name?: string;
   use: () => void;
+  /** works, but shows no label (it was explained at the start) */ quiet?: boolean;
 }
 
 export interface Item {
@@ -110,7 +113,9 @@ export const roomHooks: {
   onGames: null | (() => void);
   onElevator: null | ((to: number) => void);
   onRoof: null | (() => void);
-} = { onShop: null, ask: null, toast: null, pay: null, onCloset: null, onMusicNext: null, onGames: null, onElevator: null, onRoof: null };
+  /** the cuddly toys won in the theme park */
+  toys: null | (() => number[]);
+} = { onShop: null, ask: null, toast: null, pay: null, onCloset: null, onMusicNext: null, onGames: null, onElevator: null, onRoof: null, toys: null };
 
 export interface Room {
   scene: THREE.Scene;
@@ -747,6 +752,11 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
         for (let i = 0; i < 24; i++) { const d = mesh(new THREE.BoxGeometry(0.015, 0.18, 0.015), dm, g, -0.4 + Math.cos(i) * 0.12, 2, Math.sin(i * 1.7) * 0.12); d.visible = false; d.castShadow = false; drops.push(d); }
         let on = false; anims.push((dt, tt) => { drops.forEach((d, i) => { d.visible = on; if (on) d.position.y = 2.1 - ((tt * 3 + i * 0.37) % 1) * 2.0; }); });
         usables.push({ p: at(-6.2, 1.5, 3.2), reach: 1.4, name: 'shower', verb: () => (on ? 'Shower off' : 'Shower on'), use: () => { on = !on; } }); }
+      // the toy shelf: every cuddly toy won in the theme park sits here
+      { const g = group(-7.72, -3.3, Math.PI / 2), have = roomHooks.toys?.() ?? []; for (const y of [0.35, 1.25, 2.15]) mesh(rbox(3.0, 0.08, 0.62, 0.02), woodM, g, 0, y, 0); for (const s of [-1, 1]) mesh(rbox(0.08, 2.6, 0.62, 0.02), woodM, g, s * 1.5, 1.3, 0); mesh(rbox(3.0, 0.08, 0.62, 0.02), woodM, g, 0, 2.6, 0); solid(0.62, 2.6, 3.0, -7.72, 1.3, -3.3);
+        const toys = have.map((t, i) => { const k = new Kit(); plush(k, t, 0, 0, 0, i < 8 ? 0.5 : 0.28); const m = k.mesh(g, { roughness: 0.95 }); m.position.set(-1.12 + (i % 4) * 0.75, [0.39, 1.29, 2.19][Math.floor(i / 4)], 0.03); return m; });
+        let hop = 0; anims.push((dt, tt) => { hop = Math.max(0, hop - dt); toys.forEach((m, i) => { m.position.y = [0.39, 1.29, 2.19][Math.floor(i / 4)] + Math.abs(Math.sin(tt * 9 + i)) * 0.1 * Math.min(1, hop); m.rotation.y = Math.sin(tt * 6 + i) * 0.35 * Math.min(1, hop); }); });
+        usables.push({ p: at(-6.9, 1.7, -3.3), reach: 1.7, name: `${have.length} of ${PLUSH.length} toys`, verb: () => 'Hug your toys', use: () => { hop = 3; roomHooks.toast?.(have.length ? `${PLUSH[have[(Math.random() * have.length) | 0]][0]} loves you!` : 'Win cuddly toys in the Fun Park!'); } }); }
       // robot vacuum that roams the floor
       { const g = group(0, 2.5); mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.1, 24), mat(0x2a2a3a, { roughness: 0.4, clearcoat: 0.6 }), g, 0, 0.06, 0);
         const ledM = glow(new THREE.Color(0x58ff9a)); const led = mesh(G.sph, ledM, g, 0, 0.12, 0.15); led.scale.setScalar(0.03);

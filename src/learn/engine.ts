@@ -70,6 +70,8 @@ export interface Profile {
   gear?: string[];
   /** what the child carries from the party stall: balloons, a light-up stick, throws of confetti (world/desert.ts) */
   party?: { balloons: boolean; stick: boolean; confetti: number };
+  /** the cuddly toys won in the theme park (world/park/games.ts) */
+  plush?: number[];
 }
 
 const KEY = (n: Kid) => `mw.profile.${n}`;

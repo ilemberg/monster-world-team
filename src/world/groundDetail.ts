@@ -3,7 +3,8 @@
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
 import { BASE } from './spaceBase';
 import * as THREE from 'three';
-import { inDesert, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, skiNear, CABIN, wildWater } from './terrain';
+import { inDesert, inFun, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, skiNear, CABIN, wildWater } from './terrain';
+import { parkGrass } from './park/ways';
 import { seaFloor } from './ocean';
 import { AIRPORT } from './airport';
 // @ts-ignore preview code is plain JS
@@ -31,6 +32,7 @@ export function grassy(x: number, z: number) {
   if (x > 226 && Math.abs(z - BASE.z) < 5 && x < BASE.x1 || x > BASE.x0 && x < BASE.x1 && z > BASE.z0 && z < BASE.z1) return false; // the space base and its road
   if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
   if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
+  if (inFun(x, z) && !parkGrass(x, z)) return false;
   if (seaFloor(x, z) != null) return false;
   if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
   const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;

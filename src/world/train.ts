@@ -9,7 +9,7 @@ import { thin, SOFT } from '../engine/thin';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
-import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE, DESERT_STATION, DESERT_SIDE, heightAt } from './terrain';
+import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE, DESERT_STATION, DESERT_SIDE, heightAt, FUN_SIDE, FUN_STATION } from './terrain';
 
 export const TRACK_Y = 7.2;                // top of the beam
 const FLOOR = 0.45;                          // the car's floor above the beam
@@ -107,6 +107,7 @@ export class Train {
     this.addStation('Plaza East', new THREE.Vector3(23.5, 0, 8.55), new THREE.Vector3(0, 0, 0), RAPIER, world);
     this.addStation('Park', new THREE.Vector3(-2.4, 0, 100), new THREE.Vector3(-30, 0, 100), RAPIER, world);
     this.addStation('Party Desert', DESERT_STATION, DESERT_SIDE, RAPIER, world);
+    this.addStation('Fun Park', FUN_STATION, FUN_SIDE, RAPIER, world);
     this.addStation('Mountains', MOUNTAIN_STATION, MOUNTAIN_SIDE, RAPIER, world);
     this.addStation('Jungle', JUNGLE_STATION, JUNGLE_SIDE, RAPIER, world);
     this.stations.sort((a, b) => a.s - b.s);
@@ -382,6 +383,9 @@ export class Train {
     if (this.wrap(st.s - this.s) > 130) { this.at = null; this.doors = 0; this.s = this.wrap(st.s - 120); this.speed = 34; this.place(); }
   }
 
+  /** straight on to this stop, past the others (somebody on board wants to go there) */
+  express(st: Station) { if (this.at || this.called === st) { if (this.at) this.next = this.stations.indexOf(st); return; } this.called = st; this.next = this.stations.indexOf(st); }
+
   /** Each frame: drive the train along the loop, stop at stations, open the doors, pose the riders. */
   update(dt: number) {
     this.t += dt;
@@ -396,7 +400,7 @@ export class Train {
       const st = this.stations[this.next];
       const d = this.wrap(st.s - this.s);
       const rush = this.called === st, acc = rush ? ACC * 3 : ACC;
-      const vmax = rush ? 45 : Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236 ? VWILD : VMAX;
+      const vmax = rush ? (d > 260 && Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236 ? 62 : 45) : Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236 ? VWILD : VMAX;
       const want = Math.min(vmax, Math.sqrt(2 * acc * Math.max(0, d)) + 0.4);
       this.speed = Math.min(want, this.speed + acc * dt);
       const move = Math.min(d, this.speed * dt);
