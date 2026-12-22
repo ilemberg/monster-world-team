@@ -245,6 +245,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     /** false while a room's programs are being built: keep the screen black until then */
     get ready() { return ready; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },
+    /** on to the next night, or the next day */
+    sleep: (day: boolean) => { for (let i = 0; i < 400; i++) { clock = (clock + 3) % DAY_SECONDS; const k = skyAt(clock / DAY_SECONDS); if (day ? k.night < 0.02 : k.night > 0.98) break; } },
     get timeOfDay() { return clock / DAY_SECONDS; },
   };
 }

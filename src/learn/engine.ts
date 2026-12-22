@@ -77,7 +77,7 @@ export interface Profile {
   /** the cuddly toys won in the theme park (world/park/games.ts) */
   plush?: number[];
   /** toys from the toy store, in the backpack (world/stores/toys.ts), and what stands in the playroom at home (world/stores/playroom.ts) */
-  toys?: string[]; /** hats for the pet, and the one it wears */ petHats?: string[]; petHat?: string; playroom?: string[]; playLook?: string;
+  toys?: string[]; /** hats for the pet, and the one it wears */ petHats?: string[]; petHat?: string; playroom?: string[]; playLook?: string; /** the colour of the child's beach house */ beachPaint?: number;
   /** the cars that live in the child's garage (world/lots/garage.ts) */
   garage?: { id: string; look: CarLook }[];
   /** the dragons who are friends, and the one ridden last (world/drake/dragons.ts) */

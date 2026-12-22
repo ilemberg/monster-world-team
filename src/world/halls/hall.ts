@@ -50,6 +50,7 @@ export class Hall {
   /** everything that stands still, and everything that shines by itself */
   readonly k = new Kit(); readonly lit = new Kit();
   readonly shows: Show[] = []; readonly steps: ((dt: number, t: number, p: THREE.Vector3) => void)[] = [];
+  /** more monsters to draw each frame, besides the visitors */ readonly crew: ((r: Riders, t: number) => void)[] = []; /** what the lamp shines on (local): move it for a part of the room far away */ readonly mid = new THREE.Vector3();
   readonly riders: Riders; readonly RAPIER: R; readonly world: World; private body; private t = 0;
   private hemi = new THREE.HemisphereLight(0xfff6e6, 0x8d86a8, 1.1); private sun = new THREE.DirectionalLight(0xfff2dc, 2.3);
   private spots: THREE.Vector3[] = []; private walls: { k: Kit; n: THREE.Vector3; at: number; sides: boolean }[] = [];
@@ -178,7 +179,8 @@ export class Hall {
     (this.scene.background as THREE.Color).copy(sky).multiplyScalar(1 - this.dimmed * 0.7); this.hemi.intensity = 1.15 * lite; this.sun.intensity = 2.3 * (1 - night * 0.6) * (1 - this.dimmed * 0.9); this.sun.color.setHex(night > 0.5 ? 0xffe0b0 : 0xfff2dc); this.scene.environmentIntensity = 0.55 * lite; if (this.litM) this.litM.emissiveIntensity = 0.45 + night * 0.35 + this.dimmed * 0.5;
     for (const f of this.steps) f(dt, t, me);
     // visitors
-    const R_ = this.riders; R_.begin();
+    this.sun.position.set(O.x + this.mid.x + 12, O.y + 34, O.z + this.mid.z + 16); this.sun.target.position.set(O.x + this.mid.x, O.y, O.z + this.mid.z);
+    const R_ = this.riders; R_.begin(); for (const f of this.crew) f(R_, t);
     this.folk.forEach((f, i) => {
       const near = Math.hypot(f.p.x - me.x, f.p.z - me.z) < 1.5 && Math.abs(f.p.y - me.y) < 1.5; let step = 0;
       if (near) { const h = Math.atan2(me.x - f.p.x, me.z - f.p.z); f.h += Math.atan2(Math.sin(h - f.h), Math.cos(h - f.h)) * Math.min(1, dt * 5); }

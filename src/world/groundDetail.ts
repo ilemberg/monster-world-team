@@ -10,6 +10,8 @@ import { seaFloor } from './ocean';
 import { AIRPORT } from './airport';
 // @ts-ignore preview code is plain JS
 import { riverDist } from './v2/geo.js';
+// @ts-ignore preview code is plain JS
+import { isClear } from './v2/city.js';
 
 const CELL = 3, R = 54, PER = 9;
 const hash = (x: number, z: number, k: number) => { let h = (x * 374761393 + z * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; h ^= h >>> 16; return ((h >>> 0) % 100000) / 100000; };
@@ -35,7 +37,7 @@ export function grassy(x: number, z: number) {
   if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
   if (inFun(x, z) && !parkGrass(x, z)) return false;
   if (inDrake(x, z) && (pathDist(x, z) < 4 || heightAt(x, z) > 16 || slopeAt(x, z) > 0.35 || NESTS.some(([a, b, r]) => Math.hypot(x - a, z - b) < r))) return false;
-  if (seaFloor(x, z) != null) return false;
+  if (isClear(x, z) || seaFloor(x, z) != null) return false;
   if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
   const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
   if (inWild && x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 3.5) return false; // the mission trail stays a dirt path

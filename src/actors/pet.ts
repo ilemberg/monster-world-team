@@ -16,6 +16,7 @@ export const STARTERS: { name: PetName; blurb: string; color: string; spec: any 
 export const GROW_XP = 20;
 const BABY = 0.3, FOLLOWER = 0.55;
 
+const UP = new THREE.Vector3();
 export class Pet {
   m: any;
   name: string;
@@ -69,7 +70,9 @@ export class Pet {
     if (this.mode === 'pack' || driving) {
       this.setScale(BABY);
       this.packSpot(player, this.pos);
-      g.position.copy(this.pos); this.yaw = player.facing + Math.PI; g.rotation.y = this.yaw;
+      g.position.copy(this.pos); this.yaw = player.facing + Math.PI; g.rotation.set(0, this.yaw, 0);
+      // the child lies on its back: the baby lies on its tummy
+      if (player.orient && player.seat && UP.set(0, 1, 0).applyQuaternion(player.orient).y < 0.6) { g.quaternion.copy(player.orient); g.position.copy(UP.set(0, 0.62, 0.34).applyQuaternion(player.orient).add(player.mesh.position)); }
       g.visible = !driving || this.stage === 'baby';
       poseMonster(this.m, this.t, { emo, wave: this.mood === 'happy' ? Math.max(0, Math.sin(this.t * 0.7)) * 0.6 : 0, eyesClosed: this.mood === 'sleepy' && Math.sin(this.t * 0.5) > 0 });
       return;

@@ -4,7 +4,7 @@ import { rng, mat, glow, mesh, G, rbox, textPlane, lerp, pmat, taperTube, instan
 import { canvas, tex, rep, T } from './tex.js';
 import { waterMat, fallMat } from './water.js';
 import { riverDist, ROAD_Y } from './geo.js';
-import { inDriveway } from './city.js';
+import { inDriveway, isClear } from './city.js';
 
 const PI = Math.PI;
 const lathe = (pts, seg = 64) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg);
@@ -278,7 +278,7 @@ export function buildSquare(scene, S, R, C) {
   S.tree = (x, z, s, y = 0) => {
     const shape = (R() * shapes.length) | 0, col = R() < 0.8 || shape === 1 || shape === 5 ? (R() * greens.length) | 0 : greens.length + ((R() * brights.length) | 0), key = shape * 100 + col;
     if (!trees.has(key)) trees.set(key, []);
-    trees.get(key).push({ x, y, z, s: s * (0.85 + R() * 0.3), sy: 0.8 + R() * 0.45, ry: R() * 6.28 });
+    const t = { x, y, z, s: s * (0.85 + R() * 0.3), sy: 0.8 + R() * 0.45, ry: R() * 6.28 }; if (!isClear(x, z)) trees.get(key).push(t);
   };
   for (const [x, z] of [[-33, 101], [-25, 112], [-34, 121], [-17, 125], [35, 101], [38.5, 112], [34, 121], [17, 125], [-21, 99], [21, 99]]) S.tree(x, z, rr(1, 1.5));
   S.treeSpots = trees;
