@@ -89,10 +89,10 @@ export function groundAt(x: number, z: number): number {
     for (const [cx, cz, r] of CRATERS) { const q = Math.hypot(u - cx, v - cz); if (q < r * 1.5) h += q < r ? -2.0 * (1 - ss(r * 0.35, r, q)) + 0.9 * ss(r * 0.5, r, q) : 0.9 * (1 - ss(r, r * 1.5, q)); }
   }
   const n = roadNear(x, z); if (n) {
-    // the road leans: the ground follows its low side, so it never comes through
+    // the road leans: the ground follows its low side, so it never comes through; under a jump there is nothing
     const q = P[n.i], w = S[n.i], side = ((x - q.x) * w.x + (z - q.z) * w.z) / (w.x * w.x + w.z * w.z), y = q.y + w.y * Math.max(-EDGE - 2, Math.min(EDGE + 2, side)), b = bedAt(n.i);
     if (b === 'sea') { if (n.d < 13) h = Math.min(h, q.y - 5.4 + 3 * ss(8, 13, n.d)); }
-    else h = mix(y - 0.45, h, ss(EDGE + 0.8, EDGE + (h > y ? 9 : 14), n.d));
+    else if (b !== 'gap') { const t = T[n.i], past = Math.abs((x - q.x) * t.x + (z - q.z) * t.z); h = mix(y - 0.45, h, Math.max(ss(1.2, 4, past), ss(EDGE + 0.8, EDGE + (h > y ? 9 : 14), n.d))); } // past the end of the road it is over at once
   }
   return h;
 }
