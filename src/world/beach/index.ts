@@ -42,7 +42,7 @@ export class Seaside {
   get flipped() { return this.S.flipK > 0.5; } get how() { return this.S.hold?.how ?? null; }
   bail() { const h = this.S.hold; if (!h) return; this.S.hold = null; h.off(); }
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (this.S.hold) { if (!this.S.hold.verb) return null; this.offU.p.copy(p).setY(p.y + 2.3); return { u: this.offU, d: 0 }; } if (p.x < WALK.x0 - 10 || p.x > WALK.x1 + 20 || p.z < 330 || p.z > 415) return null;
+    if (this.S.hold) { if (!this.S.hold.verb) return null; this.offU.p.copy(p).setY(p.y + 2.3); return { u: this.offU, d: 0 }; } for (const m of this.more) { const b = m.best(p); if (b) return b; } if (p.x < WALK.x0 - 10 || p.x > WALK.x1 + 20 || p.z < 330 || p.z > 415) return null;
     let u: Usable | null = null, d = Infinity; const see = (q: Usable) => { const e = Math.hypot(q.p.x - p.x, q.p.z - p.z); if (e < q.reach && e < d && q.p.y - p.y < 3 && q.p.y - p.y > 0.2 && q.verb()) { u = q; d = e; } }; if (p.x > 40) for (const q of this.hotel.usables) see(q); for (const h of this.houses) { if (Math.abs(p.x - h.x) > 18) continue; for (const q of h.usables) see(q); } return u ? { u, d } : null;
   }
   /** 60 times a second */
@@ -59,5 +59,6 @@ export class Seaside {
     this.riders.begin(); for (const h of this.houses) { if (near) h.update(dt, t, p, night); else { h.shell.visible = true; h.inn.visible = false; } } if (near) this.hotel.update(dt, t, p, night); this.riders.end();
     const h = this.houses.find((q) => q.in), c = this.T.cam; if (h && c.manualT > 2.5 && !S.hold) c.pitch += (0.62 - c.pitch) * Math.min(1, dt * 2.2); else if (!h && this.was && c.manualT > 2.5) c.pitch = 0.36; this.was = !!h;
   }
+  /** other places by the sea that share what holds the child (the aquarium) */ readonly more: { best(p: THREE.Vector3): { u: Usable; d: number } | null }[] = [];
   private was = false; readonly box = new THREE.Box3(V(WALK.x0 - 4, -2, 338), V(WALK.x1 + 4, 40, 406));
 }

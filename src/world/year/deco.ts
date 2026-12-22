@@ -173,6 +173,11 @@ export class Deco {
   flyer(f: FestId) { return this.geo.flyer[MONTHS.findIndex((m) => m.fest === f)]; }
   /** everything for all twelve months is in the scene for a moment, for the graphics card to get */
   warm(scene: THREE.Scene) { const g = new THREE.Group(), m = decoMat(); for (const q of this.all) { const o = new THREE.Mesh(q, m); o.position.set(0, -40, 0); g.add(o); } scene.add(g); return () => { scene.remove(g); }; }
+  /** A room of 16 by 11 metres (interiors.ts) is decorated too: garlands high on three walls and two things in the corner. */
+  room(scene: THREE.Scene, o: THREE.Vector3) {
+    const m = this.next >= 0 ? this.next : this.m, put = (k: Slot, l: number[][]) => { const q = new THREE.InstancedMesh(this.geo[k][m], decoMat(), l.length); l.forEach(([x, y, z, ry, sx, sy], i) => q.setMatrixAt(i, this.m4.compose(this.p.set(o.x + x, o.y + y, o.z + z), this.q.setFromEuler(this.e.set(0, ry, 0)), this.s.set(sx, sy, sy)))); q.frustumCulled = false; q.userData.keep = q.userData.noCollide = true; scene.add(q); };
+    put('gar', [[0, 3.42, -5.2, 0, 0.92, 0.5], [-7.7, 3.42, 0, PI / 2, 0.62, 0.5], [7.7, 3.42, 0, -PI / 2, 0.62, 0.5]]); put('spotA', [[-7.25, 0, 4.75, 2.4, 0.8, 0.8]]); put('spotB', [[-6.1, 0, 4.95, PI, 0.7, 0.7]]);
+  }
   set(m: number) { this.next = m; }
   bump(at: THREE.Vector3) { const b = decoU.uBump.value; if (b.z < 0.35) return; b.set(at.x, at.z, 0, 1); this.onBump?.(at); }
   update(dt: number, at: THREE.Vector3, night: number, out: boolean, speed: number) {

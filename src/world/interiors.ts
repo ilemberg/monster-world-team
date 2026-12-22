@@ -896,7 +896,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
     dispose() {
       jobEnd();
       for (const bd of bodies) world.removeRigidBody(bd);
-      scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry !== G.sph && m.geometry !== G.box && m.geometry !== G.cyl && m.geometry !== G.cone) m.geometry.dispose(); });
+      scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.keep && m.geometry !== G.sph && m.geometry !== G.box && m.geometry !== G.cyl && m.geometry !== G.cone) m.geometry.dispose(); });
     },
   };
   return room;
