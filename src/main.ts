@@ -1053,9 +1053,10 @@ async function main() {
       actions = { ...actions, back: false, pause: actions.pause || up, action: actions.action || (!up && inside) };
       if (!up && inRoom) leave();
     }
+    if (learnUi.escUsed || hud.escUsed) { learnUi.escUsed = hud.escUsed = false; actions = { ...actions, pause: false }; }
     if (actions.pause && ghost.active) { ghost.dismiss(); actions = { ...actions, pause: false }; }
     if (actions.pause && duel.active) duel.quit();
-    else if (actions.pause && learnUi.open) { if (input.usingPad) learnUi.back(); }
+    else if (actions.pause && learnUi.open) { if (input.usingPad || learnUi.onQuit) learnUi.back(); } // a job, gate or trouble question quits like a game
     else if (actions.pause && room && !input.usingPad) leave(); // Esc in a room: straight back outside
     else if (actions.pause) openCare();
     if (learnUi.open) {

@@ -37,6 +37,9 @@ const css = `
 #mw-meter { width: 260px; height: 22px; border-radius: 99px; background: #e9e6f2; overflow: hidden; box-shadow: inset 0 2px 0 #0002; }
 #mw-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff9ecb, #ff5d9e); border-radius: 99px; transition: width .5s; }
 #mw-card { background: #fffbef; border-radius: 30px; padding: 22px 30px 24px; box-shadow: 0 8px 0 #0003, 0 0 0 5px #ffc928; min-width: 460px; max-width: 46vw; max-height: 86vh; overflow: auto; box-sizing: border-box; text-align: center; position: relative; }
+/* a smaller window (a laptop, or the browser's bars showing): the whole card shrinks so nothing is cut off */
+@media (max-height: 1010px) { #mw-card { zoom: .84; max-height: calc(86vh / .84); } }
+@media (max-height: 840px) { #mw-card { zoom: .68; max-height: calc(86vh / .68); } }
 #mw-card .tag { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); background: #ff5d73; color: #fff; padding: 4px 18px; border-radius: 99px; font-weight: 700; font-size: 20px; }
 #mw-card .q { font-size: 72px; font-weight: 700; letter-spacing: 2px; margin: 6px 0; }
 #mw-card .q.small { font-size: 46px; }
@@ -168,7 +171,7 @@ export class LearnUi {
     this.badge = document.createElement('button'); this.badge.id = 'mw-badge'; document.body.appendChild(this.badge);
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyP' && e.shiftKey) { this.togglePeek(); return; }
-      if (this.peek.classList.contains('on')) { if (e.code === 'Escape') this.togglePeek(); return; }
+      if (this.peek.classList.contains('on')) { if (e.code === 'Escape') { this.togglePeek(); this.escUsed = true; } return; }
       if (!this.open) return;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code) && !e.repeat) {
         this.move(e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0, e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0);
@@ -176,8 +179,11 @@ export class LearnUi {
       }
       if (e.code === 'KeyH' && this.onHelp) { this.onHelp(); return; }
       this.onKey?.(e);
+      if (e.code === 'Escape' && !this.open) this.escUsed = true;
     });
   }
+  /** This Esc press already closed a screen, so the game must not also leave the room or open the pet screen with it. */
+  escUsed = false;
 
   // ---------- focus moving with a stick or the arrow keys ----------
   private buttons() { return [...(this.who.classList.contains('on') ? this.who : this.shop.classList.contains('on') ? this.shop : this.card).querySelectorAll<HTMLButtonElement>('.mw-b:not([disabled])')].filter((b) => b.offsetParent); }
@@ -550,8 +556,8 @@ export class LearnUi {
       return ({ x: () => r.replace('x', ' × '), d: () => r.replace('/', ' ÷ '), first: () => `first letter ${r}`, last: () => `missing letter in ${r}`, read: () => `read “${r}”`, spell: () => `spell “${r}”` } as any)[k]?.() ?? id;
     };
     const stepName: Record<string, string[]> = {
-      math: ['', 'Times tables to 12 × 12', 'Division facts', 'Multiply big by one digit', 'Two digits × two digits', 'Remainders and long division', 'Fractions'],
-      reading: ['', 'First letter of a word', 'Missing letter in a short word', 'Read a short word', 'Spell a short word'],
+      math: ['', 'Times tables to 12 × 12', 'Division facts', 'Multiply big by one digit', 'Two digits × two digits', 'Remainders and long division', 'Fractions', 'Fractions with different bottoms, and times a whole', 'Two-step town stories'],
+      reading: ['', 'First letter of a word', 'Missing letter in a short word', 'Read a short word', 'Spell a short word', 'Sounds like sh, ch and th', 'Tricky words', 'Short sentences'],
     };
     let html = `<div class="wrap"><h1>Progress</h1><div class="note">Only for grown-ups. Shift+P or Esc closes. Mastered means right without help on 3 different days.</div>`;
     for (const k of KIDS) {

@@ -324,9 +324,11 @@ export class Ocean {
   }
 
   /** Each frame. focus = the child (or the boat). */
+  private placed = false;
   update(dt: number, focus: THREE.Vector3) {
     this.t += dt; this.voiceCool -= dt; this.sway.value = this.t;
-    if (focus.z < SEA.z0 - 120) return;
+    if (focus.z < SEA.z0 - 120 && this.placed) return;
+    this.placed = true; // the first time everything is put in its place, even with the child far away
     // fish leap now and then when you are in or by the sea
     this.jumpT -= dt;
     if (this.jumpT <= 0 && focus.z > SEA.z0 + 40) { this.leap(focus); this.jumpT = rr(1.2, 3.5); }

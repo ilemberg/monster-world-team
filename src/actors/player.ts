@@ -65,7 +65,7 @@ export class Player {
   steep = 0;
   /** how slippery the ground is, 0 dry .. 1 icy (set by the game) */
   slip = 0;
-  private climbCD = 0; private climbT = 0; private clingT = 0;
+  private climbCD = 0; private climbT = 0; private clingT = 0; private stuckT = 0; private keepT = 0;
   /** carrying something in both hands */
   holding = false;
   /** sets the arms after the walk (playing an instrument, holding a light-up stick) */
@@ -269,15 +269,15 @@ export class Player {
   }
   /** Climbing: jump at a wall and hold on. Up goes up, sideways goes along, Space lets go, and at the top the child pulls themselves over. */
   private climb(dt: number, a: Actions, wish: THREE.Vector3, amount: number): boolean {
-    this.climbCD = Math.max(0, this.climbCD - dt);
+    this.climbCD = Math.max(0, this.climbCD - dt); this.keepT = Math.max(0, this.keepT - dt);
     if (!this.canClimb || this.mount || this.swimming || this.holding) { this.climbing = null; return false; }
     if (!this.climbing) {
       const p = this.position, still = Math.hypot(p.x - this.lastP.x, p.y - this.lastP.y, p.z - this.lastP.z) < 0.02; this.lastP.copy(p);
       this.pushT = this.climbEasy && still && amount > 0.5 ? this.pushT + dt : 0;
-      if (this.climbCD > 0 || (this.grounded && this.pushT < 0.3) || amount < 0.5) return false;
+      if (this.climbCD > 0 || (this.grounded && this.pushT < 0.3 && this.keepT <= 0) || amount < 0.5) return false;
       const x = wish.x / Math.max(wish.length(), 1e-3), z = wish.z / Math.max(wish.length(), 1e-3), w = this.wallAt(x, z, 0.75, 0.62), hi = this.wallAt(x, z, 1.35, 0.8);
       if (!w || (!hi && !this.climbEasy) || -(w.n.x * x + w.n.z * z) < 0.55) return false;
-      this.climbing = w.n; this.climbT = 0; this.clingT = 0;
+      this.climbing = w.n; this.climbT = 0; this.clingT = 0; this.stuckT = 0;
     }
     const n = this.climbing, t = this.body.translation(); this.climbT += dt;
     const chest = this.wallAt(-n.x, -n.z, 0.75, 1.15), feet = this.wallAt(-n.x, -n.z, 0.1, 1.15), w = chest ?? feet;
@@ -299,6 +299,15 @@ export class Player {
     const mv = this.ctrl.computedMovement();
     this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
     this.clingT = up > 0 && mv.y < d.y * 0.4 ? Math.min(0.35, this.clingT + dt) : Math.max(0, this.clingT - dt);
+    // still under it (a shop's awning): swing up on top and go on climbing from there
+    this.stuckT = up > 0 && mv.y < d.y * 0.4 ? this.stuckT + dt : Math.max(0, this.stuckT - dt * 0.5);
+    if (this.stuckT > 0.35) {
+      this.stuckT = 0;
+      const p = this.position;
+      this.ray.origin = { x: p.x, y: p.y + 4.6, z: p.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
+      const h = this.world.castRay(this.ray, 3.4, true, undefined, undefined, this.collider);
+      if (h && h.timeOfImpact > 0.05) { this.climbing = null; this.climbCD = 0.45; this.keepT = 1.6; this.hopTo(new THREE.Vector3(p.x, p.y + 4.6 - h.timeOfImpact + 0.05, p.z), 0.5, 0.4); return true; }
+    }
     this.vel.set(0, up, 0); this.facing = Math.atan2(-n.x, -n.z); this.landed = 0; this.airTime = COYOTE;
     this.stride += dt * (Math.abs(up) + Math.abs(side) * 3) * 1.6;
     this.grounded = false;

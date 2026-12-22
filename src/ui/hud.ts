@@ -84,8 +84,10 @@ export class Hud {
     this.use = mk('use'); this.fadeEl = mk('fade'); this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help'); this.howEl = mk('how');
     this.more = document.createElement('button'); this.more.id = 'more'; this.more.textContent = '?'; this.more.setAttribute('aria-label', 'Show the buttons'); document.body.appendChild(this.more);
     this.more.addEventListener('click', () => { this.more.blur(); this.setOpen(!this.opened); });
-    addEventListener('keydown', (e) => { if (e.code === 'Escape') this.setOpen(false); });
+    addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.opened) { this.setOpen(false); this.escUsed = true; } });
   }
+  /** This Esc press closed the ? card, so it does nothing else. */
+  escUsed = false;
 
   /** Show the label over a world point, or hide it with null. */
   prompt(at: THREE.Vector3 | null, verb = '', camera?: THREE.Camera) {
