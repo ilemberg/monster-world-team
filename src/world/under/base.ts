@@ -22,7 +22,7 @@ export const ease = (k: number) => k * k * (3 - 2 * k);
 export const turnTo = (h: number, to: number, k: number) => h + Math.atan2(Math.sin(to - h), Math.cos(to - h)) * Math.min(1, k);
 
 // ---------- things that glow in their own colours ----------
-const uni = { uT: { value: 0 }, uLit: { value: 0 } };
+export const uni = { uT: { value: 0 }, uLit: { value: 0 } };
 /** painted things that shine; `beat` makes them breathe slowly */
 export function glowMat(k = 1, beat = 0.25, o: THREE.MeshStandardMaterialParameters = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: k, ...o });
@@ -35,7 +35,7 @@ export function glowMat(k = 1, beat = 0.25, o: THREE.MeshStandardMaterialParamet
   m.customProgramCacheKey = () => 'under-glow'; return m;
 }
 // ---------- nothing stands between the camera and the child ----------
-const see = { uMe: { value: new THREE.Vector3() }, uSee: { value: 0 } };
+export const see = { uMe: { value: new THREE.Vector3() }, uSee: { value: 0 } };
 /** things made of this fade out in a circle around the child when they are in the way */
 export function clearView<T extends THREE.Material>(m: T): T {
   if (m.userData.see) return m; m.userData.see = true;
@@ -49,7 +49,7 @@ export function clearView<T extends THREE.Material>(m: T): T {
 }
 let noiseT: THREE.DataTexture | null = null;
 /** rock: r = bumps, g = cracks, b = where the glowing veins run. Repeats without a seam. */
-function rockTex() {
+export function rockTex() {
   if (noiseT) return noiseT; const N = 256, d = new Uint8Array(N * N * 4), r = dice(77), layers = [4, 8, 16, 32, 64].map((n) => ({ n, v: Float32Array.from({ length: n * n }, () => r()) })), seeds = Array.from({ length: 40 }, () => [r() * N, r() * N]);
   const at = (l: number, x: number, y: number) => { const { n, v } = layers[l], u = (x / N) * n, w = (y / N) * n, i = Math.floor(u), j = Math.floor(w), f = ease(u - i), g = ease(w - j), q = (a: number, b: number) => v[(b % n) * n + (a % n)]; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g; };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -78,8 +78,13 @@ export function rockMat(own = false) {
   m.customProgramCacheKey = () => 'under-rock' + own; return m;
 }
 
-interface Lamp { p: THREE.Vector3; c: THREE.Color; k: number }
+export interface Lamp { p: THREE.Vector3; c: THREE.Color; k: number }
 export interface Zone { k: Kit; lit: Kit }
+/** a world like this one but with a shape of its own (the deep sea) */
+export interface World2 {
+  name: string; /** what the things found here start with */ id: string; fog: [number, number]; back: number; /** sky and ground colour of the soft light, and its strength */ hemi: [number, number, number]; sun: [number, number]; env: number;
+  /** puts the ground there */ ground(U: Under): void;
+}
 export class Under {
   readonly scene = new THREE.Scene(); readonly root = new THREE.Group(); readonly room: Room; readonly usables: Usable[] = [];
   /** once a frame, with the child's place in the cave; and once a physics step */
@@ -88,17 +93,19 @@ export class Under {
   readonly head = new THREE.PointLight(0xffd2a0, 26, 19, 1.6); private hemi = new THREE.HemisphereLight(0x9fb0ff, 0x4a3560, 1.15); private sun = new THREE.DirectionalLight(0xc2d2ff, 1.05);
   /** the film the camera shows now, or none */ film: (() => Shot) | null = null; skipFilm: () => void = () => {};
   /** riding: where the camera looks */ view: Room['view'] | null = null;
+  /** where the child's own light hangs, from just above the head */ readonly ahead = V();
   /** how brightly the lantern tree shines, 0 to 1 */ lit = 0; private litNow = 0; private hanging = new THREE.Group();
   /** the roof above the lift stays open to look through */
-  constructor(readonly RAPIER: R, readonly world: World, env: THREE.Texture | null, readonly T: HallTools) {
-    const S = this.scene; S.environment = env; S.environmentIntensity = 0.12; S.background = new THREE.Color(0x0b0a1c); S.fog = new THREE.FogExp2(0x15143a, 0.0085); this.root.position.copy(O); S.add(this.root);
+  constructor(readonly RAPIER: R, readonly world: World, env: THREE.Texture | null, readonly T: HallTools, readonly own?: World2) {
+    const S = this.scene; S.environment = env; S.environmentIntensity = own?.env ?? 0.12; S.background = new THREE.Color(own?.back ?? 0x0b0a1c); S.fog = new THREE.FogExp2(own?.fog[0] ?? 0x15143a, own?.fog[1] ?? 0.0085); this.root.position.copy(O); S.add(this.root);
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(O.x, O.y, O.z));
-    const G = shell(), rock = rockMat(); for (const g of [G.floor, G.walls, G.roof]) { const m = new THREE.Mesh(g, rock); m.receiveShadow = g !== G.roof; m.userData.keep = true; this.root.add(m); } this.root.add(this.hanging);
-    thin.add(world.createCollider(RAPIER.ColliderDesc.trimesh(G.hard.v, G.hard.i), this.body).handle);
+    if (own) { this.hemi.color.set(own.hemi[0]); this.hemi.groundColor.set(own.hemi[1]); this.sun.color.set(own.sun[0]); own.ground(this); }
+    else { const G = shell(), rock = rockMat(); for (const g of [G.floor, G.walls, G.roof]) { const m = new THREE.Mesh(g, rock); m.receiveShadow = g !== G.roof; m.userData.keep = true; this.root.add(m); } thin.add(world.createCollider(RAPIER.ColliderDesc.trimesh(G.hard.v, G.hard.i), this.body).handle); }
+    this.root.add(this.hanging);
     S.add(this.hemi, this.sun, this.sun.target, this.head); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 70; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffffff, 0, 22, 1.7); S.add(l); this.pool.push({ l, on: null, k: 0 }); }
     this.room = {
-      scene: S, name: 'THE UNDERGROUND', theme: 'lobby', big: true, spawn: V(O.x, O.y, O.z), usables: this.usables, items: [], held: null, grab() {}, throwHeld() {}, step() {}, camera() {}, onExit() {},
+      scene: S, name: own?.name ?? 'THE UNDERGROUND', theme: 'lobby', big: true, spawn: V(O.x, O.y, O.z), usables: this.usables, items: [], held: null, grab() {}, throwHeld() {}, step() {}, camera() {}, onExit() {},
       update: (dt) => this.update(dt), shot: () => this.film?.() ?? null, skip: () => this.skipFilm(),
       dispose: () => { world.removeRigidBody(this.body); S.traverse((o) => { const m = o as THREE.Mesh; if ((m.isMesh || (m as unknown as THREE.Points).isPoints) && !m.userData.keep) { m.geometry.dispose(); for (const q of [m.material].flat() as THREE.MeshStandardMaterial[]) { if (q.map && !q.map.userData.keep) q.map.dispose(); q.dispose(); } } }); },
     };
@@ -117,9 +124,9 @@ export class Under {
   hang(k: Kit, m: THREE.Material) { const o = this.mesh(this.hanging, k, m); o.castShadow = false; return o; }
   use(p: THREE.Vector3, reach: number, verb: string | (() => string), use: () => void, name?: string): Usable { const u: Usable = { p: p.clone().add(O), reach, verb: typeof verb === 'string' ? () => verb : verb, use, name }; this.usables.push(u); return u; }
   // ---------- what happens ----------
-  has(id: string) { return !!this.T.learner()?.p.found?.includes('under:' + id); }
+  has(id: string) { return !!this.T.learner()?.p.found?.includes((this.own?.id ?? 'under:') + id); }
   /** keep it for good; true the first time */
-  find(id: string) { const L = this.T.learner(); if (!L) return true; const f = (L.p.found ??= []); if (f.includes('under:' + id)) return false; f.push('under:' + id); L.save(); return true; }
+  find(id: string) { const L = this.T.learner(); if (!L) return true; const f = (L.p.found ??= []); const k = (this.own?.id ?? 'under:') + id; if (f.includes(k)) return false; f.push(k); L.save(); return true; }
   get easy() { return this.T.learner()?.track === 'reading'; }
   burst(p: THREE.Vector3, n = 24, c?: number[], v = 3, s = 0.1, g = -3) { this.T.sp.burst(p.clone().add(O), n, c, v, s, g); }
   tell(face: string, text: string, voice?: VoiceStyle, secs = Math.min(8, 2.6 + text.length / 17)) { this.T.ui.toast(`${face} ${text}`, secs); void say(text, voice ?? { pitch: 1.1, rate: 1 }); }
@@ -130,8 +137,8 @@ export class Under {
   }
   private update(dt: number) {
     this.t += dt; uni.uT.value = this.t; const me = this.place(this.T.player), cam = this.T.cam.camera.position; this.litNow += (this.lit - this.litNow) * Math.min(1, dt * 0.8); uni.uLit.value = this.litNow; const L = this.litNow;
-    this.hemi.intensity = 1.05 + L * 0.75; this.sun.intensity = 0.95 + L * 0.7; this.sun.position.set(O.x + me.x + 9, O.y + me.y + 38, O.z + me.z + 12); this.sun.target.position.set(O.x + me.x, O.y + me.y, O.z + me.z);
-    this.head.position.set(O.x + me.x, O.y + me.y + 4.4, O.z + me.z); see.uMe.value.set(O.x + me.x, O.y + me.y + 1, O.z + me.z); see.uSee.value = this.film || this.view ? 0 : 1; this.hanging.visible = cam.y - O.y < me.y + 9;
+    this.hemi.intensity = (this.own?.hemi[2] ?? 1.05) + L * 0.75; this.sun.intensity = (this.own?.sun[1] ?? 0.95) + L * 0.7; this.sun.position.set(O.x + me.x + 9, O.y + me.y + 38, O.z + me.z + 12); this.sun.target.position.set(O.x + me.x, O.y + me.y, O.z + me.z);
+    this.head.position.set(O.x + me.x + this.ahead.x, O.y + me.y + 4.4 + this.ahead.y, O.z + me.z + this.ahead.z); see.uMe.value.set(O.x + me.x, O.y + me.y + 1, O.z + me.z); see.uSee.value = this.film || this.view ? 0 : 1; this.hanging.visible = cam.y - O.y < me.y + 9;
     for (const f of this.steps) f(dt, this.t, me);
     // the four lamps go to the four nearest glowing things; a lamp fades out before it moves
     const near = this.lamps.filter((l) => l.k > 0.02).map((l) => ({ l, d: (l.p.x - me.x) ** 2 + (l.p.z - me.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.l), free = near.filter((l) => !this.pool.some((q) => q.on === l));

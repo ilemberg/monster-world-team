@@ -14,7 +14,7 @@ import { O, TAU, V, clearView, dice, glowMat, noise, turnTo, type Under } from '
 import { helmet, moley } from './lamps';
 
 export interface Door { x: number; y: number; z: number; /** which way it looks */ ry: number; /** from the middle of the house to the door */ r: number; color: number }
-interface Look { name: string; r: number; h: number; wall: [number, number]; floor: 'wood' | 'stone' | 'tiles'; light: number }
+export interface Look { name: string; r: number; h: number; wall: [number, number]; floor: 'wood' | 'stone' | 'tiles'; light: number }
 const LOOKS: Look[] = [
   { name: "GRANNY TRUFFLE'S KITCHEN", r: 4.8, h: 4.4, wall: [0xc88a5a, 0xe8b87a], floor: 'tiles', light: 0xffc070 },
   { name: 'THE SLEEPY BURROW', r: 5, h: 4.6, wall: [0x5a5a9a, 0x7a6ab8], floor: 'wood', light: 0xa8b0ff },
@@ -25,12 +25,21 @@ const LOOKS: Look[] = [
   { name: 'THE BELL TOWER', r: 3.7, h: 8, wall: [0x7a6a60, 0x9a8878], floor: 'stone', light: 0xffd890 },
 ];
 /** what a room can do: made once, when its door opens for the first time */
-interface Burrow { g: THREE.Group; x: number; look: Look; step?: (dt: number, t: number, me: THREE.Vector3) => void; tick?: (me: THREE.Vector3) => void; leave?: () => void; t: number }
+export interface Burrow { g: THREE.Group; x: number; look: Look; step?: (dt: number, t: number, me: THREE.Vector3) => void; tick?: (me: THREE.Vector3) => void; leave?: () => void; t: number }
 
-export function houses(U: Under, doors: Door[], ring: () => void) {
+/** everything a room is built with */
+export interface Tools {
+  k: Kit; lit: Kit; top: Kit; g: THREE.Group; r: number; h: number; R: () => number; b: Burrow; X0: number; spot(x: number, y: number, z: number): THREE.Vector3;
+  solid(x: number, y: number, z: number, hx: number, hy: number, hz: number, ry?: number): unknown; round(x: number, y: number, z: number, r: number, hh: number): unknown; rug(x: number, z: number, r: number, c: number[]): void;
+  use(x: number, y: number, z: number, reach: number, verb: string | (() => string), use: () => void): Usable; mole(x: number, z: number, ry: number, seed: number, size: number, o?: Record<string, unknown>): any; face(m: any, me: THREE.Vector3, dt: number, rest: number): number;
+  table(x: number, z: number, r: number, y?: number, c?: number): void; stool(x: number, z: number, c?: number): void; /** a bent shelf along the wall at angle `a`, `fill` puts something on every part */ shelf(a: number, y: number, w: number, fill: (n: number, x: number, y: number, z: number, ry: number) => void): void; mesh(k: Kit, m?: THREE.Material): THREE.Mesh;
+}
+/** another village's houses: what they are called, what is in them, where they stand */
+export interface Set2 { looks: Look[]; build: ((L: Tools) => void)[]; x0: number; verb?: string }
+export function houses(U: Under, doors: Door[], ring: () => void, own?: Set2) {
   const T = U.T, P = T.player, all = new THREE.Group(); all.position.copy(O); U.scene.add(all);
   const still = clearView(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })), glow = clearView(glowMat(0.9, 0.18)), wallM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
-  const rooms: (Burrow | null)[] = doors.map(() => null), X = (i: number) => 200 + i * 30; let cur = -1, moving = false;
+  const rooms: (Burrow | null)[] = doors.map(() => null), X = (i: number) => (own?.x0 ?? 200) + i * 30; let cur = -1, moving = false;
 
   // ================= the round doors =================
   const doorM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), holeM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 0.85, 0.4) });
@@ -64,11 +73,11 @@ export function houses(U: Under, doors: Door[], ring: () => void) {
     if (moving || cur < 0) return; moving = true; const i = cur, d = doors[i], s = Math.sin(d.ry), c = Math.cos(d.ry), b = rooms[i]!, l = V(P.position.x - O.x - b.x, 0, P.position.z - O.z), near = Math.hypot(l.x, l.z - b.look.r + 1) < 2.4;
     T.through!(near ? [{ x: O.x + b.x, z: O.z + b.look.r - 0.3 }] : [], () => { put(V(O.x + d.x + s * (d.r + 0.4), O.y + d.y + 0.35, O.z + d.z + c * (d.r + 0.4)), d.ry); hinges[i].a = 1; hinges[i].want = 0; }, () => ({ x: O.x + d.x + s * (d.r + 1.7), z: O.z + d.z + c * (d.r + 1.7) }), () => { moving = false; });
   }
-  doors.forEach((d, i) => U.use(V(d.x + Math.sin(d.ry) * (d.r + 0.7), d.y + 1.9, d.z + Math.cos(d.ry) * (d.r + 0.7)), 1.9, () => (moving ? '' : 'Open the door'), () => into(i), 'mole door'));
+  doors.forEach((d, i) => U.use(V(d.x + Math.sin(d.ry) * (d.r + 0.7), d.y + 1.9, d.z + Math.cos(d.ry) * (d.r + 0.7)), 1.9, () => (moving ? '' : 'Open the door'), () => into(i), 'house door'));
 
   // ================= an empty burrow =================
   function build(i: number): Burrow {
-    const look = LOOKS[i], g = new THREE.Group(), R = dice(300 + i), r = look.r, h = look.h; g.position.set(X(i), 0, 0); all.add(g);
+    const look = (own?.looks ?? LOOKS)[i], g = new THREE.Group(), R = dice(300 + i), r = look.r, h = look.h; g.position.set(X(i), 0, 0); all.add(g);
     const k = new Kit(), lit = new Kit(), top = new Kit(), b: Burrow = { g, x: X(i), look, t: 0 };
     // the wall and the round roof: only seen from the inside, so the camera can look in from anywhere
     { const N = 44, prof = [[1, 0], [1.03, 0.1], [1.04, 0.24], [1.02, 0.42], [0.96, 0.6], [0.82, 0.78], [0.58, 0.92], [0.28, 0.99], [0.001, 1.01]], pos: number[] = [], col: number[] = [], ix: number[] = [], lo = new THREE.Color(look.wall[0]), hi = new THREE.Color(look.wall[1]), c = new THREE.Color();
@@ -85,8 +94,8 @@ export function houses(U: Under, doors: Door[], ring: () => void) {
     // the door out, two round windows with lantern light, roots and a lantern under the roof
     const dk = new Kit().add(new THREE.TorusGeometry(0.98, 0.13, 8, 28), 0x5a4030, 0, 1.04, r - 0.12), dl = new Kit().cyl(0.86, 0.86, 0.04, 0xe8a040, 0, 1.04, r - 0.08, { rx: Math.PI / 2 }, 28), way = [U.mesh(g, dk, still), U.mesh(g, dl, glow)]; for (const m of way) m.castShadow = false;
     for (const a of [1.35, -1.35]) { const x = Math.sin(a) * r * 0.985, z = Math.cos(a) * r * 0.985, y = Math.min(2.1, h * 0.46); lit.add(new THREE.CylinderGeometry(0.44, 0.44, 0.06, 20), look.light, x, y, z, { rx: Math.PI / 2, rz: -a }); k.add(new THREE.TorusGeometry(0.48, 0.08, 7, 22), 0x5a4030, x, y, z, { ry: a }).add(new THREE.BoxGeometry(0.9, 0.05, 0.1), 0x5a4030, x * 0.99, y, z * 0.99, { ry: a }).add(new THREE.BoxGeometry(0.05, 0.9, 0.1), 0x5a4030, x * 0.99, y, z * 0.99, { ry: a }); }
-    if (i !== 6) { for (let n = 0; n < 9; n++) { const a = n * 0.7 + 0.3, q = r * (0.45 + R() * 0.35), y = h * (1 - (q / r) ** 3 * 0.35); top.cyl(0.05, 0.015, 0.7 + R() * 0.7, 0x6a4a36, Math.sin(a) * q, y - 0.35, Math.cos(a) * q, { rx: (R() - 0.5) * 0.4, rz: (R() - 0.5) * 0.4 }, 6); } top.cyl(0.02, 0.02, 1, 0x3a2a24, 0, h - 0.4, 0, {}, 5).cone(0.42, 0.3, 0x5a4030, 0, h - 0.95, 0, {}, 14); lit.ball(0.24, look.light, 0, h - 1.16, 0); }
-    U.lamp(X0, Math.min(h - 1.3, 3), 0, look.light, 0.24); U.lamp(X0, 2.4, -r * 0.55, look.light, 0.1);
+    if (own || i !== 6) { for (let n = 0; n < 9; n++) { const a = n * 0.7 + 0.3, q = r * (0.45 + R() * 0.35), y = h * (1 - (q / r) ** 3 * 0.35); top.cyl(0.05, 0.015, 0.7 + R() * 0.7, 0x6a4a36, Math.sin(a) * q, y - 0.35, Math.cos(a) * q, { rx: (R() - 0.5) * 0.4, rz: (R() - 0.5) * 0.4 }, 6); } top.cyl(0.02, 0.02, 1, 0x3a2a24, 0, h - 0.4, 0, {}, 5).cone(0.42, 0.3, 0x5a4030, 0, h - 0.95, 0, {}, 14); lit.ball(0.24, look.light, 0, h - 1.16, 0); }
+    U.lamp(X0, Math.min(h - 1.3, 3), 0, look.light, 0.24); U.lamp(X0, 2.4, -r * 0.55, look.light, own ? 0.045 : 0.1);
     const rug = (x: number, z: number, q: number, c: number[]) => c.forEach((e, n) => k.cyl(q * (1 - n / c.length), q * (1 - n / c.length), 0.02, e, x, 0.012 + n * 0.006, z, {}, 32));
     const L: Tools = {
       k, lit, top, g, r, h, R, b, solid, round, rug, X0, spot: (x, y, z) => V(X0 + x, y, z),
@@ -98,19 +107,13 @@ export function houses(U: Under, doors: Door[], ring: () => void) {
       shelf: (a, y, w, fill) => { const q = r * 0.95; for (let n = 0; n < Math.round(w / 0.42); n++) { const e = a + ((n + 0.5) * 0.42 - w / 2) / q, x = Math.sin(e) * q, z = Math.cos(e) * q; k.add(new THREE.BoxGeometry(0.46, 0.06, 0.42), 0x7a5236, x, y, z, { ry: e }); fill(n, x * 0.985, y + 0.03, z * 0.985, e); } },
       mesh: (kk, m = still) => U.mesh(g, kk, m),
     };
-    BUILD[i](L);
+    (own?.build ?? BUILD)[i](L);
     U.mesh(g, k, still); U.mesh(g, lit, glow).castShadow = false; { const m = top.empty ? null : U.mesh(g, top, still), was = b.step; if (m) m.castShadow = false; b.step = (dt, t, me) => { const c = T.cam.camera.position; if (m) m.visible = c.y - O.y < h - 1.4; for (const q of way) q.visible = c.z - O.z < r - 0.6; was?.(dt, t, me); }; } // the camera looks in from outside: the door is not in its way
     L.use(0, 1.9, r - 0.9, 1.05, 'Go outside', () => out());
     return b;
   }
 
   // ================= what is in them =================
-  interface Tools {
-    k: Kit; lit: Kit; top: Kit; g: THREE.Group; r: number; h: number; R: () => number; b: Burrow; X0: number; spot(x: number, y: number, z: number): THREE.Vector3;
-    solid(x: number, y: number, z: number, hx: number, hy: number, hz: number, ry?: number): unknown; round(x: number, y: number, z: number, r: number, hh: number): unknown; rug(x: number, z: number, r: number, c: number[]): void;
-    use(x: number, y: number, z: number, reach: number, verb: string | (() => string), use: () => void): Usable; mole(x: number, z: number, ry: number, seed: number, size: number, o?: Record<string, unknown>): any; face(m: any, me: THREE.Vector3, dt: number, rest: number): number;
-    table(x: number, z: number, r: number, y?: number, c?: number): void; stool(x: number, z: number, c?: number): void; /** a bent shelf along the wall at angle `a`, `fill` puts something on every part */ shelf(a: number, y: number, w: number, fill: (n: number, x: number, y: number, z: number, ry: number) => void): void; mesh(k: Kit, m?: THREE.Material): THREE.Mesh;
-  }
   const pick = <A,>(l: A[]) => l[(Math.random() * l.length) | 0];
   /** the soup, or a good laugh: the child is different for a few seconds */
   let magic: { act: NonNullable<typeof P.act>; t: number; spin?: number; hop?: number } | null = null;
@@ -261,7 +264,7 @@ export function houses(U: Under, doors: Door[], ring: () => void) {
       b.step = (dt, t) => { swing = Math.max(0, swing - dt * 0.28); wild = Math.max(0, wild - dt); bell.rotation.z = Math.sin(t * 5.2) * swing * 0.6; rope.position.y = 1.3 - Math.max(0, Math.sin(t * 5.2)) * swing * 0.4; const f = Math.min(1, wild / 1.5); bats.forEach((q, n) => { const a = q.a + t * (n % 2 ? 2.1 : -1.7), r = 1 + (n % 3) * 0.6, y = h - 3 - (n % 4) * 0.9 + Math.sin(t * 3 + n) * 0.4; q.q.position.set(q.home.x * (1 - f) + Math.sin(a) * r * f, q.home.y * (1 - f) + y * f, q.home.z * (1 - f) + Math.cos(a) * r * f); q.q.rotation.set(0, f > 0.3 ? a + (n % 2 ? Math.PI / 2 : -Math.PI / 2) : q.a + Math.PI, Math.PI * (1 - f)); q.w.forEach((m, s) => { m.rotation.y = (s ? 1 : -1) * (f > 0.05 ? Math.sin(t * 22 + n) * 0.9 : 1.25); }); }); };
     },
   ];
-  const TOP = doors[6] ? V(doors[6].x, 3.5, doors[6].z) : V(); U.use(V(TOP.x - 0.6, TOP.y + 2, TOP.z - 0.5), 1.1, () => (moving ? '' : 'Climb down inside'), () => into(6), 'tower hatch');
+  const TOP = !own && doors[6] ? V(doors[6].x, 3.5, doors[6].z) : V(); if (!own) U.use(V(TOP.x - 0.6, TOP.y + 2, TOP.z - 0.5), 1.1, () => (moving ? '' : 'Climb down inside'), () => into(6), 'tower hatch');
   return { get inside() { return cur >= 0; }, get busy() { return moving; }, get cur() { return cur; }, rooms, out, into };
 }
 /** a fixed spread of numbers between 0 and 1 */

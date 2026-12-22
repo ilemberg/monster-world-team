@@ -40,7 +40,7 @@ const SUITS: Record<string, Suit> = {
   'suit-gold': { arms: 0xb8203a, shirt: 0xe0a92e, pants: 0xb8203a, shoes: 0xe0a92e, pack: 0xb8203a, print: 'royal', hat: 'crown', back: 'cape-gold' },
 };
 /** hats that cover the top of the head, so tall hair must stay down */
-const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner'], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova'], TOP = ['crown', 'party', 'halo', 'tophat'];
+const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner'], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova'], TOP = ['crown', 'party', 'halo', 'tophat', 'pearls', 'coil', 'octopus', 'shell'];
 
 // ---------- shirts ----------
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
