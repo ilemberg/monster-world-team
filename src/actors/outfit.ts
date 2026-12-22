@@ -2,10 +2,11 @@
 // wings and whole costumes. Some are free from the start, the rest cost coins. `look.ts` puts them on.
 import * as THREE from 'three';
 import { HEROES } from './heroes';
+import { GOODS, goodHat } from './goods';
 
 export type Slot = 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
 /** price 0 = free for everyone from the start */
-export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number; /** only sold in this one place (hero: HERO HQ) */ shop?: string }
+export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number; /** only sold in this one place (hero: HERO HQ, air: the airport shop, see goods.ts) */ shop?: string }
 export const SLOT_NAME: Record<Slot, string> = { suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair colour', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants colour', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
 export const SLOT_ICON: Record<Slot, string> = { suit: '🦖', hat: '🎩', glasses: '🕶️', style: '💇', hair: '🎨', face: '🎭', eyes: '👁️', skin: '✋', shirt: '👕', print: '⭐', legs: '🩳', pants: '👖', shoes: '👟', pack: '🎒', back: '🦋', food: '🍪' };
 /** the slots that are just a colour, and the ones that can be empty */
@@ -72,6 +73,7 @@ export const CATALOG: ShopItem[] = [
   { id: 'back-fairy', slot: 'back', name: 'Fairy wings', price: 40, icon: '🧚' }, { id: 'back-angel', slot: 'back', name: 'Feather wings', price: 45, icon: '🪽' }, { id: 'back-dragon', slot: 'back', name: 'Dragon wings', price: 55, icon: '🐉' },
   { id: 'suit-dino', slot: 'suit', name: 'Dinosaur', price: 50, icon: '🦖' }, { id: 'suit-hero', slot: 'suit', name: 'Superhero', price: 50, icon: '🦸' }, { id: 'suit-royal', slot: 'suit', name: 'Princess', price: 50, icon: '👸' }, { id: 'suit-ninja', slot: 'suit', name: 'Ninja', price: 55, icon: '🥷' }, { id: 'suit-shark', slot: 'suit', name: 'Shark', price: 60, icon: '🦈' },
   { id: 'suit-robot', slot: 'suit', name: 'Robot', price: 70, icon: '🤖' }, { id: 'suit-astro', slot: 'suit', name: 'Astronaut', price: 80, icon: '🧑‍🚀' }, { id: 'suit-pirate', slot: 'suit', name: 'Pirate', price: 55, icon: '🏴‍☠️' }, { id: 'suit-bee', slot: 'suit', name: 'Bumblebee', price: 55, icon: '🐝' }, { id: 'suit-gold', slot: 'suit', name: 'King of gold', price: 150, icon: '🤴' },
+  ...GOODS,
   // HERO HQ
   ...HEROES.map((h): ShopItem => ({ id: `hero-${h.id}`, slot: 'suit', name: h.name, price: h.price, icon: h.icon, shop: 'hero' })),
   ...([['paper', 'Toilet paper cape', 12, '🧻'], ['goo', 'Slime cape', 25, '🟢'], ['zip', 'Lightning cape', 30, '⚡'], ['fire', 'Flame cape', 30, '🔥'], ['ice', 'Snow cape', 30, '❄️'], ['bat', 'Bat cape', 35, '🦇']] as const).map(([id, name, price, icon]): ShopItem => ({ id: `cape-${id}`, slot: 'back', name, price, icon, shop: 'hero' })),
@@ -223,7 +225,7 @@ export function accessory(id: string): THREE.Object3D | null {
       add(new THREE.BoxGeometry(0.12, 0.025, 0.025), fm, 0, 0.06, 0.45);
       break;
     }
-    default: return null;
+    default: return goodHat(id);
   }
   return g;
 }

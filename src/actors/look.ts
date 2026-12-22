@@ -2,6 +2,7 @@
 // styles, face paint, shirt pictures, skirts, capes, wings, tails and whole costumes are made here.
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
+import { GOOD_COVERS, GOOD_TOPS, goodBack } from './goods';
 import { accessory, CATALOG, item, type Slot } from './outfit';
 import { BOTS, PAINT, botGeos, wearBot, type BotId } from './botSuit';
 // @ts-ignore preview code is plain JS
@@ -40,7 +41,7 @@ const SUITS: Record<string, Suit> = {
   'suit-gold': { arms: 0xb8203a, shirt: 0xe0a92e, pants: 0xb8203a, shoes: 0xe0a92e, pack: 0xb8203a, print: 'royal', hat: 'crown', back: 'cape-gold' },
 };
 /** hats that cover the top of the head, so tall hair must stay down */
-const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner'], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova'], TOP = ['crown', 'party', 'halo', 'tophat'];
+const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner', ...GOOD_COVERS], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova'], TOP = ['crown', 'party', 'halo', 'tophat', ...GOOD_TOPS];
 
 // ---------- shirts ----------
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -199,7 +200,7 @@ function backPiece(id: string): { g: THREE.Object3D; hips?: boolean } | null {
       else { for (let i = 0; i < 6; i++) { const u = i / 5; k.ball(0.18 * (1 - u * 0.7), 0x6f8fae, 0, -0.1 - u * 0.1, -0.05 - u * 0.5, { sz: 1.3 }); } for (const s of [-1, 1]) k.cone(0.13, 0.46, 0x5a7a9a, 0, -0.2 + s * 0.2, -0.68, { rx: s > 0 ? -0.6 : PI + 0.6, sx: 0.3 }, 12); }
       const m = k.mesh(p, { roughness: 0.85 }); moving(p, m, (t) => { p.rotation.y = Math.sin(t * 3.2) * 0.3; }); return { g, hips: true };
     }
-    default: return null;
+    default: return goodBack(id);
   }
   return { g };
 }

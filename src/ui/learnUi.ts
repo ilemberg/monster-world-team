@@ -603,9 +603,9 @@ export class LearnUi {
   // ---------- the dressing room: closet and shops ----------
   /** Change the look: the child stands on a stage on the left (dressing.ts), everything it can wear is on
    *  the right. The first press tries something on; what is not yours yet asks for its coins on the second. */
-  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop', /** only the things of this one shop */ only?: string): Promise<void> {
-    const sh = this.shop, p = L.p, w = p.wear as Wear; sh.classList.add('on', 'look');
-    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (mode === 'shop' && !only) tabs.push('food'); if (only) tabs.splice(0, tabs.length, ...tabs.filter((t) => CATALOG.some((i) => i.slot === t && i.shop === only)));
+  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop', /** only the things of this one shop, or with a + in front: those too */ only?: string): Promise<void> {
+    const plus = only?.startsWith('+') ? only.slice(1) : null, sh = this.shop, p = L.p, w = p.wear as Wear; if (plus) only = undefined; sh.classList.add('on', 'look');
+    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (only) tabs.splice(0, tabs.length, ...tabs.filter((t) => CATALOG.some((i) => i.slot === t && i.shop === only))); if (mode === 'shop' && only !== 'hero') tabs.push('food');
     let tab: Slot = only ? tabs[0] : mode === 'shop' ? 'suit' : 'style', trying: ShopItem | null = null, msg = '';
     const has = (id: string) => isFree(id) || p.owned.includes(id), css = (c: number) => '#' + c.toString(16).padStart(6, '0'), need = (it: ShopItem) => `You need ${it.price - p.coins} more coins. Win games with monsters, or work a shift at a shop!`;
     /** what the child looks like with this on: a costume hides clothes, so those take it off; hats come off to show the hair */
@@ -615,7 +615,7 @@ export class LearnUi {
     return new Promise((res) => {
       const close = () => { sh.classList.remove('on', 'look'); sh.onpointerdown = sh.onpointermove = sh.onpointerup = null; this.onKey = null; room.close(); onChange(); res(); };
       const $ = <T extends HTMLElement>(q: string) => sh.querySelector<T>(q)!;
-      const list = () => CATALOG.filter((i) => i.slot === tab && (only ? i.shop === only : !i.shop || has(i.id))).sort((a, b) => a.price - b.price);
+      const list = () => CATALOG.filter((i) => i.slot === tab && (only && tab !== 'food' ? i.shop === only : !i.shop || i.shop === plus || has(i.id))).sort((a, b) => a.price - b.price);
       /** colours, prices and marks of the buttons, without building them again */
       const paint = () => {
         $('.coins').textContent = `🪙 ${p.coins}`; $('.msg').textContent = msg;
