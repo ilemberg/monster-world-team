@@ -2,6 +2,7 @@
 // monsters, a wooden dock with a boat to drive, fish monsters that leap out of the
 // waves, and under the water a reef with coral, seaweed, fish schools, jellyfish,
 // a big friendly whale and a treasure chest.
+import { SUB_PIER, holeAt } from './deep/hole';
 import * as THREE from 'three';
 import { thin } from '../engine/thin';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -51,6 +52,7 @@ function floorShape(x: number, z: number) {
   // a reef: a ridge of rock and coral rising near the dock
   const reef = Math.exp(-(((x - 70) / 140) ** 2) - (((z - 660) / 60) ** 2));
   y += reef * 6;
+  y += holeAt(x, z); // the way down to the bubble city
   // the river's channel into the sea
   if (z < 480) { const rd = riverD(x, z); if (rd < 16) y = Math.min(y, -2.85 + 1.4 * ss(8, 16, rd)); }
   // the coast bends inland at both ends so the sea floor meets the land
@@ -133,7 +135,7 @@ function makeJetSki(color: number, trim: number) {
 }
 /** Where the jet skis wait: along the dock, off the beach, and by the secret island. */
 const SKIS: [number, number, number, number, number][] = [[34.5, 500, -1.57, 0xff5ca8, 0xffe14d], [34.5, 512, -1.57, 0x22c9a0, 0xff8a3c], [34.5, 524, -1.57, 0x7a5cff, 0x5ce1e6], [-60, 448, 0, 0xff8a3c, 0x5ce1e6], [627, 846, 0, 0x3d8bff, 0xffe14d]];
-export interface Boat { g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; /** turbo: how fast, and its fire */ turbo: number; flames: THREE.Object3D[]; len: number; max: number; turn: number; draft: number; half: number }
+export interface Boat { /** drives itself (a submarine): one step, gives the seat */ pilot?: (dt: number, a: { moveX: number; moveY: number; turbo: boolean; hold?: boolean; fire?: boolean; boost?: boolean }, hit: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) => THREE.Vector3; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; /** turbo: how fast, and its fire */ turbo: number; flames: THREE.Object3D[]; len: number; max: number; turn: number; draft: number; half: number }
 
 export class Ocean {
   readonly group = new THREE.Group();
@@ -172,11 +174,11 @@ export class Ocean {
     // ---------- sand and sea floor ----------
     {
       const n = (NX + 1) * (NZ + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-      const dry = new THREE.Color(0xf6e3ae), wet = new THREE.Color(0xd8bd85), under = new THREE.Color(0xf0d592), deep = new THREE.Color(0xd9c07c), grass = new THREE.Color(0x86c96c), c = new THREE.Color();
+      const dry = new THREE.Color(0xf6e3ae), wet = new THREE.Color(0xd8bd85), under = new THREE.Color(0xf0d592), deep = new THREE.Color(0xd9c07c), hole = new THREE.Color(0x1b5c8c), grass = new THREE.Color(0x86c96c), c = new THREE.Color();
       for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
         const k = j * (NX + 1) + i, x = SEA.x0 + i * CELL, z = SEA.z0 + j * CELL, y = g[k];
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 4; uv[k * 2 + 1] = z / 4;
-        c.copy(dry).lerp(grass, ss(16, 0, z - SEA.z0)).lerp(wet, ss(-0.9, -1.3, y)).lerp(under, ss(-1.3, -2.5, y)).lerp(deep, ss(-6, -18, y));
+        c.copy(dry).lerp(grass, ss(16, 0, z - SEA.z0)).lerp(wet, ss(-0.9, -1.3, y)).lerp(under, ss(-1.3, -2.5, y)).lerp(deep, ss(-6, -18, y)).lerp(hole, holeAt(x, z) < -0.5 ? ss(-13, -30, y) : 0);
         col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
       }
       const idx = new Uint32Array(NX * NZ * 6); let q = 0;
@@ -229,7 +231,7 @@ export class Ocean {
       const x = rr(-100, 700), z = rr(SEA.z0 + 4, SEA.z0 + 30);
       if (Math.abs(x - 40) < 8 || riverD(x, z) < 22) continue;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, sandY(x, z) - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3().setScalar(rr(0.9, 1.3)));
-      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9) continue; // the piers
+      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9 || Math.abs(x - SUB_PIER.x + 2) < 9) continue; // the piers
       palms.push(m); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.4).setTranslation(x, sandY(x, z) + 2, z)).handle);
     }
     const frondM = std(0x3fae4a, { side: THREE.DoubleSide, roughness: 0.7 });
@@ -241,7 +243,7 @@ export class Ocean {
     const cols = [0xff5ca8, 0xffc928, 0x5ce1e6, 0x9be15d, 0xff7a59, 0xb388ff];
     for (let k = 0; k < 14; k++) {
       const x0 = -60 + k * 34 + rr(-6, 6), x = Math.abs(x0 - PIER.x) < 7 ? x0 - 12 : x0, z = SEA.z0 + rr(10, 26), y = sandY(x, z), c = pick(cols);
-      if (Math.abs(x - 40) < 8 || riverD(x, z) < 22) continue;
+      if (Math.abs(x - 40) < 8 || riverD(x, z) < 22 || Math.abs(x - SUB_PIER.x + 2) < 9) continue;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), std(0xffffff)); pole.position.set(x, y + 1.3, z); this.group.add(pole);
       const top = new THREE.Mesh(new THREE.ConeGeometry(1.8, 0.7, 12, 1, true), std(c, { side: THREE.DoubleSide, roughness: 0.6 })); top.position.set(x, y + 2.6, z); top.castShadow = true; this.group.add(top);
       const towel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 2.0), std(pick(cols), { roughness: 0.9 })); towel.position.set(x + 1.2, y + 0.04, z + 0.5); towel.rotation.y = rr(-0.3, 0.3); this.group.add(towel);
@@ -411,14 +413,14 @@ export class Ocean {
   private scrapes(b: Boat) {
     const d = this.deck, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
     for (let i = -4; i <= 4; i++) for (const o of [-1, 1]) {
-      const l = (i / 4) * b.len, w = o * (b.half + 0.8) * (i > 2 ? 0.5 : 1), x = b.pos.x + s * l + c * w, z = b.pos.z + c * l - s * w;
+      const l = (i / 4) * b.len, w = o * (b.half + 0.5) * (i > 2 ? 0.5 : 1), x = b.pos.x + s * l + c * w, z = b.pos.z + c * l - s * w;
       if (Math.abs(x - PIER.x) < PIER.half && z < PIER.z1 || x > d.x0 && x < d.x1 && z < d.tz0 || x > d.tx0 && x < d.tx1 && z > d.tz0 && z < d.tz1) return true;
     }
     return false;
   }
   /** Drive the boat one step: up goes, left/right steers; it stops at the shore and at posts. */
   driveBoat(dt: number, a: { moveX: number; moveY: number; turbo: boolean }, blocked: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) {
-    const b = this.boat;
+    const b = this.boat; if (b.pilot) return b.pilot(dt, a, blocked);
     const yaw0 = b.yaw, big = this.bigs.find((q) => q === b), ski = b.len < 2, on = a.turbo, max = on ? b.turbo : b.max; for (const f of b.flames) { f.visible = on; f.scale.set(1, 1, 0.75 + Math.random() * 0.5); }
     if (a.moveY > 0.2 || on) { const top = max * (on ? 1 : a.moveY); b.speed = b.speed > top ? Math.max(top, b.speed - 9 * dt) : Math.min(top, b.speed + (on ? 17 : ski ? 11 : 6) * dt); } else if (a.moveY < -0.2) b.speed = Math.max(-3, b.speed - 8 * dt); else b.speed *= Math.exp(-0.8 * dt);
     b.yaw -= a.moveX * b.turn * dt * Math.min(1, 0.25 + Math.abs(b.speed) / 5) * Math.sign(b.speed || 1);
@@ -449,6 +451,7 @@ export class Ocean {
     const inT = (x: number, z: number) => new THREE.Vector3(Math.max(d.tx0 + 0.6, Math.min(d.tx1 - 0.6, x)), d.y, Math.max(d.tz0 + 0.6, Math.min(d.tz1 - 0.6, z)));
     const a = inWalk(p.x, p.z), b = inT(p.x, p.z);
     const da = Math.hypot(a.x - p.x, a.z - p.z), db = Math.hypot(b.x - p.x, b.z - p.z);
+    const c = new THREE.Vector3(Math.max(SUB_PIER.x - 1.4, Math.min(SUB_PIER.x + 1.4, p.x)), SUB_PIER.y, Math.max(SUB_PIER.z0, Math.min(SUB_PIER.z1 - 0.6, p.z))), dc = Math.hypot(c.x - p.x, c.z - p.z); if (dc < Math.min(da, db)) return { p: c, d: dc }; // the submarines' pier
     return da < db ? { p: a, d: da } : { p: b, d: db };
   }
 }

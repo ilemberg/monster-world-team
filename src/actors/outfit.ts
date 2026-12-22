@@ -56,6 +56,8 @@ export const CATALOG: ShopItem[] = [
   { id: 'headphones', slot: 'hat', name: 'Headphones', price: 30, icon: '🎧' }, { id: 'horns', slot: 'hat', name: 'Monster horns', price: 40, icon: '😈' },
   { id: 'miner', slot: 'hat', name: 'Miner helmet', price: 50, icon: '⛑️' },
   { id: 'halo', slot: 'hat', name: 'Glowing halo', price: 45, icon: '😇' }, { id: 'astro', slot: 'hat', name: 'Space helmet', price: 80, icon: '🧑‍🚀' },
+  // from the deep sea
+  { id: 'pearls', slot: 'hat', name: 'Pearl crown', price: 60, icon: '🦪' }, { id: 'coil', slot: 'hat', name: 'Snake on your head', price: 45, icon: '🐍' }, { id: 'octopus', slot: 'hat', name: 'Octopus on your head', price: 45, icon: '🐙' }, { id: 'shell', slot: 'hat', name: 'Shell hat', price: 30, icon: '🐚' },
   { id: 'round', slot: 'glasses', name: 'Round glasses', price: 15, icon: '👓' }, { id: 'hearts', slot: 'glasses', name: 'Heart glasses', price: 25, icon: '💖' },
   { id: 'goggles', slot: 'glasses', name: 'Swim goggles', price: 18, icon: '🥽' },
   // a second big wardrobe: hair styles, face paint, shirt pictures, skirts, capes, wings, costumes
@@ -203,6 +205,34 @@ export function accessory(id: string): THREE.Object3D | null {
     }
     case 'horns': {
       for (const sd of [-1, 1]) { const h = add(new THREE.ConeGeometry(0.08, 0.36, 12), M(0xff4d4d, { roughness: 0.4 }), 0.26 * sd, 0.5, 0); h.rotation.z = -0.4 * sd; }
+      break;
+    }
+    case 'pearls': {
+      const pm = M(0xfff4fa, { roughness: 0.12, metalness: 0.25 }), gm = M(0x58e0c8, { roughness: 0.25, metalness: 0.6 });
+      add(new THREE.TorusGeometry(0.36, 0.035, 8, 30), gm, 0, 0.36, 0).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, up = i % 2 ? 0.07 : 0, r = i === 0 ? 0.1 : 0.062; add(new THREE.SphereGeometry(r, 14, 10), i === 0 ? M(0xff9ae0, { roughness: 0.1, metalness: 0.3 }) : pm, Math.sin(a) * 0.36, 0.43 + up + (i === 0 ? 0.08 : 0), Math.cos(a) * 0.36); }
+      break;
+    }
+    case 'coil': {
+      const sm = M(0x3ed0a0, { roughness: 0.35 }), ym = M(0xffe25a, { roughness: 0.4 });
+      for (let i = 0; i < 46; i++) { const u = i / 45, a = u * Math.PI * 5.2, r = 0.4 - u * 0.27; add(new THREE.SphereGeometry(0.045 + Math.min(1, u * 4) * 0.05, 9, 7), i % 5 === 0 ? ym : sm, Math.sin(a) * r, 0.36 + u * 0.24, Math.cos(a) * r); }
+      const hd = add(new THREE.SphereGeometry(0.15, 16, 12), sm, 0, 0.8, 0.1); hd.scale.set(1, 0.85, 1.2); add(new THREE.CylinderGeometry(0.08, 0.09, 0.2, 12), sm, 0, 0.68, 0.03);
+      for (const sd of [-1, 1]) { add(new THREE.SphereGeometry(0.055, 10, 8), M(0xffffff, { roughness: 0.2 }), 0.075 * sd, 0.87, 0.2); add(new THREE.SphereGeometry(0.03, 8, 6), M(0x14101c, { roughness: 0.2 }), 0.078 * sd, 0.875, 0.245); }
+      add(new THREE.BoxGeometry(0.03, 0.012, 0.14), M(0xff4d6d), 0, 0.77, 0.33);
+      break;
+    }
+    case 'octopus': {
+      const om = M(0xff6ab0, { roughness: 0.35 }), lm = M(0xff9acb, { roughness: 0.4 });
+      add(new THREE.SphereGeometry(0.27, 20, 14), om, 0, 0.6, 0).scale.y = 1.1;
+      for (const sd of [-1, 1]) { add(new THREE.SphereGeometry(0.075, 12, 9), M(0xffffff, { roughness: 0.2 }), 0.1 * sd, 0.66, 0.22); add(new THREE.SphereGeometry(0.04, 8, 6), M(0x14101c, { roughness: 0.2 }), 0.105 * sd, 0.665, 0.28); }
+      const sm = add(new THREE.TorusGeometry(0.05, 0.012, 6, 12, Math.PI), M(0x8a2a5a), 0, 0.575, 0.265); sm.rotation.z = Math.PI;
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.39; for (let j = 0; j < 6; j++) add(new THREE.SphereGeometry(0.072 - j * 0.007, 8, 6), j % 2 ? lm : om, Math.sin(a) * (0.2 + j * 0.062), 0.44 - j * j * 0.011 + (j === 5 ? 0.04 : 0), Math.cos(a) * (0.2 + j * 0.06)); }
+      break;
+    }
+    case 'shell': {
+      const a0 = M(0xffb0c8, { roughness: 0.3 }), a1 = M(0xfff0e0, { roughness: 0.3 });
+      for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.33, r = add(new THREE.ConeGeometry(0.085, 0.62, 10), i % 2 ? a1 : a0, Math.sin(a) * 0.27, 0.42 + Math.cos(a) * 0.27, 0); r.rotation.z = Math.PI - a; r.scale.z = 0.75; add(new THREE.SphereGeometry(0.083, 10, 8), i % 2 ? a1 : a0, Math.sin(a) * 0.57, 0.42 + Math.cos(a) * 0.57, 0).scale.z = 0.75; }
+      add(new THREE.SphereGeometry(0.09, 14, 10), M(0xffffff, { roughness: 0.1, metalness: 0.3 }), 0, 0.42, 0.07);
       break;
     }
     case 'halo': {
