@@ -68,6 +68,7 @@ import { Island } from './world/island';
 import { ISLE, LANDING, shoreFrom, isle } from './world/islandShape';
 import { SkiHill } from './world/skiHill';
 import { SLEIGH_TOWN } from './world/sleigh';
+import { Snowballs } from './world/snowball';
 import { Villages } from './world/villages';
 import { CityFun, SKATE, SPLASH } from './world/cityFun';
 import { AIRPORT } from './world/airport';
@@ -966,8 +967,8 @@ async function main() {
     out.push({ text: 'Let\'s shoot some hoops in the park!', how: 'Press E to pick up the ball. Press E again when the dot is in the green.', at: () => new THREE.Vector3(25, 0, 110) });
     const b = near(buildings, (x: any) => new THREE.Vector3(x.door[0], 0, x.door[1]));
     if (b) out.push({ text: `Let's peek inside ${b.name}!`, how: 'Go to the door and press E to go in.', at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
-    if (weather.snow > 0.4) out.push({ text: 'Snow everywhere! It\'s so slippery! Wheee!', how: 'Run and then turn fast. You slide like on ice!', at: null });
-    if (weather.wet > 0.4 && weather.snow < 0.3) { const q = weather.nearestPuddle(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one!', how: 'Run at it and press Space to jump. SPLASH!', at: () => q }); }
+    if (weather.snow > 0.4 || player.onSnow) out.push({ text: 'Snow! Let\'s have a snowball fight!', how: 'Stand still and press E to make a snowball. Press E again to throw it at a monster!', at: null });
+    if (weather.snow < 0.3) { const q = weather.pools.nearest(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one!', how: 'Run at it and press Space to jump. SPLASH!', at: () => q }); }
     out.push({ text: 'Want to look like a dinosaur? Or a superhero? Let\'s dress up!', how: 'Press C, or up on the d-pad, and pick hair, faces, clothes and costumes.', at: null });
     if (pet) out.push({ text: `${pet.name} wants some love!`, how: 'Press P to feed, wash and play with your pet.', at: null });
     out.push({ text: 'Let\'s splash in the fountain!', how: 'Walk right into the water and jump.', at: () => new THREE.Vector3(0, 0, 4.2) });
@@ -1108,7 +1109,7 @@ async function main() {
         if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o) - 1.2; if (d2 < onUsable.reach - 1.2 && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
       }
     }
-    for (const e of [extras.best(p), stalls.best(p), trouble.best(p), friends.best(p), ninjas.best(p), critters.best(p), desert.best(p), rides.best(p), fun.best(p), villages.best(p), ski.best(p), island.best(p), base.best(p), helis.best(p), travel.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
+    for (const e of [extras.best(p), stalls.best(p), trouble.best(p), friends.best(p), ninjas.best(p), critters.best(p), desert.best(p), rides.best(p), fun.best(p), villages.best(p), ski.best(p), snowballs.best(p), island.best(p), base.best(p), helis.best(p), travel.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
     { const w = wild.best(p); if (w && w.d < bd) { best = w.u; bd = w.d; } }
     for (const q of [mission, mission2]) { const m = q?.best(p); if (m && m.d < bd) { best = m.u; bd = m.d; } }
     if (p.z > SEA.z0 - 40) {
@@ -1125,6 +1126,15 @@ async function main() {
     return best;
   }
 
+  /** Both feet in a puddle: a crown of drops, and everybody near gets wet. */
+  let wetSay = 0;
+  function splosh(s: NonNullable<ReturnType<typeof weather.pools.under>>) {
+    const p = player.position, y = s.p.y + 0.05; fx.splash(p, y, 1.7, s.mud, s.mud ? 0 : s.r * 1.5); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; fx.splash(new THREE.Vector3(p.x + Math.sin(a) * 0.55, y, p.z + Math.cos(a) * 0.55), y, 0.5, s.mud, 0); }
+    weather.pools.jumped(s, player.facing); cam.kick(0.06, 0.25); crowd.startle(p, 4.5);
+    const w = crowd.all.filter((q) => q.pos.distanceToSquared(p) < 20)[0]; if (w && performance.now() > wetSay) { wetSay = performance.now() + 7000; speak(s.mud ? 'Mud! Glorious mud!' : ['Hey! I am all wet! Again!', 'Splash! Hee hee!', 'My turn, my turn!'][(Math.random() * 3) | 0], monsterVoice(w.m.seed, w.m.size)); }
+  }
+  weather.pools.onRow = () => { learner?.addCoins(2); coinsShown(); sparkles.burst(player.position.add(new THREE.Vector3(0, 1.4, 0)), 60, [0x7fd8ff, 0xbfe9ff, 0xffffff, 0xffe14d], 5, 0.13, -3); learnUi.toast('💦 5 puddles! +2 coins', 3); };
+
   // footstep dust, landing puffs and splashes
   let stepT = 0;
   function feel(dt: number, wasWading: number) {
@@ -1132,14 +1142,15 @@ async function main() {
     if (player.wade > 0.05 && wasWading === 0 && player.waterY != null) fx.splash(p, player.waterY, Math.min(1, Math.abs(player.vel.y) / 8 + 0.3));
     if (player.landed && player.wade === 0) fx.dust(p, Math.min(1, player.landed / 10));
     if (player.landed && player.wade > 0 && player.waterY != null) fx.splash(p, player.waterY, Math.min(1, player.landed / 8));
-    const pud = room || drive ? null : weather.puddleAt(p.x, p.z);
-    if (pud && player.landed) { fx.splash(p, pud.y + 0.05, 1); crowd.startle(p, 4); cam.kick(0.06, 0.25); } // SPLOSH
+    const car = drive && !drive.flying && Math.abs(drive.speed) > 4 ? drive.position : null, inPud = room || drive && !car ? null : weather.pools.under(car?.x ?? p.x, car?.z ?? p.z, car?.y ?? p.y), pud = inPud?.p ?? null, mud = !!inPud?.mud;
+    if (inPud && player.landed && !drive) splosh(inPud);
+    if (inPud && car && stepT <= 0) { for (const s of [-1, 1]) fx.splash(car.clone().add(new THREE.Vector3(Math.cos(drive!.heading) * s, 0, -Math.sin(drive!.heading) * s)), inPud.p.y + 0.05, 1.1, mud, 0); inPud.wob = 0.7; stepT = 0.12; }
     stepT -= dt;
     if (player.swimming && stepT <= 0) {
       if (!player.diving && hs > 0.8) { fx.splash(p.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.4, 0, Math.cos(player.facing) * 0.4)), player.waterY ?? OCEAN_Y, 0.18 + hs / 30); stepT = 0.3; }
       else if (player.diving) { sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.7, 0.4, Math.cos(player.facing) * 0.7)), 3, [0xe8fbff, 0xbfefff], 0.6, 0.06, -1.5); stepT = 0.4; }
     }
-    if (pud && player.grounded && hs > 1 && stepT <= 0) { fx.splash(p, pud.y + 0.05, 0.25 + hs / 20); stepT = 0.25; }
+    if (pud && !drive && player.grounded && hs > 1 && stepT <= 0) { fx.splash(p, pud.y + 0.05, 0.25 + hs / 20, mud, mud ? 0 : 0.7); stepT = 0.25; }
     else if (player.grounded && hs > 1 && stepT <= 0) {
       if (player.wade > 0.05 && player.waterY != null) { fx.splash(p, player.waterY, 0.15 + hs / 30); stepT = 0.28; }
       else if (hs > 2 && weather.snow > 0.3 && player.slip > 0) { fx.dust(p, 0.3, 0xffffff); stepT = 0.18; }
@@ -1221,11 +1232,14 @@ async function main() {
   // rain and snow lie on the whole world, not on monsters, cars and animals
   // the fountain, the market stall and so on: many little parts that never move become a few meshes
   for (const o of [city.S.fountain, city.S.shop, city.S.stage]) fuse(o, city.S.goods);
-  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, critters.group, desert.group, rides.group, fun.group, villages.group, island.group, mission2.root, base.group, helis.group]));
+  const handsFree = () => canLook() && !boat && !mounted && !ride && !onTrain && !player.seat && !player.holding && !binoc.on && !ski.riding && !fun.busy;
+  const snowballs = new Snowballs(scene, RAPIER, world, { player, cam, fx, ui: learnUi, crowd: crowd.all, ski, coins: (n) => { learner?.addCoins(n); coinsShown(); }, snowy: () => weather.snow > 0.35, free: handsFree });
+  snowballs.build(ski.group);
+  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, critters.group, desert.group, rides.group, fun.group, villages.group, island.group, mission2.root, base.group, helis.group]));
   Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   for (const w of crowd.all) { culler.actor(w.m.g, 95); if (w.dog) culler.actor(w.dog.m.g, 70); }
   for (const g of rides.actors) culler.actor(g, 130);
-  for (const g of ski.actors) culler.actor(g, 130); for (const g of ski.sleigh.actors) culler.actor(g, 240);
+  for (const g of ski.actors) culler.actor(g, 130); for (const g of ski.sleigh.actors) culler.actor(g, 240); for (const g of snowballs.actors) culler.actor(g, 100);
   culler.zone(ski.group, ski.box, 260);
   for (const v of villages.list) for (const f of v.folk) culler.actor(f.m.g, 110);
   for (const c of cars.cars) culler.actor(c.g, 130);
@@ -1386,7 +1400,7 @@ async function main() {
     helis.update(dt, camera.position); travel.update(dt, camera.position, focus);
     rides.update(dt, !player.sky && !room && !busy && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !home.ride && !player.seat && !desert.playing, focus);
     fun.update(dt, player.position, !room && !drive && !flight && !boat && !onTrain && !jetRide && !home.ride, jumped);
-    ski.update(dt, focus);
+    ski.update(dt, focus); snowballs.update(dt, !room);
     villages.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !home.ride, jumped); jumped = false;
     island.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !home.ride && !player.seat);
     onlyByBoat();
@@ -1512,7 +1526,7 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
-    helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    snowballs, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },

@@ -18,7 +18,7 @@ type Mode = 'ski' | 'queue' | 'chair' | 'top' | 'fall' | 'wait' | 'cheer';
 export interface Skier {
   mode: Mode; u: number; v: number; lane: number; amp: number; ph: number; p: THREE.Vector3; yaw: number; roll: number; pitch: number; t: number; hi: number; dy: number; vy: number; flip: number; trick: number; chair: number; seat: number; board: boolean;
   /** the racers are real, moving monsters; everyone else is one of a batch */
-  m?: any; g?: THREE.Object3D; name?: string; flock?: Flock; i: number; size: number; home: number; fin: number;
+  m?: any; g?: THREE.Object3D; name?: string; flock?: Flock; i: number; size: number; home: number; fin: number; /** snow on its face, seconds left */ snow?: number;
 }
 export interface Lift { hook(k: number, out?: THREE.Vector3): THREE.Vector3; /** how far round each chair is, 0..2 */ at(i: number): number; n: number; yaw: number; from: THREE.Vector3; to: THREE.Vector3; /** a chair the child is on (or is waiting for) */ taken(i: number): boolean }
 
@@ -70,6 +70,7 @@ export class SkiCrowd {
     if (!board) for (const e of m.elbows) { const p = poleModel(); p.scale.setScalar(1.25); e.add(p); }
   }
   private belt(u: number) { return across(0.962 - u * 0.2, -10.6).p.clone(); }
+  get all() { return [...this.list, ...this.racers]; }
   get actors() { return this.racers.map((r) => r.g!); }
 
   // ---------- the chairs ----------
@@ -98,7 +99,7 @@ export class SkiCrowd {
   trip(s: Skier) { if (s.mode !== 'ski' || s.t < 0) return; s.mode = 'fall'; s.t = 0; if (s.hi < 20) { s.hi = 25; say(['Whoooops!', 'Oof! Snow!', 'I meant to do that!', 'Again! Again!'][(Math.random() * 4) | 0], monsterVoice(s.ph, 0.8)); } }
 
   private one(s: Skier, dt: number, kid: THREE.Vector3, race: { on: boolean; u: number }, bump: (s: Skier) => boolean) {
-    s.t += dt; s.hi -= dt; const t = this.t, near = s.p.distanceToSquared(kid) < 45 * 45; let hop = 0, squash = 0, pose: any = null; s.pitch = 0;
+    s.t += dt; s.hi -= dt; if (s.snow) s.snow = Math.max(0, s.snow - dt); const t = this.t, near = s.p.distanceToSquared(kid) < 45 * 45; let hop = 0, squash = 0, pose: any = null; s.pitch = 0;
     if (s.mode === 'ski' || s.mode === 'fall') {
       const racing = !!s.m, fall = s.mode === 'fall', u0 = s.u;
       if (racing) { const lead = race.on ? (race.u - s.u) * RUN : 0, want = 21 + s.trick * 1.2 + Math.max(-9, Math.min(10.5, lead * 0.4)); s.v += Math.max(-12 * dt, Math.min(14 * dt, want - s.v)); }
@@ -139,7 +140,7 @@ export class SkiCrowd {
   private put(s: Skier, hop: number, squash: number, size: number, pose: any, kid: THREE.Vector3) {
     if (s.flock) { s.flock.set(s.i, s.p.x, s.p.y + 0.06 + hop, s.p.z, s.pitch, s.yaw, s.roll, size, squash); return; }
     s.g!.position.set(s.p.x, s.p.y + 0.06 + hop, s.p.z); s.g!.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
-    if (s.p.distanceToSquared(kid) < 110 * 110) { if (pose?.lookAt) { const y = s.yaw, dx = kid.x - s.p.x, dz = kid.z - s.p.z; pose = { ...pose, lookAt: undefined, look: [Math.max(-0.7, Math.min(0.7, Math.atan2(Math.sin(Math.atan2(dx, dz) - y), Math.cos(Math.atan2(dx, dz) - y)))), 0] }; } poseMonster(s.m, this.t + s.ph, pose ?? {}); }
+    if (s.p.distanceToSquared(kid) < 110 * 110) { if (pose?.lookAt) { const y = s.yaw, dx = kid.x - s.p.x, dz = kid.z - s.p.z; pose = { ...pose, lookAt: undefined, look: [Math.max(-0.7, Math.min(0.7, Math.atan2(Math.sin(Math.atan2(dx, dz) - y), Math.cos(Math.atan2(dx, dz) - y)))), 0] }; } if (s.snow && s.snow > 0) pose = { ...pose, cream: Math.min(1, s.snow / 1.8), emo: 'laugh' }; poseMonster(s.m, this.t + s.ph, pose ?? {}); }
   }
   /** Slow wide turns behind the teacher, then up on the carpet, one after the other. */
   private school(dt: number) {

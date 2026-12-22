@@ -5,6 +5,7 @@
 // turns: rain, snow, thunderstorm. Rain soaks the ground and snow piles up on it, both make it
 // slippery, and the sun dries and melts them away (groundFx.ts draws it). In the mountains it
 // always snows, in the desert never.
+import { PuddleField } from './puddles';
 import * as THREE from 'three';
 import type { Walker } from '../actors/crowd';
 import { Kit } from './kit';
@@ -18,10 +19,8 @@ export class Weather {
   rain = 0;
   private want = 0;
   private timer = 150 + Math.random() * 90;   // until the next shower starts (or stops)
-  private puddles: { p: THREE.Vector3; r: number; m: THREE.Mesh }[] = [];
-  private puddleM: THREE.MeshStandardMaterial;
+  readonly pools: PuddleField;
   private rings!: THREE.InstancedMesh;
-  private built = false;
   private ringS: { p: THREE.Vector3; t: number; r: number }[] = [];
   private umbrellas = new Map<Walker, THREE.Group>();
   private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)); private v = new THREE.Vector3(); private s = new THREE.Vector3();
@@ -42,36 +41,8 @@ export class Weather {
   onRainbow: (() => void) | null = null;
 
   constructor(private scene: THREE.Scene, private S: any, private groundAt: (x: number, z: number) => number | null, crowd: Walker[]) {
-    // soft edges: a round fade baked into a little texture
-    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
-    const gr = x.createRadialGradient(32, 32, 6, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.65, '#ddd'); gr.addColorStop(1, '#000');
-    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-    const soft = new THREE.CanvasTexture(c);
-    this.puddleM = new THREE.MeshStandardMaterial({ color: 0xb8c8de, roughness: 0.02, metalness: 0.92, alphaMap: soft, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, envMapIntensity: 1.2 });
+    this.pools = new PuddleField(scene, groundAt);
     this.makeRings(); this.makeUmbrellas(crowd); this.makeBolts(); this.flakes = this.makeSnow(); this.makePiles();
-  }
-  /** puddles: on the plaza, the walking half of the ring and the boulevard (after physics is ready, to find the ground) */
-  private makePuddles() {
-    const scene = this.scene, groundAt = this.groundAt;
-    const spots: [number, number][] = [];
-    let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 16; i++) { const a = R() * Math.PI * 2, r = 5.5 + R() * 9; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
-    for (let i = 0; i < 10; i++) { const a = R() * Math.PI, r = 16.5 + R() * 5; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
-    for (let i = 0; i < 14; i++) spots.push([(R() - 0.5) * 7, 26 + R() * 100]);
-    if (groundAt(0, 10) == null) return; // physics not ready yet: try again next frame
-    this.built = true;
-    for (const [x, z] of spots) {
-      const y = groundAt(x, z); if (y == null) continue;
-      const r = 0.6 + R() * 0.9;
-      const shape = new THREE.Shape();
-      for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, rr = r * (0.75 + R() * 0.35); k ? shape.lineTo(Math.cos(a) * rr * 1.3, Math.sin(a) * rr) : shape.moveTo(Math.cos(a) * rr * 1.3, Math.sin(a) * rr); }
-      const geo = new THREE.ShapeGeometry(shape, 4), uv = geo.attributes.uv, ps = geo.attributes.position;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.5 + ps.getX(k) / (r * 2.9), 0.5 + ps.getY(k) / (r * 2.3));
-      const m = new THREE.Mesh(geo, this.puddleM);
-      m.rotation.x = -Math.PI / 2; m.rotation.z = R() * 6; m.position.set(x, y + 0.015, z); m.receiveShadow = true; m.renderOrder = 1;
-      scene.add(m);
-      this.puddles.push({ p: new THREE.Vector3(x, y, z), r: r * 1.1, m });
-    }
   }
   /** Three jagged bolts, shown one at a time, far off in the sky. */
   private makeBolts() {
@@ -150,28 +121,18 @@ export class Weather {
    * at load, instead of stalling the first time a shower starts. Returns a function that puts it back.
    */
   warm() {
-    const S = this.S, tmp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.puddleM);
+    const S = this.S, tmp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.pools.waterM);
     this.scene.add(tmp);
     const list: THREE.Object3D[] = [S.rain, this.rings, this.flakes, this.piles, ...this.bolts, ...this.umbrellas.values()];
-    const was = list.map((o) => o.visible), op = [S.rainMat.opacity, this.puddleM.opacity];
-    list.forEach((o) => { o.visible = true; }); S.rainMat.opacity = 0.01; this.puddleM.opacity = 0.01; tmp.position.y = -3;
-    return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op[0]; this.puddleM.opacity = op[1]; this.scene.remove(tmp); tmp.geometry.dispose(); };
+    const was = list.map((o) => o.visible), op = S.rainMat.opacity;
+    list.forEach((o) => { o.visible = true; }); S.rainMat.opacity = 0.01; tmp.position.y = -3;
+    return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op; this.scene.remove(tmp); tmp.geometry.dispose(); };
   }
 
   /** Start or stop a shower now. */
   toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % 3; this.snowy = this.turn === 1; this.storm = this.turn === 2; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
 
-  /** The nearest puddle (for the ghost's ideas). */
-  nearestPuddle(x: number, z: number) { let b: THREE.Vector3 | null = null, bd = Infinity; for (const p of this.puddles) { const d = Math.hypot(p.p.x - x, p.p.z - z); if (d < bd) { bd = d; b = p.p; } } return b; }
-  /** Is this spot in a puddle (that has water in it)? */
-  puddleAt(x: number, z: number) {
-    if (this.wet < 0.35 || this.snow > 0.5) return null;
-    for (const p of this.puddles) if (Math.hypot(p.p.x - x, p.p.z - z) < p.r) return p.p;
-    return null;
-  }
-
   update(dt: number, wt: number, around: THREE.Vector3, indoors: boolean, cold = 0, look = 0) {
-    if (!this.built) this.makePuddles();
     this.timer -= dt;
     if (this.timer <= 0) this.toggle();
     const was = this.rain;
@@ -184,7 +145,7 @@ export class Weather {
     if (this.snowy && this.want) sky.snow.value = up(sky.snow.value + (r * dt) / 45);
     else { const melt = Math.min(sky.snow.value, dt * (r > 0.3 ? 1 / 25 : sun / 75)); sky.snow.value -= melt; sky.wet.value = up(sky.wet.value + melt * 1.6); }
     sky.wet.value = up(sky.wet.value + (r > 0.15 && !this.snowy ? (r * dt) / 9 : -(sun * dt) / (sky.snow.value > 0.05 ? 400 : 55)));
-    this.pilesNear(around.x, around.z);
+    this.pilesNear(around.x, around.z); if (!indoors) this.pools.update(dt, around.x, around.z, this.wet, this.snow);
     // the sky and the streets
     S.dir.intensity *= 1 - (this.storm ? 0.85 : 0.6) * r;
     S.hemi.intensity *= 1 - (this.storm ? 0.45 : 0.25) * r;
@@ -224,8 +185,7 @@ export class Weather {
     }
     if (this.boomIn > 0) { this.boomIn -= dt; if (this.boomIn <= 0) this.onThunder?.(); }
     if (this.flash > 0) { this.flash = Math.max(0, this.flash - dt * 2.2); const f = this.flash * this.flash; S.hemi.intensity *= 1 + 0.9 * f; this.scene.fog!.color.lerp(new THREE.Color(0xc9d4ff), 0.35 * f); if (this.flash < 0.25) this.bolts.forEach((b) => { b.visible = false; }); }
-    // puddles fill up; rings of ripples where drops land
-    this.puddleM.opacity = Math.min(0.85, this.wet * 1.1) * (1 - Math.min(1, this.snow * 1.6));
+    // rings of ripples where drops land
     let k = 0;
     for (const rs of this.ringS) {
       rs.t += dt * 1.6;
@@ -235,7 +195,7 @@ export class Weather {
           const x = around.x + (Math.random() - 0.5) * 22, z = around.z + (Math.random() - 0.5) * 22, y = this.groundAt(x, z);
           if (y != null) { rs.p.set(x, y + 0.03, z); rs.r = 0.07 + Math.random() * 0.1; continue; }
         }
-        const pd = this.puddles[(Math.random() * this.puddles.length) | 0];
+        const pd = this.pools.any();
         if (pd && r > 0.2 && Math.random() < r) { const a = Math.random() * 6.28, d = Math.random() * pd.r * 0.8; rs.p.set(pd.p.x + Math.cos(a) * d, pd.p.y + 0.03, pd.p.z + Math.sin(a) * d); rs.r = 0.12 + Math.random() * 0.15; }
         else rs.r = 0;
       }

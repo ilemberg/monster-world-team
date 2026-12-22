@@ -38,10 +38,10 @@ export class Particles {
   }
 
   private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, grow: number, g: number, color: THREE.ColorRepresentation) {
-    const p = this.ps[this.next]; this.next = (this.next + 1) % N;
+    const i = this.next, p = this.ps[i]; this.next = (i + 1) % N;
     Object.assign(p, { x, y, z, vx, vy, vz, life, max: life, size, grow, g, active: true });
     p.c.set(color);
-    this.im.setColorAt(this.ps.indexOf(p), p.c);
+    this.im.setColorAt(i, p.c);
     this.im.instanceColor!.needsUpdate = true;
   }
 
@@ -56,14 +56,14 @@ export class Particles {
   }
 
   /** Droplets thrown up from the water surface. power 0..1 */
-  splash(pos: THREE.Vector3, waterY: number, power = 0.5) {
+  splash(pos: THREE.Vector3, waterY: number, power = 0.5, mud = false, ring = 0.6 + power * 1.4) {
     const n = Math.round(4 + power * 18);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, sp = (0.5 + Math.random()) * (0.5 + power * 1.3);
       this.spawn(pos.x + Math.cos(a) * 0.2, waterY + 0.02, pos.z + Math.sin(a) * 0.2, Math.cos(a) * sp, 1.5 + Math.random() * 2.5 * power, Math.sin(a) * sp,
-        0.5 + Math.random() * 0.3, 0.035 + Math.random() * 0.03, 0, -9.8, i % 3 ? 0xbfe9ff : 0xffffff);
+        0.5 + Math.random() * 0.3, 0.035 + Math.random() * 0.03, 0, -9.8, mud ? (i % 3 ? 0x6b4a2a : 0x8a6238) : i % 3 ? 0xbfe9ff : 0xffffff);
     }
-    this.ripple(pos.x, waterY + 0.01, pos.z, 0.6 + power * 1.4);
+    if (ring) this.ripple(pos.x, waterY + 0.01, pos.z, ring);
   }
 
   ripple(x: number, y: number, z: number, size = 1) {

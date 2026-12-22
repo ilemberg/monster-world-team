@@ -47,6 +47,17 @@ Party desert north of the city (`src/world/desert.ts`, shape and `PARTY`/`DESERT
 Ninjas (`src/world/ninja.ts`) pop up every 40-75 s on foot, only as a joke. Critters (`critters.ts`): instanced snakes and bugs, plus scorpions, recycled round the child in nature.
 Yacht (`yacht.ts`): `ocean.boat` is the one being driven, `ocean.small` / `ocean.yacht` the two boats. Its deck is a FIXED body moved with setTranslation, because the child cannot walk on a kinematic body. Under the sea: `reef.ts`. Planes: `planeModel.ts`. Coaster: `cam.ride` turns the camera with the car; `seeThrough.clear` removes trees in its way.
 
+Round 13 on (2026-12-22):
+- Look of the child: `actors/look.ts` (`dressKid`, whole costumes `SUITS`), slots and prices in `outfit.ts`, the dressing room scene in `ui/dressing.ts` (C, d-pad up, or the name badge).
+- Rides on foot: `rides.ts` (board, skates, bikes, motorcycles, jetpack, snowboard, skis; the backpack is V / d-pad down), tricks and grinding in `player.ts`, parachute `player.sky` (F / △ out of anything that flies), helicopters `heli.ts`, planes with `stats` in `planeModel.ts` / `bigPlanes.ts`, binoculars `binoculars.ts` (Z / L2, facts in `FACTS`).
+- Sea: `megaYacht.ts` (golden yacht, `ocean.bigs`), jet skis, `travel.ts` (monsters flying and sailing to the island), island `island.ts` + `islandShape.ts`, mission 2 in `mission2.ts` + `tower.ts`.
+- Space: `spaceBase.ts` (launch and landing are film shots: `shot()` with `cam.film`), `space.ts` (mode 'up' first), effects in `fx/rocket.ts` (`Smoke`, `makeFire`, `bigText`, `filmMode`). Esc skips.
+- Ski hill: `skiHill.ts` (lift, flags, race), `skiers.ts` (30 skiers, ski class, fans, 3 racers), `sleigh.ts` (flying sleigh from the fountain to the top and back). The map's "Ski hill" leads to the sleigh while the child is in town.
+- Crowds: `actors/bake.ts` turns a posed monster into one shape (`bakeMonster`) for a `Flock` (one draw call for many). Use it for every new crowd; keep real monsters for the ones the child talks to.
+- `puddles.ts` (`weather.pools`): puddles on a grid round the child, always a few, more with rain, mud in the woods. `snowball.ts`: E on snow while standing still makes one, E throws; monsters laugh and throw back (`Walker.snow`).
+- Learning: 3rd grade topics in `learn/grade3.ts`, early reading in `learn/early.ts`, question kinds sort and match.
+- No teleport until the device that comes after mission 5 (ilya, 2026-12-22).
+
 Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup.
 
 ## Layout

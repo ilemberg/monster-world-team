@@ -31,6 +31,8 @@ export interface Walker {
   /** a silly moment in progress (fart, dance, wobble, flop, bounce), and seconds until the next one */
   /** floating up in the spaceship's beam (metres) */
   lift?: number;
+  /** a snowball in the face: it laughs, then throws one back (seconds since it was hit; `arm` is the throwing arm) */
+  snow?: { t: number; back: boolean; arm: number } | null;
   silly?: { kind: Silly; t: number; dur: number; puffed?: boolean } | null; sillyIn?: number;
 }
 export type Silly = 'fart' | 'dance' | 'wobble' | 'flop' | 'bounce';
@@ -152,7 +154,8 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
         else { R3.next -= dt; if (R3.next <= 0 && !w.silly) { R3.doing = 4 + Math.random() * 4; R3.next = 12 + Math.random() * 18; } }
       }
       const busy = !!R3 && R3.doing > 0;
-      const still = (!!w.silly && w.silly.kind !== 'bounce') || busy;
+      if (w.snow && (w.snow.t += dt) > 3.4) w.snow = null;
+      const still = (!!w.silly && w.silly.kind !== 'bounce') || busy || !!w.snow;
       w.go += ((blocked || still ? 0 : 1) - w.go) * Math.min(1, dt * (blocked || still ? 10 : 2));
       if (w.kind === 'ring') {
         const g = w.ring!; g.a += (g.dir * g.sp * dt * w.go) / g.r;
@@ -181,7 +184,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
       if (w.buddy && w.kind === 'spot') yaw = Math.atan2(w.buddy.pos.x - w.pos.x, w.buddy.pos.z - w.pos.z);
       if (busy && w.act === 'window') yaw += Math.PI / 2 * (w.route!.pts.length && (w.route!.i % 2 ? 1 : -1));
       const spotIdle = w.kind === 'spot' && w.bump <= 0;
-      const want = !spotIdle && !busy && (w.bump > 0 || w.go < 0.5) ? Math.atan2(dx, dz) : w.bump > 0 ? Math.atan2(dx, dz) : yaw;
+      const want = w.snow || !spotIdle && !busy && (w.bump > 0 || w.go < 0.5) ? Math.atan2(dx, dz) : w.bump > 0 ? Math.atan2(dx, dz) : yaw;
       let d = want - w.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       w.yaw += d * Math.min(1, dt * 6);
       w.m.g.position.copy(w.pos);
@@ -213,8 +216,8 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
         hop: walkHop + sHop + A.hop + (b > 0.75 ? Math.sin((1.1 - b) / 0.35 * Math.PI) * w.hop : 0),
         squash: sSquash + A.squash + (b > 0.9 ? (b - 0.9) * 2.5 : 0),
         lean: sLean + A.lean + (b > 0 ? -0.25 * b : 0),
-        tilt: sTilt + A.tilt, cheer: Math.max(sCheer, A.cheer), waveR: A.waveR, talk: A.talk,
-        emo: sEmo ?? (b > 0 ? 'wow' : A.emo ?? (w.go < 0.5 && w.kind !== 'spot' ? 'think' : 'happy')),
+        tilt: sTilt + A.tilt, cheer: Math.max(sCheer, A.cheer), waveR: w.snow ? w.snow.arm : A.waveR, talk: A.talk, cream: w.snow ? Math.max(0, 1 - w.snow.t / 2.6) : 0,
+        emo: (w.snow ? 'laugh' : null) ?? sEmo ?? (b > 0 ? 'wow' : A.emo ?? (w.go < 0.5 && w.kind !== 'spot' ? 'think' : 'happy')),
         lookAt: (w.go < 0.5 && w.kind !== 'spot' && !busy) || b > 0 ? [player.x, player.y + 1.3, player.z] : A.look,
       });
       animateProp(w, t, busy, dt);
