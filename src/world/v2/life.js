@@ -2,6 +2,7 @@ import { makeCar as carModel, lampM } from '../carModel';
 import * as THREE from 'three';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube } from './core.js';
 import { T } from './tex.js';
+import { inDriveway } from './city.js';
 import { arcPts, makePath, roadY, RIVER } from './geo.js';
 
 const PI = Math.PI;
@@ -13,7 +14,7 @@ export function buildLife(scene, S, R, C) {
   const rr = (a, b) => lerp(a, b, R()), L = {};
   // ---------- monster cars ----------
   S.nightMats.push([lampM, 1.6]);
-  const makeCar = i => { const g = carModel(i); scene.add(g); return g; }; // GAME: the cars are built in carModel.ts
+  const makeCar = (i, moving) => { const g = carModel(i, moving); scene.add(g); return g; }; // GAME: the cars are built in carModel.ts
   const ln = 2.35, turn = (list) => makePath(smooth(list, Math.round(list.length * 3)));
   const line = (x0, z0, x1, z1, step = 12) => { const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / step)), out = []; for (let i = 0; i <= n; i++) out.push([lerp(x0, x1, i / n), lerp(z0, z1, i / n)]); return out; };
   const routes = [
@@ -25,13 +26,13 @@ export function buildLife(scene, S, R, C) {
     makePath(line(-88 - 2, -222, -88 - 2, 222)), makePath(line(-132 + 2, 222, -132 + 2, -222)),
   ];
   const plan = [[0, 0], [0, 170], [0, 330], [1, 30], [1, 220], [2, 60], [2, 240], [3, 110], [4, 20], [4, 240], [5, 90], [6, 40], [7, 130], [8, 60], [8, 280], [9, 200]];
-  L.cars = plan.map(([r, s0], i) => ({ g: makeCar(i), path: routes[r], s0, sp: 9.5 + (i % 4) * 1.1 }));
+  L.cars = plan.map(([r, s0], i) => ({ g: makeCar(i, true), path: routes[r], s0, sp: 9.5 + (i % 4) * 1.1 }));
   L.hero = makeCar(4); L.heroS = -1; L.heroAt = s => { const p = routes[0].at(s); return [p[0], roadY(p[0], p[1]), p[1], p[2]]; };
   L.carPose = (i, wt) => { const c = L.cars[i], p = c.path.at(c.s0 + c.sp * wt); return [p[0], roadY(p[0], p[1]), p[1], p[2]]; };
   // parked along the quieter streets
   let pk = 0; L.parked = [];
   for (const x of [-44, 44]) for (let z = -200; z <= 200; z += 14.6) { if (Math.abs(((z + 220) % 44) - 22) > 13 || Math.abs(z) < 30 || R() < 0.5) continue; for (const s of [-1, 1]) { if (R() < 0.5) continue; const g = makeCar(pk++ + 2); g.position.set(x + s * 2.95, roadY(x, z), z); g.rotation.y = s > 0 ? PI : 0; L.parked.push(g); } }
-  for (let x = -200; x <= 200; x += 14.6) { if (Math.abs(((x + 220) % 44) - 22) > 13 || Math.abs(x) < 14 || R() < 0.5 || Math.abs(x - 64) < 30) continue; const g = makeCar(pk++ + 5); g.position.set(x, roadY(x, 44), 44 + 2.95); g.rotation.y = PI / 2; L.parked.push(g); }
+  for (let x = -200; x <= 200; x += 14.6) { if (Math.abs(((x + 220) % 44) - 22) > 13 || Math.abs(x) < 14 || R() < 0.5 || Math.abs(x - 64) < 30) continue; const g = makeCar(pk++ + 5); if (inDriveway(x, 44 + 4.3)) continue; g.position.set(x, roadY(x, 44), 44 + 2.95); g.rotation.y = PI / 2; L.parked.push(g); }
 
   // ---------- airship: a flying fish monster ----------
   { const g = new THREE.Group(); scene.add(g); L.blimp = g;
@@ -105,14 +106,16 @@ export function buildLife(scene, S, R, C) {
       const ry = c.g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
       let block = false;
       const pl = L.player;
-      const near = (q, r) => { const dx = q.x - c.g.position.x, dz = q.z - c.g.position.z, along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); return along > -1.5 && along < 9 + r && lat < 2.4 + r && q.y < c.g.position.y + 2.5; };
+      const near = (q, r) => { const dx = q.x - c.g.position.x, dz = q.z - c.g.position.z, along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); return along > -1.5 && along < 6.8 + c.g.userData.car.half.z + r && lat < 2.4 + r && q.y < c.g.position.y + 2.5; };
       if (pl && near(pl, L.playerR || 0)) block = true;
       if (!block && L.blockers) for (const q of L.blockers) if (near(q, 1.2)) { block = true; break; }
       c.waiting = block ? (c.waiting || 0) + dtw : 0;
-      if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path !== c.path) continue; const gap = o.s - c.s; if (gap > 0 && gap < 8.5 && o.go < 0.6) { block = true; break; } }
-      c.go += ((block ? 0 : 1) - c.go) * Math.min(1, dtw * (block ? 6 : 1.2));
+      if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path !== c.path) continue; const gap = o.s - c.s; if (gap > 0 && gap < 4.1 + c.g.userData.car.half.z + o.g.userData.car.half.z && o.go < 0.6) { block = true; break; } }
+      // GAME: a siren is near: slow down and pull over to the right
+      const aside = L.siren && Math.hypot(L.siren.x - c.g.position.x, L.siren.z - c.g.position.z) < 36 ? 1 : 0; c.side = (c.side || 0) + (aside - (c.side || 0)) * Math.min(1, dtw * 1.8);
+      c.go += ((block ? 0 : aside ? 0.18 : 1) - c.go) * Math.min(1, dtw * (block ? 6 : 1.2));
       c.s += c.sp * dtw * c.go;
-      const p = c.path.at(c.s); c.g.position.set(p[0], roadY(p[0], p[1]), p[1]); c.g.rotation.y = p[2];
+      const p = c.path.at(c.s), sd = c.side * 1.15; c.g.position.set(p[0] - Math.cos(p[2]) * sd, roadY(p[0], p[1]), p[1] + Math.sin(p[2]) * sd); c.g.rotation.y = p[2] - (aside - c.side) * 0.18 * c.go;
       c.g.rotation.x = -(c.goPrev !== undefined ? (c.go - c.goPrev) / Math.max(dtw, 1e-3) : 0) * 0.012; c.goPrev = c.go;
     }
     L.hero.visible = L.heroS >= 0; if (L.heroS >= 0) { const p = L.heroAt(L.heroS); L.hero.position.set(p[0], p[1], p[2]); L.hero.rotation.y = p[3]; for (const c of L.cars) if (c.path === routes[0] && Math.abs(c.g.position.z) < 6 && c.g.position.x < 0 && Math.abs(c.g.position.x - p[0]) < 60) c.g.position.y = -50; }

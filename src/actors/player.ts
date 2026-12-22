@@ -16,7 +16,12 @@ const JUMP_BUFFER = 0.15; // s a jump press is remembered before landing
 import { poseKid } from '../world/v2/actors.js';
 import { dressKid, undress, type Wear } from './look';
 
-export interface Wheels { kind: 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis'; /** slides on snow: slopes make it go */ snow?: boolean; max: number; fast: number; /** top speed with the turbo held */ turbo: number; acc: number; turn: number; glide: number; jump: number; up: number }
+/** the hoverboard needs the bottom to be nearer than this under the water */
+const HOVER_DEEP = 9;
+/** how a hoverboard floats up and down */
+export const hoverBob = (t: number) => Math.sin(t * 2.6) * 0.035;
+export type RideKind = 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis' | 'ebike' | 'scooter' | 'hover';
+export interface Wheels { kind: RideKind; /** slides on snow: slopes make it go */ snow?: boolean; /** floats over water too, where it is not too deep */ hover?: boolean; max: number; fast: number; /** top speed with the turbo held */ turbo: number; acc: number; turn: number; glide: number; jump: number; up: number }
 
 export class Player {
   mesh: THREE.Group;
@@ -48,6 +53,7 @@ export class Player {
   orient: THREE.Quaternion | null = null;
   /** sea floor under the child while at the beach (null elsewhere); deep water means swimming */
   seaFloorY: number | null = null;
+  /** on the hoverboard, over water that is not too deep for it */ private overWater = false;
   swimming = false;
   /** faster in the water (riding the turtle) */
   swimBoost = 1;
@@ -222,8 +228,9 @@ export class Player {
     if (this.sky) { this.skyStep(dt, a, camYaw); return; }
     if (this.grinding) { if (this.wheels && !this.mount) { this.grindStep(dt, a); return; } this.grinding = null; }
     const feet = this.position.y;
-    this.wade = this.waterY == null ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
-    const swim = !this.mount && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
+    this.overWater = !!this.wheels?.hover && this.waterY != null && (this.seaFloorY == null || this.waterY - this.seaFloorY < HOVER_DEEP);
+    this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
+    const swim = !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
     this.swimming = swim;
     if (!swim) this.diving = false;
     // movement relative to the camera
@@ -259,7 +266,7 @@ export class Player {
       this.vel.y += (vy - this.vel.y) * Math.min(1, dt * (this.vel.y > 2 ? 1.5 : 4));
     } else if (this.jumpBuf > 0 && this.airTime < COYOTE) {
       // in deep water the jump is a big scramble, so the child can always climb out
-      this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates')) this.did.push(this.wheels.kind === 'board' ? 'Kickflip' : 'Jump spin'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
+      this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates' || this.wheels.kind === 'hover')) this.did.push(this.wheels.kind === 'skates' ? 'Jump spin' : 'Kickflip'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
     this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || (a.hold && this.vel.y < 3));
     if (this.floatV != null) this.vel.y += (this.floatV - this.vel.y) * Math.min(1, dt * 4);
@@ -275,6 +282,9 @@ export class Player {
     this.push.multiplyScalar(Math.exp(-8 * dt));
     const desired = { x: (this.vel.x + this.push.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z) * dt };
     const fallSpeed = -this.vel.y;
+    // the hoverboard rides on top of the water as if it were a floor
+    const low = this.overWater ? this.waterY! + 0.04 - feet : -99, onWater = desired.y < low; if (onWater) desired.y = Math.min(low, 7 * dt);
+    if (this.wheels?.hover) { if (this.overWater && low > -0.4) this.ctrl.disableSnapToGround(); else this.ctrl.enableSnapToGround(0.3); }
     const wasGrounded = this.grounded;
     // wedged between a tree and a steep hill: slip past the tree
     this.pastT = this.climbEasy && this.pushT > 0.4 ? 0.7 : Math.max(0, this.pastT - dt);
@@ -282,14 +292,14 @@ export class Player {
     const mv = this.ctrl.computedMovement();
     const t = this.body.translation();
     this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
-    this.grounded = this.ctrl.computedGrounded();
+    this.grounded = this.ctrl.computedGrounded() || onWater;
     if (this.grounded) this.flung = false;
     if (this.wheels) {
       // up a ramp and off the end: keep the climb and fly
       const vy = mv.y / dt, go = Math.hypot(desired.x, desired.z), got = Math.hypot(mv.x, mv.z);
       if (wasGrounded && !this.grounded && this.rise > 2 && this.vel.y <= 0) { this.vel.y = Math.min(13, this.rise + 1.5); this.trick = 0.001; }
       this.rise = this.grounded ? this.rise + (vy - this.rise) * 0.35 : Math.max(0, this.rise - dt * 20);
-      if (this.rise > 1.5) this.ctrl.disableSnapToGround(); else this.ctrl.enableSnapToGround(0.3);
+      if (this.rise > 1.5) this.ctrl.disableSnapToGround(); else if (!onWater) this.ctrl.enableSnapToGround(0.3);
       if (go > 0.04 && got < go * 0.45 && this.rise < 1) { if (this.roll > 7) this.squash = 0.6; this.roll *= 0.5; } // ran into something
       if (this.trick > 0) { this.trick += dt; if (this.grounded && this.trick > 0.12) this.trick = 0; }
       if (this.stunt) { this.stunt.t += dt; if (this.stunt.t >= this.stunt.dur || (this.grounded && this.stunt.t > 0.12)) this.stunt = null; }
@@ -301,7 +311,7 @@ export class Player {
     if (!this.grounded && mv.y > desired.y + 1e-4 && this.vel.y > 0) this.vel.y = 0; // bonked a ceiling
 
     // pushing into a river bank while wading: hop up and out
-    if (this.wade > 0.4 && amount > 0.5 && this.grounded && !swim) {
+    if ((this.wade > 0.4 || onWater) && amount > 0.5 && this.grounded && !swim) {
       const wanted2 = desired.x * desired.x + desired.z * desired.z;
       const progress = wanted2 > 1e-8 ? (mv.x * desired.x + mv.z * desired.z) / wanted2 : 1;
       this.stuck = progress < 0.6 ? this.stuck + dt : 0;
@@ -344,6 +354,7 @@ export class Player {
     this.vel.x = Math.sin(this.facing) * this.roll; this.vel.z = Math.cos(this.facing) * this.roll;
   }
 
+  /** standing sideways on a board of some kind */ private get sideways() { const k = this.wheels?.kind; return k === 'board' || k === 'snowboard' || k === 'hover'; }
   /** In the air on wheels, jump again for a trick: forward or back flips over, to the side spins, no push grabs the board. */
   private airTricks(a: Actions, wish: THREE.Vector3) {
     if (!a.jump || this.stunt || this.airTime < COYOTE + 0.02) return;
@@ -355,7 +366,7 @@ export class Player {
     const h = this.world.castRay(this.ray, 40, true, undefined, undefined, this.collider), fall = Math.max(0, (h?.timeOfImpact ?? 40) - 0.3), air = (this.vel.y + Math.sqrt(Math.max(0, this.vel.y * this.vel.y - 2 * GRAVITY * this.gravityK * fall))) / (-GRAVITY * this.gravityK);
     if (air < 0.28) return;
     this.stunt = { kind, t: 0, dur: Math.min(0.62, air * 0.92), s: Math.sign(sd) || 1 }; this.trick = 0; this.jumpBuf = 0;
-    const name = { front: 'Front flip', back: 'Backflip', spin: '360 spin', grab: this.wheels!.kind === 'board' || this.wheels!.kind === 'snowboard' ? 'Board grab' : 'Star jump' }[kind], n = this.did.length, prev = this.did[n - 1];
+    const name = { front: 'Front flip', back: 'Backflip', spin: '360 spin', grab: this.sideways ? 'Board grab' : 'Star jump' }[kind], n = this.did.length, prev = this.did[n - 1];
     if (prev === name) this.did[n - 1] = `Double ${name.toLowerCase()}`; else if (prev === `Double ${name.toLowerCase()}`) this.did[n - 1] = `Triple ${name.toLowerCase()}`; else this.did.push(name);
   }
 
@@ -367,7 +378,7 @@ export class Player {
   /** Coming down on something long and narrow (a bench, a wall, a rail, the fountain's rim) on a board or skates: lock on and slide. */
   private seekGrind(dt: number) {
     this.grindCD = Math.max(0, this.grindCD - dt); const w = this.wheels!;
-    if ((w.kind !== 'board' && w.kind !== 'skates') || this.vel.y > 1 || this.grindCD > 0 || this.roll < 1.5) return false;
+    if ((w.kind !== 'board' && w.kind !== 'skates' && w.kind !== 'hover') || this.vel.y > 1 || this.grindCD > 0 || this.roll < 1.5) return false;
     const p = this.position, fx = Math.sin(this.facing), fz = Math.cos(this.facing), drop = Math.max(0.16, -this.vel.y * dt * 1.6);
     for (const o of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
       const x = p.x + fz * o + fx * 0.2, z = p.z - fx * o + fz * 0.2, y = this.topAt(x, z, p.y, 0.4, drop); if (y == null) continue;
@@ -679,22 +690,28 @@ export class Player {
       poseKid(K, this.t, { emo: hs > 6 || air ? 'laugh' : 'happy' }); K.inner.rotation.y = spin;
       for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set(-low * 0.9, 0, q * 0.05); K.knees[i].rotation.x = low * 1.7; K.arms[i].rotation.set(-0.45 + push * 0.6 + low * 0.3, 0, q * (air ? 0.9 : 0.35)); K.elbows[i].rotation.set(-0.7, 0, 0); }
       K.inner.position.y = w.up - low * 0.18; K.torso.rotation.x = 0.25 + low * 0.5; K.head.rotation.x = -0.2 - low * 0.4;
-    } else if (w.kind === 'board') {
+    } else if (w.kind === 'board' || w.kind === 'hover') {
       // sideways on the board, knees bent, arms out for balance; a push with the back foot now and then
-      const push = !air && hs > 1 && this.roll < w.max * 0.9 ? Math.max(0, Math.sin(this.t * 5)) : 0, low = air ? 0.75 : 0.35 + Math.abs(this.lean) * 0.8;
+      const push = w.kind === 'board' && !air && hs > 1 && this.roll < w.max * 0.9 ? Math.max(0, Math.sin(this.t * 5)) : 0, low = air ? 0.75 : 0.35 + Math.abs(this.lean) * 0.8;
       poseKid(K, this.t, { emo: hs > 5 || air ? 'laugh' : 'happy' });
       K.inner.rotation.y = 1.25 + (this.trick > 0 && this.trick < 0.6 && w.fast - this.roll < 3 ? (this.trick / 0.6) * Math.PI * 2 : 0);
       for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set(-low * 0.8, 0, q * (0.32 + low * 0.2) + (i ? 0 : -push * 0.4)); K.knees[i].rotation.x = low * 1.6; K.arms[i].rotation.set(-0.15, 0, q * (0.95 + Math.sin(this.t * 3 + i) * 0.12 + (air ? 0.5 : 0))); K.elbows[i].rotation.set(-0.2, 0, 0); }
-      K.inner.position.y = w.up - low * 0.17; K.torso.rotation.x = 0.12; K.torso.rotation.y = -0.5; K.head.rotation.y = -0.65;
+      K.inner.position.y = w.up - low * 0.17 + (w.hover ? hoverBob(this.t) : 0); K.torso.rotation.x = 0.12; K.torso.rotation.y = -0.5; K.head.rotation.y = -0.65;
     } else if (w.kind === 'skates') {
       const ph = this.stride * 0.42, k = Math.min(1, hs / 4);
       poseKid(K, this.t, { emo: hs > 5 || air ? 'laugh' : 'happy' });
       if (this.trick > 0 && this.trick < 0.65) K.inner.rotation.y = (this.trick / 0.65) * Math.PI * 2;
       for (let i = 0; i < 2; i++) { const q = i ? 1 : -1, u = Math.sin(ph + (i ? Math.PI : 0)), out = Math.max(0, u) * k; K.legs[i].rotation.set(-0.25 * k + out * 0.55, 0, q * (0.06 + out * 0.42)); K.knees[i].rotation.x = 0.3 * k + (1 - out) * 0.25 * k; K.arms[i].rotation.set(u * 0.75 * k, 0, q * 0.35); K.elbows[i].rotation.set(-0.5 * k, 0, 0); }
       K.inner.position.y = w.up; K.torso.rotation.x = 0.28 * k; K.inner.rotation.z = Math.sin(ph) * 0.09 * k;
+    } else if (w.kind === 'scooter') {
+      // standing tall, one foot in front of the other, both hands on the bar
+      const low = air ? 0.5 : 0.1 + Math.min(0.2, hs * 0.01);
+      poseKid(K, this.t, { emo: hs > 6 || air ? 'laugh' : 'happy' });
+      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set((i ? -0.28 : 0.2) - low * 0.7, 0, q * 0.02); K.knees[i].rotation.x = low * 1.5 + (i ? 0.1 : 0.05); K.arms[i].rotation.set(-1.22, 0, q * 0.1); K.elbows[i].rotation.set(-0.2, 0, 0); }
+      K.inner.position.y = w.up - low * 0.12; K.inner.position.z = -0.12; K.torso.rotation.x = 0.1 + low * 0.4;
     } else {
       // on the saddle: legs round the pedals (or on the foot rests), hands on the bar
-      const bike = w.kind === 'bike', ph = this.stride * 0.55;
+      const e = w.kind === 'ebike', bike = w.kind === 'bike' || e, ph = e ? 1.2 : this.stride * 0.55; // the e-bike goes by itself: the feet rest
       poseKid(K, this.t, { emo: hs > 6 || air ? 'laugh' : 'happy' });
       for (let i = 0; i < 2; i++) { const q = i ? 1 : -1, c = bike ? Math.cos(ph + (i ? Math.PI : 0)) : 0.2; K.legs[i].rotation.set(bike ? -1.0 - c * 0.42 : -1.25, 0, q * (bike ? 0.1 : 0.3)); K.knees[i].rotation.x = bike ? 1.15 + c * 0.55 : 1.35; K.arms[i].rotation.set(bike ? -1.05 : -1.2, 0, q * 0.12); K.elbows[i].rotation.set(-0.25, 0, 0); }
       K.inner.position.y = w.up; K.inner.position.z = bike ? -0.22 : -0.3; K.torso.rotation.x = 0.32; K.head.rotation.x = -0.22;
@@ -705,7 +722,7 @@ export class Player {
   private poseTricks() {
     const s = this.stunt, g = this.grinding, K = this.kid, M = this.mesh;
     if (g) {
-      if (this.wheels!.kind === 'board') { if (g.side) M.rotation.y += Math.PI / 2; K.inner.position.y -= 0.06; } else K.inner.rotation.y = g.side ? 1.2 : 0;
+      if (this.sideways) { if (g.side) M.rotation.y += Math.PI / 2; K.inner.position.y -= 0.06; } else K.inner.rotation.y = g.side ? 1.2 : 0;
       for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.arms[i].rotation.set(-0.1, 0, q * (1.35 + Math.sin(this.t * 10 + i) * 0.22)); K.elbows[i].rotation.set(-0.1, 0, 0); if (this.wheels!.kind === 'skates') { K.legs[i].rotation.set(i ? -0.75 : 0.45, 0, q * 0.12); K.knees[i].rotation.x = i ? 0.95 : 0.55; } }
     }
     if (!s) return;
@@ -713,7 +730,7 @@ export class Player {
     if (s.kind === 'front' || s.kind === 'back') {
       M.rotation.x = u * Math.PI * 2 * (s.kind === 'front' ? 1 : -1); for (let i = 0; i < 2; i++) { K.legs[i].rotation.x -= tuck * 0.7; K.knees[i].rotation.x += tuck * 0.6; K.arms[i].rotation.set(-0.9 * tuck, 0, (i ? 1 : -1) * (0.9 - tuck * 0.6)); }
     } else if (s.kind === 'spin') { M.rotation.y += u * Math.PI * 2 * s.s; M.rotation.z += tuck * 0.35 * s.s; for (let i = 0; i < 2; i++) K.arms[i].rotation.set(-0.3, 0, (i ? 1 : -1) * (1.2 - tuck * 0.8)); }
-    else if (this.wheels!.kind === 'board' || this.wheels!.kind === 'snowboard') { for (let i = 0; i < 2; i++) { K.legs[i].rotation.x -= tuck * 0.75; K.knees[i].rotation.x += tuck * 0.9; } K.arms[1].rotation.set(-0.5 - tuck * 0.5, 0, 0.1); K.elbows[1].rotation.set(-0.2, 0, 0); K.arms[0].rotation.set(-0.4, 0, -1.2 - tuck * 1.3); K.torso.rotation.x += tuck * 0.55; M.rotation.z += tuck * 0.3; M.rotation.x -= tuck * 0.35; }
+    else if (this.sideways) { for (let i = 0; i < 2; i++) { K.legs[i].rotation.x -= tuck * 0.75; K.knees[i].rotation.x += tuck * 0.9; } K.arms[1].rotation.set(-0.5 - tuck * 0.5, 0, 0.1); K.elbows[1].rotation.set(-0.2, 0, 0); K.arms[0].rotation.set(-0.4, 0, -1.2 - tuck * 1.3); K.torso.rotation.x += tuck * 0.55; M.rotation.z += tuck * 0.3; M.rotation.x -= tuck * 0.35; }
     else for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set(-0.1, 0, q * (0.1 + tuck * 0.95)); K.knees[i].rotation.x = 0.1; K.arms[i].rotation.set(0, 0, q * (0.4 + tuck * 1.9)); K.elbows[i].rotation.set(0, 0, 0); }
     const up = new THREE.Vector3(0, 0.85, 0).applyEuler(M.rotation); M.position.x -= up.x; M.position.y += 0.85 - up.y; M.position.z -= up.z;
   }

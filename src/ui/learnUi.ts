@@ -1,6 +1,7 @@
 // Screens for the learning side: who's playing, the duel card (question, number pad,
 // picture choices, letter tiles, help), the pie splat, and the hidden parent peek.
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
+import { LOOKS, itemOf, keyOf, type CarLook, type LookSlot } from '../world/carLook';
 import { readSave } from '../learn/save';
 import { say as speak } from '../audio/voice';
 import type { Actions } from '../engine/input';
@@ -647,6 +648,40 @@ export class LearnUi {
       let from: number | null = null; sh.onpointerdown = (e) => { if ((e.target as HTMLElement).classList.contains('mir')) { from = e.clientX; (e.target as HTMLElement).setPointerCapture(e.pointerId); } }; sh.onpointermove = (e) => { if (from != null) { room.turn((e.clientX - from) * 0.012); from = e.clientX; } }; sh.onpointerup = () => { from = null; };
       build();
       this.onKey = (e) => { if (e.code === 'Escape') close(); else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
+    });
+  }
+
+  /** The car shop: the car turns round on the left, everything it can have is on the right. A press puts it on at once;
+   *  what is not the child's yet asks for its coins on the second press. Gives the new look back. */
+  openCarShop(L: Learner, look: CarLook, show: (look: CarLook, pop: boolean) => void, turn: (d: number) => void): Promise<CarLook> {
+    const sh = this.shop, p = L.p; let mine: CarLook = { ...look }, tab: LookSlot = 'paint', trying: string | null = null, msg = ''; sh.classList.add('on', 'look');
+    const of = (s: LookSlot) => (mine[s] ?? '') as string, has = (s: LookSlot, id: string) => !itemOf(s, id)?.price || p.owned.includes(keyOf(s, id)), withIt = (s: LookSlot, id: string): CarLook => { const o = { ...mine, [s]: id || undefined }; return o; };
+    return new Promise((res) => {
+      const $ = <T extends HTMLElement>(q: string) => sh.querySelector<T>(q)!, slot = () => LOOKS.find((s) => s.slot === tab)!;
+      const close = () => { sh.classList.remove('on', 'look'); sh.onpointerdown = sh.onpointermove = sh.onpointerup = null; this.onKey = null; res(mine); };
+      const paint = () => {
+        $('.coins').textContent = `🪙 ${p.coins}`; $('.msg').textContent = msg;
+        for (const b of sh.querySelectorAll<HTMLButtonElement>('.it')) { const id = b.dataset.id!, it = itemOf(tab, id)!, own = has(tab, id), on = of(tab) === id && trying == null, t = trying === id; b.classList.toggle('on', on); b.classList.toggle('try', t); b.classList.toggle('poor', !own && p.coins < it.price); b.querySelector('.pr')!.textContent = on ? '✔' : own ? '' : t && p.coins >= it.price ? `Buy 🪙 ${it.price}` : `🪙 ${it.price}`; }
+        const it = trying != null ? itemOf(tab, trying)! : null, buy = $<HTMLButtonElement>('.buy'); buy.style.display = it && p.coins >= it.price ? '' : 'none'; if (it) buy.textContent = `Buy for 🪙 ${it.price}`;
+      };
+      const press = (id: string) => {
+        const it = itemOf(tab, id)!; msg = ''; if (!has(tab, id)) {
+          if (trying !== id) { trying = id; msg = p.coins >= it.price ? `${it.name}: do you like it?` : `${it.name}: you need ${it.price - p.coins} more coins.`; show(withIt(tab, id), true); paint(); return; }
+          if (!L.buy(keyOf(tab, id), it.price)) { msg = `You need ${it.price - p.coins} more coins.`; paint(); return; } msg = `${it.name}: it is yours! You can put it on every car.`; }
+        trying = null; mine = withIt(tab, id); show(mine, true); paint();
+      };
+      const surprise = () => { msg = ''; trying = null; for (const s of LOOKS) { const own = s.items.filter((i) => has(s.slot, i.id)); if (own.length > 1 && Math.random() < 0.8) mine = { ...mine, [s.slot]: own[Math.floor(Math.random() * own.length)].id || undefined }; } show(mine, true); paint(); };
+      const build = () => {
+        const s = slot(); sh.innerHTML = `<div class="mir"></div><div class="box"><div class="head"><span>🔧 Monster Motors</span><span class="coins"></span><button class="mw-b rnd">🎲 Surprise!</button><button class="mw-b go x">Done</button></div>
+          <div class="tabs">${LOOKS.map((t) => `<button class="mw-b tab${t.slot === tab ? ' on' : ''}" data-tab="${t.slot}"><i>${t.icon}</i>${t.name}</button>`).join('')}</div>
+          <div class="grid">${s.items.map((it) => `<button class="mw-b it" data-id="${it.id}">${it.c != null ? `<span class="sw" style="background:#${it.c.toString(16).padStart(6, '0')}"></span>` : `<span class="ic">${it.icon}</span>`}<span class="nm">${it.name}</span><span class="pr"></span></button>`).join('')}</div>
+          <div class="low"><span class="msg"></span><button class="mw-b go buy"></button></div></div>`;
+        $('.x').onclick = close; $('.rnd').onclick = surprise; $('.buy').onclick = () => { if (trying != null) press(trying); };
+        sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => { b.onclick = () => { tab = b.dataset.tab as LookSlot; if (trying != null) { trying = null; show(mine, false); } msg = ''; build(); this.focusOn($(`[data-tab="${tab}"]`)); }; });
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { b.onclick = () => { this.focusOn(b); press(b.dataset.id!); }; }); paint(); this.focusOn(sh.querySelector<HTMLButtonElement>('.it.on') ?? $('.it'));
+      };
+      let from: number | null = null; sh.onpointerdown = (e) => { if ((e.target as HTMLElement).classList.contains('mir')) { from = e.clientX; (e.target as HTMLElement).setPointerCapture(e.pointerId); } }; sh.onpointermove = (e) => { if (from != null) { turn((e.clientX - from) * 0.012); from = e.clientX; } }; sh.onpointerup = () => { from = null; };
+      build(); this.onKey = (e) => { if (e.code === 'Escape') { if (trying != null) show(mine, false); close(); } else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
     });
   }
 

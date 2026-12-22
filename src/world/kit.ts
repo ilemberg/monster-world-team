@@ -27,6 +27,7 @@ export class Kit {
   cyl(r0: number, r1: number, h: number, color: number, x: number, y: number, z: number, o: Put = {}, seg = 12) { return this.add(new THREE.CylinderGeometry(r0, r1, h, seg), color, x, y, z, o); }
   ball(r: number, color: number, x: number, y: number, z: number, o: Put = {}) { return this.add(this.beads ? new THREE.IcosahedronGeometry(r, 0) : new THREE.SphereGeometry(r, 14, 10), color, x, y, z, o); }
   cone(r: number, h: number, color: number, x: number, y: number, z: number, o: Put = {}, seg = 12) { return this.add(new THREE.ConeGeometry(r, h, seg), color, x, y, z, o); }
+  get empty() { return !this.parts.length; }
   /** Everything so far as one geometry (to share between several meshes). */
   geo() { const g = mergeGeometries(this.parts)!; this.parts.forEach((p) => p.dispose()); this.parts = []; return g; }
   /** One mesh with everything in it. */

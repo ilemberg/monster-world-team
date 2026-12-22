@@ -6,6 +6,8 @@
 // slippery, and the sun dries and melts them away (groundFx.ts draws it). In the mountains it
 // always snows, in the desert never.
 import { PuddleField } from './puddles';
+// @ts-ignore preview code is plain JS
+import { inLot } from './v2/city.js';
 import * as THREE from 'three';
 import type { Walker } from '../actors/crowd';
 import { Kit } from './kit';
@@ -70,7 +72,7 @@ export class Weather {
         if (h(i, j, 1) > 0.34 || this.pileS.length >= 150) continue;
         const px = i * 6 + (h(i, j, 2) - 0.5) * 5, pz = j * 6 + (h(i, j, 3) - 0.5) * 5, d = (v: number) => Math.abs(v - Math.round(v / 44) * 44);
         if (Math.abs(px) > 232 || Math.abs(pz) > 232 || d(px) < 6 || d(pz) < 6 || Math.hypot(px, pz) < 5) continue; // never in the road
-        const y = this.groundAt(px, pz); if (y == null || y > 1.2 || y < -0.4) continue;
+        const y = this.groundAt(px, pz); if (y == null || y > 1.2 || y < -0.4 || inLot(px, pz, 0.5)) continue;
         this.pileS.push(new THREE.Vector4(px, y - 0.03, pz, 0.45 + h(i, j, 4) * 0.8));
       }
     }

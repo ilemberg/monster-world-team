@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Kit } from './kit';
 import { clearM, litM, lampM, type CarParts } from './carModel';
 import { CAR_HITS } from '../engine/thin';
+import { HORNS } from './carLook';
 import type { R } from '../engine/physics';
 import type { Actions } from '../engine/input';
 
@@ -22,15 +23,22 @@ export interface Car {
   awayT: number;
   /** a flying car: its two wings */
   wings?: THREE.Mesh[];
+  /** what the child's own things are called: `own` cars live in the garage (world/lots) and go home there */
+  own?: string;
+  /** the child's changes to it (a horn of its own, a trail), see carLook.ts */
+  look?: { horn?: string; trail?: string };
 }
+export const partsOf = (car: Car | THREE.Group) => ((car as Car).g ?? car as THREE.Group).userData.car as CarParts;
 
-const HALF = { x: 0.98, y: 0.5, z: 2.2 };
+/** the box a car is driven with keeps low: it rolls under awnings and over kerbs */
+const HALF = { y: 0.5 };
 
 export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   const L = S.life;
   const cars: Car[] = [];
   const isVan = (g: THREE.Group) => (g.userData.car as CarParts).van;
   const solidBox = (car: Car) => {
+    const HALF = partsOf(car).half;
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(car.g.position.x, car.g.position.y + HALF.y, car.g.position.z));
     const ry = car.g.rotation.y; body.setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, true);
     world.createCollider(RAPIER.ColliderDesc.cuboid(HALF.x, HALF.y, HALF.z), body);
@@ -40,7 +48,7 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   for (const g of L.parked as THREE.Group[]) { g.rotation.order = 'YXZ'; const car: Car = { g, traffic: null, body: null, home: { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y }, van: isVan(g), moved: false, awayT: 0 }; car.body = solidBox(car); cars.push(car); }
   // every third car can fly, and so can the parked one nearest the fountain
   const parked = cars.filter((c) => !c.traffic).sort((a, b) => Math.hypot(a.home.x, a.home.z) - Math.hypot(b.home.x, b.home.z));
-  parked.forEach((c, i) => { if (i % 3 === 0) addWings(c); }); cars.filter((c) => c.traffic).forEach((c, i) => { if (i % 3 === 1) addWings(c); });
+  const small = (c: Car) => partsOf(c).half.z < 2.3; parked.filter(small).forEach((c, i) => { if (i % 3 === 0) addWings(c); }); cars.filter((c) => c.traffic && small(c)).forEach((c, i) => { if (i % 3 === 1) addWings(c); });
   // cars the child left in the road make traffic wait behind them
   L.blockers = [] as THREE.Vector3[];
 
@@ -48,7 +56,7 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   function gap(car: Car, x: number, z: number) {
     const g = car.g, ry = g.rotation.y, dx = x - g.position.x, dz = z - g.position.z;
     const lx = dx * Math.cos(ry) - dz * Math.sin(ry), lz = dx * Math.sin(ry) + dz * Math.cos(ry);
-    return Math.hypot(Math.max(0, Math.abs(lx) - HALF.x), Math.max(0, Math.abs(lz) - HALF.z));
+    const H = partsOf(car).half; return Math.hypot(Math.max(0, Math.abs(lx) - H.x), Math.max(0, Math.abs(lz) - H.z));
   }
   function nearest(p: THREE.Vector3, within = 1.3) {
     let best: Car | null = null, bd = within;
@@ -65,7 +73,7 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
     for (const car of cars) {
       if (!car.body || !car.traffic || car.moved) continue;
       const g = car.g, ry = g.rotation.y;
-      car.body.setNextKinematicTranslation({ x: g.position.x, y: g.position.y + HALF.y, z: g.position.z });
+      car.body.setNextKinematicTranslation({ x: g.position.x, y: g.position.y + partsOf(car).half.y, z: g.position.z });
       car.body.setNextKinematicRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) });
     }
   }
@@ -86,25 +94,35 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
     }
   }
 
-  return { cars, nearest, update, tidy, gap };
+  /** One more car: it lives at `home` and goes back there. */
+  function add(g: THREE.Group, x: number, y: number, z: number, ry: number): Car {
+    g.rotation.order = 'YXZ'; g.position.set(x, y, z); g.rotation.set(0, ry, 0); scene.add(g); const car: Car = { g, traffic: null, body: null, home: { x, y, z, ry }, van: isVan(g), moved: false, awayT: 0 }; car.body = solidBox(car); cars.push(car); return car;
+  }
+  function remove(car: Car) { const i = cars.indexOf(car); if (i >= 0) cars.splice(i, 1); if (car.body) world.removeRigidBody(car.body); car.body = null; scene.remove(car.g); L.blockers = L.blockers.filter((v: THREE.Vector3) => v !== car.g.position); }
+  /** The car was put somewhere else: its solid box goes there too. */
+  function settle(car: Car) { L.blockers = L.blockers.filter((v: THREE.Vector3) => v !== car.g.position); if (car.body) world.removeRigidBody(car.body); car.body = solidBox(car); }
+  /** Straight home with it, wherever it is. */
+  function sendHome(car: Car) { car.moved = true; car.awayT = 11; car.g.position.x += 1e4; tidy(0, car.g.position.clone().setX(0), null); }
+  return { cars, nearest, update, tidy, gap, add, remove, settle, sendHome };
 }
 
 /** The driver's seat of a car, in world space. */
 export function seatOf(car: Car, at = car.g.position, h = car.g.rotation.y) {
-  const lx = car.van ? 0.42 : 0.4, lz = car.van ? 0.3 : -0.15;
-  return { x: at.x + lx * Math.cos(h) + lz * Math.sin(h), y: at.y + 0.62, z: at.z - lx * Math.sin(h) + lz * Math.cos(h), facing: h, legsOut: true };
+  const [lx, up, lz] = partsOf(car).sit;
+  return { x: at.x + lx * Math.cos(h) + lz * Math.sin(h), y: at.y + up, z: at.z - lx * Math.sin(h) + lz * Math.cos(h), facing: h, legsOut: true };
 }
 /** Where the child stands to climb in: beside the driver's door. */
 export function doorSpot(car: Car, from?: THREE.Vector3) {
-  const g = car.g, h = g.rotation.y, lz = -0.15;
+  const g = car.g, h = g.rotation.y, P = partsOf(car), lz = P.sit[2];
   // the side the child is standing on, so they never walk through the car
-  const side = from ? Math.sign((from.x - g.position.x) * Math.cos(h) - (from.z - g.position.z) * Math.sin(h)) || 1 : 1, lx = 1.6 * side;
+  const side = from ? Math.sign((from.x - g.position.x) * Math.cos(h) - (from.z - g.position.z) * Math.sin(h)) || 1 : 1, lx = (P.half.x + 0.62) * side;
   return new THREE.Vector3(g.position.x + lx * Math.cos(h) + lz * Math.sin(h), g.position.y + 0.2, g.position.z - lx * Math.sin(h) + lz * Math.cos(h));
 }
 
 /** Some cars have wings: little ones folded on their sides, which slide out wide when the car flies. */
 let wingG: THREE.BufferGeometry[] | null = null; const wingM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
-function addWings(car: Car) {
+export function addWings(car: Car) {
+  if (car.wings) return;
   if (!wingG) wingG = [1, -1].map((s) => {
     const sh = new THREE.Shape(); sh.moveTo(0, -0.75); sh.lineTo(3.1, -0.85); sh.quadraticCurveTo(3.5, -0.7, 3.3, -0.45); sh.lineTo(0, 0.85); sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }); g.rotateX(Math.PI / 2);
@@ -126,16 +144,22 @@ const CRUISE = 23, TURBO = 48, MAX_R = 9, FLY = 34, FLY_TURBO = 75, SKY = 380;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // things every driven car shares, made once so getting in never makes the graphics card wait
+const bubbles = new Map<string, THREE.SpriteMaterial>();
+/** what a honk looks like: a speech bubble that pops over the car */
+export function bubbleOf(text: string) {
+  const was = bubbles.get(text); if (was) return was;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d')!;
+  x.fillStyle = '#fffbef'; x.strokeStyle = '#23305a'; x.lineWidth = 8;
+  x.beginPath(); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = i % 2 ? 50 : 62; x.lineTo(128 + Math.cos(a) * r * 1.8, 64 + Math.sin(a) * r * 0.9); } x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#ff3d6e'; x.font = `700 ${text.length > 7 ? 32 : 50}px Fredoka`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 68);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false }); bubbles.set(text, m); return m;
+}
 let shared: { bubble: THREE.SpriteMaterial; beam: THREE.Mesh; flame: THREE.BufferGeometry; flameM: THREE.MeshBasicMaterial; wiper: THREE.BufferGeometry; wiperM: THREE.Material } | null = null;
 function kitOf() {
   if (shared) return shared;
   // a speech-bubble style HONK! that pops over the car
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d')!;
-  x.fillStyle = '#fffbef'; x.strokeStyle = '#23305a'; x.lineWidth = 8;
-  x.beginPath(); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = i % 2 ? 50 : 62; x.lineTo(128 + Math.cos(a) * r * 1.8, 64 + Math.sin(a) * r * 0.9); } x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = '#ff3d6e'; x.font = '700 50px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HONK!', 128, 68);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-  const bubble = new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false });
+  const bubble = bubbleOf('HONK!');
   // the headlights' pool of light on the road (a real lamp would make every material in the city start over)
   const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 128; const y = c2.getContext('2d')!;
   for (const cx of [22, 42]) { const g = y.createRadialGradient(cx, 92, 2, cx, 70, 60); g.addColorStop(0, 'rgba(255,240,200,.75)'); g.addColorStop(0.5, 'rgba(255,235,190,.28)'); g.addColorStop(1, 'rgba(255,235,190,0)'); y.fillStyle = g; y.fillRect(0, 0, 64, 128); }
@@ -178,6 +202,8 @@ export class Drive {
   private ctrl: InstanceType<R['KinematicCharacterController']>;
   private pitch = 0;
   private slope = 0;
+  /** how much longer than a small car (half) */
+  private long = 0;
   private roll = 0;
   private squash = 0;
   private bubble: THREE.Sprite;
@@ -188,6 +214,11 @@ export class Drive {
   private spin = 0;
   /** the way the car really moves: it lags behind the nose a little, more on a wet road */
   private going: number;
+  /** the flashing lights are on: traffic makes way */
+  siren = false;
+  /** the part that moves is out: ladder up, load tipped, back doors open (0..1, and where it is going) */
+  out = 0; outTo = 0;
+  private back = 99;
   private stuckT = 0; private last = new THREE.Vector3(); private auto: { h: number; t: number } | null = null;
   /** the line the child chose, the way round things right now, and how far it is clear ahead */
   private aim = 0; private goal = 0; private side = 1; private ahead = 99; private lookIn = 0; private awayT = 0;
@@ -200,13 +231,14 @@ export class Drive {
   constructor(private RAPIER: R, private world: World, public car: Car) {
     const g = car.g;
     this.heading = this.going = this.aim = this.goal = g.rotation.y;
-    this.parts = g.userData.car as CarParts;
+    const P = this.parts = g.userData.car as CarParts, big = P.half.z - 2.2;
+    this.long = big;
     if (car.body) { world.removeRigidBody(car.body); car.body = null; }
     if (car.traffic) car.traffic.taken = true;
     car.moved = true;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(g.position.x, g.position.y + HALF.y + 0.05, g.position.z));
     // round from above: the car can always turn, right next to a wall too, and glides over kerbs
-    this.col = world.createCollider(RAPIER.ColliderDesc.roundCylinder(HALF.y - 0.25, 0.95, 0.25), this.body);
+    this.col = world.createCollider(RAPIER.ColliderDesc.roundCylinder(HALF.y - 0.25, Math.max(0.95, P.half.x - 0.08), 0.25), this.body);
     this.ctrl = world.createCharacterController(0.05);
     this.ctrl.enableAutostep(0.45, 0.3, true);
     this.ctrl.enableSnapToGround(0.5);
@@ -216,12 +248,12 @@ export class Drive {
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this.last.copy(this.position);
 
-    const k = kitOf(), P = this.parts;
+    const k = kitOf();
     P.glass.userData.was = P.glass.material; P.glass.material = clearM; // see the child inside
-    this.beam = k.beam.clone(); this.beam.visible = false; g.add(this.beam); this.extras.push(this.beam);
-    for (const s of [-0.55, 0.55]) { const f = new THREE.Mesh(k.flame, k.flameM); f.position.set(s, 0.42, -2.3); f.visible = false; g.add(f); this.flames.push(f); this.extras.push(f); }
-    for (const s of [-0.55, 0.15]) { const arm = new THREE.Mesh(k.wiper, k.wiperM); arm.position.set(s, P.screen.y, P.screen.z); arm.rotation.set(-P.screen.lean, 0, -1.45, 'XYZ'); g.add(arm); this.arms.push(arm); this.extras.push(arm); }
-    this.bubble = new THREE.Sprite(k.bubble); this.bubble.position.set(0, 3.0, 0); this.bubble.visible = false; this.bubble.renderOrder = 10;
+    this.beam = k.beam.clone(); this.beam.visible = false; this.beam.position.z += big; g.add(this.beam); this.extras.push(this.beam);
+    for (const s of [-0.55, 0.55]) { const f = new THREE.Mesh(k.flame, k.flameM); f.position.set(s, 0.42 + (P.wheelR > 0.8 ? 0.9 : 0), -2.3 - big); f.visible = false; g.add(f); this.flames.push(f); this.extras.push(f); }
+    for (const s of [-0.55, 0.15]) { const arm = new THREE.Mesh(k.wiper, k.wiperM); arm.position.set(s * (big > 0.5 ? 1.3 : 1), P.screen.y, P.screen.z); arm.rotation.set(-P.screen.lean, 0, -1.45, 'XYZ'); g.add(arm); this.arms.push(arm); this.extras.push(arm); }
+    this.bubble = new THREE.Sprite(car.look?.horn ? bubbleOf(HORNS[car.look.horn][0]) : k.bubble); this.bubble.position.set(0, P.roof + 1.2, 0); this.bubble.visible = false; this.bubble.renderOrder = 10;
     g.add(this.bubble); this.extras.push(this.bubble);
   }
 
@@ -234,10 +266,13 @@ export class Drive {
   hop() { if (this.grounded && !this.flying) { this.vy = 5.5; this.grounded = false; this.hopT = 1; } }
   tool(n: number) {
     if (n === 1) { this.lights = !this.lights; this.parts.lamps.material = this.lights ? litM : lampM; }
-    if (n === 2) { this.wipers = !this.wipers; }
+    if (n === 2) { if (this.parts.siren) this.siren = !this.siren; else this.wipers = !this.wipers; }
     if (n === 3) this.honk();
-    if (n === 4) this.hop();
+    if (n === 4) { if (this.moves) this.outTo = this.outTo ? 0 : 1; else this.hop(); }
   }
+
+  /** does it have a ladder, a tipper or doors at the back? */
+  get moves() { const P = this.parts; return !!(P.ladder || P.tip || P.back); }
 
   /** Wings out and up, or come down and fold them. False if this car has no wings. */
   wings() {
@@ -271,19 +306,19 @@ export class Drive {
     this.t += dt;
     this.turbo = a.turbo && (this.flying ? !this.landing : a.moveY > -0.1);
     if (this.flying) return this.fly(dt, a, road);
-    const thr = this.turbo ? Math.max(1, a.moveY) : a.moveY;
+    const thr = this.turbo ? Math.max(1, a.moveY) : a.moveY, P = this.parts;
     // smooth the stick a little so keyboard steering isn't twitchy
     this.steer += (a.moveX - this.steer) * Math.min(1, dt * 9);
     const turny = Math.abs(this.steer);
     // a hard turn slows the car by itself, so it always gets round the corner
-    const target = thr > 0 ? thr * (this.turbo ? TURBO * (1 - 0.3 * turny) : CRUISE * (1 - 0.38 * turny)) : thr * MAX_R;
+    const target = thr > 0 ? thr * P.go * (this.turbo ? TURBO * (1 - 0.3 * turny) : CRUISE * (1 - 0.38 * turny)) : thr * MAX_R;
     const braking = Math.sign(target) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.3 && Math.abs(target) > 0.05;
     const rate = braking ? 30 : Math.abs(target) < 0.05 ? 9 : Math.abs(target) > Math.abs(this.speed) ? (this.turbo ? 38 : 16) : 16;
     this.speed += Math.max(-rate * dt, Math.min(rate * dt, target - this.speed));
     const sp = Math.abs(this.speed), t = this.body.translation();
     // steering: strong at town speed, and it can turn on the spot when standing still
-    if (sp < 1.5 && Math.abs(thr) < 0.1) this.heading -= this.steer * 1.5 * dt;
-    else this.heading -= this.steer * (2.3 / (1 + sp * 0.022)) * Math.min(1, sp / 3) * Math.sign(this.speed) * dt;
+    if (sp < 1.5 && Math.abs(thr) < 0.1) this.heading -= this.steer * 1.5 * P.turn * dt;
+    else this.heading -= this.steer * P.turn * (2.3 / (1 + sp * 0.022)) * Math.min(1, sp / 3) * Math.sign(this.speed) * dt;
     // the car helps: it heads where the child last pointed it (straight along the street), goes round what is
     // in the way, and comes back to its line afterwards
     let stopAt = 1e9;
@@ -292,7 +327,7 @@ export class Drive {
       if (turny < 0.1 && Math.abs(t.x) < 226 && Math.abs(t.z) < 226 && t.y < 2 && Math.hypot(t.x, t.z) > 34) {
         const near = Math.round(this.aim / (Math.PI / 2)) * (Math.PI / 2), d = near - this.aim; if (Math.abs(d) < 0.4) this.aim += d * Math.min(1, dt * 3);
       }
-      const len = 3.5 + sp * 0.5;
+      const len = 3.5 + this.long + sp * 0.5;
       if (--this.lookIn <= 0) { // ten looks a second
         this.lookIn = 6; this.goal = this.aim;
         if (this.clear(this.aim, len) < len) {
@@ -304,7 +339,7 @@ export class Drive {
             if (c >= len) break search;
           }
         }
-        this.ahead = this.clear(this.heading, 8);
+        this.ahead = this.clear(this.heading, 8 + this.long) - this.long;
       }
       const d = angle(this.goal - this.heading), hurry = this.ahead < 8 ? 3.5 + (8 - this.ahead) * 0.8 : 2.6;
       if (Math.abs(d) > 0.01) this.heading += Math.sign(d) * Math.min(Math.abs(d), (Math.abs(d) * hurry + 0.15) * dt);
@@ -313,6 +348,8 @@ export class Drive {
       this.awayT = Math.abs(angle(this.goal - this.aim)) > 0.8 ? this.awayT + dt : 0; if (this.awayT > 0.7) { this.aim = this.heading; this.awayT = 0; }
       stopAt = Math.max(0, this.ahead - 1.9);
     }
+    // backing up: the tail stops before the wall
+    if (this.speed < -0.3) { if (--this.lookIn <= 0) { this.lookIn = 5; this.back = this.clear(this.heading + Math.PI, 5 + this.long) - this.long; } this.speed = Math.max(this.speed, -Math.max(0, this.back - 2.1) * 4); }
     // pushing but not getting anywhere? turn to the most open side and roll on; still wedged, hop back to the road
     const p = this.position, far = Math.hypot(p.x - this.last.x, p.z - this.last.z);
     if (far > 1.6) { this.stuckT = 0; this.last.copy(p); if (this.jams > 0 && far > 1.6 && !this.auto) this.jams = Math.max(0, this.jams - 0.5); if (sp > 7 && this.grounded && !road.water(t.x, t.z)) { this.crumbs.push({ p: p.clone(), h: this.heading }); if (this.crumbs.length > 12) this.crumbs.shift(); } }
@@ -413,10 +450,13 @@ export class Drive {
     g.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.3);
     this.bump = Math.max(0, this.bump - dt);
     // wheels roll and steer
-    this.spin += (this.speed / 0.42) * dt;
+    this.spin += (this.speed / P.wheelR) * dt;
     for (const w of P.front) { w.rotation.order = 'YXZ'; w.rotation.y = -this.steer * 0.45; w.rotation.x = this.spin; } P.rear.rotation.x = this.spin;
     this.beam.visible = this.lights && !this.flying;
     this.wing += ((this.flying ? 1 : 0) - this.wing) * Math.min(1, dt * 5); foldWings(this.car, this.wing, this.flying ? Math.sin(this.t * 7) * 0.05 : 0);
+    // the flashing lights take turns
+    if (P.siren) P.siren.forEach((m, i) => { m.material = this.siren && Math.floor(this.t * 5) % 2 === i ? litM : lampM; });
+    this.out += Math.sign(this.outTo - this.out) * Math.min(Math.abs(this.outTo - this.out), dt * 0.9); moveOut(P, this.out);
     // wipers sweep back and forth
     if (this.wipers || this.wipeT % (Math.PI * 2) > 0.1) this.wipeT += dt * 5; else this.wipeT = 0;
     for (const w of this.arms) w.rotation.z = -1.45 + (0.5 - 0.5 * Math.cos(this.wipeT)) * 1.9;
@@ -434,7 +474,8 @@ export class Drive {
   exitSpot(): THREE.Vector3 {
     const h = this.heading, p = this.position;
     const cap = new this.RAPIER.Capsule(0.45, 0.3);
-    for (const [lx, lz] of [[1.8, 0], [-1.8, 0], [0, -3.2], [0, 3.2], [1.8, -2], [-1.8, 2]]) {
+    const H = this.parts.half, sx = H.x + 0.82, sz = this.parts.sit[2], ez = H.z + 1;
+    for (const [lx, lz] of [[sx, sz], [-sx, sz], [0, -ez], [0, ez], [sx, -2], [-sx, 2]]) {
       const x = p.x + lx * Math.cos(h) + lz * Math.sin(h), z = p.z - lx * Math.sin(h) + lz * Math.cos(h);
       const f = this.floor(x, p.y + 1.6, z, 4); if (f == null) continue;
       const y = f + 0.1;
@@ -449,7 +490,8 @@ export class Drive {
 
   /** Park it: back to a plain solid box, our extras removed. */
   leave() {
-    const g = this.car.g, P = this.parts;
+    const g = this.car.g, P = this.parts, HALF = P.half;
+    if (P.siren) for (const m of P.siren) m.material = lampM;
     g.rotation.x = -this.slope; g.rotation.z = 0; g.scale.set(1, 1, 1); foldWings(this.car, 0);
     for (const w of P.front) w.rotation.y = 0;
     P.glass.material = P.glass.userData.was; P.lamps.material = lampM;
@@ -461,4 +503,13 @@ export class Drive {
     this.world.createCollider(this.RAPIER.ColliderDesc.cuboid(HALF.x, HALF.y, HALF.z), body);
     this.car.body = body;
   }
+}
+
+const ease = (k: number) => k * k * (3 - 2 * k);
+/** Ladder up and out, load tipped, back doors open: 0 put away .. 1 all the way. */
+export function moveOut(P: CarParts, k: number) {
+  const e = ease(k);
+  if (P.ladder) { P.ladder.rotation.x = -0.95 * Math.min(1, e * 1.6); (P.ladder.userData.inner as THREE.Mesh).position.z = 4.6 * Math.max(0, (e - 0.45) / 0.55); }
+  if (P.tip) P.tip.rotation.x = -0.85 * e;
+  if (P.back) P.back.forEach((d, i) => { d.rotation.y = (i ? -1 : 1) * 1.95 * e; });
 }

@@ -49,6 +49,7 @@ export function merge(a: Profile, b: Profile): Profile {
   out.items = each(n.items, o.items, (p, q) => (q.right + q.wrong > p.right + p.wrong ? q : p)) ?? {}; out.log = each(n.log, o.log, (p, q) => (q.q > p.q ? q : p)) ?? {};
   out.owned = all(n.owned, o.owned) ?? []; for (const k of ['found', 'spotted', 'treasure', 'gear', 'plush'] as const) (out as unknown as Record<string, unknown>)[k] = all(n[k] as unknown[], o[k] as unknown[]);
   if ((o.mission?.phase ?? -1) > (n.mission?.phase ?? -1)) out.mission = o.mission; if ((o.mission2?.phase ?? -1) > (n.mission2?.phase ?? -1)) out.mission2 = o.mission2;
+  out.jobs = each(n.jobs, o.jobs, Math.max); if (n.garage || o.garage) out.garage = [...(n.garage ?? []), ...(o.garage ?? []).filter((c) => !c.id.startsWith('my') && !n.garage?.some((q) => q.id === c.id))]; // prizes are never lost; the child's own cars are the newer ones
   if (n.space || o.space) out.space = { in: n.space?.in || o.space?.in, trips: max(n.space?.trips, o.space?.trips) };
   out.friends = each(n.friends, o.friends, (p) => p); out.pet ??= o.pet; if (n.pet && o.pet && n.pet.name === o.pet.name && o.pet.xp > n.pet.xp) out.pet = { ...n.pet, xp: o.pet.xp, stage: o.pet.stage }; out.pet2 ??= o.pet2; out.pet3 ??= o.pet3; out.party ??= o.party;
   return out;

@@ -4,6 +4,7 @@ import { rng, mat, glow, mesh, G, rbox, textPlane, lerp, pmat, taperTube, instan
 import { canvas, tex, rep, T } from './tex.js';
 import { waterMat, fallMat } from './water.js';
 import { riverDist, ROAD_Y } from './geo.js';
+import { inDriveway } from './city.js';
 
 const PI = Math.PI;
 const lathe = (pts, seg = 64) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg);
@@ -146,8 +147,8 @@ export function buildSquare(scene, S, R, C) {
 
   // ---------- lamps, palms, benches ----------
   const lamps = [], pools = [], palmsA = [], palmsB = [];
-  const lamp = (x, z, ry) => { lamps.push({ x, z, ry }); pools.push({ x: x + Math.cos(ry) * 1.7, y: 0.04, z: z - Math.sin(ry) * 1.7, s: 11 }); };
-  const palm = (x, z) => (R() < 0.3 ? palmsB : palmsA).push({ x, z, ry: R() * 6.28, s: rr(0.85, 1.25), rz: rr(-0.06, 0.06) });
+  const lamp = (x, z, ry) => { if (inDriveway(x, z)) return; lamps.push({ x, z, ry }); pools.push({ x: x + Math.cos(ry) * 1.7, y: 0.04, z: z - Math.sin(ry) * 1.7, s: 11 }); };
+  const palm = (x, z) => { const l = R() < 0.3 ? palmsB : palmsA, p = { x, z, ry: R() * 6.28, s: rr(0.85, 1.25), rz: rr(-0.06, 0.06) }; if (!inDriveway(x, z)) l.push(p); };
   const clear = (x, z) => riverDist(x, z) > 13 && Math.hypot(x, z) > 27 && !(Math.abs(x) < 42 && z > 90 && z < 130);
   for (let k = -5; k <= 5; k++) for (let s = -212; s <= 212; s += 22) {
     const side = (Math.round(s / 22) & 1) ? 1 : -1, off = (k === 0 ? 5 : 4) + 1.1;
@@ -299,7 +300,7 @@ export function buildSquare(scene, S, R, C) {
   { const hyd = [], bins = [], plant = [];
     const ok = (x, z) => riverDist(x, z) > 13 && Math.hypot(x, z) > 27;
     for (let s = -203.5; s <= 204; s += 22) { if (Math.abs(((s + 220) % 44) - 22) > 16) continue; for (const side of [-1, 1]) { const o = side * 6.0, k = Math.round((s + 203.5) / 22) + (side > 0 ? 1 : 0);
-      for (const [x, z] of [[s, o], [o, -Math.abs(s)]]) { if (!ok(x, z) || (x === o && s > 0)) continue; (k % 3 === 0 ? hyd : k % 3 === 1 ? bins : plant).push({ x, z, ry: R() * 6.28 }); } } }
+      for (const [x, z] of [[s, o], [o, -Math.abs(s)]]) { if (!ok(x, z) || (x === o && s > 0)) continue; const ry = R() * 6.28; if (!inDriveway(x, z)) (k % 3 === 0 ? hyd : k % 3 === 1 ? bins : plant).push({ x, z, ry }); } } }
     for (const d of [214, 242, 270, 298, 326]) { const a = d * PI / 180; plant.push({ x: Math.cos(a) * 14.6, z: Math.sin(a) * 14.6, ry: a }); }
     const hydG = merge([tf(new THREE.CylinderGeometry(0.17, 0.2, 0.62, 12), 0, 0.31, 0), tf(G.sphLo, 0, 0.66, 0, 0, 0, 0, 0.18), tf(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 8), 0, 0.42, 0, 0, 0, PI / 2), tf(G.sphLo, 0, 0.86, 0, 0, 0, 0, 0.06)]);
     const binG = merge([tf(new THREE.CylinderGeometry(0.34, 0.28, 0.95, 14), 0, 0.48, 0), tf(new THREE.CylinderGeometry(0.37, 0.37, 0.1, 14), 0, 0.98, 0)]);

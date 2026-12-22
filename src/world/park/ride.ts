@@ -45,6 +45,8 @@ export class Riders {
   begin() { this.n = new Array(LOOKS.length * 2).fill(0); }
   /** a rider with its arms up, sitting at `p` turned like `q` */
   ride(i: number, p: THREE.Vector3, q: THREE.Quaternion, size = 1) { this.put(this.wild, i % LOOKS.length, 0, p, q, size, 0); }
+  /** a calm one, turned any way (lying in bed) */
+  lie(i: number, p: THREE.Vector3, q: THREE.Quaternion, size = 1) { this.put(this.calm, i % LOOKS.length, LOOKS.length, p, q, size, 0); }
   /** one that walks or stands */
   stand(i: number, p: THREE.Vector3, h: number, roll = 0, squash = 0, size = 1, wild = false) { this.put(wild ? this.wild : this.calm, i % LOOKS.length, wild ? 0 : LOOKS.length, p, this.q.setFromEuler(this.e.set(0, h, roll)), size, squash); }
   private put(l: THREE.InstancedMesh[], i: number, o: number, p: THREE.Vector3, q: THREE.Quaternion, size: number, sq: number) { const k = this.n[o + i]; if (k >= l[i].instanceMatrix.count) return; l[i].setMatrixAt(k, this.m.compose(p, q, this.s.set(size * (1 + sq * 0.5), size * (1 - sq), size * (1 + sq * 0.5)))); this.n[o + i]++; }

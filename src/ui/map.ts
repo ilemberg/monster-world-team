@@ -58,8 +58,8 @@ export function route(a: P2, b: P2): P2[] {
 }
 
 // ---------- the cartoon ----------
-function cartoon() {
-  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!;
+function cartoon(fine = 1) {
+  const c = document.createElement('canvas'); c.width = W * fine; c.height = H * fine; const x = c.getContext('2d')!; x.scale(fine, fine);
   const blob = (pts: number[][], fill: string) => { x.fillStyle = fill; x.beginPath(); pts.forEach(([a, b], i) => { const [p, q] = pts[(i + 1) % pts.length]; if (!i) x.moveTo((a + p) / 2, (b + q) / 2); else x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); }); const [a, b] = pts[0], [p, q] = pts[1]; x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); x.fill(); };
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#a6e07a'); g.addColorStop(1, '#8fd46a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   // the snowy mountains and the jungle, out west
@@ -97,6 +97,9 @@ function cartoon() {
   return c;
 }
 
+/** The big map has two pages: the whole world, and the city drawn this many times bigger. */
+const ZOOM = 1.9, CITY_AT = [PX(0) / W, PZ(0) / H], CORNER = [CITY_AT[0] - 0.43 / ZOOM, CITY_AT[1] + 0.39 / ZOOM];
+
 export class WorldMap {
   dest: { name: string; icon: string; p: THREE.Vector3 } | null = null;
   open = false;
@@ -113,7 +116,10 @@ export class WorldMap {
   private you: HTMLDivElement;
   /** a mission's goal that is not one of the big places */
   private flag: HTMLDivElement;
-  private items: { el: HTMLButtonElement; place: Place }[] = [];
+  private items: { el: HTMLButtonElement; name: string; /** where on the sheet, 0 to 1 */ x: number; y: number; city: boolean; pick: () => void }[] = [];
+  private land: HTMLDivElement;
+  /** which page is open: the city or the whole world */
+  private inTown = false;
   private sel = -1;
   private me = { x: 0, z: 0, f: 0 };
   private navT = 0;
@@ -129,13 +135,16 @@ export class WorldMap {
     st.textContent = `
 #mw-map { position:fixed; inset:0; z-index:20; display:none; background:#23305aee; font-family:Fredoka,system-ui,sans-serif; }
 #mw-map .sheet { position:absolute; left:50%; top:50%; aspect-ratio:16/9; width:min(94vw, 160vh); transform:translate(-50%,-50%); border-radius:28px; box-shadow:0 0 0 8px #fffbef, 0 20px 50px #0008; }
-#mw-map canvas, #mw-map svg { position:absolute; inset:0; width:100%; height:100%; border-radius:28px; }
-#mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:6.4%; aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 5px 0 #0003; font-size:min(3.6vw, 6.1vh); line-height:1; cursor:pointer; transition:scale .12s; }
+#mw-map .clip { position:absolute; inset:0; border-radius:28px; overflow:hidden; }
+#mw-map .land { --z:1; --w:1; position:absolute; inset:0; transform-origin:0 0; transition:transform .45s ease-in-out; }
+#mw-map .land canvas, #mw-map .land > svg { position:absolute; inset:0; width:100%; height:100%; }
+#mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:calc(6.4% * var(--w) / var(--z)); aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 calc(5px / var(--z)) 0 #0003; font-size:calc(min(3.6vw, 6.1vh) * var(--w) / var(--z)); line-height:1; cursor:pointer; transition:scale .12s; }
 #mw-map .pl:hover, #mw-map .pl.sel { scale:1.22; z-index:3; box-shadow:0 0 0 5px #ffc928, 0 6px 0 #0003; }
 #mw-map .pl.on { background:#ffc928; }
-#mw-map .pl span { display:none; position:absolute; left:50%; top:106%; transform:translateX(-50%); white-space:nowrap; font-weight:600; font-size:18px; line-height:1.2; color:#fff; background:#23305a; border-radius:12px; padding:4px 12px; }
+#mw-map .pl.door { width:calc(9.6% / var(--z)); font-size:calc(min(5.6vw, 9.4vh) / var(--z)); }
+#mw-map .pl span { display:none; position:absolute; left:50%; top:106%; transform:translateX(-50%); white-space:nowrap; font-weight:600; font-size:calc(20px / var(--z)); line-height:1.2; color:#fff; background:#23305a; border-radius:.6em; padding:.2em .6em; }
 #mw-map .pl:hover span, #mw-map .pl.sel span { display:block; }
-#mw-map .you { position:absolute; width:4%; aspect-ratio:1; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
+#mw-map .you { position:absolute; width:calc(4% / var(--z)); aspect-ratio:1; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
 #mw-map .you svg { overflow:visible; border-radius:0; }
 #mw-map .x { position:absolute; right:-10px; top:-10px; width:56px; height:56px; border-radius:50%; border:0; background:#ff5d73; color:#fff; font-size:24px; cursor:pointer; z-index:4; }`;
     document.head.appendChild(st);
@@ -148,17 +157,21 @@ export class WorldMap {
     // ---------- the big map ----------
     this.big = document.createElement('div'); this.big.id = 'mw-map';
     this.sheet = document.createElement('div'); this.sheet.className = 'sheet'; this.big.appendChild(this.sheet);
-    const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d')!.drawImage(this.pic, 0, 0); this.sheet.appendChild(c);
+    const clip = document.createElement('div'); clip.className = 'clip'; this.sheet.appendChild(clip);
+    this.land = document.createElement('div'); this.land.className = 'land'; clip.appendChild(this.land); this.land.appendChild(cartoon(2));
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     this.line = document.createElementNS(NS, 'polyline'); for (const [k, v] of Object.entries({ fill: 'none', stroke: '#ff4fa3', 'stroke-width': '12', 'stroke-dasharray': '4 24', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) this.line.setAttribute(k, v);
-    svg.appendChild(this.line); this.sheet.appendChild(svg);
-    for (const pl of places) {
-      const b = document.createElement('button'); b.className = 'pl'; b.style.left = `${PX(spot(pl).x) / W * 100}%`; b.style.top = `${PZ(spot(pl).z) / H * 100}%`; b.textContent = pl.icon; b.setAttribute('aria-label', pl.name);
-      const s = document.createElement('span'); s.textContent = pl.name; b.appendChild(s);
-      b.addEventListener('click', () => this.choose(pl)); this.sheet.appendChild(b); this.items.push({ el: b, place: pl });
-    }
-    this.you = document.createElement('div'); this.you.className = 'you'; this.you.innerHTML = '<svg viewBox="-20 -20 40 40"><path d="M0 -17 L13 14 L0 7 L-13 14 Z" fill="#ff4fa3" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke"/></svg>'; this.sheet.appendChild(this.you);
-    this.flag = document.createElement('div'); this.flag.className = 'pl on'; this.flag.style.display = 'none'; this.flag.style.pointerEvents = 'none'; this.flag.setAttribute('aria-label', 'Your goal'); const pic = document.createElement('i'); pic.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;font-style:normal'; this.flag.appendChild(pic); this.sheet.appendChild(this.flag);
+    svg.appendChild(this.line); this.land.appendChild(svg);
+    const button = (name: string, icon: string, x: number, y: number, city: boolean, pick: () => void, look = '') => {
+      const b = document.createElement('button'); b.className = `pl ${look}`; b.style.left = `${x * 100}%`; b.style.top = `${y * 100}%`; b.textContent = icon; b.setAttribute('aria-label', name);
+      const s = document.createElement('span'); s.textContent = name; b.appendChild(s);
+      b.addEventListener('click', pick); this.land.appendChild(b); this.items.push({ el: b, name, x, y, city, pick });
+    };
+    for (const pl of places) button(pl.name, pl.icon, PX(spot(pl).x) / W, PZ(spot(pl).z) / H, inCity(spot(pl)), () => this.choose(pl));
+    button('City', '🏙️', CITY_AT[0], CITY_AT[1], false, () => this.page(true), 'door');
+    button('The whole world', '🌍', CORNER[0], CORNER[1], true, () => this.page(false), 'door');
+    this.you = document.createElement('div'); this.you.className = 'you'; this.you.innerHTML = '<svg viewBox="-20 -20 40 40"><path d="M0 -17 L13 14 L0 7 L-13 14 Z" fill="#ff4fa3" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke"/></svg>'; this.land.appendChild(this.you);
+    this.flag = document.createElement('div'); this.flag.className = 'pl on'; this.flag.style.display = 'none'; this.flag.style.pointerEvents = 'none'; this.flag.setAttribute('aria-label', 'Your goal'); const pic = document.createElement('i'); pic.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;font-style:normal'; this.flag.appendChild(pic); this.land.appendChild(this.flag);
     const close = document.createElement('button'); close.className = 'x'; close.textContent = '✖'; close.setAttribute('aria-label', 'Close the map'); close.addEventListener('click', () => this.toggle(false)); this.sheet.appendChild(close);
     this.big.addEventListener('click', (e) => { if (e.target === this.big) this.toggle(false); });
     document.body.appendChild(this.big);
@@ -180,14 +193,26 @@ export class WorldMap {
 
   toggle(on = !this.open) {
     this.open = on; this.big.style.display = on ? 'block' : 'none';
-    if (on) { this.sel = -1; this.wayT = 0; this.paint(); }
+    if (on) { this.wayT = 0; this.land.style.transition = 'none'; this.page(inCity(this.me)); void this.land.offsetWidth; this.land.style.transition = ''; }
   }
 
+  /** Turn to the city's page, or back to the whole world. */
+  private page(town: boolean) {
+    this.inTown = town; this.sel = -1; const z = town ? ZOOM : 1, st = this.land.style;
+    st.setProperty('--z', String(z)); st.setProperty('--w', town ? '0.84' : '1'); st.transform = town ? `translate(${(0.5 - CITY_AT[0] * z) * 100}%, ${(0.5 - CITY_AT[1] * z) * 100}%) scale(${z})` : 'none';
+    for (const it of this.items) it.el.style.display = it.city === town ? 'block' : 'none';
+    this.paint();
+  }
+
+  clear() { if (this.dest) { this.dest = null; this.paint(); } }
   go(place: { name: string; icon: string; p: THREE.Vector3 }) {
     this.dest = { name: place.name, icon: place.icon, p: place.p.clone() };
     this.dest.p.y = this.groundY(place.p.x, place.p.z); this.wayT = 0; this.paint();
   }
-  private paint() { this.items.forEach((it, i) => { it.el.classList.toggle('on', this.dest?.name === it.place.name); it.el.classList.toggle('sel', i === this.sel); }); }
+  private paint() {
+    const town = !!this.dest && inCity(this.dest.p);
+    this.items.forEach((it, i) => { it.el.classList.toggle('on', this.dest?.name === it.name || (it.name === 'City' && town)); it.el.classList.toggle('sel', i === this.sel); });
+  }
 
   /** The pad drives the big map: push the stick towards a place, then choose it. */
   nav(a: { moveX: number; moveY: number; action: boolean }, dt: number) {
@@ -195,11 +220,14 @@ export class WorldMap {
     const l = Math.hypot(a.moveX, a.moveY);
     if (l < 0.4) this.navT = 0;
     if (l > 0.55 && this.navT <= 0) {
-      const from = this.sel >= 0 ? spot(this.items[this.sel].place) : this.me, fx = PX(from.x), fz = PZ(from.z); let b = -1, bs = Infinity;
-      this.items.forEach((it, i) => { const dx = PX(spot(it.place).x) - fx, dz = PZ(spot(it.place).z) - fz, d = Math.hypot(dx, dz); if (i === this.sel || d < 1) return; const along = (dx * a.moveX - dz * a.moveY) / (d * l); if (along < 0.5) return; const s = d * (2 - along); if (s < bs) { bs = s; b = i; } });
+      const from = this.sel >= 0 ? this.items[this.sel] : { x: PX(this.me.x) / W, y: PZ(this.me.z) / H }; let b = -1, bs = Infinity;
+      this.items.forEach((it, i) => {
+        const dx = (it.x - from.x) * W, dz = (it.y - from.y) * H, d = Math.hypot(dx, dz); if (i === this.sel || it.city !== this.inTown || d < 1) return;
+        const along = (dx * a.moveX - dz * a.moveY) / (d * l); if (along < 0.5) return; const s = d * (2 - along); if (s < bs) { bs = s; b = i; }
+      });
       if (b >= 0) { this.sel = b; this.paint(); } this.navT = 0.3;
     }
-    if (a.action && this.sel >= 0) this.choose(this.items[this.sel].place);
+    if (a.action && this.sel >= 0) this.items[this.sel].pick();
   }
 
   /**
@@ -241,7 +269,7 @@ export class WorldMap {
   }
 
   private drawMini() {
-    const c = this.mini, x = c.getContext('2d')!, S = c.width, R = S / 2, dpr = S / MINI, s = 0.42 * dpr;
+    const c = this.mini, x = c.getContext('2d')!, S = c.width, R = S / 2, dpr = S / MINI, s = 0.6 * dpr;
     const mx = PX(this.me.x), mz = PZ(this.me.z);
     x.save(); x.clearRect(0, 0, S, S); x.beginPath(); x.arc(R, R, R - 2 * dpr, 0, 7); x.clip();
     x.fillStyle = '#8fd46a'; x.fillRect(0, 0, S, S); x.drawImage(this.pic, R - mx * s, R - mz * s, W * s, H * s);

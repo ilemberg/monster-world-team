@@ -34,6 +34,8 @@ export class Culler {
 
   /** Something that moves about as one: gone beyond `far` metres, simpler from a third of that. */
   actor(g: THREE.Object3D, far = 110) { this.actors.push({ g, far, parts: partsOf(g), lod: -1 }); }
+  /** It is gone from the world. */
+  drop(g: THREE.Object3D) { this.actors = this.actors.filter((a) => a.g !== g); }
   /** A place (the beach, the airport): its small things are only drawn when the camera is near it. */
   zone(root: THREE.Object3D, box: THREE.Box3, far = 160, maxR = 3) { this.zones.push({ box, far, parts: partsOf(root, maxR), on: true }); }
 

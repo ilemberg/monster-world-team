@@ -1,5 +1,5 @@
 // Things to roll and fly on, each built as one or a few merged meshes: a skateboard, a pair of
-// roller skates, a bike, a motorcycle and a jetpack. All face +z.
+// roller skates, a bike, a motorcycle, a jetpack, an e-bike, an e-scooter and a hoverboard. All face +z.
 import * as THREE from 'three';
 import { Kit } from './kit';
 
@@ -89,4 +89,62 @@ export function jetModel(color = 0xff7a3d): RideModel {
   k.mesh(g, { roughness: 0.35 });
   const flames = [-1, 1].map((s) => { const f = new THREE.Group(); f.position.set(s * 0.15, -0.36, 0); const a = new THREE.Mesh(flameG, flameM), b = new THREE.Mesh(flameG, flameIn); b.scale.set(0.5, 0.6, 0.5); f.add(a, b); f.visible = false; g.add(f); return f; });
   return { g, wheels: [], flames };
+}
+
+/** The parts that light up by themselves: battery bars, light strips, headlights. */
+const lightM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+const lit = (g: THREE.Group, k: Kit) => { const m = new THREE.Mesh(k.geo(), lightM); g.add(m); return m; };
+let fatWheel: THREE.BufferGeometry | null = null, smallWheel: THREE.BufferGeometry | null = null;
+/** An e-bike: fat tyres, a big battery that glows, foot rests instead of pedals, and a face with eyes for a headlight. */
+export function ebikeModel(color = 0x2ec4b6): RideModel {
+  if (!fatWheel) { const k = new Kit(); k.add(new THREE.TorusGeometry(0.3, 0.085, 12, 28), RUBBER, 0, 0, 0, { ry: P / 2 }).cyl(0.22, 0.22, 0.07, 0xe6e2d6, 0, 0, 0, { rz: P / 2 }, 22).cyl(0.1, 0.1, 0.14, 0x3a2f55, 0, 0, 0, { rz: P / 2 }, 16); for (let i = 0; i < 6; i++) { const a = (i / 6) * P * 2; k.cyl(0.035, 0.035, 0.08, 0x3a2f55, 0, Math.sin(a) * 0.155, Math.cos(a) * 0.155, { rz: P / 2 }, 10); } fatWheel = k.geo(); }
+  const g = new THREE.Group(), k = new Kit(), l = new Kit(), mat = paint();
+  // one thick swooping frame, with the battery in the middle of it
+  bar(k, color, 0.07, [0, 0.42, -0.1], [0, 0.4, 0.22]); bar(k, color, 0.065, [0, 0.4, 0.22], [0, 0.95, 0.44]); bar(k, color, 0.055, [0, 0.42, -0.1], [0, 0.88, -0.28]);
+  for (const x of [-0.12, 0.12]) { bar(k, color, 0.03, [x, 0.39, -0.58], [x * 0.4, 0.44, -0.08]); bar(k, color, 0.028, [x, 0.39, -0.58], [x * 0.3, 0.76, -0.24]); bar(k, STEEL, 0.03, [x, 0.39, 0.6], [x * 0.7, 0.98, 0.43]); }
+  k.box(0.2, 0.24, 0.42, 0x3a2f55, 0, 0.58, 0.06).ball(0.17, 0x3a2f55, 0, 0.94, -0.3, { sy: 0.42, sz: 1.45 }).box(0.26, 0.03, 0.5, 0x3a2f55, 0, 0.84, -0.66).box(0.2, 0.03, 0.34, color, 0, 0.8, 0.62, { rx: -0.12 }).box(0.2, 0.03, 0.4, color, 0, 0.79, -0.6, { rx: 0.1 });
+  bar(k, STEEL, 0.03, [0, 0.95, 0.42], [0, 1.1, 0.36]); bar(k, 0x3a2f55, 0.028, [-0.33, 1.13, 0.27], [0.33, 1.13, 0.27]); for (const x of [-0.31, 0.31]) k.cyl(0.042, 0.042, 0.15, color, x, 1.13, 0.27, { rz: P / 2 });
+  for (const s of [-1, 1]) k.box(0.16, 0.035, 0.1, RUBBER, s * 0.17, 0.36, 0.02);
+  // the face
+  k.ball(0.15, color, 0, 0.98, 0.52, { sz: 0.8 }); for (const s of [-1, 1]) k.ball(0.062, 0xe6e2d6, s * 0.065, 1.03, 0.62).ball(0.032, 0x20182c, s * 0.065, 1.03, 0.674).cone(0.035, 0.11, 0xffe14d, s * 0.1, 1.13, 0.5, { rz: -s * 0.35 });
+  l.ball(0.05, 0xfff3b0, 0, 0.93, 0.63, { sx: 1.7, sz: 0.5 }).box(0.16, 0.05, 0.03, 0xff3b4e, 0, 0.84, -0.93); for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) l.box(0.015, 0.12, 0.055, i < 3 ? 0x5cffb0 : 0xffe14d, s * 0.105, 0.58, -0.07 + i * 0.09); l.box(0.02, 0.025, 0.5, 0x5ce1ff, s * 0.075, 0.35, 0.06); }
+  k.mesh(g, { roughness: 0.35 }); lit(g, l);
+  const wheels = [-0.58, 0.6].map((z) => { const w = new THREE.Mesh(fatWheel!, mat); w.position.set(0, 0.385, z); w.castShadow = true; g.add(w); return w; });
+  return { g, wheels };
+}
+/** An e-scooter to stand on: a deck with light under it, and a post with a little monster face and ears. */
+export function scooterModel(color = 0x22c9a0): RideModel {
+  if (!smallWheel) { const k = new Kit(); k.add(new THREE.TorusGeometry(0.11, 0.05, 10, 22), RUBBER, 0, 0, 0, { ry: P / 2 }).cyl(0.085, 0.085, 0.08, 0xffe14d, 0, 0, 0, { rz: P / 2 }, 14).box(0.09, 0.15, 0.03, 0x3a2f55, 0, 0, 0).box(0.09, 0.03, 0.15, 0x3a2f55, 0, 0, 0); smallWheel = k.geo(); }
+  const g = new THREE.Group(), k = new Kit(), l = new Kit(), mat = paint();
+  k.box(0.3, 0.07, 0.86, color, 0, 0.17, -0.06).box(0.26, 0.015, 0.8, 0x2b2440, 0, 0.212, -0.06).box(0.2, 0.05, 0.3, color, 0, 0.32, -0.53, { rx: 0.25 }).box(0.16, 0.06, 0.26, color, 0, 0.27, 0.42, { rx: -0.75 });
+  for (let i = 0; i < 3; i++) k.box(0.2, 0.004, 0.04, 0xffe14d, 0, 0.222, -0.3 + i * 0.2);
+  bar(k, color, 0.05, [0, 0.16, 0.58], [0, 0.5, 0.5]); bar(k, 0x3a2f55, 0.036, [0, 0.45, 0.51], [0, 1.16, 0.35]); bar(k, 0x3a2f55, 0.026, [-0.28, 1.17, 0.32], [0.28, 1.17, 0.32]); for (const x of [-0.26, 0.26]) k.cyl(0.04, 0.04, 0.14, 0xff5ca8, x, 1.17, 0.32, { rz: P / 2 });
+  k.ball(0.13, color, 0, 1.0, 0.45, { sy: 1.1, sz: 0.75 }); for (const s of [-1, 1]) k.ball(0.055, 0xe6e2d6, s * 0.052, 1.05, 0.535).ball(0.028, 0x20182c, s * 0.052, 1.05, 0.583).ball(0.05, color, s * 0.11, 1.14, 0.44);
+  l.ball(0.045, 0xfff3b0, 0, 0.95, 0.545, { sx: 1.5, sz: 0.5 }).box(0.12, 0.04, 0.03, 0xff3b4e, 0, 0.27, -0.66); for (const s of [-1, 1]) l.box(0.02, 0.03, 0.82, 0x5ce1ff, s * 0.152, 0.15, -0.06); bar(l, 0x5ce1ff, 0.012, [0, 0.52, 0.532], [0, 0.86, 0.455]);
+  k.mesh(g, { roughness: 0.35 }); lit(g, l);
+  const wheels = [-0.52, 0.6].map((z) => { const w = new THREE.Mesh(smallWheel!, mat); w.position.set(0, 0.16, z); w.castShadow = true; g.add(w); return w; });
+  return { g, wheels };
+}
+const beamM = new THREE.MeshBasicMaterial({ color: 0x5ce1ff, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+const beamG = new THREE.CylinderGeometry(0.13, 0.26, 0.3, 18, 1, true).translate(0, -0.15, 0);
+/** A hoverboard: it floats a hand above the ground on two blue beams. */
+export function hoverModel(color = 0x7a5cff): RideModel {
+  const g = new THREE.Group(), k = new Kit(), l = new Kit(), y = 0.38;
+  k.box(0.4, 0.07, 0.8, color, 0, y, 0).cyl(0.2, 0.2, 0.07, color, 0, y, 0.4, {}, 22).cyl(0.2, 0.2, 0.07, color, 0, y, -0.4, {}, 22).box(0.32, 0.014, 0.9, 0x2b2440, 0, y + 0.04, 0);
+  k.cone(0.1, 0.3, 0xffe14d, 0, y + 0.02, 0.66, { rx: P / 2 }, 14); for (const s of [-1, 1]) { k.box(0.03, 0.2, 0.22, 0xff5ca8, s * 0.17, y + 0.12, -0.48, { rx: -0.4, rz: -s * 0.25 }).ball(0.055, 0xe6e2d6, s * 0.09, y + 0.05, 0.52).ball(0.028, 0x20182c, s * 0.09, y + 0.075, 0.558); }
+  for (const z of [-0.36, 0.36]) { k.cyl(0.17, 0.13, 0.08, 0x5b6480, 0, y - 0.07, z, {}, 20); l.cyl(0.12, 0.12, 0.03, 0x9ff0ff, 0, y - 0.115, z, {}, 20); }
+  for (const s of [-1, 1]) l.box(0.025, 0.03, 0.8, s > 0 ? 0xff5ca8 : 0x5ce1ff, s * 0.205, y, 0); l.box(0.05, 0.016, 0.6, 0x5cffb0, 0, y + 0.043, 0);
+  k.mesh(g, { roughness: 0.3 }); lit(g, l);
+  for (const z of [-0.36, 0.36]) { const b = new THREE.Mesh(beamG, beamM); b.position.set(0, y - 0.12, z); b.renderOrder = 3; g.add(b); }
+  return { g, wheels: [] };
+}
+/** Where e-scooters stand: a glowing mat with a rail and a post with a picture, for n scooters side by side. */
+export function dockModel(n: number): THREE.Group {
+  const g = new THREE.Group(), k = new Kit(), l = new Kit(), w = n * 0.95 + 0.5;
+  k.box(w, 0.05, 1.7, 0x3a3f5c, 0, 0.025, 0).box(w, 0.09, 0.1, 0x6d7690, 0, 0.42, -0.86); for (let i = 0; i <= n; i++) k.cyl(0.035, 0.035, 0.42, 0x6d7690, -w / 2 + 0.25 + i * 0.95, 0.21, -0.86);
+  for (let i = 0; i < n; i++) l.box(0.5, 0.012, 1.3, [0x5cffb0, 0x5ce1ff, 0xff8ac4][i % 3], -w / 2 + 0.72 + i * 0.95, 0.056, -0.05);
+  k.cyl(0.05, 0.06, 2.3, 0x6d7690, w / 2 - 0.1, 1.15, -0.86).cyl(0.42, 0.42, 0.09, 0x2ec4b6, w / 2 - 0.1, 2.45, -0.86, { rx: P / 2 }, 26); l.add(new THREE.TorusGeometry(0.42, 0.035, 8, 30), 0x5cffb0, w / 2 - 0.1, 2.45, -0.86);
+  // a lightning bolt on the sign, on both sides
+  for (const s of [-1, 1]) l.box(0.1, 0.3, 0.02, 0xffe14d, w / 2 - 0.05, 2.55, -0.86 + s * 0.055, { rz: -0.4 }).box(0.24, 0.07, 0.02, 0xffe14d, w / 2 - 0.1, 2.45, -0.86 + s * 0.055).box(0.1, 0.3, 0.02, 0xffe14d, w / 2 - 0.15, 2.35, -0.86 + s * 0.055, { rz: -0.4 });
+  k.mesh(g, { roughness: 0.6 }); lit(g, l); return g;
 }

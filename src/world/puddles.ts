@@ -1,6 +1,8 @@
 // Puddles to jump in. A few lie about in the city all the time; when it rains many more fill up,
 // and the sun dries them again. In the woods there are muddy ones. They are found on a grid round
 // the child, so there is always one near, and all of them are two draw calls.
+// @ts-ignore preview code is plain JS
+import { inLot } from './v2/city.js';
 import * as THREE from 'three';
 import { inWild, heightAt, slopeAt, snowAt, inClearing } from './terrain';
 
@@ -40,6 +42,7 @@ export class PuddleField {
     const y = this.groundAt(x, z); if (y == null) return undefined; // the ground is not loaded yet
     if (wild ? Math.abs(y - heightAt(x, z)) > 0.25 : y > 0.5 || y < -0.4) return null; // on a roof, a bench, a car: no
     const r = 0.65 + hash(i, j, 4) * 0.85;
+    if (!wild && inLot(x, z, r)) return null; // under a roof (world/lots)
     if (!wild) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = this.groundAt(x + a * r, z + b * r); if (q == null || Math.abs(q - y) > 0.05) return null; } // not over a kerb
     const n = this.v.set(0, 1, 0); if (wild) n.set((heightAt(x - 1, z) - heightAt(x + 1, z)) / 2, 1, (heightAt(x, z - 1) - heightAt(x, z + 1)) / 2).normalize();
     const rot = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(this.q.setFromEuler(this.e.set(0, h * 40, 0)));

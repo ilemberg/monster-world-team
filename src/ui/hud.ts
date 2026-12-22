@@ -36,6 +36,10 @@ function plain(v: string) {
 /** What to press while riding something: shown for a few seconds as you start, then it goes away. */
 const HOW: Record<string, [string, string]> = {
   car: ['Press W to go, A and D to turn, hold Space for TURBO', 'Hold R2 to go, L2 to stop, hold ✕ for TURBO'],
+  firetruck: ['Press F to shoot WATER, 2 for the siren, 4 for the ladder', '△ shoots WATER, d-pad down is the siren, d-pad right the ladder'],
+  police: ['Press 2 for the siren, hold Space for TURBO', 'D-pad down for the siren, hold ✕ for TURBO'],
+  ambulance: ['Press 2 for the siren, 4 opens the back doors', 'D-pad down for the siren, d-pad right opens the back doors'],
+  dumptruck: ['Press W to go, A and D to turn, 4 to tip out the candy', 'Hold R2 to go, L2 to stop, d-pad right to tip out the candy'],
   wingcar: ['This car can FLY! Press F for wings, hold Space for TURBO', 'This car can FLY! Press △ for wings, hold ✕ for TURBO'],
   flycar: ['Hold Space to go up, W to go, F to land, Shift for TURBO', 'Hold ✕ to go up, R2 to go, △ to land, R1 for TURBO'],
   climb: ['Up to climb, Space to leap, down and Space to let go', 'Up to climb, ✕ to leap, down and ✕ to let go'],
@@ -49,6 +53,9 @@ const HOW: Record<string, [string, string]> = {
   cups: ['Press A or D to spin your cup faster, E to get off', 'Push the stick left or right to spin your cup faster, □ to get off'],
   jetski: ['Press W to go, A and D to turn, hold Space for TURBO, E to get off', 'Hold R2 to go, stick to turn, hold ✕ for TURBO, ○ to get off'],
   bike: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  ebike: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  scooter: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  hover: ['It floats over water too! Shift for TURBO, V puts it away', 'It floats over water too! R2 for TURBO, d-pad down puts it away'],
   moto: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   jet: ['Hold Space to fly up, let go to float down, E to land', 'Hold ✕ to fly up, let go to float down, □ to land'],
   boat: ['Press W to go, A and D to turn, hold Space for TURBO, E to get out', 'Hold R2 to go, stick to turn, hold ✕ for TURBO, ○ to get out'],
@@ -71,13 +78,13 @@ const KEYS = [
   ['Move', 'W A S D or the left stick'], ['Run', 'Shift'], ['Jump', 'Space'], ['Climb', 'walk into a wall'], ['Leave a building', 'Esc, or the door button'], ['Use anything', 'E'], ['Look', 'drag the mouse'], ['Zoom', 'mouse wheel'],
   ['Map', 'Tab, or click the map'], ['Backpack', 'V'], ['Clothes', 'C'], ['Pet', 'P'], ['Help in a game', 'H'], ['Music', 'M'], ['Rain', 'R'], ['Boo the ghost', 'B, Esc says bye'], ['Set up a gamepad', 'G'],
 ];
-const CAR_KEYS = [['Drive', 'W and S'], ['Turn', 'A and D'], ['Turbo', 'hold Space or Shift'], ['Wings out and in', 'F (cars with little wings)'], ['Lights', '1'], ['Wipers', '2'], ['Honk', '3'], ['Bounce', '4'], ['Get out', 'E']];
+const CAR_KEYS = [['Drive', 'W and S'], ['Turn', 'A and D'], ['Turbo', 'hold Space or Shift'], ['Wings out and in', 'F (cars with little wings)'], ['Lights', '1'], ['Wipers, or the siren', '2'], ['Honk', '3'], ['Bounce, or ladder, load and back doors', '4'], ['Water (fire truck)', 'F'], ['Get out', 'E']];
 
 const PAD = [
   ['Move', 'left stick'], ['Run', 'R2, or push the stick far'], ['Jump', '✕'], ['Climb', 'walk into a wall'], ['Use anything', '□'], ['Back, get out', '○'], ['Look', 'right stick'], ['Zoom', 'L1 and R1'],
   ['Map', 'Share or the touchpad'], ['Pet', 'Options'], ['Backpack', 'd-pad down'], ['Clothes', 'd-pad up'], ['Boo the ghost', 'd-pad left'], ['Music', 'd-pad right'], ['Help in a game', '△'], ['Rain', 'press the right stick'],
 ];
-const CAR_PAD = [['Go', 'R2'], ['Brake, go back', 'L2'], ['Turn', 'left stick'], ['Turbo', 'hold ✕ or R1'], ['Wings out and in', '△ (cars with little wings)'], ['Honk', 'd-pad left'], ['Lights', 'd-pad up'], ['Wipers', 'd-pad down'], ['Bounce', 'd-pad right'], ['Get out', '○ or □']];
+const CAR_PAD = [['Go', 'R2'], ['Brake, go back', 'L2'], ['Turn', 'left stick'], ['Turbo', 'hold ✕ or R1'], ['Wings out and in', '△ (cars with little wings)'], ['Honk', 'd-pad left'], ['Lights', 'd-pad up'], ['Wipers, or the siren', 'd-pad down'], ['Bounce, or ladder, load and back doors', 'd-pad right'], ['Water (fire truck)', '△'], ['Get out', '○ or □']];
 
 export class Hud {
   private use: HTMLDivElement;

@@ -8,6 +8,14 @@ import { bigEye } from './actors.js';
 const PI = Math.PI, PITCH = 44, WHITE = new THREE.Color(0xffffff);
 export const hw = k => (k === 0 ? 5 : 4);            // street half width at grid line k
 export const HOME_XZ = [-66, 66];                 // GAME: the child's apartment building (block -2,1)
+// GAME: whole blocks that are one building you drive and walk into (src/world/lots): block, middle, which way the front looks
+export const LOTS = [
+  { id: 'fire', i: 0, j: -2, x: 22.5, z: -66, ry: -Math.PI / 2 }, { id: 'police', i: -1, j: -2, x: -22.5, z: -66, ry: Math.PI / 2 }, { id: 'hospital', i: 0, j: 1, x: 22.5, z: 66, ry: Math.PI },
+  { id: 'garage', i: -2, j: 2, x: -66, z: 110, ry: Math.PI }, { id: 'shop', i: -3, j: 1, x: -110, z: 66, ry: 0 },
+];
+/** the way in from the street has to stay free of trees, lamps and parked cars */
+export const inDriveway = (x, z) => LOTS.some(l => { const c = Math.cos(l.ry), s = Math.sin(l.ry), dx = x - l.x, dz = z - l.z, a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < 14.6 && b > 12 && b < 21.5; });
+export const inLot = (x, z, pad = 0) => LOTS.some(l => Math.abs(x - l.x) < 14.2 + pad && Math.abs(z - l.z) < 14.2 + pad);
 const hx = c => '#' + c.getHexString();
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
@@ -265,12 +273,15 @@ export function buildCity(scene, S, R) {
     if (j === -1) det.push(2); if (j === 0) det.push(3); if (i === -1) det.push(0); if (i === 0) det.push(1);
     if (Math.hypot(cx, cz) < 95) { if (Math.abs(cx) < 30) det.push(cz > 0 ? 3 : 2); if (Math.abs(cz) < 30) det.push(cx > 0 ? 1 : 0); }
     const bbk = [bx0, bz0, bx1, bz1];
+    const lot = LOTS.some(l => l.i === i && l.j === j), was = lot && [S.statics.length, S.buildings.length, S.facades.length, S.blinkers.length, S.bigEyes.length, city.children.length]; // the normal building is still worked out, so the rest of the city stays the same
+    const clear = () => { if (!lot) return; S.statics.length = was[0]; S.buildings.length = was[1]; S.facades.length = was[2]; S.blinkers.length = was[3]; S.bigEyes.length = was[4]; for (const c of city.children.slice(was[5])) city.remove(c); };
     if (TOWERS[key]) { tower(bx0 + 2, bz0 + 2, bx1 - 2, bz1 - 2, TOWERS[key], { detail: det }); continue; }
     const pat = (R() * 4) | 0, hh = () => H * rr(0.7, 1.2), o = () => ({ detail: det, bb: bbk, billboard: R() < 0.16 ? rr(0, 6.28) : 0 });
     if (pat === 0) building(bx0, bz0, bx1, bz1, hh(), o());
     else if (pat === 1) { building(bx0, bz0, mx - 1, bz1, hh(), o()); building(mx + 1, bz0, bx1, bz1, hh(), o()); }
     else if (pat === 2) { building(bx0, bz0, mx - 1, mz - 1, hh(), o()); building(mx + 1, bz0, bx1, mz - 1, hh(), o()); building(bx0, mz + 1, mx - 1, bz1, hh(), o()); building(mx + 1, mz + 1, bx1, bz1, hh(), o()); }
     else { building(bx0, bz0, bx1, mz - 1, hh(), o()); building(bx0, mz + 1, mx - 1, bz1, hh(), o()); building(mx + 1, mz + 1, bx1, bz1, hh(), o()); }
+    clear();
   }
   // the four blocks around the square: curved inner corner, three buildings each
   const QB = [[[28, 8, 37, 22], 19, 'deco'], [[8, 28, 22, 37], 16, 'eye'], [[24, 24, 37, 37], 27, 'deco']];

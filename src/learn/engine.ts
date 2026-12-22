@@ -34,6 +34,7 @@ export interface PetState {
 }
 const GROW_XP = 20;
 
+import type { CarLook } from '../world/carLook';
 export interface Profile {
   name: Kid;
   track: Track;
@@ -75,6 +76,10 @@ export interface Profile {
   party?: { balloons: boolean; stick: boolean; confetti: number };
   /** the cuddly toys won in the theme park (world/park/games.ts) */
   plush?: number[];
+  /** the cars that live in the child's garage (world/lots/garage.ts) */
+  garage?: { id: string; look: CarLook }[];
+  /** how many jobs were done at each station (world/lots/jobs.ts) */
+  jobs?: Record<string, number>;
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */
   era?: number;
   /** when each computer last saved this game: tells whether one save already holds everything of another */
