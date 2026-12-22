@@ -95,6 +95,8 @@ import { Arcade } from './ui/arcade/play';
 import { GAMES } from './ui/arcade/games';
 import { buildBookStore } from './world/stores/bookStore';
 import { Toys } from './world/stores/toys';
+import { buildToyStore } from './world/stores/toyStore';
+import { buildCozyStore, buildPlayroom } from './world/stores/cozy';
 import { Snacks } from './world/stores/snacks';
 import { buildHeroStore } from './world/stores/heroStore';
 import { HeroPowers } from './world/stores/heroPowers';
@@ -279,6 +281,8 @@ async function main() {
     nature: () => buildNature(RAPIER, world, scene.environment as THREE.Texture, hallTools), wonders: () => buildWonders(RAPIER, world, scene.environment as THREE.Texture, hallTools),
     games: () => buildGameStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, play: (g) => arcade.run(g), stars: (id) => arcade.stars(id) }),
     heroes: () => buildHeroStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, tryOn: (s) => { if (trying === s) return; trying = s; dress(); }, powers: () => heroes!, wearNow: () => suits?.look ?? trying ?? learner?.p.wear.suit, sell: () => void openShop('Hero shop', 'shop', 'hero'), dress }),
+    toys: () => buildToyStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, toys: () => toys!, pet: () => pet, hat: () => pet?.wear(learner?.p.petHat) }),
+    cozy: () => buildCozyStore(RAPIER, world, scene.environment as THREE.Texture, hallTools),
     books: () => buildBookStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, read: (s, price) => shelves.read(s, price) }),
     under: () => buildUnder(RAPIER, world, scene.environment as THREE.Texture, hallTools),
     library: () => buildLibrary(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, choose: (s) => shelves.choose(s), read: (s) => shelves.read(s) }),
@@ -306,7 +310,7 @@ async function main() {
     pet?.dispose();
     const ps = learner.p.pet!;
     pet = new Pet(ps.name, ps.stage, room ? room.scene : scene);
-    pet.mood = learner.petMood;
+    pet.mood = learner.petMood; pet.wear(learner.p.petHat);
     makePet2(); makePet3();
     if (first) void openShop('Make your look!', 'closet');
   }
@@ -462,7 +466,7 @@ async function main() {
   /** Ride the elevator: 0 the lobby, 1 the apartment, 2 the roof. */
   function goFloor(to: number) {
     if (busy || onRide()) return;
-    const inside = room ? new THREE.Vector3(ROOM_ORIGIN.x, 0, ROOM_ORIGIN.z - 5.1) : home.out.clone().add(new THREE.Vector3(-1.6, 0, 0));
+    const inside = room ? new THREE.Vector3(ROOM_ORIGIN.x, 0, ROOM_ORIGIN.z + (room.big ? 14.6 : -5.1)) : home.out.clone().add(new THREE.Vector3(-1.6, 0, 0));
     play(
       doIt(() => { if (room?.held) room.throwHeld(player); player.seat = null; }),
       walk(inside.x, inside.z, 2.4),
@@ -473,6 +477,12 @@ async function main() {
           city.show(null); cam.setIndoor(false);
           const o = home.out; player.teleport(o.x - 1.4, o.y + 0.05, o.z, Math.PI / 2); cam.snap(o, -0.3);
           player.home.set(o.x, o.y + 1, o.z);
+        } else if (to === 3) {
+          // the playroom, with everything from the furniture store
+          room = buildPlayroom(RAPIER, world, scene.environment as THREE.Texture, hallTools, () => goFloor(1)); room.name = 'MY PLAYROOM';
+          roomDoor = homeB; room.onExit = () => leave();
+          const s = room.spawn; player.teleport(s.x, s.y, s.z + 1, Math.PI); player.home.set(s.x, s.y + 1, s.z);
+          city.show(room.scene); cam.setIndoor(false); cam.snap(s, 0);
         } else {
           room = buildRoom(RAPIER, world, { ...homeB, theme: to === 1 ? 'apartment' : 'lobby', arrive: true }, 900 + to, scene.environment as THREE.Texture);
           room.name = to === 1 ? 'MY HOME' : 'MY APARTMENT';
@@ -482,10 +492,10 @@ async function main() {
         }
         const into = room ? room.scene : scene;
         into.add(player.mesh); pet?.moveTo(into); pet2?.moveTo(into); pet3?.moveTo(into); sparkles.moveTo(into);
-        hud.title(['Lobby', 'My home', 'Roof'][to]);
+        hud.title(['Lobby', 'My home', 'Roof', 'My playroom'][to]);
       }),
       fade(false),
-      { begin: () => { const s = room ? room.spawn : home.out; player.walkTo(s.x, s.z, 2.8); }, tick: () => !player.script },
+      { begin: () => { const s = room ? room.spawn : home.out; player.walkTo(s.x, s.z - (to === 3 ? 1.2 : 0), 2.8); }, tick: () => !player.script },
     );
   }
   // ---------- MONSTER TOWER: the hall of traps, and the elevator up to the president ----------
@@ -1125,6 +1135,9 @@ async function main() {
     out.push({ text: 'In the Natural History Museum the dinosaur bones can DANCE!', how: 'It is by the square: look for the T. rex in the wall. Press E at things to make them move, and ask the professor for a treasure hunt!', at: () => doorOf('nature') });
     out.push({ text: 'There is a whole world UNDER the city! A stone giant is asleep down there!', how: 'Go to the giant mushroom in the park and press E at its door. Digby the mole shows you around.', at: () => new THREE.Vector3(underGate.b.door[0] + 1.5, 0, underGate.b.door[1]) });
     out.push({ text: 'There is a store where you go in and PLAY! It is called GAME ON!', how: 'Walk up the north street and look for the giant controller. Press E at a machine to play. Upstairs you can bop monsters!', at: () => doorOf('games') });
+    if (!learner?.p.toys?.length) out.push({ text: 'THE TOY BOX is open! It has a ball pit, a train and toys you can play with OUTSIDE!', how: 'Walk up the north street, past the giant hero. Try any toy for free, then buy your favorite one!', at: () => doorOf('toys') });
+    if (!learner?.p.playroom?.length) out.push({ text: 'You have a secret PLAYROOM at home! It is empty, so let us go shopping for it!', how: 'Walk up the north street to COZY MONSTER, across from the toy store. Try the rocket bed, it really flies!', at: () => doorOf('cozy') });
+    out.push({ text: 'Did you see the silly snack cart? One bite and you are a GIANT!', how: 'Find the cart with the striped umbrella near the fountain. Press E and pick a snack!', at: () => V(SNACK_CARTS[0][0], SNACK_CARTS[0][1]) });
     out.push({ text: 'There is a store for SUPERHEROES! You can try on every suit, and they have real powers!', how: 'Walk up the north street and look for the giant hero. Try a suit, then press the big red button to train!', at: () => doorOf('heroes') });
     out.push({ text: 'A giant worm has a store full of books! And a machine that prints YOUR story!', how: 'Walk south from the square and look for the row of giant books. Press E at a book and it flies into your hands!', at: () => doorOf('books') });
     out.push({ text: 'The Museum of Monster Wonders has a mirror that makes you TINY!', how: 'Look for the rainbow gate with the big eye, east of the square. Press E at everything!', at: () => doorOf('wonders') });
@@ -1377,6 +1390,8 @@ async function main() {
     { name: 'Museum of wonders', icon: '🔮', p: doorOf('wonders'), at: V(110, -34) },
     { name: 'Game store', icon: '🎮', p: doorOf('games'), at: V(-26, -116) },
     { name: 'Superhero store', icon: '🦸', p: doorOf('heroes'), at: V(26, -116) },
+    { name: 'Toy store', icon: '🧸', p: doorOf('toys'), at: V(26, -150) },
+    { name: 'Furniture store', icon: '🛋️', p: doorOf('cozy'), at: V(-26, -150) },
     { name: 'Book store', icon: '📚', p: doorOf('books'), at: V(-15, 62) },
     { name: 'Underground', icon: '🍄', p: V(underGate.b.door[0] + 2.2, underGate.b.door[1]), at: V(-28, 100) },
     { name: 'Fire station', icon: '🚒', get p() { return lots!.door('fire'); }, at: V(22, -66) },

@@ -475,9 +475,9 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
     const cv = canvas(128, 64, (x: CanvasRenderingContext2D) => { x.fillStyle = '#111'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#ff9a3a'; x.font = '700 44px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(here, 64, 34); });
     const disp = mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshBasicMaterial({ map: tex(cv), toneMapped: false }), g, 0, 3.05, 0.18); void disp;
     stops.forEach((st, i) => {
-      const bx = i === 0 ? -1.6 : 1.6;
-      const pg = group(bx, -D2 + 0.08); mesh(rbox(0.3, 0.5, 0.05, 0.02), frameM, pg, 0, 1.25, 0); const b2 = mesh(G.sph, glow(new THREE.Color(i === 0 ? 0x7fd8ff : 0xffd23f)), pg, 0, 1.25 + (st.to > 0 && i > 0 ? 0.08 : -0.08), 0.04); b2.scale.setScalar(0.06);
-      usables.push({ p: at(bx * 0.75, 1.7, -D2 + 1.1), reach: 1.25, name: 'elevator', verb: () => (elevWant || elevHold > 0 ? '' : st.verb), use: () => { elevWant = 1; elevHold = 0; setTimeout(() => roomHooks.onElevator?.(st.to), 450); } });
+      const bx = i === 0 ? -1.6 : i === 1 ? 1.6 : 0;
+      const pg = group(i === 2 ? 1.6 : bx, -D2 + 0.08); if (i === 2) pg.position.y += 0.55; mesh(rbox(0.3, 0.5, 0.05, 0.02), frameM, pg, 0, 1.25, 0); const b2 = mesh(G.sph, glow(new THREE.Color(i === 0 ? 0x7fd8ff : i === 1 ? 0xffd23f : 0xff8ad0)), pg, 0, 1.25 + (st.to > 0 && i > 0 ? 0.08 : -0.08), 0.04); b2.scale.setScalar(0.06);
+      usables.push({ p: at(bx * 0.75, 1.7, -D2 + (i === 2 ? 1.5 : 1.1)), reach: 1.25, name: 'elevator', verb: () => (elevWant || elevHold > 0 ? '' : st.verb), use: () => { elevWant = 1; elevHold = 0; setTimeout(() => roomHooks.onElevator?.(st.to), 450); } });
     });
     anims.push((dt) => { if (elevHold > 0) { elevHold -= dt; if (elevHold <= 0) elevDoors = Math.min(elevDoors, 1); } const want = elevWant || elevHold > 0 ? 1 : 0; elevDoors += Math.sign(want - elevDoors) * Math.min(Math.abs(want - elevDoors), dt * 2.2); dl.position.x = -0.5 - elevDoors * 0.95; dr.position.x = 0.5 + elevDoors * 0.95; });
     solid(2.6, RH * 2, 0.3, 0, RH, -D2 + 0.05);
@@ -678,7 +678,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       break;
     }
     case 'lobby': {
-      elevator([{ verb: 'Up to my home', to: 1 }, { verb: 'Up to the roof pool', to: 2 }], 'L');
+      elevator([{ verb: 'Go up to my home', to: 1 }, { verb: 'Go up to the roof pool', to: 2 }], 'L');
       // mailboxes on the left wall
       { const g = group(-W2 + 0.25, -1.0, Math.PI / 2); mesh(rbox(3.2, 1.6, 0.4, 0.04), metalM, g, 0, 1.4, 0);
         for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { mesh(rbox(0.46, 0.4, 0.04, 0.02), pmat(pal.accent[(i + j) % 3], { roughness: 0.4 }), g, (i - 2.5) * 0.5, 0.9 + j * 0.48, 0.21); }
@@ -698,7 +698,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       break;
     }
     case 'apartment': {
-      elevator([{ verb: 'Down to the lobby', to: 0 }, { verb: 'Up to the roof pool', to: 2 }], '7');
+      elevator([{ verb: 'Go down to the lobby', to: 0 }, { verb: 'Go up to the roof pool', to: 2 }, { verb: 'Go up to my playroom', to: 3 }], '7');
       // living room: the big game TV and the sofa
       rug(-4.4, -0.2, 4.6, 3.6, pal.accent[1]);
       sofa(-4.4, 1.5, Math.PI, 3.0, pal.accent[0]);

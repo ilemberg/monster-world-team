@@ -5,6 +5,7 @@ import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from '../world/v2/actors.js';
 import type { Player } from './player';
+import { accessory } from './outfit';
 
 export type PetName = 'Caleb' | 'Logan' | 'Emma';
 export const STARTERS: { name: PetName; blurb: string; color: string; spec: any }[] = [
@@ -41,6 +42,9 @@ export class Pet {
     parent.add(this.m.g);
     this.mode = stage === 'follower' ? 'follow' : 'pack';
   }
+  private hat: THREE.Object3D | null = null;
+  /** a hat from the toy store */
+  wear(id?: string) { this.hat?.parent?.remove(this.hat); this.hat = id ? accessory(id) : null; if (!this.hat) return; const g = new THREE.Group(), r = 0.98; g.add(this.hat); g.position.y = this.m.top - 0.36 * r; g.scale.setScalar(r); g.traverse((o) => { o.castShadow = true; }); this.m.inner.add(g); this.hat = g; }
   get size() { return this.stage === 'baby' ? BABY : FOLLOWER; }
   /** the mesh's scale for this stage (the spec's own size is built into the model) */
   setScale(s = this.size) { this.m.g.scale.setScalar(s); }

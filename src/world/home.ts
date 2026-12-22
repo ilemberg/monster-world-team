@@ -107,7 +107,7 @@ export class Home {
       add(Bx(0.1, 2.7, 2.1), M(0x3a3560), hx + 1.7, 1.35, hz); for (const s of [-1, 1]) this.hutDoors.push(add(Bx(0.08, 2.5, 0.96), M(0xd5dae2, 0.25, { metalness: 0.8 }), hx + 1.78, 1.27, hz + s * 0.49));
       add(new THREE.SphereGeometry(0.42, 16, 12), M(0xffffff, 0.2), hx, 3.95, hz); add(new THREE.SphereGeometry(0.2, 12, 9), M(0x15162e, 0.2), hx + 0.3, 4.0, hz);
       this.out = new THREE.Vector3(hx + 3.0, y, hz);
-      this.usables.push({ p: new THREE.Vector3(hx + 2.4, y + 2.2, hz - 1.2), reach: 1.7, verb: () => (this.ride ? '' : 'Down to my home'), use: () => { this.hutOpen = 1.6; this.onElevator(1); } });
+      this.usables.push({ p: new THREE.Vector3(hx + 2.4, y + 2.2, hz - 1.2), reach: 1.7, verb: () => (this.ride ? '' : 'Go down to my home'), use: () => { this.hutOpen = 1.6; this.onElevator(1); } });
       this.usables.push({ p: new THREE.Vector3(hx + 2.4, y + 2.2, hz + 1.2), reach: 1.7, verb: () => (this.ride ? '' : 'Down to the lobby'), use: () => { this.hutOpen = 1.6; this.onElevator(0); } }); }
     // ---------- the coaster ----------
     this.coaster = new Coaster(scene, y + 0.75, LANE, blocks);

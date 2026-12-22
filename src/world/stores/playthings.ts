@@ -1,0 +1,29 @@
+// Big things to play on that stand in more than one place: the ball pit and the giant teddy bear.
+import * as THREE from 'three';
+// @ts-ignore preview code is plain JS
+import { rbox } from '../v2/core.js';
+import { Kit } from '../kit';
+import { O, say, monsterVoice, pick, type Hall } from '../halls/hall';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, INK = 0x23263a, RED = 0xe8434f, YEL = 0xffc93a, BLUE = 0x2f7de1, PINK = 0xff7ab8;
+export const BRIGHT = [RED, YEL, BLUE, 0x4fbf5a, PINK, 0x8a5cf0];
+const at = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
+export const part = (parent: THREE.Object3D, q: Kit, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.Mesh(q.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, ...o })); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+
+/** a box full of balls that fly aside: `splash` throws them up, `land` says that the child is in it already */
+export function ballPit(H: Hall, x: number, z: number, hx: number, hz: number, n: number) {
+  const { k, root, T } = H, sp = T.sp, kid = T.player; for (const [a, b, c, d] of [[0, -hz, hx + 0.25, 0.25], [0, hz, hx + 0.25, 0.25], [-hx, 0, 0.25, hz], [hx, 0, 0.25, hz]]) { k.add(rbox(c * 2, 0.62, d * 2, 0.16), a ? BLUE : PINK, x + a, 0.31, z + b); H.solid(x + a, 0.25, z + b, c, 0.25, d); } for (const a of [-1, 1]) for (const b of [-1, 1]) k.ball(0.4, YEL, x + a * hx, 0.62, z + b * hz);
+    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.27, 14, 10), new THREE.MeshStandardMaterial({ roughness: 0.3 }), n), B = Array.from({ length: n }, (_, i) => ({ x: (Math.random() - 0.5) * (hx * 2 - 0.9), z: (Math.random() - 0.5) * (hz * 2 - 0.9), h: 0.16 + (i / n) * 0.5, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0 })), M = new THREE.Matrix4(), C = new THREE.Color(); B.forEach((_, i) => im.setColorAt(i, C.set(BRIGHT[i % 6]))); im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; root.add(im);
+    const put = () => { B.forEach((b, i) => im.setMatrixAt(i, M.makeTranslation(x + b.x + b.ox, b.h + b.oy, z + b.z + b.oz))); im.instanceMatrix.needsUpdate = true; }; put(); let calm = 0, was = false;
+    const splash = (px: number, pz: number, f: number) => { calm = 0; for (const b of B) { const dx = b.x + b.ox - px, dz = b.z + b.oz - pz, d = Math.hypot(dx, dz) || 0.1; if (d < 2.6) { const u = f * (1 - d / 2.6); b.vx += dx / d * u; b.vz += dz / d * u; b.vy += u * (0.9 + Math.random() * 1.1); } } };
+    H.steps.push((dt, _t, p) => { const px = p.x - x, pz = p.z - z, inside = Math.abs(px) < hx && Math.abs(pz) < hz && p.y < 1.2; if (inside && !was) { splash(px, pz, 5); sp.burst(at(p.x, 0.9, p.z), 12, BRIGHT, 4, 0.12, -6); if (Math.random() < 0.6) say(pick(['Splash!', 'Woo hoo! Balls everywhere!', 'I am swimming in balls!']), { pitch: 1.4, rate: 1.1 }); } was = inside; if (inside) calm = 0; calm += dt; if (calm > 3) return; const sp2 = Math.hypot(kid.vel.x, kid.vel.z);
+      for (const b of B) { if (inside) { const dx = b.x + b.ox - px, dz = b.z + b.oz - pz, d = Math.hypot(dx, dz) || 0.1; if (d < 0.75) { const u = (0.75 - d) * dt * (60 + sp2 * 22); b.vx += dx / d * u; b.vz += dz / d * u; b.vy += u * 0.7; } } b.vx += (-b.ox * 9 - b.vx * 3) * dt; b.vz += (-b.oz * 9 - b.vz * 3) * dt; b.vy -= 14 * dt; b.ox += b.vx * dt; b.oz += b.vz * dt; b.oy += b.vy * dt; if (b.oy < 0) { b.oy = 0; b.vy *= -0.35; } b.ox = Math.max(-hx + 0.4 - b.x, Math.min(hx - 0.4 - b.x, b.ox)); b.oz = Math.max(-hz + 0.4 - b.z, Math.min(hz - 0.4 - b.z, b.oz)); } put(); });
+  return { splash, land: () => { was = true; } };
+}
+
+/** a teddy as big as a bed: jump on its belly, or hug it */
+export function bigTeddy(H: Hall, x: number, z: number, ry: number, busy: () => boolean) {
+  const { root, T } = H, sp = T.sp, kid = T.player, g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; root.add(g); const F = 0xc98a4a, F2 = 0xf0cf9a; const body = part(g, (() => { const q = new Kit().ball(1.5, F, 0, 0.95, 0, { sy: 0.8 }).ball(1.12, F2, 0, 1.12, 0.45, { sy: 0.78 }).ball(1.0, F, 0, 2.35, -0.95).ball(0.42, F2, 0, 2.2, -0.12, { sy: 0.8 }).ball(0.13, INK, 0, 2.36, 0.24).add(new THREE.TorusGeometry(0.15, 0.03, 6, 14, PI), INK, 0, 2.14, 0.27, { rz: PI }).box(0.5, 0.3, 0.12, RED, -0.2, 1.68, 0.2, { rz: 0.4 }).box(0.5, 0.3, 0.12, RED, 0.2, 1.68, 0.2, { rz: -0.4 }).ball(0.12, YEL, 0, 1.68, 0.28); for (const s of [-1, 1]) q.ball(0.4, F, s * 0.75, 3.15, -1.0).ball(0.24, F2, s * 0.75, 3.15, -0.72, { sz: 0.6 }).ball(0.12, INK, s * 0.36, 2.55, -0.08).ball(0.6, F, s * 1.45, 1.15, 0.35, { sx: 1.25 }).ball(0.62, F, s * 0.95, 0.5, 1.45, { sz: 1.35 }).ball(0.4, F2, s * 0.95, 0.52, 2.12, { sz: 0.35 }); return q; })(), { roughness: 0.95 }); H.round(x, 0.45, z, 1.6, 0.45); H.round(x - Math.sin(ry), 1.4, z - Math.cos(ry), 0.9, 1.4);
+    let sq = 0; H.steps.push((dt, t, p) => { sq = Math.max(0, sq - dt * 1.6); const s = Math.sin(sq * 15) * sq * 0.22 + Math.sin(t * 1.5) * 0.012; body.scale.set(1 + s, 1 - s, 1 + s); if (p.y > 0.55 && p.y < 1.8 && sq < 0.4 && Math.hypot(p.x - x, p.z - z) < 1.7 && kid.vel.y <= 0.5) { sq = 1; kid.bounce(11); sp.burst(at(x, 1.9, z), 16, [F2, 0xffffff, PINK], 3, 0.12, -3); say(pick(['Oof! Hee hee!', 'My tummy! Again!', 'Boing!', 'You are ticklish! No, I am!']), monsterVoice(215, 0.7)); } });
+    H.usables.push({ get quiet() { return busy() || kid.position.y - O.y > 0.6; }, p: at(x + Math.sin(ry) * 2.4, 2.6, z + Math.cos(ry) * 2.4), reach: 1.7, name: 'big teddy', verb: () => 'Hug the big teddy', use: () => { sq = 1; kid.act = { emo: 'love' }; setTimeout(() => { if (kid.act?.emo === 'love') kid.act = null; }, 1600); sp.burst(at(x - 0.6, 2.4, z), 26, [PINK, 0xff5c7a, 0xffffff], 2.4, 0.16, 1); say(pick(['Mmmm! Best hug ever!', 'You are so soft! Oh wait, that is me!', 'Now jump on my tummy!']), monsterVoice(215, 0.7)); } });
+}
