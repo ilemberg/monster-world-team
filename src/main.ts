@@ -67,6 +67,7 @@ import { Rides } from './world/rides';
 import { Island } from './world/island';
 import { ISLE, LANDING, shoreFrom, isle } from './world/islandShape';
 import { SkiHill } from './world/skiHill';
+import { SLEIGH_TOWN } from './world/sleigh';
 import { Villages } from './world/villages';
 import { CityFun, SKATE, SPLASH } from './world/cityFun';
 import { AIRPORT } from './world/airport';
@@ -192,7 +193,7 @@ async function main() {
   const fun = new CityFun(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
   const villages = new Villages(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), sit: (p, f, n) => sitAt(p, f, n) });
   const island = new Island(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
-  const ski = new SkiHill(scene, RAPIER, world, { sp: sparkles, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, rides });
+  const ski = new SkiHill(scene, RAPIER, world, { sp: sparkles, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, rides, usingPad: () => input.usingPad });
   let petsAway = false; // the pets wait at home while the child is in the spaceship
   const base = new SpaceBase(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n), reading: () => learner?.track === 'reading', onSpace: () => toSpace(), hidePets: (on) => { petsAway = on; }, usingPad: () => input.usingPad });
   const openPack = () => { if (!busy && !room && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !player.seat && !learnUi.open && !care.active && learner) void rides.backpack(); };
@@ -961,6 +962,7 @@ async function main() {
     out.push({ text: 'There is a party in the desert! It never stops!', how: 'Take the sky train to Party Desert, or go north out of the city. You can dance, pick the songs, and play in the band!', at: () => desert.gate });
     const tr = extras.nextTreasure(p);
     if (tr && Math.hypot(tr.x - p.x, tr.z - p.z) < 260) out.push({ text: 'Psst! I know where a treasure is hidden!', how: 'Follow the arrow, look for the twinkles, and press E to open it.', at: () => tr });
+    out.push({ text: 'Let\'s go skiing! The flying sleigh takes us right to the top!', how: 'Press E by the red sleigh next to the fountain. Then point downhill and go!', at: () => SLEIGH_TOWN });
     out.push({ text: 'Let\'s shoot some hoops in the park!', how: 'Press E to pick up the ball. Press E again when the dot is in the green.', at: () => new THREE.Vector3(25, 0, 110) });
     const b = near(buildings, (x: any) => new THREE.Vector3(x.door[0], 0, x.door[1]));
     if (b) out.push({ text: `Let's peek inside ${b.name}!`, how: 'Go to the door and press E to go in.', at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
@@ -1184,11 +1186,12 @@ async function main() {
     { name: 'Space base', icon: '🚀', p: V(BASE.x0 - 9, BASE.z), at: V(BASE.x, BASE.z) },
     { name: 'My cabin', icon: '🛖', p: V(cabin.b.door[0], cabin.b.door[1] + 4), at: V(-470, -300) },
     { name: 'Mountains', icon: '🏔️', p: V(MOUNTAIN_STATION.x - 6, MOUNTAIN_STATION.z - 66), at: V(-800, -560) },
-    { name: 'Ski hill', icon: '⛷️', p: V(SKI_BASE.x - 4, SKI_BASE.z - 2), at: V(-520, -400) },
+    // from town the quickest way is the flying sleigh by the fountain
+    { name: 'Ski hill', icon: '⛷️', get p() { const q = player.position; return q.x > -300 && q.z < 380 ? V(SLEIGH_TOWN.x + 2, SLEIGH_TOWN.z - 2) : V(SKI_BASE.x - 4, SKI_BASE.z - 2); }, at: V(-520, -400) },
     { name: 'Jungle', icon: '🌴', p: V(JUNGLE_STATION.x + 30, JUNGLE_STATION.z + 20) },
   ];
   const worldMap = new WorldMap(scene, mapPlaces, (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
-  worldMap.onArrive = (name) => { hud.title(`You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
+  worldMap.onArrive = (name) => { hud.title(name === 'Ski hill' && player.position.x > -300 ? 'Hop in the flying sleigh!' : `You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
   mission = new Mission(scene, RAPIER, world, player, duel, learnUi, () => learner, worldMap, sparkles, fx, cam, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
   mission.onPet2 = () => makePet2();
   // the friends made on the mission
@@ -1218,11 +1221,11 @@ async function main() {
   // rain and snow lie on the whole world, not on monsters, cars and animals
   // the fountain, the market stall and so on: many little parts that never move become a few meshes
   for (const o of [city.S.fountain, city.S.shop, city.S.stage]) fuse(o, city.S.goods);
-  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ninjas.group, critters.group, desert.group, rides.group, fun.group, villages.group, island.group, mission2.root, base.group, helis.group]));
+  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, critters.group, desert.group, rides.group, fun.group, villages.group, island.group, mission2.root, base.group, helis.group]));
   Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   for (const w of crowd.all) { culler.actor(w.m.g, 95); if (w.dog) culler.actor(w.dog.m.g, 70); }
   for (const g of rides.actors) culler.actor(g, 130);
-  for (const g of ski.actors) culler.actor(g, 130);
+  for (const g of ski.actors) culler.actor(g, 130); for (const g of ski.sleigh.actors) culler.actor(g, 240);
   culler.zone(ski.group, ski.box, 260);
   for (const v of villages.list) for (const f of v.folk) culler.actor(f.m.g, 110);
   for (const c of cars.cars) culler.actor(c.g, 130);
@@ -1429,6 +1432,7 @@ async function main() {
       else if (home.ride?.kind === 'coaster') cam.ride(dt, home.coaster.seat, home.coaster.q, Math.max(0, Math.min(1, (home.coaster.speed - 14) / 44)));
       else if (home.ride) { const v = home.view(); cam.update(dt, v.p, v.h, v.v, v.far, false); }
       else if (jetRide) { const v = airport.view(); cam.update(dt, v.p.clone().add(new THREE.Vector3(0, 4, 0)), v.h, v.v, 24, !airport.parked); }
+      else if (ski.sleigh.on) { const v = ski.sleigh.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
       else if (flight) {
         if (flight.plane && !flight.ground) cam.pitch += (Math.max(0.08, 0.3 - flight.pitch * 0.6) - cam.pitch) * Math.min(1, dt * 1.5);
         cam.update(dt, flight.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), flight.yaw, Math.abs(flight.speed), flight.ufo ? 12 : flight.heli ? 8 : flight.plane ? flight.plane.stats.cam : 9, true);
@@ -1444,7 +1448,7 @@ async function main() {
       // trees, pillars and the train line fade out of the way between the camera and the child (or the car)
       ground.update(dt, focus, true);
       const viewOf = drive ? drive.position : boat ? ocean.boat.pos : player.mesh.position;
-      seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && !flight && !mounted && !home.ride);
+      seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && !flight && !mounted && !home.ride && !ski.sleigh.on);
     }
     ghost.hidden = !!room || binoc.on;
     ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !home.ride && !learnUi.open && !!learner, ghostIdeas);

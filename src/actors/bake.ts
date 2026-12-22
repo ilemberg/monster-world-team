@@ -1,0 +1,77 @@
+// Turns a monster (or any thing made of many small meshes) into one plain shape with its colours
+// on the points, so that a whole crowd of them costs a single draw call. The crowd moves by the
+// place, lean and bounce of each one; the pose itself is fixed when it is baked.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+// @ts-ignore preview code is plain JS
+import { makeMonster, poseMonster } from './../world/v2/actors.js';
+
+const pixels = new WeakMap<object, ImageData>();
+/** The picture on a material, so its colours can be read point by point. */
+function pixelsOf(map: THREE.Texture | null): ImageData | null {
+  const im = map?.image as HTMLCanvasElement | undefined; if (!im || !(im instanceof HTMLCanvasElement)) return null;
+  let d = pixels.get(im); if (!d) { d = im.getContext('2d')!.getImageData(0, 0, im.width, im.height); pixels.set(im, d); }
+  return d;
+}
+
+const S = new THREE.Vector3();
+/** Fewer triangles for the small round parts: from a few steps away nobody can tell. */
+function lighter(me: THREE.Mesh): THREE.BufferGeometry {
+  const g = me.geometry as any, k = g.parameters; if (!k) return g.clone();
+  const size = S.setFromMatrixScale(me.matrixWorld).length() * 0.58;
+  if (g.type === 'SphereGeometry' && k.widthSegments > 12) {
+    const p = g.attributes.position; for (const i of [p.count >> 1, p.count >> 2]) if (Math.abs(Math.hypot(p.getX(i), p.getY(i), p.getZ(i)) - k.radius) > 0.01) return g.clone(); // a body, already bent into its own shape
+    const w = size * k.radius > 0.3 ? 16 : size * k.radius > 0.1 ? 11 : 7; return new THREE.SphereGeometry(k.radius, w, Math.ceil(w * 0.7), k.phiStart, k.phiLength, k.thetaStart, k.thetaLength);
+  }
+  if (g.type === 'CapsuleGeometry') return new THREE.CapsuleGeometry(k.radius, k.height ?? k.length, 3, 8);
+  if (g.type === 'TorusGeometry') return new THREE.TorusGeometry(k.radius, k.tube, 5, Math.min(18, k.tubularSegments), k.arc);
+  return g.clone();
+}
+
+/** Everything that can be seen in `root`, as one shape with coloured points. */
+export function bakeObject(root: THREE.Object3D): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [], c = new THREE.Color(), q = new THREE.Color();
+  root.updateMatrixWorld(true);
+  const visit = (o: THREE.Object3D) => {
+    if (!o.visible) return;
+    for (const k of o.children) visit(k);
+    const me = o as THREE.Mesh, m = me.material as THREE.MeshStandardMaterial;
+    if (!me.isMesh || Array.isArray(m) || (m as any).isShaderMaterial || (m.transparent && m.opacity < 0.6)) return;
+    const g = lighter(me), n = g.attributes.position.count, uv = g.attributes.uv, own = m.vertexColors ? g.attributes.color : null, px = uv ? pixelsOf(m.map) : null, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      c.copy(m.color);
+      if (px) { const x = Math.min(px.width - 1, Math.floor((((uv.getX(i) % 1) + 1) % 1) * px.width)), y = Math.min(px.height - 1, Math.max(0, Math.floor((1 - uv.getY(i)) * px.height))), k = (y * px.width + x) * 4; c.multiply(q.setRGB(px.data[k] / 255, px.data[k + 1] / 255, px.data[k + 2] / 255, THREE.SRGBColorSpace)); }
+      if (own) c.multiply(q.setRGB(own.getX(i), own.getY(i), own.getZ(i)));
+      c.toArray(col, i * 3);
+    }
+    for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.morphAttributes = {};
+    if (!g.index) { const ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)); }
+    g.applyMatrix4(me.matrixWorld);
+    if (me.matrixWorld.determinant() < 0) { const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a); } }
+    parts.push(g);
+  };
+  visit(root);
+  const out = mergeGeometries(parts)!; parts.forEach((p) => p.dispose()); return out;
+}
+
+/** A monster in one pose. `dress` can put things on it first (skis, a flag). */
+export function bakeMonster(spec: Record<string, unknown>, pose: Record<string, unknown> = {}, dress?: (m: any) => void): THREE.BufferGeometry {
+  const m = makeMonster(spec); dress?.(m); poseMonster(m, 0.4, pose);
+  return bakeObject(m.g);
+}
+
+/** How each one of a crowd stands: place, turn, and a stretch for bounces. */
+export class Flock {
+  readonly mesh: THREE.InstancedMesh;
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private s = new THREE.Vector3(); private p = new THREE.Vector3();
+  constructor(geo: THREE.BufferGeometry, public n: number, parent: THREE.Object3D, mat?: THREE.Material) {
+    this.mesh = new THREE.InstancedMesh(geo, mat ?? flockM, n); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(this.mesh);
+  }
+  /** Turn is [pitch, yaw, roll]; `squash` above 0 is flatter, below 0 is taller. */
+  set(i: number, x: number, y: number, z: number, pitch: number, yaw: number, roll: number, size = 1, squash = 0) {
+    this.q.setFromEuler(this.e.set(pitch, yaw, roll)); this.mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q, this.s.set(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5))));
+  }
+  done() { this.mesh.instanceMatrix.needsUpdate = true; }
+}
+const flockM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
