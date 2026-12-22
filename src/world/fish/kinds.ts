@@ -90,6 +90,8 @@ export const fishById = (id: string) => FISH.find((f) => f.id === id);
 export const TOTAL = FISH.length;
 
 const made = new Map<string, THREE.BufferGeometry>();
+/** what the fish market pays: twice what a fish gives when it is let go, more for a long one */
+export const worth = (k: FishKind, len: number) => (k.odd ? Math.max(1, k.coins) : Math.max(3, Math.round(k.coins * (1.5 + (len - k.len[0]) / Math.max(1, k.len[1] - k.len[0])))));
 export function fishGeometry(k: FishKind) { let g = made.get(k.id); if (!g) { const m = new Maker(); k.make(m); g = m.geo(); g.computeBoundingSphere(); made.set(k.id, g); } return g; }
 
 // ---------- the pictures in the fish book ----------

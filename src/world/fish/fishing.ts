@@ -1,12 +1,12 @@
 // Fishing: from the piers, from the decks of the yachts, and out of a stopped boat. Shadows swim in
 // the water (a big shadow is a big fish); the child throws the line near one, waits until the float
-// goes under, pulls, and winds the fish in while the line is calm. The fish says something silly,
-// jumps back into the sea and stays in the fish book. Grandpa Gill on the dock knows what is missing.
+// goes under, pulls, and winds the fish in while the line is calm. The fish says something silly and
+// goes into the bucket (market.ts buys it) or back into the sea, and it stays in the fish book. Grandpa Gill on the dock knows what is missing.
 import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from '../v2/actors.js';
 import { Kit } from '../kit';
-import { FISH, TOTAL, fishById, fishGeometry, fishPic, type FishKind } from './kinds';
+import { FISH, TOTAL, fishById, fishGeometry, fishPic, worth, type FishKind } from './kinds';
 import { monsterVoice, say } from '../../audio/voice';
 import type { LearnUi } from '../../ui/learnUi';
 import type { Learner } from '../../learn/engine';
@@ -15,7 +15,8 @@ import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Usable } from '../interiors';
 
-type Phase = 'aim' | 'cast' | 'wait' | 'bite' | 'reel' | 'land' | 'show' | 'back' | 'ask';
+type Phase = 'aim' | 'cast' | 'wait' | 'bite' | 'reel' | 'land' | 'show' | 'keep' | 'back' | 'ask';
+/** so many fish fit in the bucket */ const FULL = 24;
 interface Spot { /** where the child stands, and which way they look */ p: THREE.Vector3; yaw: number; /** a deck that moves: work it out now (null = not possible now) */ now?: () => { p: THREE.Vector3; yaw: number } | null }
 interface Shadow { m: THREE.Mesh; k: FishKind; len: number; u: number; v: number; a: number; tu: number; tv: number; sp: number; s: number; st: 'roam' | 'come' | 'nibble' | 'flee'; t: number }
 export interface FishTools {
@@ -50,8 +51,9 @@ export class Fishing {
   private eye = V(); private look = V(); private shownFor = 0; private high = false;
   private spotU: Usable = { p: V(), reach: 2.4, name: 'fishing', verb: () => 'Go fishing', use: () => { const s = this.near; if (s) this.start(s.p, s.yaw); } };
   private gillU: Usable = { p: V(GILL.x, GILL.y + 3.1, GILL.z), reach: 3, name: 'Grandpa Gill', verb: () => (this.gift() ? 'Get a present from Grandpa Gill' : 'Talk to Grandpa Gill'), use: () => { void this.talk(); } };
-  private doU: Usable = { p: V(), reach: 99, verb: () => ({ aim: 'Throw the line', wait: 'Pull the line in', bite: 'Pull!', show: 'Say bye bye' } as Record<string, string>)[this.phase] ?? '', use: () => this.press() };
-  private near: { p: THREE.Vector3; yaw: number } | null = null;
+  private doU: Usable = { p: V(), reach: 99, verb: () => ({ aim: 'Throw the line', wait: 'Pull the line in', bite: 'Pull!', show: this.chest ? 'Say bye bye' : this.room ? 'Put it in your bucket' : 'Let it go' } as Record<string, string>)[this.phase] ?? '', use: () => this.press() };
+  private near: { p: THREE.Vector3; yaw: number } | null = null; private pail: THREE.Mesh;
+  private get chest() { return this.fish?.k.id === 'chest'; } private get room() { return (this.L?.p.bucket?.length ?? 0) < FULL; }
 
   constructor(scene: THREE.Object3D, private k: FishTools) {
     scene.add(this.group); this.group.name = 'fishing';
@@ -64,6 +66,8 @@ export class Fishing {
     this.body = new THREE.Mesh(fishGeometry(FISH[0]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32 })); this.body.castShadow = true; this.body.visible = false; this.body.userData.noCollide = true; this.group.add(this.body);
     { const rings = 7, pos: number[] = [0, 0, 0], col: number[] = [1, 1, 1, 1], idx: number[] = []; for (let j = 1; j <= rings; j++) for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, q = j / rings; pos.push(Math.sin(a) * q, 0, Math.cos(a) * q); col.push(1, 1, 1, 1 - THREE.MathUtils.smoothstep(q, 0.55, 1)); const o = 1 + (j - 1) * 40, n = (i + 1) % 40; if (j === 1) idx.push(0, 1 + i, 1 + n); else idx.push(o - 40 + i, o + i, o + n, o - 40 + i, o + n, o - 40 + n); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); this.poolM = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false }); this.pool = new THREE.Mesh(g, this.poolM); this.pool.renderOrder = 3; this.pool.scale.set(9.5, 1, 6.6); this.pool.visible = false; this.pool.userData.noCollide = true; this.group.add(this.pool); }
+    // the bucket for the fish to sell
+    { const b = new Kit(); b.cyl(0.33, 0.26, 0.42, 0xff8a3c, 0, 0.21, 0, {}, 20).cyl(0.345, 0.345, 0.05, 0xffc928, 0, 0.41, 0, {}, 20).cyl(0.3, 0.3, 0.02, 0x2f9fd8, 0, 0.432, 0, {}, 18); for (const q of [-1, 1]) b.ball(0.07, 0xffffff, q * 0.1, 0.25, 0.28, { sz: 0.5 }).ball(0.035, 0x15121f, q * 0.1, 0.25, 0.32, { sz: 0.4 }); this.pail = b.mesh(this.group, { roughness: 0.4 }); this.pail.visible = false; this.pail.userData.noCollide = true; }
     // the shadows in the water
     const s = new THREE.Shape(); s.moveTo(0, 0.5); s.bezierCurveTo(0.24, 0.38, 0.2, -0.05, 0.03, -0.3); s.lineTo(0.17, -0.5); s.lineTo(0, -0.42); s.lineTo(-0.17, -0.5); s.lineTo(-0.03, -0.3); s.bezierCurveTo(-0.2, -0.05, -0.24, 0.38, 0, 0.5);
     const sg = new THREE.ShapeGeometry(s, 10); sg.rotateX(-Math.PI / 2); sg.rotateY(Math.PI); const sm = new THREE.MeshBasicMaterial({ color: 0x03182b, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
@@ -106,11 +110,11 @@ export class Fishing {
   private begin(at: THREE.Vector3, yaw: number, place: 'pier' | 'sea') {
     if (this.on || !this.L) return; const P = this.k.player; this.on = true; this.at.copy(at); this.yaw = yaw; this.place = place; this.u = 0; this.v = 7.5; this.gold = this.has('rod');
     this.eye.copy(this.k.camera.position); this.look.copy(at).add(this.dir(4)); P.mesh.add(this.rod); this.rod.visible = true; this.rodM.color.set(this.gold ? 0xffc21f : 0xffffff); this.rodM.metalness = this.gold ? 0.55 : 0;
-    P.arms = this.arms; P.armsSeated = true; P.act = { emo: 'happy' }; this.go('aim'); for (const s of this.sh) this.fresh(s, true); for (const s of this.sh) s.m.visible = true; this.pool.visible = true; this.pool.position.copy(this.sea(0, 8)).setY(this.k.top + 0.08); this.pool.rotation.y = yaw;
+    P.arms = this.arms; P.armsSeated = true; P.act = { emo: 'happy' }; this.go('aim'); for (const s of this.sh) this.fresh(s, true); for (const s of this.sh) s.m.visible = true; this.pail.visible = true; this.pail.position.copy(at).add(this.dir(0.35, -1.05)); this.pail.rotation.y = yaw + 0.5; this.pool.visible = true; this.pool.position.copy(this.sea(0, 8)).setY(this.k.top + 0.08); this.pool.rotation.y = yaw;
     if (!this.told++) this.k.ui.toast('🎣 See the shadows? A big shadow is a BIG fish!', 4);
   }
   stop() {
-    if (!this.on || this.asking) return; const P = this.k.player; this.on = false; this.rod.visible = this.line.visible = this.floatM.visible = this.ring.visible = this.body.visible = this.pool.visible = false; this.group.add(this.rod); for (const s of this.sh) s.m.visible = false; this.fish = null; this.comer = null; if (P.arms === this.arms) P.arms = null; P.armsSeated = false; P.act = null;
+    if (!this.on || this.asking) return; const P = this.k.player; this.on = false; this.rod.visible = this.line.visible = this.floatM.visible = this.ring.visible = this.body.visible = this.pool.visible = this.pail.visible = false; this.group.add(this.rod); for (const s of this.sh) s.m.visible = false; this.fish = null; this.comer = null; if (P.arms === this.arms) P.arms = null; P.armsSeated = false; P.act = null;
   }
   private go(p: Phase) { this.phase = p; this.pt = 0; }
   private dir(v: number, u = 0, y = 0) { return V(Math.sin(this.yaw) * v - Math.cos(this.yaw) * u, y, Math.cos(this.yaw) * v + Math.sin(this.yaw) * u); }
@@ -133,7 +137,7 @@ export class Fishing {
     else if (this.phase === 'wait') { if (this.pt < 0.5) return; if (this.comer) { this.comer.st = 'flee'; this.comer.t = 2; this.comer = null; this.k.ui.toast('🐟 Too soon! Wait until the red ball goes under.', 2.6); } this.go('aim'); }
     else if (this.phase === 'bite') this.hooked();
     else if (this.phase === 'reel') this.dist = Math.max(0, this.dist - (this.mad > 0 ? 0 : 0.35));
-    else if (this.phase === 'show' && this.pt > 0.9) this.letGo();
+    else if (this.phase === 'show' && this.pt > 0.9) this.keep();
   }
   back() { if (this.asking) return; if (this.phase === 'aim' || this.phase === 'cast') this.stop(); else if (this.phase === 'show') this.letGo(); else { this.comer = null; this.body.visible = false; this.fish = null; for (const s of this.sh) if (s.st !== 'roam') { s.st = 'roam'; this.aimless(s); } this.go('aim'); } }
   private hooked() {
@@ -167,22 +171,23 @@ export class Fishing {
       if (this.pt > 3) { const s = this.comer; if (s) { s.st = 'flee'; s.t = 2.5; } this.comer = null; this.k.ui.toast('😝 Hee hee! It ate the worm and swam away. Try again!', 2.8); this.go('wait'); }
     } else if (this.phase === 'reel') ({ up, bend, red } = this.reel(dt));
     else if (this.phase === 'land') { const f = Math.min(1, this.pt / 0.95); this.body.position.lerpVectors(this.bodyA, this.hold(), f); this.body.position.y += Math.sin(f * Math.PI) * 2.2; this.body.rotation.set(f * 6.28, this.yaw + Math.PI / 2, 0); this.bob.copy(this.body.position); up = 1.3; bend = 0.2; if (f >= 1) this.show(); }
-    else if (this.phase === 'show') { const w = Math.sin(this.t * 14) * Math.max(0.06, 0.35 - this.pt * 0.16); this.body.position.copy(this.hold()); this.body.position.y += Math.abs(Math.sin(this.t * 7)) * 0.03; this.body.rotation.set(0, this.yaw + Math.PI / 2 + w * 0.35 + 0.35, w * 0.3, 'YXZ'); if (this.pt > this.shownFor) this.letGo(); }
+    else if (this.phase === 'show') { const w = Math.sin(this.t * 14) * Math.max(0.06, 0.35 - this.pt * 0.16); this.body.position.copy(this.hold()); this.body.position.y += Math.abs(Math.sin(this.t * 7)) * 0.03; this.body.rotation.set(0, this.yaw + Math.PI / 2 + w * 0.35 + 0.35, w * 0.3, 'YXZ'); if (this.pt > this.shownFor) this.keep(); }
+    else if (this.phase === 'keep') { const f = Math.min(1, this.pt / 0.8); this.bodyB.copy(this.pail.position).setY(this.pail.position.y + 0.5); this.body.position.lerpVectors(this.bodyA, this.bodyB, f); this.body.position.y += Math.sin(f * Math.PI) * 1.1; this.body.rotation.set(f * 7.5, this.yaw + 1.2, 0); this.body.scale.setScalar(Math.max(0.3, big(this.fish?.len ?? 9) * (1 - f * 0.75))); if (f >= 1) { this.k.fx.splash(this.bodyB, this.bodyB.y - 0.1, 0.5); this.body.visible = false; this.kept(); void this.after(); } }
     else if (this.phase === 'back') { const f = Math.min(1, this.pt / 0.9); this.body.position.lerpVectors(this.bodyA, this.bodyB, f); this.body.position.y += Math.sin(f * Math.PI) * 2.4; this.body.rotation.set(-f * 7, this.yaw, 0); if (f >= 1) { this.k.fx.splash(this.bodyB, T, 1.4); this.body.visible = false; void this.after(); } }
     // ---- the rod, the line and the float ----
-    this.up += (up - this.up) * Math.min(1, dt * (this.phase === 'cast' ? 26 : 9)); this.bend += (bend - this.bend) * Math.min(1, dt * 9); const show = this.phase === 'show' || this.phase === 'back' || this.phase === 'ask' || this.phase === 'land' && this.pt > 0.5;
+    this.up += (up - this.up) * Math.min(1, dt * (this.phase === 'cast' ? 26 : 9)); this.bend += (bend - this.bend) * Math.min(1, dt * 9); const show = this.phase === 'show' || this.phase === 'keep' || this.phase === 'back' || this.phase === 'ask' || this.phase === 'land' && this.pt > 0.5;
     this.rod.visible = !show; this.rod.position.set(-0.1, 0.92, 0.36); this.rod.rotation.set(Math.PI / 2 - this.up, 0, 0); this.segs.forEach((g, i) => { if (i) g.rotation.x = this.bend * (0.1 + i * 0.09); });
     P.mesh.updateMatrixWorld(true); this.tip.set(0, SEG, 0).applyMatrix4(this.segs[N - 1].matrixWorld); this.ring.visible = this.phase === 'aim'; this.floatM.visible = !show && this.phase !== 'land' && this.phase !== 'reel'; this.floatM.position.copy(this.bob); this.floatM.rotation.set(Math.sin(this.t * 2) * 0.12, 0, Math.cos(this.t * 1.7) * 0.12);
     this.line.visible = !show; if (!show) { this.lineM.color.setRGB(1, 1 - red * 0.8, 1 - red * 0.85); this.string(this.tip, this.bob, this.phase === 'reel' ? 0.05 : this.phase === 'aim' ? 0 : 0.75, 0.008 + red * 0.012); }
     if (!this.boat) P.facing = this.yaw; if (P.act) P.act.emo = this.phase === 'reel' ? (red > 0.5 ? 'wow' : 'happy') : this.phase === 'bite' ? 'wow' : this.phase === 'show' ? 'laugh' : 'happy';
     // ---- the camera ----
-    const s = this.fish ? big(this.fish.len) : 1, front = this.phase === 'show' || this.phase === 'land' && this.pt > 0.35, c = this.boat ? 1.3 : 1; let e: THREE.Vector3, l: THREE.Vector3;
+    const s = this.fish ? big(this.fish.len) : 1, front = this.phase === 'show' || this.phase === 'keep' || this.phase === 'land' && this.pt > 0.35, c = this.boat ? 1.3 : 1; let e: THREE.Vector3, l: THREE.Vector3;
     if (front) { e = this.dir(3.7 + s * 1.15, 0.7, this.high ? 2.0 : 1.7); l = this.dir(0.3, 0, this.high ? 2.35 : 1.75); } else { e = this.dir(-3.1 * c, 1.9, 4.7 * c); l = this.dir(5.6, 0.9, -1.0); }
     const kk = 1 - Math.exp(-(front ? 5.5 : 3.6) * dt); this.eye.lerp(e.add(this.base()), kk); this.look.lerp(l.add(this.base()), kk);
   }
   private base() { return this.boat ? this.at : this.at; }
   /** which buttons to show: the first few times only */
-  how() { return this.catches > 2 || this.phase === 'show' ? null : this.phase === 'aim' || this.phase === 'cast' ? 'fishaim' : this.phase === 'reel' ? 'fishreel' : this.phase === 'wait' || this.phase === 'bite' ? 'fishwait' : null; }
+  how() { return this.phase === 'show' && this.catches < 5 && this.room && !this.chest ? 'fishshow' : this.catches > 2 || this.phase === 'show' || this.phase === 'keep' ? null : this.phase === 'aim' || this.phase === 'cast' ? 'fishaim' : this.phase === 'reel' ? 'fishreel' : this.phase === 'wait' || this.phase === 'bite' ? 'fishwait' : null; }
   shot() { return this.on ? { eye: this.eye, at: this.look } : null; }
   /** where the fish is held: in the arms, or over the head when it is huge */
   private hold() { const s = this.fish ? big(this.fish.len) : 1; this.high = s > 1.35; const y = this.k.player.mesh.position.y; return this.dir(this.high ? 0.15 : 0.62 + s * 0.1, 0).setY(this.high ? y + 1.98 + s * 0.31 : y + 0.98).add(V(this.at.x, 0, this.at.z)); }
@@ -215,13 +220,16 @@ export class Fishing {
   }
   private show() {
     const f = this.fish!, L = this.L!, b = this.book, was = b[f.k.id], fresh = was == null; this.go('show'); this.catches++; this.shownFor = 11; b[f.k.id] = Math.max(was ?? 0, f.len); if (fresh && !this.has(f.k.id)) this.found.push(`fish:${f.k.id}`);
-    this.last = { was: was ?? 0 }; const n = f.k.coins + (fresh ? 3 : 0); L.addCoins(n); L.save(); this.k.onCoins(); const P = this.k.player; P.act = { emo: 'laugh' };
-    this.k.title(f.k.name); this.k.ui.toast(`${fresh ? '🌟 NEW! ' : !f.k.odd && f.len > was! ? '📏 Your longest one! ' : ''}${f.k.odd ? '' : `${f.len} inches long! `}+${n} coins\n“${f.k.say}”`, 6); setTimeout(() => say(f.k.say, monsterVoice(f.k.id.charCodeAt(0) * 3 + f.k.id.length, clamp(big(f.len) * 0.7, 0.45, 1.7))), 500);
+    this.last = { was: was ?? 0 }; const n = (fresh ? 3 : 0) + (this.chest ? f.k.coins : 0), w = worth(f.k, f.len); if (n) L.addCoins(n); L.save(); this.k.onCoins(); const P = this.k.player; P.act = { emo: 'laugh' };
+    this.k.title(f.k.name); this.k.ui.toast(`${fresh ? '🌟 NEW! ' : !f.k.odd && f.len > was! ? '📏 Your longest one! ' : ''}${f.k.odd ? '' : `${f.len} inches long! `}${n ? `+${n} coins! ` : ''}${this.chest ? '' : `The market pays ${w} coin${w > 1 ? 's' : ''}.`}\n“${f.k.say}”`, 6); setTimeout(() => say(f.k.say, monsterVoice(f.k.id.charCodeAt(0) * 3 + f.k.id.length, clamp(big(f.len) * 0.7, 0.45, 1.7))), 500);
     this.k.sp.burst(this.hold().add(V(0, 0.4, 0)), fresh ? 70 : 30, fresh ? undefined : [0xbff0ff, 0xffffff, 0xffe14d], fresh ? 5 : 3, 0.12, -2.5); if (f.k.rare === 4) { this.k.sp.rain(this.hold(), 90, 4); this.k.sp.firework(this.hold().add(V(0, 4, 0))); }
     if (this.gift()) setTimeout(() => this.k.ui.toast('🎁 Grandpa Gill has a present for you at the dock!', 4), 6500);
   }
   private last = { was: 0 };
-  private letGo() { this.bodyA.copy(this.body.position); this.bodyB.copy(this.sea(rr(-1.5, 1.5), 5)); if (this.fish?.k.id === 'chest') { this.k.sp.burst(this.bodyA, 60, [0xffd23f, 0xffea8a, 0xffffff], 5, 0.12, -4); this.body.visible = false; void this.after(); return; } this.k.player.act = { emo: 'happy' }; this.go('back'); }
+  /** into the bucket, to sell it at the fish market */
+  private keep() { if (this.chest || !this.room) { if (!this.chest) this.k.ui.toast('🪣 Your bucket is full! Go and sell your fish!', 4); this.letGo(); return; } this.bodyA.copy(this.body.position); this.k.player.act = { emo: 'happy' }; this.go('keep'); }
+  private kept() { const f = this.fish, L = this.L; if (!f || !L) return; const b = (L.p.bucket ??= []); b.push([f.k.id, f.len]); L.save(); this.k.ui.toast(`🪣 ${b.length} fish in your bucket!${b.length === 1 || b.length % 5 === 0 ? ' Pelly at the fish market on the dock buys them.' : ''}`, 3.4); }
+  private letGo() { if (!this.chest && this.fish && this.L) { const n = this.fish.k.coins; this.L.addCoins(n); this.L.save(); this.k.onCoins(); this.k.ui.toast(`🌊 “Thank you! Here, I found ${n > 1 ? `${n} coins` : 'a coin'} on the sea floor!”`, 3.2); } this.bodyA.copy(this.body.position); this.bodyB.copy(this.sea(rr(-1.5, 1.5), 5)); if (this.fish?.k.id === 'chest') { this.k.sp.burst(this.bodyA, 60, [0xffd23f, 0xffea8a, 0xffffff], 5, 0.12, -4); this.body.visible = false; void this.after(); return; } this.k.player.act = { emo: 'happy' }; this.go('back'); }
   /** the fish is gone: now and then a quick question about it, for the coins again */
   private async after() {
     const f = this.fish, c = this.comer; this.go('ask'); this.fish = null; this.comer = null; if (c) this.fresh(c);
@@ -274,7 +282,7 @@ export class Fishing {
   /** All the fish: a picture of each one found, a shadow for the others. Pick one to hear about it. */
   async openBook() {
     const ui = this.k.ui; for (;;) {
-      let got: FishKind | null = null; const b = this.book; await ui.pickGrid(`🐟 My fish book: ${this.kinds} of ${TOTAL}`, () => null, () => FISH.map((f) => ({ icon: fishPic(f.id, 104, !b[f.id]), name: b[f.id] ? f.name : '?', note: b[f.id] && !f.odd ? `${b[f.id]} in` : undefined, poor: !b[f.id] })), (i) => { if (!b[FISH[i].id]) return; got = FISH[i]; return false; }, 6);
+      let got: FishKind | null = null; const b = this.book; await ui.pickGrid(`🐟 My fish book: ${this.kinds} of ${TOTAL}${this.L?.p.bucket?.length ? ` · 🪣 ${this.L.p.bucket.length} to sell` : ''}`, () => null, () => FISH.map((f) => ({ icon: fishPic(f.id, 104, !b[f.id]), name: b[f.id] ? f.name : '?', note: b[f.id] && !f.odd ? `${b[f.id]} in` : undefined, poor: !b[f.id] })), (i) => { if (!b[FISH[i].id]) return; got = FISH[i]; return false; }, 6);
       const f = got as FishKind | null; if (!f) return; const t = `${f.name}. ${f.fact}`;
       await ui.story('', `${fishPic(f.id, 340)}<p style="font-size:34px;font-weight:700;margin:2px 0">${f.name}</p><p style="font-size:26px;margin:4px 0">${f.fact}</p>${f.odd ? '' : `<p style="font-size:22px;margin:4px 0;color:#5a6b9a">Your longest: ${b[f.id]} inches</p>`}`, [{ text: 'Back' }], t);
     }
