@@ -24,7 +24,7 @@ interface Wall { x: number; z: number; nx: number; nz: number; H: number }
 interface Step { dur: number; begin?: () => void; f?: (u: number, dt: number) => void }
 interface Ninja { m: any; g: THREE.Group; q: Step[]; t: number; on: boolean; pose: any; climb: number; roll: number; stride: number; five: boolean; name: string; tails: THREE.Object3D }
 
-const LOOKS = [
+export const LOOKS = [
   { name: 'Shadow', color: 0x3a3f63, band: 0xff4d5e, shape: 'round', eyes: 2 },
   { name: 'Sneaky', color: 0x2f5d57, band: 0xffc928, shape: 'egg', eyes: 1 },
   { name: 'Flip', color: 0x5a3a63, band: 0x4dd6ff, shape: 'pear', eyes: 2 },
@@ -33,6 +33,15 @@ const BOO = ['BOO!', 'Surprise!', 'Hi-yah! Got you!', 'Peekaboo!', 'Booga booga!
 const LAUGH = ['Hee hee! You jumped!', 'Ha ha! Ninja wins! High five?', 'You didn\'t see me! High five!', 'I am as quiet as a mouse! High five?', 'That was so funny! High five!'];
 const FIVE = ['Yeah! Ninja friends!', 'Woo! Nice one!', 'You would make a great ninja!'];
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
+
+/** One ninja: a small round monster in the dark with a headband, its two tails and a belt. */
+export function makeNinja(l: (typeof LOOKS)[number]) {
+  const m = makeMonster({ color: l.color, shape: l.shape, eyes: l.eyes, top: 'none', size: 0.62, belly: 0x23263f, teeth: 'grin' }), y = m.eyeY ?? 1.2, r = 0.8;
+  new Kit().add(new THREE.TorusGeometry(r * 0.78, 0.09, 8, 28), l.band, 0, y + 0.36, -0.02, { rx: Math.PI / 2, sy: 0.96, sz: 1.5 }).add(new THREE.TorusGeometry(r * 1.0, 0.07, 8, 28), l.band, 0, 0.52, 0, { rx: Math.PI / 2, sy: 0.95 }).ball(0.13, 0xfff3dc, 0, 0.52, r * 0.98).mesh(m.inner);
+  const tails = new THREE.Group(); tails.position.set(0, y + 0.36, -r * 0.74); m.inner.add(tails);
+  new Kit().ball(0.12, l.band, 0, 0, 0).box(0.14, 0.62, 0.04, l.band, -0.12, -0.28, -0.12, { rx: 0.5, rz: -0.25 }).box(0.14, 0.5, 0.04, l.band, 0.12, -0.22, -0.12, { rx: 0.6, rz: 0.3 }).mesh(tails);
+  m.g.visible = false; return { m, tails };
+}
 
 export class Ninjas {
   group = new THREE.Group();
@@ -45,16 +54,7 @@ export class Ninjas {
 
   constructor(scene: THREE.Scene, private k: NinjaTools) {
     scene.add(this.group); this.group.name = 'ninjas';
-    for (const l of LOOKS) {
-      const m = makeMonster({ color: l.color, shape: l.shape, eyes: l.eyes, top: 'none', size: 0.62, belly: 0x23263f, teeth: 'grin' });
-      const y = m.eyeY ?? 1.2, r = 0.8;
-      // the headband with its two tails, and a belt
-      new Kit().add(new THREE.TorusGeometry(r * 0.78, 0.09, 8, 28), l.band, 0, y + 0.36, -0.02, { rx: Math.PI / 2, sy: 0.96, sz: 1.5 }).add(new THREE.TorusGeometry(r * 1.0, 0.07, 8, 28), l.band, 0, 0.52, 0, { rx: Math.PI / 2, sy: 0.95 }).ball(0.13, 0xfff3dc, 0, 0.52, r * 0.98).mesh(m.inner);
-      const tails = new THREE.Group(); tails.position.set(0, y + 0.36, -r * 0.74); m.inner.add(tails);
-      new Kit().ball(0.12, l.band, 0, 0, 0).box(0.14, 0.62, 0.04, l.band, -0.12, -0.28, -0.12, { rx: 0.5, rz: -0.25 }).box(0.14, 0.5, 0.04, l.band, 0.12, -0.22, -0.12, { rx: 0.6, rz: 0.3 }).mesh(tails);
-      m.g.visible = false; this.group.add(m.g);
-      this.list.push({ m, g: m.g, q: [], t: 0, on: false, pose: {}, climb: 0, roll: 0, stride: 0, five: false, name: l.name, tails });
-    }
+    for (const l of LOOKS) { const { m, tails } = makeNinja(l); this.group.add(m.g); this.list.push({ m, g: m.g, q: [], t: 0, on: false, pose: {}, climb: 0, roll: 0, stride: 0, five: false, name: l.name, tails }); }
   }
   get active() { return this.list.some((n) => n.on); }
 

@@ -38,6 +38,7 @@ export class SkyWalk {
   private lifts: { g: THREE.Group; p: THREE.Vector3; top: number; y: number; to: number; out: THREE.Vector3; busy: boolean }[] = [];
   private pads: { p: THREE.Vector3; r: number; m: THREE.Mesh; t: number }[] = [];
   private flock: Flock[] = []; private folk: { path: number; u: number; v: number; side: number; look: number; wait: number }[] = []; private paths: { a: THREE.Vector3; b: THREE.Vector3; rise: number }[] = [];
+  /** the museum's roof */ museumY = 0;
   private wheels: THREE.InstancedMesh; private spots: THREE.Vector3[] = [];
 
   constructor(scene: THREE.Scene, private RAPIER: R, private world: World, private k: SkyTools, tiers: Body[], roofs: Body[]) {
@@ -45,7 +46,7 @@ export class SkyWalk {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const roof = (x: number, z: number) => { const b = roofs.find((q) => Math.abs((q.x0 + q.x1) / 2 - x) < 1 && Math.abs((q.z0 + q.z1) / 2 - z) < 1)!; return { ...b, y: b.H + 1.16 }; };
     const NW = roof(-30.5, -30.5), NE = roof(30.5, -30.5), SE = roof(30.5, 30.5), SW = roof(-30.5, 30.5), MU = roof(-66, -22.5), SC = roof(-58.1, 22.5), HO = roof(-66, 66), [t1, t2, t3] = tiers.map((b) => ({ ...b, y: b.H + 1.16 }));
-    const k1 = new Kit(), glass = new Kit(), bd = new Kit(true), small = new Kit();
+    this.museumY = MU.y; const k1 = new Kit(), glass = new Kit(), bd = new Kit(true), small = new Kit();
 
     // ---------- the walkways ----------
     const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, rise: number) => this.bridge(k1, glass, bd, V(x0, y0, z0), V(x1, y1, z1), rise);
