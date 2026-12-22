@@ -66,7 +66,10 @@ export class DressingRoom {
   }
 
   /** Build its programs while the game loads, so the closet opens at once. */
-  async warm(wear?: Wear, cloth?: THREE.Object3D) { if (cloth) this.scene.add(cloth); this.scene.environment = this.env(); this.show(wear ?? { ...DEFAULT_WEAR } as Wear); await buildPrograms(this.renderer, this.scene, this.cam); await sendAll(this.renderer, this.scene, this.cam); if (cloth) this.scene.remove(cloth); this.close(); }
+  async warm(wear?: Wear, cloth?: THREE.Object3D) { if (cloth) this.scene.add(cloth); this.scene.environment = this.env(); this.show(wear ?? { ...DEFAULT_WEAR } as Wear);
+    // the small pictures on the buttons go straight to the screen, which takes programs of their own
+    { const R = this.renderer, was = R.getRenderTarget(); R.setRenderTarget(null); for (const o of [this.kid.g, cloth]) if (o) R.compile(o, this.picCam, this.scene); R.setRenderTarget(was); }
+    await buildPrograms(this.renderer, this.scene, this.cam); await sendAll(this.renderer, this.scene, this.cam); if (cloth) this.scene.remove(cloth); this.close(); }
   open(wear: Wear) { this.on = true; this.scene.environment = this.env(); this.yaw = 1.6; this.yawTo = 0.3; this.show(wear); }
   close() { this.on = false; this.pics.length = 0; if (this.kid) { this.scene.remove(this.kid.g); undress(this.kid); this.kid = null; this.key = ''; } }
   /** Dress the child on the stage. */
@@ -81,8 +84,10 @@ export class DressingRoom {
   turn(d: number) { this.yawTo += d; }
   /** A picture of the child wearing this, for a button. Made one per frame, kept while nothing else changes. */
   picture(canvas: HTMLCanvasElement, wear: Wear, slot: Slot) { const key = JSON.stringify(Object.entries(wear).sort()) + slot, old = this.done.get(key); if (old) { canvas.getContext('2d')!.drawImage(old, 0, 0); return; } this.pics.push({ canvas, wear, slot, key }); }
+  /** a picture right now, for something in the world (the painter in the aquarium) */
+  snap(wear: Wear, slot: Slot, n: number) { const canvas = document.createElement('canvas'); canvas.width = canvas.height = n; this.scene.environment = this.env(); this.takePicture({ canvas, wear, slot, key: 'snap' + Math.random() }); return canvas; }
   private takePicture(q: Pic) {
-    if (!q.canvas.isConnected) return; const R = this.renderer, S = this.scene, kid = dressKid(q.wear), n = q.canvas.width * 2, pr = R.getPixelRatio();
+    const R = this.renderer, S = this.scene, kid = dressKid(q.wear), n = q.canvas.width * 2, pr = R.getPixelRatio();
     poseKid(kid, 1.1, { emo: 'happy' }); kid.g.rotation.y = BEHIND.includes(q.slot) ? PI - 0.6 : HEAD.includes(q.slot) ? 0.42 : 0.38; S.add(kid.g); kid.g.updateMatrixWorld(true);
     const at = new THREE.Vector3(); let d = 6.1; if (HEAD.includes(q.slot)) { kid.head.getWorldPosition(at); at.y += q.slot === 'hat' ? 0.16 : 0.04; d = q.slot === 'face' || q.slot === 'glasses' ? 1.95 : 2.7; } else if (q.slot === 'print' || q.slot === 'shirt') { at.set(0, 1.3, 0); d = 1.9; } else if (q.slot === 'legs' || q.slot === 'pants') { at.set(0, 0.72, 0); d = 3.1; } else at.set(0, 1.26, 0);
     this.picCam.position.set(at.x, at.y + d * 0.1, d); this.picCam.lookAt(at);
