@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { RIVER, RIVER_W, riverDist, ribbon } from './v2/geo.js';
 import type { R } from '../engine/physics';
+import { wildWater } from './terrain';
 
 type World = InstanceType<R['World']>;
 
@@ -16,7 +17,7 @@ const RIVER_BED_Y = -2.0;
 export function waterAt(x: number, z: number): number | null {
   if (Math.hypot(x, z) < FOUNTAIN_R) return FOUNTAIN_WATER_Y;
   if (riverDist(x, z) < RIVER_W / 2 + 2) return RIVER_WATER_Y;
-  return null;
+  return wildWater(x, z);
 }
 
 export function buildInteract(scene: THREE.Scene, S: any, RAPIER: R, world: World) {

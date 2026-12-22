@@ -2,7 +2,7 @@
 // pebbles scattered over the grass (outside the paved city), placed the same way every time
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
 import * as THREE from 'three';
-import { inDesert, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, CABIN } from './terrain';
+import { inDesert, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, CABIN, wildWater } from './terrain';
 import { seaFloor } from './ocean';
 import { AIRPORT } from './airport';
 // @ts-ignore preview code is plain JS
@@ -60,7 +60,7 @@ export class GroundDetail {
     if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
     if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
     if (seaFloor(x, z) != null) return false;
-    if (riverDist(x, z) < 14) return false;
+    if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
     const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
     if (inWild && x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 3.5) return false; // the mission trail stays a dirt path
     if (inWild) { const y = heightAt(x, z); if (y > 55 || slopeAt(x, z) > 0.45) return false; if ((y > 24 || Math.hypot(x - CABIN.x, z - CABIN.z) < 65) && snowAt(x, z) > 0.4) return false; }

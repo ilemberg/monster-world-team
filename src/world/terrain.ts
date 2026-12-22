@@ -115,7 +115,57 @@ export const CABIN = new THREE.Vector3(-450, 18.2 + LAND_Y, -280);
 export const UFO_SPOT = new THREE.Vector3(-1100, 13 + LAND_Y, 84);
 const PADS = [{ p: CABIN, r: 11, out: 32 }, { p: UFO_SPOT, r: 19, out: 46 }];
 /** Is this inside a clearing (no trees or animals)? */
-export const inClearing = (x: number, z: number) => PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+export const inClearing = (x: number, z: number) => byWater(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+
+// ---------- lakes, ponds and rivers ----------
+/** Villages sit round these: water height `y`, water radius `r`, and `pad` metres of flat ground round it. */
+export const LAKES: { id: string; x: number; z: number; r: number; y: number; deep: number; pad: number; out?: number }[] = [
+  { id: 'frog', x: -470, z: 440, r: 26, y: 8, deep: 2.8, pad: 24 },
+  { id: 'splash', x: -738, z: 562, r: 11, y: 11, deep: 2.0, pad: 6, out: 34 },
+  { id: 'spring', x: -770, z: 585, r: 9, y: 22, deep: 1.0, pad: 3, out: 13 },
+  { id: 'jungleEnd', x: -300, z: 640, r: 20, y: 6, deep: 2.6, pad: 8 },
+  { id: 'meadow', x: -510, z: 110, r: 21, y: 12, deep: 2.4, pad: 22 },
+  { id: 'hot', x: -880, z: -90, r: 8.5, y: 27, deep: 0.85, pad: 25 },
+  { id: 'oasis', x: 110, z: -820, r: 18, y: 3, deep: 2.2, pad: 22 },
+];
+export const lake = (id: string) => LAKES.find((l) => l.id === id)!;
+/** The jungle river: out of the spring, over the waterfall, past the frog village and on to the last lake. [x, z, water height] */
+const RIVER_PTS: [number, number, number][] = [[-770, 585, 22], [-759, 577, 22], [-748, 569, 11], [-738, 562, 11], [-690, 536, 10.6], [-640, 492, 10], [-585, 500, 9.3], [-535, 458, 8.4], [-496, 448, 8], [-470, 440, 8], [-444, 452, 8], [-410, 490, 7.6], [-386, 540, 7.1], [-345, 580, 6.5], [-316, 622, 6], [-300, 640, 6]];
+export const RIVER_HALF = 4.6;
+/** the river as a string of points about 3 m apart */
+export const RIVER_LINE: { x: number; z: number; y: number }[] = (() => {
+  const c = new THREE.CatmullRomCurve3(RIVER_PTS.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), out: { x: number; z: number; y: number }[] = [], n = RIVER_PTS.length - 1;
+  for (let i = 0; i < n; i++) { const a = RIVER_PTS[i], b = RIVER_PTS[i + 1], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = 0; k < m; k++) { const p = c.getPoint((i + k / m) / n); out.push({ x: p.x, z: p.z, y: a[2] + (b[2] - a[2]) * (k / m) }); } }
+  out.push({ x: RIVER_PTS[n][0], z: RIVER_PTS[n][1], y: RIVER_PTS[n][2] }); return out;
+})();
+/** Distance to the middle of the jungle river, and its water height there. */
+function riverNear(x: number, z: number) {
+  if (x < -810 || x > -260 || z < 390 || z > 690) return null;
+  let d = 1e9, y = 0; for (const p of RIVER_LINE) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) { d = q; y = p.y; } }
+  return { d: Math.sqrt(d), y };
+}
+/** Water height of the lake, pond or river at (x, z) out in nature, or null on dry land. */
+export function wildWater(x: number, z: number): number | null {
+  for (const l of LAKES) if (Math.abs(x - l.x) < l.r + 1 && Math.hypot(x - l.x, z - l.z) < l.r + 0.5) return l.y;
+  const r = riverNear(x, z); return r && r.d < RIVER_HALF + 0.4 ? r.y : null;
+}
+/** Is this in the water, on its bank or in a village (no trees or animals)? */
+export const byWater = (x: number, z: number) => LAKES.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + l.pad) || (riverNear(x, z)?.d ?? 99) < RIVER_HALF + 3.5;
+/** Dig the lakes and rivers into the land (heights relative to LAND_Y). */
+function dig(x: number, z: number, h: number) {
+  for (const l of LAKES) {
+    const d = Math.hypot(x - l.x, z - l.z), edge = l.r + l.pad, out = l.out ?? 34; if (d > edge + out) continue;
+    const y = l.y - LAND_Y, bank = y + 0.55;
+    if (d > edge) h = bank + (h - bank) * ss(edge, edge + out, d);
+    else h = d > l.r ? y - 0.1 + 0.65 * ss(l.r, l.r + 4, d) : y - 0.1 - l.deep * (1 - ss(l.r * 0.45, l.r, d));
+  }
+  const r = riverNear(x, z), wet = LAKES.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + 1);
+  if (r && r.d < RIVER_HALF + 26 && !(wet && r.d >= RIVER_HALF)) {
+    const y = r.y - LAND_Y, w = RIVER_HALF;
+    if (r.d < w) h = Math.min(h, y - 0.1 - 1.15 * (1 - (r.d / w) ** 2)); else { const b = y - 0.1 + 0.6 * ss(w, w + 3, r.d); h = b + (h - b) * ss(w + 1.5, w + 26, r.d); }
+  }
+  return h;
+}
 
 /** The trail's own height: a gentle climb from the station up to the high meadow, then level to the den. */
 const trailH = (s: number) => 3 + 54 * ss(10, 130, s) + 4 * ss(200, 280, s);
@@ -141,7 +191,7 @@ function shape(x: number, z: number) {
   // the trail is cut into the hillside: flat across, gently sloped along
   const t = trailNear(x, z);
   if (t.d < 26) { const k2 = ss(5, 26, t.d); h = trailH(t.s) + (h - trailH(t.s)) * k2; }
-  return LAND_Y + h * edge;
+  return LAND_Y + dig(x, z, h * edge);
 }
 
 // ---------- the height grid ----------
@@ -171,7 +221,7 @@ const sandy = (x: number, z: number) => ss(0, 45, x - DESERT.x0) * ss(0, 45, DES
 function dune(x: number, z: number) {
   const big = Math.pow(ridged((x + z * 0.35) / 150, (z - x * 0.2) / 85, 2), 1.3) * 17, small = fbm(x / 26, z / 26, 2) * 1.6;
   const flat = ss(66, 125, Math.hypot(x - PARTY.x, z - PARTY.z)) * ss(9, 34, z > PARTY_ROAD.z1 ? Math.abs(x - PARTY_ROAD.x) : 99) * ss(10, 40, desertTrain(x, z)) * ss(60, 110, Math.hypot(x - 150, z + 322));
-  return LAND_Y + 0.1 + (big + small) * flat * sandy(x, z);
+  return LAND_Y + dig(x, z, 0.1 + (big + small) * flat * sandy(x, z));
 }
 /** distance to the train's line where it crosses the desert */
 function desertTrain(x: number, z: number) { let d = 1e9; for (let i = 1; i < WILD_OUT.length; i++) { const [ax, az] = WILD_OUT[i - 1], [bx, bz] = WILD_OUT[i]; if (ax < -300 && bx < -300) continue; const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u)); } return d; }
@@ -195,6 +245,7 @@ export function desertMesh(bump: THREE.Texture | null) {
     pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 7; uv[k * 2 + 1] = z / 7;
     const nz = fbm(x / 18, z / 18, 2);
     c.copy(sand).lerp(pale, ss(2, 13, y) * 0.8).lerp(deep, ss(0.45, 0.8, nz) * 0.35);
+    { const o = lake('oasis'), d = Math.hypot(x - o.x, z - o.z); c.lerp(grass, (1 - ss(o.r + 3, o.r + 13, d + (nz - 0.5) * 8)) * 0.85); }
     c.lerp(grass, 1 - ss(0, 1, Math.min(1, sandy(x, z) * 1.5 + (nz - 0.5) * 0.7 * (1 - sandy(x, z)))));
     col.set([c.r, c.g, c.b], k * 3);
   }
@@ -214,7 +265,7 @@ export function slopeAt(x: number, z: number) {
 
 /** How snowy the ground is, 0 to 1: the mountains from half way up, and the dell round the cabin. */
 export function snowAt(x: number, z: number, y = heightAt(x, z), s = slopeAt(x, z), nz = fbm(x / 20, z / 20, 2)) {
-  return Math.max(ss(46, 72, y + nz * 26 - s * 34), 1 - ss(20, 55, Math.hypot(x - CABIN.x, z - CABIN.z) + nz * 14));
+  return Math.max(ss(46, 72, y + nz * 26 - s * 34), 1 - ss(20, 55, Math.hypot(x - CABIN.x, z - CABIN.z) + nz * 14), 1 - ss(30, 58, Math.hypot(x + 880, z + 90) + nz * 14));
 }
 
 /** The ground mesh with vertex colours (jungle green, meadow, rock, snow) and its triangles for the collider. */
@@ -222,7 +273,7 @@ export function terrainMesh(bump: THREE.Texture | null) {
   const g = ensureGrid();
   const n = (NX + 1) * (NZ + 1);
   const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-  const jungle = new THREE.Color(0x3f9a45), meadow = new THREE.Color(0x86c96c), dirt = new THREE.Color(0x9a8a62), rock = new THREE.Color(0x8c88a6), snow = new THREE.Color(0xbccae2), c = new THREE.Color();
+  const jungle = new THREE.Color(0x3f9a45), meadow = new THREE.Color(0x86c96c), dirt = new THREE.Color(0x9a8a62), rock = new THREE.Color(0x8c88a6), snow = new THREE.Color(0xbccae2), wet = new THREE.Color(0xc2a878), c = new THREE.Color();
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     const k = j * (NX + 1) + i, x = WILD.x0 + i * CELL, z = WILD.z0 + j * CELL, y = g[k];
     pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
@@ -232,6 +283,7 @@ export function terrainMesh(bump: THREE.Texture | null) {
     c.lerp(dirt, ss(0.25, 0.4, s) * 0.6);
     c.lerp(rock, Math.max(ss(0.32, 0.5, s), ss(60, 95, y + nz * 20)));
     c.lerp(snow, snowAt(x, z, y, s, nz));
+    { const wy = wildWater(x, z); if (wy != null || wildWater(x + 3, z) != null || wildWater(x - 3, z) != null || wildWater(x, z + 3) != null || wildWater(x, z - 3) != null) c.lerp(wet, wy != null ? 0.85 : 0.4); }
     { const t = trailNear(x, z); if (t.d < 6) c.lerp(dirt, (1 - ss(2.5, 6, t.d)) * 0.85); }
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
   }
