@@ -203,7 +203,7 @@ export class LearnUi {
   private onRepeat: (() => void) | null = null;
   private toastT = 0;
   /** true while a screen wants the controls (the world ignores them) */
-  get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on') || this.shop.classList.contains('on'); }
+  get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on') || this.shop.classList.contains('on') || !!this.other; }
   /** true while the duel card waits for the child */
   get carding() { return this.card.style.display !== 'none' && this.duel.classList.contains('on'); }
 
@@ -233,7 +233,13 @@ export class LearnUi {
   escUsed = false;
 
   // ---------- focus moving with a stick or the arrow keys ----------
-  private buttons() { return [...(this.who.classList.contains('on') ? this.who : this.shop.classList.contains('on') ? this.shop : this.card).querySelectorAll<HTMLButtonElement>('.mw-b:not([disabled])')].filter((b) => b.offsetParent); }
+  // ---------- a screen of its own (the story book): it gets the keys, the pad and the focus until it lets go ----------
+  private other: HTMLElement | null = null;
+  claim(el: HTMLElement, key: (e: KeyboardEvent) => void, again?: () => void) { this.other = el; this.onKey = key; this.onRepeat = again ?? null; this.setFocus(0); }
+  release() { this.other = null; this.onKey = null; this.onRepeat = null; }
+  refocus(i: number) { this.setFocus(i); }
+  press() { this.buttons()[this.focusI]?.click(); }
+  private buttons() { return [...(this.other ? this.other : this.who.classList.contains('on') ? this.who : this.shop.classList.contains('on') ? this.shop : this.card).querySelectorAll<HTMLButtonElement>('.mw-b:not([disabled])')].filter((b) => b.offsetParent); }
   private setFocus(i: number) {
     const bs = this.buttons(); if (!bs.length) return;
     this.focusI = Math.max(0, Math.min(bs.length - 1, i));
@@ -686,7 +692,7 @@ export class LearnUi {
   }
 
   /** A simple screen of picture buttons (the DJ's songs, the party stall). `pick` says what happened; the screen stays open. */
-  pickGrid(title: string, coins: () => number | null, items: () => { icon: string; name: string; note?: string; on?: boolean; poor?: boolean }[], pick: (i: number) => string | void, cols = 6): Promise<void> {
+  pickGrid(title: string, coins: () => number | null, items: () => { icon: string; name: string; note?: string; on?: boolean; poor?: boolean }[], pick: (i: number) => string | void | false, cols = 6): Promise<void> {
     const sh = this.shop; sh.classList.add('on'); let msg = '';
     return new Promise((res) => {
       const close = () => { sh.classList.remove('on'); this.onKey = null; res(); };
@@ -695,7 +701,7 @@ export class LearnUi {
         sh.innerHTML = `<div class="box"><div class="head"><span>${title}</span>${c == null ? '<span class="coins"></span>' : `<span class="coins">🪙 ${c}</span>`}<button class="mw-b no x">Done</button></div>${c == null ? '' : `<div class="msg">${msg}</div>`}
           <div class="grid" style="grid-template-columns:repeat(${cols},1fr);margin-top:12px">${list.map((it, i) => `<button class="mw-b it${it.on ? ' on' : ''}${it.poor ? ' poor' : ''}" data-i="${i}"><span class="ic">${it.icon}</span><span class="nm">${it.name}</span>${it.note ? `<span class="pr">${it.note}</span>` : ''}</button>`).join('')}</div></div>`;
         sh.querySelector('.x')!.addEventListener('click', close);
-        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.i); msg = pick(i) || ''; draw(i); }));
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.i), m = pick(i); if (m === false) return close(); msg = m || ''; draw(i); }));
         const bs = this.buttons(), b = sh.querySelector<HTMLButtonElement>(`[data-i="${at}"]`); this.setFocus(Math.max(0, b ? bs.indexOf(b) : 1));
       };
       draw(Math.max(0, items().findIndex((i) => i.on)));

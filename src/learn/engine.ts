@@ -82,6 +82,8 @@ export interface Profile {
   dragons?: string[]; dragon?: string;
   /** the robot suits from Robot Island (world/isles/suits.ts) */
   bots?: string[];
+  /** books from the library that are in the backpack */
+  books?: string[];
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */

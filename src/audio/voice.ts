@@ -39,6 +39,21 @@ export function say(text: string, style: VoiceStyle = {}): Promise<void> {
   });
 }
 
+/** Read a whole page. `onWord` gets the place in the text of each word as it is said (from the voice itself when it
+ *  tells, otherwise worked out from the length of the words). `done` is true when it was read to the end. */
+export function readAloud(text: string, onWord: (at: number) => void, style: VoiceStyle = {}): { done: Promise<boolean>; stop(): void } {
+  const s = window.speechSynthesis, rate = style.rate ?? 0.92; let over = false, told = false, timer = 0, end: (ok: boolean) => void = () => {}; const done = new Promise<boolean>((r) => { end = r; });
+  const words = [...text.matchAll(/\S+/g)].map((m) => ({ at: m.index!, ms: (170 + m[0].length * 46 + (/[.!?]"?$/.test(m[0]) ? 420 : /,$/.test(m[0]) ? 200 : 0)) / rate }));
+  const fin = (ok: boolean) => { if (over) return; over = true; clearTimeout(timer); speaking = Math.max(0, speaking - 1); end(ok); };
+  const guess = (i: number) => { if (over || told) return; if (i >= words.length) { if (!s || !best) fin(true); return; } onWord(words[i].at); timer = window.setTimeout(() => guess(i + 1), words[i].ms); };
+  speaking++;
+  if (!best) load(); if (!s || !best) { guess(0); return { done, stop: () => fin(false) }; }
+  s.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = best; u.rate = rate; u.pitch = style.pitch ?? 1.08;
+  u.onstart = () => guess(0); u.onboundary = (e) => { if (e.name && e.name !== 'word') return; told = true; clearTimeout(timer); if (!over) onWord(e.charIndex); }; u.onend = () => fin(true); u.onerror = () => fin(false);
+  setTimeout(() => fin(true), 4000 + text.length * 120); s.speak(u);
+  return { done, stop: () => { fin(false); s.cancel(); } };
+}
+
 /** A monster's own voice: low and slow for big ones, squeaky for small ones. */
 export function monsterVoice(seed: number, size: number): VoiceStyle {
   const r = (Math.sin(seed * 12.9898) * 43758.5453) % 1, f = Math.abs(r);

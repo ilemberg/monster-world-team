@@ -38,6 +38,15 @@ export const roboIsle = new IsleShape(ROBO.x, ROBO.z, 178, 3.5, (x, z) => {
   return d > R ? deep(d - R) : SEA_Y + (ROBO.top - SEA_Y) * ss(0, 15, R - d);
 });
 
-export const ISLES = [roboIsle];
+/** Library Island is an open book that lies in the sea: the middle, half the width and depth of its pages, and how high
+ *  the fold is, where a red ribbon runs from the pier to the library. */
+export const LIBR = { x: 1010, z: 600, hw: 94.5, hd: 70, top: 2.4 };
+export const LHOUSE = { x: 1010, z: 552, front: 572 }, LPIER = { x: 1010, z0: 666, z1: 703, y: 0.95 };
+export const libraryIsle = new IsleShape(LIBR.x, LIBR.z, 140, 3.5, (x, z) => {
+  const a = Math.abs(x - LIBR.x), dz = z - LIBR.z, o = Math.max(a - LIBR.hw, Math.abs(dz) - LIBR.hd); if (o > 7.1) return deep(o - 7) - 0.4; if (o > 0.1) return -0.65;
+  const flat = (1 - ss(36, 50, a)) * (1 - ss(-22, -10, dz)); return LIBR.top + (2.2 * ss(3.6, 19, a) - 1.3 * ss(26, 94, a)) * (1 - flat);
+});
+
+export const ISLES = [roboIsle, libraryIsle];
 /** Ground of any of these islands at (x, z), or null away from them. */
 export function isleAt(x: number, z: number): number | null { for (const s of ISLES) { const y = s.at(x, z); if (y != null) return y; } return null; }
