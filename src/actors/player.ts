@@ -89,6 +89,16 @@ export class Player {
   floatV: number | null = null;
   /** shot out of a cannon: flies on by itself until it lands */
   flung = false;
+  /** out of a plane: falling, then hanging under the parachute (world/parachute.ts draws it) */
+  sky: { open: boolean; t: number; openT: number; bank: number; h: number } | null = null;
+  onSky: (what: 'open' | 'land' | 'splash') => void = () => {};
+  /** a trick in the air on wheels: which, how far through, how long it takes, which way round */
+  stunt: { kind: 'front' | 'back' | 'spin' | 'grab'; t: number; dur: number; s: number } | null = null;
+  /** sliding along the edge of a bench, a wall or a rail: which way, how fast, how high it is, how far already */
+  grinding: { x: number; z: number; v: number; y: number; far: number; side: boolean } | null = null;
+  /** the tricks since the last take-off, told when the child lands */
+  private did: string[] = []; private lifts = 0; private grindCD = 0; private grinds = 0;
+  onTricks: (names: string[]) => void = () => {};
   /** how strong gravity is here (the moon is weak) */
   gravityK = 1;
   /** carrying something in both hands */
@@ -150,7 +160,7 @@ export class Player {
   teleport(x: number, y: number, z: number, facing?: number) {
     this.body.setTranslation({ x, y: y + 0.75, z }, true);
     this.body.setNextKinematicTranslation({ x, y: y + 0.75, z });
-    this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.climbing = null; this.after = null; this.flung = false; this.floatV = null; this.roll = 0;
+    this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.climbing = null; this.after = null; this.flung = false; this.floatV = null; this.roll = 0; this.sky = null; this.stunt = null; this.grinding = null; this.did.length = 0;
     if (facing !== undefined) this.facing = facing;
   }
 
@@ -215,6 +225,8 @@ export class Player {
       this.vel.set(0, 0, 0); this.facing = st.facing; this.grounded = true; this.landed = 0;
       return;
     }
+    if (this.sky) { this.skyStep(dt, a, camYaw); return; }
+    if (this.grinding) { if (this.wheels && !this.mount) { this.grindStep(dt, a); return; } this.grinding = null; }
     const feet = this.position.y;
     this.wade = this.waterY == null ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
     const swim = !this.mount && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
@@ -238,6 +250,8 @@ export class Player {
       this.vel.z += (target.z - this.vel.z) * k;
     }
 
+    if (this.wheels && !swim && !this.grounded) { this.airTricks(a, wish); if (this.seekGrind(dt)) return; }
+
     // jumping with coyote time and a press buffer
     this.jumpBuf = a.jump ? JUMP_BUFFER : Math.max(0, this.jumpBuf - dt);
     this.airTime = this.grounded ? 0 : this.airTime + dt;
@@ -251,7 +265,7 @@ export class Player {
       this.vel.y += (vy - this.vel.y) * Math.min(1, dt * (this.vel.y > 2 ? 1.5 : 4));
     } else if (this.jumpBuf > 0 && this.airTime < COYOTE) {
       // in deep water the jump is a big scramble, so the child can always climb out
-      this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) this.trick = 0.001; this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
+      this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates')) this.did.push(this.wheels.kind === 'board' ? 'Kickflip' : 'Jump spin'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
     this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || (a.hold && this.vel.y < 3));
     if (this.floatV != null) this.vel.y += (this.floatV - this.vel.y) * Math.min(1, dt * 4);
@@ -284,6 +298,8 @@ export class Player {
       if (this.rise > 1.5) this.ctrl.disableSnapToGround(); else this.ctrl.enableSnapToGround(0.3);
       if (go > 0.04 && got < go * 0.45 && this.rise < 1) { if (this.roll > 7) this.squash = 0.6; this.roll *= 0.5; } // ran into something
       if (this.trick > 0) { this.trick += dt; if (this.grounded && this.trick > 0.12) this.trick = 0; }
+      if (this.stunt) { this.stunt.t += dt; if (this.stunt.t >= this.stunt.dur || (this.grounded && this.stunt.t > 0.12)) this.stunt = null; }
+      if (this.grounded && !wasGrounded) { if (this.did.length) this.onTricks([...this.did]); this.did.length = 0; this.lifts = 0; }
     }
     this.landed = !wasGrounded && this.grounded && fallSpeed > 2 ? fallSpeed : 0;
     if (this.landed) this.squash = Math.max(this.squash, Math.min(1, this.landed / 12));
@@ -324,14 +340,91 @@ export class Player {
     if (w.snow) { this.slide(dt, a, dir, amount); return; }
     if (amount > 0.05) {
       const want = Math.atan2(dir.x, dir.z), d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing));
-      if (Math.abs(d) > 2.1 && this.roll > 3) this.roll = Math.max(0, this.roll - 26 * dt);
-      else {
+      if (Math.abs(d) > 2.1 && this.roll > 3) { if (this.grounded) this.roll = Math.max(0, this.roll - 26 * dt); }
+      else if (!this.stunt) {
         const rate = w.turn * (this.roll < 3 ? 2.2 : 1) * (this.grounded ? 1 : 0.6); turned = Math.max(-rate * dt, Math.min(rate * dt, d * Math.min(1, dt * 9))); this.facing += turned;
         const top = (this.boosting ? w.turbo : a.run ? w.fast : w.max) * amount * (1 - Math.min(0.6, this.wade)); this.roll += Math.max(-9 * dt, Math.min(w.acc * (this.boosting ? 2.2 : 1) * dt, top - this.roll));
       }
     } else this.roll = Math.max(0, this.roll - w.glide * dt);
     this.lean += (Math.max(-0.5, Math.min(0.5, (turned / dt) * this.roll * 0.018)) - this.lean) * Math.min(1, dt * 7);
     this.vel.x = Math.sin(this.facing) * this.roll; this.vel.z = Math.cos(this.facing) * this.roll;
+  }
+
+  /** In the air on wheels, jump again for a trick: forward or back flips over, to the side spins, no push grabs the board. */
+  private airTricks(a: Actions, wish: THREE.Vector3) {
+    if (!a.jump || this.stunt || this.airTime < COYOTE + 0.02) return;
+    const fx = Math.sin(this.facing), fz = Math.cos(this.facing), al = wish.x * fx + wish.z * fz, sd = wish.x * fz - wish.z * fx;
+    const kind = Math.abs(al) > 0.45 && Math.abs(al) >= Math.abs(sd) ? (al > 0 ? 'front' : 'back') : Math.abs(sd) > 0.45 ? 'spin' : 'grab';
+    if (this.lifts < 2) { this.lifts++; this.vel.y = Math.max(this.vel.y, 7.6); }
+    // time it so the feet are down again before the landing
+    const p = this.position; this.ray.origin = { x: p.x, y: p.y + 0.3, z: p.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
+    const h = this.world.castRay(this.ray, 40, true, undefined, undefined, this.collider), fall = Math.max(0, (h?.timeOfImpact ?? 40) - 0.3), air = (this.vel.y + Math.sqrt(Math.max(0, this.vel.y * this.vel.y - 2 * GRAVITY * this.gravityK * fall))) / (-GRAVITY * this.gravityK);
+    if (air < 0.28) return;
+    this.stunt = { kind, t: 0, dur: Math.min(0.62, air * 0.92), s: Math.sign(sd) || 1 }; this.trick = 0; this.jumpBuf = 0;
+    const name = { front: 'Front flip', back: 'Backflip', spin: '360 spin', grab: this.wheels!.kind === 'board' || this.wheels!.kind === 'snowboard' ? 'Board grab' : 'Star jump' }[kind], n = this.did.length, prev = this.did[n - 1];
+    if (prev === name) this.did[n - 1] = `Double ${name.toLowerCase()}`; else if (prev === `Double ${name.toLowerCase()}`) this.did[n - 1] = `Triple ${name.toLowerCase()}`; else this.did.push(name);
+  }
+
+  /** The top of something solid that stays put, close to this height; null when there is nothing. */
+  private topAt(x: number, z: number, y: number, up = 0.45, down = 0.4) {
+    this.ray.origin = { x, y: y + up, z }; this.ray.dir = { x: 0, y: -1, z: 0 }; const f = this.RAPIER.QueryFilterFlags;
+    const h = this.world.castRay(this.ray, up + down, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC, undefined, this.collider); return h && h.timeOfImpact > 0.01 ? y + up - h.timeOfImpact : null;
+  }
+  /** Coming down on something long and narrow (a bench, a wall, a rail, the fountain's rim) on a board or skates: lock on and slide. */
+  private seekGrind(dt: number) {
+    this.grindCD = Math.max(0, this.grindCD - dt); const w = this.wheels!;
+    if ((w.kind !== 'board' && w.kind !== 'skates') || this.vel.y > 1 || this.grindCD > 0 || this.roll < 1.5) return false;
+    const p = this.position, fx = Math.sin(this.facing), fz = Math.cos(this.facing), drop = Math.max(0.16, -this.vel.y * dt * 1.6);
+    for (const o of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
+      const x = p.x + fz * o + fx * 0.2, z = p.z - fx * o + fz * 0.2, y = this.topAt(x, z, p.y, 0.4, drop); if (y == null) continue;
+      const flat = (qx: number, qz: number) => { const q = this.topAt(qx, qz, y); return q != null && Math.abs(q - y) < 0.12; };
+      // how far does it go on each way?
+      let bx = 0, bz = 0, long = 0, thin = 9;
+      for (let i = 0; i < 8; i++) { const an = (i / 8) * Math.PI, dx = Math.sin(an), dz = Math.cos(an); let n = 0; for (const s of [-1, 1]) for (let r = 0.3; r < 3; r += 0.3) { if (!flat(x + dx * r * s, z + dz * r * s)) break; n += 0.3; } if (n > long) { long = n; bx = dx; bz = dz; } thin = Math.min(thin, n); }
+      if (long < 0.9 || thin > 1.3 || long < thin * 1.5) continue;
+      const s = bx * fx + bz * fz >= 0 ? 1 : -1;
+      this.grinding = { x: bx * s, z: bz * s, v: Math.max(6.5, this.roll), y, far: 0, side: ++this.grinds % 2 === 0 }; this.stunt = null; this.trick = 0; this.lifts = 0; this.squash = 0.6;
+      this.body.setNextKinematicTranslation({ x, y: y + 0.77, z }); this.vel.set(bx * s * this.roll, 0, bz * s * this.roll); this.grounded = true; this.landed = 0; return true;
+    }
+    return false;
+  }
+  private grindStep(dt: number, a: Actions) {
+    const g = this.grinding!, t = this.body.translation(), w = this.wheels!; this.landed = 0; this.trick = 0; this.boosting = a.boost;
+    g.v = a.boost ? Math.min(w.turbo, g.v + 14 * dt) : Math.max(6, g.v - 0.5 * dt);
+    let to: { x: number; z: number; y: number } | null = null;
+    if (!a.jump) for (const q of [0, 0.2, -0.2, 0.42, -0.42, 0.75, -0.75]) { const c = Math.cos(q), s = Math.sin(q), x = g.x * c + g.z * s, z = g.z * c - g.x * s, y = this.topAt(t.x + x * 0.4, t.z + z * 0.4, g.y); if (y != null && Math.abs(y - g.y) < 0.2) { to = { x, z, y }; break; } }
+    if (!to) {
+      // off the end, or a jump off
+      this.grinding = null; this.grindCD = 0.3; this.vel.set(g.x * g.v, a.jump ? w.jump : 5.2, g.z * g.v); this.roll = g.v; this.facing = Math.atan2(g.x, g.z); this.grounded = false; this.airTime = COYOTE; this.jumpBuf = 0; this.trick = a.jump ? 0.001 : 0;
+      this.did.push(g.far > 14 ? 'MEGA grind' : g.side ? 'Board slide' : 'Grind'); this.body.setNextKinematicTranslation({ x: t.x + g.x * g.v * dt, y: t.y + 0.05, z: t.z + g.z * g.v * dt }); return;
+    }
+    g.x = to.x; g.z = to.z; g.far += g.v * dt; g.y = to.y;
+    // stay on the middle of it
+    let l = 0, r = 0; for (const o of [0.15, 0.3, 0.45, 0.6]) { if (r === o - 0.15) { const y = this.topAt(t.x + g.z * o, t.z - g.x * o, g.y); if (y != null && Math.abs(y - g.y) < 0.15) r = o; } if (l === o - 0.15) { const y = this.topAt(t.x - g.z * o, t.z + g.x * o, g.y); if (y != null && Math.abs(y - g.y) < 0.15) l = o; } }
+    const mid = ((r - l) / 2) * Math.min(1, dt * 9);
+    this.body.setNextKinematicTranslation({ x: t.x + g.x * g.v * dt + g.z * mid, y: t.y + (g.y + 0.77 - t.y) * Math.min(1, dt * 20), z: t.z + g.z * g.v * dt - g.x * mid });
+    this.vel.set(g.x * g.v, 0, g.z * g.v); this.roll = g.v; this.grounded = true; this.airTime = 0; this.lean = Math.sin(this.t * 9) * 0.07;
+    const d = Math.atan2(g.x, g.z) - this.facing; this.facing += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 14);
+  }
+
+  /** Falling through the sky: the stick steers, Space opens the parachute (it opens by itself in time), then it glides down. */
+  private skyStep(dt: number, a: Actions, camYaw: number) {
+    const s = this.sky!, t = this.body.translation(), feet = t.y - 0.75; s.t += dt;
+    this.ray.origin = { x: t.x, y: t.y, z: t.z }; this.ray.dir = { x: 0, y: -1, z: 0 }; const hit = this.world.castRay(this.ray, 90, true, undefined, undefined, this.collider);
+    let h = hit ? hit.timeOfImpact - 0.75 : 90; const wet = this.waterY != null && feet - this.waterY < h; if (wet) h = feet - this.waterY!; s.h = h;
+    const wx = -Math.sin(camYaw) * a.moveY + Math.cos(camYaw) * a.moveX, wz = -Math.cos(camYaw) * a.moveY - Math.sin(camYaw) * a.moveX, am = Math.min(1, Math.hypot(wx, wz));
+    if (!s.open) {
+      const k = 1 - Math.exp(-1.6 * dt); this.vel.x += (wx * 24 - this.vel.x) * k; this.vel.z += (wz * 24 - this.vel.z) * k; this.vel.y += (-46 - this.vel.y) * (1 - Math.exp(-0.55 * dt));
+      if (am > 0.2) { const d = Math.atan2(wx, wz) - this.facing; this.facing += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 2.5); s.bank += (Math.max(-0.5, Math.min(0.5, Math.atan2(Math.sin(d), Math.cos(d)))) - s.bank) * Math.min(1, dt * 4); } else s.bank *= Math.exp(-3 * dt);
+      if ((a.jump && s.t > 0.4) || h < 62) { s.open = true; s.openT = 0; this.onSky('open'); }
+    } else {
+      s.openT += dt; this.facing -= a.moveX * 1.35 * dt; s.bank += (a.moveX * 0.42 - s.bank) * Math.min(1, dt * 2.5);
+      const v = 9 + (a.moveY > 0 ? a.moveY * 7 : a.moveY * 6), k = 1 - Math.exp(-1.7 * dt), down = h < 5 ? 2.2 : 4.6 + Math.max(0, a.moveY) * 2 + Math.abs(a.moveX) * 0.8;
+      this.vel.x += (Math.sin(this.facing) * v - this.vel.x) * k; this.vel.z += (Math.cos(this.facing) * v - this.vel.z) * k; this.vel.y += (-down - this.vel.y) * (1 - Math.exp(-3 * dt));
+    }
+    this.ctrl.computeColliderMovement(this.collider, { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt }); const mv = this.ctrl.computedMovement();
+    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z }); this.grounded = false; this.landed = 0; this.airTime = COYOTE;
+    if ((wet && h < 0.3) || this.ctrl.computedGrounded() || h < 0.12) { const splash = wet && h < 1; this.sky = null; this.push.set(0, 0, 0); this.vel.set(this.vel.x * 0.5, splash ? -3 : -1, this.vel.z * 0.5); this.squash = 0.7; if (!splash) { this.grounded = true; this.landed = 4; } this.onSky(splash ? 'splash' : 'land'); }
   }
 
   /** Down the snow: the slope pulls, the stick steers and brakes, turbo goes even uphill. Without snow it only shuffles. */
@@ -499,6 +592,12 @@ export class Player {
       this.kid.inner.position.y = 0;
       return;
     }
+    if (this.sky && !this.seat && !this.carry) {
+      const s = this.sky, o = Math.min(1, s.openT * 1.6), e = Math.min(1, s.t * 2.2) * (1 - o); poseKid(this.kid, this.t, { emo: 'laugh' });
+      this.mesh.rotation.x = 1.38 * e - o * 0.05 - (s.open ? Math.sin(s.openT * 5) * 0.35 * Math.exp(-s.openT * 1.5) : 0) + (s.open ? 0 : Math.sin(this.t * 6) * 0.03); this.mesh.rotation.z = -s.bank;
+      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1, w = Math.sin(this.t * 11 + i * 2) * 0.05 * e, d = Math.sin(this.t * 1.8 + i * 1.3) * 0.16 * o; this.kid.arms[i].rotation.set(-0.5 * e - 2.75 * o, 0, q * (1.45 * e + 0.28 * o + w)); this.kid.elbows[i].rotation.set(-0.7 * e - 0.15 * o, 0, 0); this.kid.legs[i].rotation.set(0.25 * e - 0.25 * o + d, 0, q * (0.38 * e + 0.08)); this.kid.knees[i].rotation.x = 0.7 * e + 0.35 * o + w; }
+      this.kid.inner.position.y = 0; this.kid.head.rotation.x = -0.75 * e + 0.12 * o; return;
+    }
     if (this.climbing || this.after) {
       // hand over hand: one arm reaches high while the other pulls down, knees out to the sides like a frog
       const ph = this.stride, leap = this.leapT > 0 ? 1 : 0;
@@ -512,7 +611,7 @@ export class Player {
       this.kid.inner.position.y = 0; this.kid.inner.rotation.z = Math.sin(ph) * 0.07; this.kid.torso.rotation.x = -0.04; this.kid.torso.rotation.y = Math.sin(ph) * 0.14;
       return;
     }
-    if (this.wheels && !this.seat && !this.carry) { this.poseWheels(hs); return; }
+    if (this.wheels && !this.seat && !this.carry) { this.poseWheels(hs); this.poseTricks(); return; }
     if (this.jetFlying && !this.seat && !this.carry) {
       const f = Math.min(1, hs / 20); this.mesh.rotation.x = f * 0.75;
       poseKid(this.kid, this.t, { emo: 'laugh' });
@@ -606,6 +705,23 @@ export class Player {
       for (let i = 0; i < 2; i++) { const q = i ? 1 : -1, c = bike ? Math.cos(ph + (i ? Math.PI : 0)) : 0.2; K.legs[i].rotation.set(bike ? -1.0 - c * 0.42 : -1.25, 0, q * (bike ? 0.1 : 0.3)); K.knees[i].rotation.x = bike ? 1.15 + c * 0.55 : 1.35; K.arms[i].rotation.set(bike ? -1.05 : -1.2, 0, q * 0.12); K.elbows[i].rotation.set(-0.25, 0, 0); }
       K.inner.position.y = w.up; K.inner.position.z = bike ? -0.22 : -0.3; K.torso.rotation.x = 0.32; K.head.rotation.x = -0.22;
     }
+  }
+
+  /** Flips and spins turn the whole child, board and all, round the middle of the body; on a rail the arms are out for balance. */
+  private poseTricks() {
+    const s = this.stunt, g = this.grinding, K = this.kid, M = this.mesh;
+    if (g) {
+      if (this.wheels!.kind === 'board') { if (g.side) M.rotation.y += Math.PI / 2; K.inner.position.y -= 0.06; } else K.inner.rotation.y = g.side ? 1.2 : 0;
+      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.arms[i].rotation.set(-0.1, 0, q * (1.35 + Math.sin(this.t * 10 + i) * 0.22)); K.elbows[i].rotation.set(-0.1, 0, 0); if (this.wheels!.kind === 'skates') { K.legs[i].rotation.set(i ? -0.75 : 0.45, 0, q * 0.12); K.knees[i].rotation.x = i ? 0.95 : 0.55; } }
+    }
+    if (!s) return;
+    const x = Math.min(1, s.t / s.dur), u = x * x * (3 - 2 * x), tuck = Math.sin(x * Math.PI);
+    if (s.kind === 'front' || s.kind === 'back') {
+      M.rotation.x = u * Math.PI * 2 * (s.kind === 'front' ? 1 : -1); for (let i = 0; i < 2; i++) { K.legs[i].rotation.x -= tuck * 0.7; K.knees[i].rotation.x += tuck * 0.6; K.arms[i].rotation.set(-0.9 * tuck, 0, (i ? 1 : -1) * (0.9 - tuck * 0.6)); }
+    } else if (s.kind === 'spin') { M.rotation.y += u * Math.PI * 2 * s.s; M.rotation.z += tuck * 0.35 * s.s; for (let i = 0; i < 2; i++) K.arms[i].rotation.set(-0.3, 0, (i ? 1 : -1) * (1.2 - tuck * 0.8)); }
+    else if (this.wheels!.kind === 'board' || this.wheels!.kind === 'snowboard') { for (let i = 0; i < 2; i++) { K.legs[i].rotation.x -= tuck * 0.75; K.knees[i].rotation.x += tuck * 0.9; } K.arms[1].rotation.set(-0.5 - tuck * 0.5, 0, 0.1); K.elbows[1].rotation.set(-0.2, 0, 0); K.arms[0].rotation.set(-0.4, 0, -1.2 - tuck * 1.3); K.torso.rotation.x += tuck * 0.55; M.rotation.z += tuck * 0.3; M.rotation.x -= tuck * 0.35; }
+    else for (let i = 0; i < 2; i++) { const q = i ? 1 : -1; K.legs[i].rotation.set(-0.1, 0, q * (0.1 + tuck * 0.95)); K.knees[i].rotation.x = 0.1; K.arms[i].rotation.set(0, 0, q * (0.4 + tuck * 1.9)); K.elbows[i].rotation.set(0, 0, 0); }
+    const up = new THREE.Vector3(0, 0.85, 0).applyEuler(M.rotation); M.position.x -= up.x; M.position.y += 0.85 - up.y; M.position.z -= up.z;
   }
 
   /** Where a carried thing sits: between the hands, over the head. Call after sync(). */

@@ -55,7 +55,7 @@ export function buildLife(scene, S, R, C) {
     // GAME: a little flock that keeps near the child, swooping down past them and back up
     { n: 4, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 4.2 + 2.6 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
   ];
-  L.flocks = flocks;
+  L.flocks = flocks; L.birds = bBody;
   const bseed = Array.from({ length: NB }, () => [R(), R(), R(), R(), R()]);
   // little puff birds on the ground and on perches
   const puffM = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff].map(c => pmat(c, { roughness: 0.6, sheen: 1, sheenRoughness: 0.5 })), beakM = mat(0xff9422, { roughness: 0.4 });

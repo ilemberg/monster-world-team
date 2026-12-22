@@ -106,6 +106,15 @@ export class Critters {
     this.u.p.copy(this.near.p).setY(this.near.p.y + 1.5); return { u: this.u, d: bd };
   }
 
+  /** what is out right now, for the binoculars: which kind, where, how big */
+  *out(): Generator<[string, number, number, number, number]> {
+    for (const s of this.snakes) if (s.on) yield ['snake', s.p.x, s.p.y + 0.4, s.p.z, 0.5];
+    for (const s of this.scorps) if (s.on) yield ['scorpion', s.p.x, s.p.y + 0.4, s.p.z, 0.5];
+    for (const b of this.bugs) if (b.on) yield ['ladybug', b.x, heightAt(b.x, b.z) + 0.1, b.z, 0.15];
+    for (const b of this.cats) if (b.on) yield ['caterpillar', b.x, heightAt(b.x, b.z) + 0.15, b.z, 0.25];
+    for (const f of this.flies) if (f.on) yield ['dragonfly', f.p.x, f.p.y, f.p.z, 0.25];
+  }
+
   update(dt: number, kid: THREE.Vector3, show: boolean) {
     this.t += dt; this.k++;
     const wild = show && kid.y < 160 && (Math.abs(kid.x) > 215 || Math.abs(kid.z) > 215), any = wild || this.snakes.some((s) => s.on);

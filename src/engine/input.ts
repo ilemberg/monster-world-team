@@ -23,6 +23,8 @@ export interface Actions {
   rain: boolean;
   /** open or close the world map: Tab, or Share / the touchpad on the pad */
   map: boolean;
+  /** pressed this frame: hold up the binoculars or put them away (Z, or L2 on foot) */
+  scope: boolean;
   /** car buttons 1-4 (keys 1-4, d-pad, or a click on the panel); 0 when none */
   tool: number;
   /** camera: turn (radians this frame) and zoom steps (>0 out), from mouse drag, wheel or the right stick */
@@ -33,7 +35,7 @@ export interface Actions {
 
 // Pads the browser knows (PS4, PS5, Xbox) all work the same with no setup:
 // ✕ jump and choose · □ use · △ hint · ○ back · Options pet care · Share or touchpad map ·
-// L1 R1 zoom · R2 run, or gas in a car · L2 brake · right stick looks, pressed in: rain ·
+// L1 R1 zoom · R2 run, or gas in a car · L2 binoculars, or the brake in a car · right stick looks, pressed in: rain ·
 // d-pad: clothes, backpack, Boo, music (in a car: lights, wipers, honk, bounce).
 // In a car ✕ or R1 is turbo and △ puts a flying car's wings out.
 // Unknown pads (many PS3 ones) number their buttons differently, so the setup screen (G)
@@ -127,7 +129,7 @@ export class Input {
     let map = this.p('Tab');
     let tool = this.p('Digit1', 'Numpad1') ? 1 : this.p('Digit2', 'Numpad2') ? 2 : this.p('Digit3', 'Numpad3') ? 3 : this.p('Digit4', 'Numpad4') ? 4 : this.queued;
     if (this.pressed.size) this.usingPad = false;
-    const wingsKey = this.p('KeyF');
+    const wingsKey = this.p('KeyF'); let scope = this.p('KeyZ');
     this.pressed.clear(); this.queued = 0;
     let lookX = this.dragX * 0.006, lookY = this.dragY * 0.005, zoom = this.wheel;
     this.dragX = this.dragY = this.wheel = 0;
@@ -158,7 +160,7 @@ export class Input {
       pause ||= edge(this.padMap.pause);
       if (this.usualPad) back = edge(1);
       map ||= edge(8) || edge(17);
-      rain = edge(11);
+      rain = edge(11); if (!this.pedals && edge(6)) scope = true;
       // d-pad: up, down, left, right
       if (!tool) tool = edge(12) ? 1 : edge(13) ? 2 : edge(14) ? 3 : edge(15) ? 4 : 0;
       // right stick turns the camera, shoulder buttons zoom
@@ -173,6 +175,6 @@ export class Input {
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, wings, map, tool, lookX, lookY, zoom };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, wings, scope, map, tool, lookX, lookY, zoom };
   }
 }

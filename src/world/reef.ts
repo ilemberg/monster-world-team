@@ -276,6 +276,7 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
     see(this.inkyU, this.inky.position); if (!this.riding) { const u = this.usables[0]; u.p.copy(this.turtle.g.position).add(new THREE.Vector3(0, 1.7, 0)); see(u, this.turtle.g.position); }
     return b;
   }
+  *out(): Generator<[string, THREE.Vector3, number, string?]> { yield ['turtle', this.turtle.g.position, 1.2]; yield ['octopus', this.inky.position, 2]; for (const f of this.folk) yield ['seafolk', f.m.g.position, 0.9, f.name]; }
   /** the turtle carries the child along: it follows right under them */
   carry(player: Player, dt: number) {
     if (!this.riding) { player.swimBoost = 1; return; }

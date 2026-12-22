@@ -100,12 +100,13 @@ export class Rides {
     (L.p.gear ??= []).push(g); L.save();
     this.k.ui.toast(`${ICON[g]} The ${NAME[g]} ${g === 'skates' || g === 'skis' ? 'are' : 'is'} yours! Press ${this.k.usingPad() ? 'd-pad down' : 'V'} to open your backpack.`, 5);
   }
+  /** everyone has binoculars in the backpack */
+  onBinoculars: () => void = () => {};
   async backpack() {
     if (this.on || this.jet) { this.stop(); return; }
     const own = this.gear;
-    if (!own.length) { this.k.ui.toast('🎒 Nothing to ride in your backpack yet. Find a monster on a skateboard or with a jetpack!', 4); return; }
-    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', own.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}` })), 'What do you want to use?');
-    if (own[i]) this.wear(own[i]);
+    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', [...own.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}` })), { text: '🔭 Binoculars' }], 'What do you want to use?');
+    if (own[i]) this.wear(own[i]); else if (i === own.length) this.onBinoculars();
   }
   wear(g: Gear) {
     this.stop();
@@ -186,6 +187,8 @@ export class Rides {
       this.puff -= dt;
       // snow flies up from the edge in the turns
       if ((this.on === 'snowboard' || this.on === 'skis') && p.grounded && p.onSnow && v > 5 && this.puff <= 0 && !p.boosting) { this.puff = 0.03; const s = -Math.sign(p.lean || 1); sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.6 + Math.cos(p.facing) * s * 0.3, kid.y + 0.1, kid.z - Math.cos(p.facing) * 0.6 - Math.sin(p.facing) * s * 0.3), Math.abs(p.lean) > 0.2 ? 4 : 1, [0xdfe9f8, 0xc4d4ea], 1.2 + Math.abs(p.lean) * 4, 0.12, -5); }
+      // sparks fly where the board scrapes along
+      if (p.grinding && this.puff <= 0) { this.puff = 0.025; const f = p.facing; sp.burst(new THREE.Vector3(kid.x - Math.sin(f) * 0.3, kid.y + 0.06, kid.z - Math.cos(f) * 0.3), 4, [0xffe08a, 0xffb02e, 0xffffff], 3.2, 0.07, -9); }
       this.rocket(p.boosting && !!this.on);
       if (p.boosting && this.on && this.puff <= 0) { this.puff = 0.04; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.8, kid.y + 0.15, kid.z - Math.cos(p.facing) * 0.8), 2, [0xff8a3c, 0xffc928, 0xffffff], 1.2, 0.11, 0); }
       if (this.on === 'moto' && v > 24 && this.puff <= 0) { this.puff = 0.05; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 1.1, kid.y + 0.4, kid.z - Math.cos(p.facing) * 1.1), 2, [0xff8a3c, 0xffc928], 1, 0.1, 0); }

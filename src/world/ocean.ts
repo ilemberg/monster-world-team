@@ -331,6 +331,15 @@ export class Ocean {
     this.speak('Treasure! Shiny gold!', 11, 0.8);
   }
 
+  /** who is in or by the sea right now, for the binoculars */
+  *out(): Generator<[string, THREE.Vector3, number, string?]> {
+    yield ['whale', this.whale.g.position, 5];
+    for (const j of this.jumpers) if (j.on) yield ['jumper', j.g.position, 0.6];
+    for (const j of this.jellies) yield ['jelly', j.g.position, 0.6];
+    for (const s of this.sunbathers) yield ['townie', s.p, 0.8, 'Sunny'];
+    yield* this.reef.out();
+  }
+
   /** Launch a fish out of the water near a point (it arcs over and splashes back in). */
   private leap(near: THREE.Vector3) {
     const j = this.jumpers.find((x) => !x.on); if (!j) return;
