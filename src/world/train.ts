@@ -51,6 +51,8 @@ function label(text: string) {
 export class Train {
   readonly group = new THREE.Group();
   readonly stations: Station[] = [];
+  /** the blue stripe under the beam: it glows at night */
+  readonly trim = new THREE.MeshStandardMaterial({ color: 0x3d8bff, roughness: 0.45 });
   readonly cars: THREE.Group[] = [];
   /** seat spots in car space: x, y (seat surface), z, and facing (0 = forward) */
   readonly seats: [number, number, number][] = [];
@@ -134,7 +136,7 @@ export class Train {
 
   private buildTrack(RAPIER: R, world: InstanceType<R['World']>) {
     const beamM = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.6 });
-    const trimM = new THREE.MeshStandardMaterial({ color: 0x3d8bff, roughness: 0.45 });
+    const trimM = this.trim;
     // the beam: a box tube along the loop, with a blue stripe on each side
     const tube = (w: number, d0: number, d1: number, m: THREE.Material) => {
       const pos: number[] = [], idx: number[] = [];

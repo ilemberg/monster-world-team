@@ -19,6 +19,7 @@ import { Sparkles } from './fx/sparkles';
 import { Train, type Station } from './world/train';
 import { Weather } from './world/weather';
 import { weatherAll } from './world/groundFx';
+import { NightGlow } from './world/nightGlow';
 import { Wild, type Critter } from './world/wild';
 import { heightAt, SKI_BASE, skiAt, skiNear, inWild, snowAt, slopeAt, trailAt, mountainness, UFO_SPOT } from './world/terrain';
 import { Airport, type Plane } from './world/airport';
@@ -969,6 +970,7 @@ async function main() {
     if (b) out.push({ text: `Let's peek inside ${b.name}!`, how: 'Go to the door and press E to go in.', at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
     if (weather.snow > 0.4 || player.onSnow) out.push({ text: 'Snow! Let\'s have a snowball fight!', how: 'Stand still and press E to make a snowball. Press E again to throw it at a monster!', at: null });
     if (weather.snow < 0.3) { const q = weather.pools.nearest(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one!', how: 'Run at it and press Space to jump. SPLASH!', at: () => q }); }
+    if ((city.S.skyK?.night ?? 0) > 0.6) { const q = night.bug(p); if (q) out.push({ text: 'Glow bugs! Let\'s catch them!', how: 'Run into them. Catch 8 for a prize! And jump: everything lights up!', at: () => q }); }
     out.push({ text: 'Want to look like a dinosaur? Or a superhero? Let\'s dress up!', how: 'Press C, or up on the d-pad, and pick hair, faces, clothes and costumes.', at: null });
     if (pet) out.push({ text: `${pet.name} wants some love!`, how: 'Press P to feed, wash and play with your pet.', at: null });
     out.push({ text: 'Let\'s splash in the fountain!', how: 'Walk right into the water and jump.', at: () => new THREE.Vector3(0, 0, 4.2) });
@@ -1227,6 +1229,11 @@ async function main() {
   // no trees where the roller coaster runs
   { const gone = seeThrough.clear(home.coaster.samples.filter((p, i) => i % 3 === 0 && p.z > 222), 4.5); if (gone.length) world.forEachCollider((c) => { const t = c.translation(); if (gone.some((g) => Math.abs(g.x - t.x) < 0.6 && Math.abs(g.z - t.z) < 0.6)) c.setEnabled(false); }); }
   const ground = new GroundDetail(scene);
+  // everything that glows at night, all over the world
+  const night = new NightGlow(scene, { S: city.S, sp: sparkles, train, deck: ocean.deck, onBug: (n) => {
+    if (n < 8) { learnUi.toast(`✨ Glow bug ${n} of 8`, 1.4); return; }
+    learner?.addCoins(3); coinsShown(); sparkles.burst(player.position.add(new THREE.Vector3(0, 1.4, 0)), 90, undefined, 6, 0.13, -2); learnUi.toast('✨ 8 glow bugs! +3 coins', 3);
+  } });
   // only draw what is near (monsters, cars and animals by themselves; places by area)
   const culler = new Culler();
   // rain and snow lie on the whole world, not on monsters, cars and animals
@@ -1461,6 +1468,7 @@ async function main() {
       city.update(wdt, focus);
       // trees, pillars and the train line fade out of the way between the camera and the child (or the car)
       ground.update(dt, focus, true);
+      night.update(wdt, focus, camera, { night: city.S.skyK?.night ?? 0, foot: !drive && !boat && !flight && !jetRide && !mounted && !ride && !onTrain && !player.seat && !player.swimming, grounded: player.grounded, under: camera.position.y < OCEAN_Y && oceanAt(camera.position.x, camera.position.z) });
       const viewOf = drive ? drive.position : boat ? ocean.boat.pos : player.mesh.position;
       seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && !flight && !mounted && !home.ride && !ski.sleigh.on);
     }
@@ -1526,6 +1534,7 @@ async function main() {
   }
   requestAnimationFrame(frame);
   (window as any).game = {
+    night,
     snowballs, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },

@@ -25,6 +25,20 @@ function tuftGeo() {
   return g;
 }
 
+/** Is this a grassy spot (not road, city paving, sea, sand, river, runway, snow or cliff)? */
+export function grassy(x: number, z: number) {
+  if (Math.abs(x) < 236 && Math.abs(z) < 236) return false;
+  if (x > 226 && Math.abs(z - BASE.z) < 5 && x < BASE.x1 || x > BASE.x0 && x < BASE.x1 && z > BASE.z0 && z < BASE.z1) return false; // the space base and its road
+  if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
+  if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
+  if (seaFloor(x, z) != null) return false;
+  if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
+  const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
+  if (inWild && x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 3.5) return false; // the mission trail stays a dirt path
+  if (inWild) { const y = heightAt(x, z); if (y > 55 || slopeAt(x, z) > 0.45) return false; if ((y > 24 || Math.hypot(x - CABIN.x, z - CABIN.z) < 65 || (skiNear(x, z)?.d ?? 99) < 26) && snowAt(x, z) > 0.4) return false; }
+  return true;
+}
+
 export class GroundDetail {
   private tufts: THREE.InstancedMesh;
   private flowers: THREE.InstancedMesh;
@@ -55,20 +69,6 @@ export class GroundDetail {
     for (const m of [this.tufts, this.flowers, flowerStems, this.clover, this.pebbles]) { m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.detail = true; scene.add(m); }
   }
 
-  /** Is this a grassy spot (not road, city paving, sea, sand, river, runway, snow or cliff)? */
-  private grassy(x: number, z: number) {
-    if (Math.abs(x) < 236 && Math.abs(z) < 236) return false;
-    if (x > 226 && Math.abs(z - BASE.z) < 5 && x < BASE.x1 || x > BASE.x0 && x < BASE.x1 && z > BASE.z0 && z < BASE.z1) return false; // the space base and its road
-    if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
-    if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
-    if (seaFloor(x, z) != null) return false;
-    if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
-    const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
-    if (inWild && x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 3.5) return false; // the mission trail stays a dirt path
-    if (inWild) { const y = heightAt(x, z); if (y > 55 || slopeAt(x, z) > 0.45) return false; if ((y > 24 || Math.hypot(x - CABIN.x, z - CABIN.z) < 65 || (skiNear(x, z)?.d ?? 99) < 26) && snowAt(x, z) > 0.4) return false; }
-    return true;
-  }
-
   update(dt: number, at: THREE.Vector3, show: boolean) {
     this.sway.value += dt;
     for (const m of [this.tufts, this.flowers, this.flowers.userData.stems, this.clover, this.pebbles]) m.visible = show;
@@ -83,7 +83,7 @@ export class GroundDetail {
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       if (i * i + j * j > n * n) continue;
       const gx = cx + i, gz = cz + j;
-      if (!this.grassy(gx * CELL, gz * CELL)) continue;
+      if (!grassy(gx * CELL, gz * CELL)) continue;
       const far = (i * i + j * j) / (n * n); // fewer, out at the edge
       for (let k = 0; k < PER; k++) {
         if (hash(gx, gz, k + 50) < far * 0.6) continue;

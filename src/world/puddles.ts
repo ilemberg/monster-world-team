@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { inWild, heightAt, slopeAt, snowAt, inClearing } from './terrain';
 
 const CELL = 8, REACH = 48, MAX = 64;
-interface Site { p: THREE.Vector3; r: number; /** how wet it has to be before it fills: 0 = always there */ need: number; mud: boolean; ry: number; k: number; wob: number; long: number }
+interface Site { p: THREE.Vector3; r: number; /** how wet it has to be before it fills: 0 = always there */ need: number; mud: boolean; k: number; wob: number; long: number; /** lies along the slope */ rot: THREE.Quaternion }
 const hash = (a: number, b: number, c: number) => { const v = Math.sin(a * 91.7 + b * 263.1 + c * 47.3) * 43758.5453; return v - Math.floor(v); };
 
 export class PuddleField {
@@ -24,7 +24,9 @@ export class PuddleField {
     };
     const g = new THREE.PlaneGeometry(2.7, 2.7).rotateX(-Math.PI / 2), make = (mat: THREE.Material) => { const im = new THREE.InstancedMesh(g, mat, MAX); im.frustumCulled = false; im.receiveShadow = true; im.renderOrder = 1; im.count = 0; im.name = 'puddles'; scene.add(im); return im; }, o = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 };
     this.waterM = new THREE.MeshStandardMaterial({ color: 0xa3b6cf, roughness: 0.03, metalness: 0.94, alphaMap: soft(1), opacity: 0.8, envMapIntensity: 1.2, ...o }); this.water = make(this.waterM);
-    this.mud = make(new THREE.MeshStandardMaterial({ color: 0x5e4327, roughness: 0.16, metalness: 0.25, alphaMap: soft(4), opacity: 0.95, ...o }));
+    this.mud = make(new THREE.MeshStandardMaterial({ color: 0x5e4327, roughness: 0.3, metalness: 0.1, alphaMap: soft(4), opacity: 0.95, ...o }));
+    // the moon and the sun glint in them, but never as a blinding white patch
+    for (const [m, top] of [[this.waterM, 0.4], [this.mud.material, 0.07]] as [THREE.Material, number][]) { m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${top.toFixed(2)}));`); }; m.customProgramCacheKey = () => 'puddle' + top; }
     // the frog who lives in puddles
     this.frog = new THREE.Group(); const G = new THREE.MeshStandardMaterial({ color: 0x58c86a, roughness: 0.4 }), W = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), B = new THREE.MeshStandardMaterial({ color: 0x20202c, roughness: 0.3 });
     const ball = (m: THREE.Material, r: number, x: number, y: number, z: number, sy = 1) => { const k = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m); k.position.set(x, y, z); k.scale.y = sy; k.castShadow = true; this.frog.add(k); };
@@ -39,7 +41,9 @@ export class PuddleField {
     if (wild ? Math.abs(y - heightAt(x, z)) > 0.25 : y > 0.5 || y < -0.4) return null; // on a roof, a bench, a car: no
     const r = 0.65 + hash(i, j, 4) * 0.85;
     if (!wild) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = this.groundAt(x + a * r, z + b * r); if (q == null || Math.abs(q - y) > 0.05) return null; } // not over a kerb
-    return { p: new THREE.Vector3(x, y, z), r, need: wild ? 0 : h < 0.075 ? 0 : 0.12 + (h / 0.42) * 0.6, mud: wild, ry: h * 40, k: 0, wob: 0, long: 1 + hash(i, j, 5) * 0.35 };
+    const n = this.v.set(0, 1, 0); if (wild) n.set((heightAt(x - 1, z) - heightAt(x + 1, z)) / 2, 1, (heightAt(x, z - 1) - heightAt(x, z + 1)) / 2).normalize();
+    const rot = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(this.q.setFromEuler(this.e.set(0, h * 40, 0)));
+    return { p: new THREE.Vector3(x, y, z), rot, r, need: wild ? 0 : h < 0.075 ? 0 : 0.12 + (h / 0.42) * 0.6, mud: wild, k: 0, wob: 0, long: 1 + hash(i, j, 5) * 0.35 };
   }
   /** `wet`, `snow` 0..1 */
   update(dt: number, x: number, z: number, wet: number, snow: number) {
@@ -54,7 +58,7 @@ export class PuddleField {
     for (const s of this.near) {
       const want = (s.need === 0 ? 0.85 + 0.2 * wet : Math.max(0, Math.min(1, (wet - s.need) / 0.16))) * (s.mud ? 1 : ice); s.k += (want - s.k) * Math.min(1, dt * (s.k === 0 ? 30 : 1.2)); s.wob = Math.max(0, s.wob - dt * 1.3);
       if (s.k < 0.05) continue; const im = s.mud ? this.mud : this.water, i = s.mud ? b++ : a++; if (i >= MAX) continue;
-      const w = 1 + Math.sin(s.wob * 16) * 0.2 * s.wob, g = s.r * s.k * w; im.setMatrixAt(i, this.m.compose(this.v.set(s.p.x, s.p.y + 0.017, s.p.z), this.q.setFromEuler(this.e.set(0, s.ry, 0)), this.s.set(g * s.long, 1, g)));
+      const w = 1 + Math.sin(s.wob * 16) * 0.2 * s.wob, g = s.r * s.k * w; im.setMatrixAt(i, this.m.compose(this.v.set(s.p.x, s.p.y + 0.017, s.p.z), s.rot, this.s.set(g * s.long, 1, g)));
     }
     this.water.count = Math.min(MAX, a); this.mud.count = Math.min(MAX, b); this.water.visible = a > 0; this.mud.visible = b > 0; this.water.instanceMatrix.needsUpdate = this.mud.instanceMatrix.needsUpdate = true;
     const h = this.hop; if (h.t >= 0) { h.t += dt; const u = h.t / 0.55, i = Math.floor(u), f = u - i, d = 0.5 + (i + f) * 1.15; this.frog.position.set(h.from.x + Math.sin(h.a) * d, h.from.y + Math.sin(f * Math.PI) * (i ? 0.55 : 1.3), h.from.z + Math.cos(h.a) * d); this.frog.rotation.set(-Math.cos(f * Math.PI) * 0.5, h.a, 0); this.frog.scale.setScalar(i > 5 ? Math.max(0.01, 1 - f) : 1); if (u >= 7) { h.t = -1; this.frog.visible = false; } }

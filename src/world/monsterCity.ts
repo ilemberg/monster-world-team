@@ -205,7 +205,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.sunDir = sunDir; S.skyK = k;
     const su = S.skyMat.uniforms;
     su.uSunDir.value.copy(sunDir); su.uSunCol.value.copy(k.sun); su.uNight.value = sstep(0.3, 0.8, n); su.uCov.value = k.cov;
-    su.uLit.value.copy(white).lerp(k.sun, 0.35).multiplyScalar(lerp(1.05, 0.22, n)); su.uDark.value.copy(k.top).lerp(k.bot, 0.6).multiplyScalar(lerp(0.85, 0.3, n)); su.uAurora.value = 0;
+    su.uLit.value.copy(white).lerp(k.sun, 0.35).multiplyScalar(lerp(1.05, 0.22, n)); su.uDark.value.copy(k.top).lerp(k.bot, 0.6).multiplyScalar(lerp(0.85, 0.3, n)); su.uAurora.value = sstep(0.55, 1, n) * (S.aurora ?? 0);
     const cp = camera.position;
     S.moon.visible = n > 0.5;
     S.moon.position.copy(cp).add(new THREE.Vector3(-800, 1500, -2200)); S.moon.material.opacity = sstep(0.5, 0.9, n);

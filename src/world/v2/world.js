@@ -58,7 +58,7 @@ export function buildWorld(scene) {
       vec2 uv=d.xz/(d.y+0.16)*0.16+uTime*vec2(0.0035,0.001); float n=cn(uv); float cl=smoothstep(uCov,uCov+0.2,n)*smoothstep(0.02,0.16,d.y);
       float n2=cn(uv+normalize(uSunDir.xz+0.001)*0.035); float sh=clamp((n-n2)*4.0+0.62,0.0,1.0);
       vec3 cc=mix(uDark,uLit,sh)+uSunCol*pow(sd,10.0)*0.25*(1.0-uNight); c=mix(c,cc,cl*0.92);
-      float au=uAurora*smoothstep(0.08,0.4,d.y)*smoothstep(0.95,0.5,d.y); if(au>0.001){ float w=texture2D(tN,vec2(d.x*0.6+uTime*0.01,0.3)).r; float b=smoothstep(0.35,0.8,texture2D(tN,vec2(atan(d.x,-d.z)*0.5+w*0.3,uTime*0.008)).r); c+=mix(vec3(0.1,1.0,0.6),vec3(0.6,0.3,1.0),d.y*1.6)*b*au*(1.0-cl)*0.9; }
+      float au=uAurora*smoothstep(0.08,0.4,d.y)*smoothstep(0.95,0.5,d.y); if(au>0.001){ float w=texture2D(tN,vec2(d.x*0.6+uTime*0.01,0.3)).r; float b=smoothstep(0.35,0.8,texture2D(tN,vec2(atan(d.x,-d.z)*0.4774648+w*0.3,uTime*0.008)).r); c+=mix(vec3(0.1,1.0,0.6),vec3(0.6,0.3,1.0),d.y*1.6)*b*au*(1.0-cl)*0.9; }
       gl_FragColor=vec4(c,1.0); }`,
   });
   S.skyMat = skyMat;

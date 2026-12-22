@@ -55,6 +55,7 @@ Round 13 on (2026-12-22):
 - Ski hill: `skiHill.ts` (lift, flags, race), `skiers.ts` (30 skiers, ski class, fans, 3 racers), `sleigh.ts` (flying sleigh from the fountain to the top and back). The map's "Ski hill" leads to the sleigh while the child is in town.
 - Crowds: `actors/bake.ts` turns a posed monster into one shape (`bakeMonster`) for a `Flock` (one draw call for many). Use it for every new crowd; keep real monsters for the ones the child talks to.
 - `puddles.ts` (`weather.pools`): puddles on a grid round the child, always a few, more with rain, mud in the woods. `snowball.ts`: E on snow while standing still makes one, E throws; monsters laugh and throw back (`Walker.snow`).
+- Night (`nightGlow.ts`): every place glows. Kinds of glowing things are instanced, grown in 48 m squares round the child; `night.put(kind, x, y, z, colour)` and `night.string(a, b)` in `places()` add fixed lights to a new place. Never a real lamp: the 10 nearest throw their colour through `glow` in `groundFx.ts` (part of the weather shader patch). A jump sends a ring of light; glow bugs are caught by running into them.
 - Learning: 3rd grade topics in `learn/grade3.ts`, early reading in `learn/early.ts`, question kinds sort and match.
 - No teleport until the device that comes after mission 5 (ilya, 2026-12-22).
 
