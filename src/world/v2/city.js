@@ -4,6 +4,7 @@ import { rng, mat, glow, mesh, G, rbox, textPlane, lerp, pmat, taperTube } from 
 import { canvas, tex, rep, T } from './tex.js';
 import { ribbon, arcPts, RIVER, RIVER_W, riverDist, roadY, ROAD_Y } from './geo.js';
 import { bigEye } from './actors.js';
+import { clearView } from '../../engine/clearView';
 
 const PI = Math.PI, PITCH = 44, WHITE = new THREE.Color(0xffffff);
 export const hw = k => (k === 0 ? 5 : 4);            // street half width at grid line k
@@ -177,7 +178,7 @@ export function buildCity(scene, S, R) {
   const facMats = new Map();
   const boxUV = (w, h, d, uS, vS, uF, vF) => { const g = box(w, h, d), uv = g.attributes.uv; for (let i = 0; i < 24; i++) { const f = i >> 2; if (f < 2) uv.setXY(i, uv.getX(i) * uS, uv.getY(i) * vS); else if (f >= 4) uv.setXY(i, uv.getX(i) * uF, uv.getY(i) * vF); } return g; };
   const tankM = mat(0x8a6f55, { map: T.wood, roughness: 0.9 }), unitM = mat(0xb9bcc6, { roughness: 0.6, metalness: 0.3 }), mastM = mat(0x777b88, { metalness: 0.5 }), tankTop = mat(0x5d4a3a, { roughness: 0.9 });
-  const AWN = [0xff5d73, 0x2ec4b6, 0xffb347, 0x7a5cff, 0x3d8bff].map(c => mat(c, { roughness: 0.8 })), TENT = [0x8b6cff, 0x2ec4b6, 0xff7eb6, 0xff9422].map(c => pmat(c, { roughness: 0.4, clearcoat: 0.6 }));
+  const AWN = [0xff5d73, 0x2ec4b6, 0xffb347, 0x7a5cff, 0x3d8bff].map(c => clearView(mat(c, { roughness: 0.8 }))), TENT = [0x8b6cff, 0x2ec4b6, 0xff7eb6, 0xff9422].map(c => clearView(pmat(c, { roughness: 0.4, clearcoat: 0.6 }))); // an awning just under the camera would hide the child
   S.statics = [];
   S.buildings = [];
   S.facades = [];                                  // measures of every building, for src/world/facades.ts

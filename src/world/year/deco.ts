@@ -170,6 +170,9 @@ export class Deco {
   private flags() { const g = this.bunting; if (!g) return; const c = g.attributes.color as THREE.BufferAttribute, k = COLORS[MONTHS[this.m].fest].map((x) => new THREE.Color(x)); for (let i = 0; i < c.count; i++) { const q = k[Math.floor(i / 3) % 4]; c.setXYZ(i, q.r, q.g, q.b); } c.needsUpdate = true; }
   /** All twelve sets, for the graphics card to get ready at the start. */
   get all() { return [...SLOTS.flatMap((k) => this.geo[k]), ...this.hats]; }
+  flyer(f: FestId) { return this.geo.flyer[MONTHS.findIndex((m) => m.fest === f)]; }
+  /** everything for all twelve months is in the scene for a moment, for the graphics card to get */
+  warm(scene: THREE.Scene) { const g = new THREE.Group(), m = decoMat(); for (const q of this.all) { const o = new THREE.Mesh(q, m); o.position.set(0, -40, 0); g.add(o); } scene.add(g); return () => { scene.remove(g); }; }
   set(m: number) { this.next = m; }
   bump(at: THREE.Vector3) { const b = decoU.uBump.value; if (b.z < 0.35) return; b.set(at.x, at.z, 0, 1); this.onBump?.(at); }
   update(dt: number, at: THREE.Vector3, night: number, out: boolean, speed: number) {

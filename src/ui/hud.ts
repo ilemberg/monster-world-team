@@ -140,7 +140,7 @@ export class Hud {
     if (v.z > 1) { this.use.style.display = 'none'; return; }
     this.use.style.display = 'flex';
     // below the words in the middle, and never under the little map
-    const y = Math.max((-v.y * 0.5 + 0.5) * innerHeight, below ? below + 46 : 0), side = 60 + verb.length * 9 + 90; this.use.style.top = `${y}px`;
+    const y = Math.max((-v.y * 0.5 + 0.5) * innerHeight, below ? below + 46 : 74), side = 60 + verb.length * 9 + 90; this.use.style.top = `${y}px`;
     this.use.style.left = `${Math.min((v.x * 0.5 + 0.5) * innerWidth, innerWidth - side - (y < 250 ? 190 : 0))}px`;
     const pad = this.input.usingPad;
     const key = verb + '|' + pad;

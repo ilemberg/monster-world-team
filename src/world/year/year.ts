@@ -30,7 +30,7 @@ export class Year {
   private ease(dt: number) {
     const n = this.now, k = 1 - Math.exp(-dt * 1.1), s = look.season.value; s.x += (n.look[0] - s.x) * k; s.y += (n.look[1] - s.y) * k; s.z += (n.look[2] - s.z) * k;
     look.winter.value += (n.snow - look.winter.value) * k; if (look.winter.value < 0.01 && !n.snow) look.winter.value = 0;
-    this.ice += ((n.snow > 0.3 ? 1 : 0) - this.ice) * k; if (this.ice < 0.01) this.ice = 0; this.w.S.riverMat.uniforms.uIce.value = this.ice;
+    this.ice += ((n.snow > 0.3 ? 1 : 0) - this.ice) * k; if (this.ice < 0.01) this.ice = 0; this.w.S.riverMat.uniforms.uIce.value = this.ice; if (this.w.S.life) this.w.S.life.iced = this.ice > 0.4;
     const t = this.tint, c = this.w.city.tint; t.top.lerp(new THREE.Color(n.sky[0]), k); t.bot.lerp(new THREE.Color(n.sky[1]), k); t.sun.lerp(new THREE.Color(n.sky[2]), k); c.top.copy(t.top); c.bot.copy(t.bot); c.sun.copy(t.sun); c.k += (n.sky[3] - c.k) * k; if (Math.abs(c.k - n.sky[3]) < 0.004) c.k = n.sky[3];
   }
   update(dt: number, kid: THREE.Vector3, speed: number, eye: THREE.Vector3, o: { out: boolean; night: number; landed: boolean; dry: boolean }) {
