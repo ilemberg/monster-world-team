@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SMALL } from '../engine/cull';
 import { LAMPS, glow } from './groundFx';
 import { grassy } from './groundDetail';
-import { DESERT, LAKES, PARTY, PARTY_ROAD, SKI_BASE, SKI_TOP, TRAIL_END, byWater, heightAt, inDesert, inWild, mountainness, skiAt, skiNear, slopeAt, snowAt, trailAt, trailNear, wildWater } from './terrain';
+import { atCave, DESERT, LAKES, PARTY, PARTY_ROAD, SKI_BASE, SKI_TOP, TRAIL_END, byWater, heightAt, inDesert, inWild, mountainness, skiAt, skiNear, slopeAt, snowAt, trailAt, trailNear, wildWater } from './terrain';
 import { OCEAN_Y, SEA, seaFloor } from './ocean';
 import { BASE } from './spaceBase';
 import { PIER } from './megaYacht';
@@ -208,6 +208,7 @@ export class NightGlow {
       const gi = cx * (CHUNK / C) + i, gj = cz * (CHUNK / C) + j, h = hash(gi, gj, 1), x = (gi + 0.15 + hash(gi, gj, 2) * 0.7) * C, z = (gj + 0.15 + hash(gi, gj, 3) * 0.7) * C, v = hash(gi, gj, 4), ry = hash(gi, gj, 5) * 6.28;
       // they grow in patches: glades full of light, with dark woods between
       const patch = Math.sin(x * 0.031 + Math.sin(z * 0.017) * 2) * Math.sin(z * 0.029 + 1.3) * 0.5 + 0.5, near = <T,>(l: T[]) => l[Math.floor((Math.sin(x * 0.02) * Math.cos(z * 0.023) * 0.5 + 0.5) * l.length * 0.999 + v * 1.4) % l.length];
+      if (atCave(x, z, 1)) continue; // the stone terrace before the caves
       const f = seaFloor(x, z);
       if (f != null) { if (f > OCEAN_Y + 0.12) { if (h < 0.16) out.push({ k: 'shell', x, y: f + 0.02, z, s: 0.8 + v * 0.6, ry, c: near(SEAS) }); } else if (f < -3.2 && f > -30 && h < 0.2) out.push({ k: 'anemone', x, y: f - 0.03, z, s: 0.9 + v * 1.1, ry, c: near(SEAS) }); continue; }
       if (inDesert(x, z)) { if (h < 0.1 && Math.hypot(x - PARTY.x, z - PARTY.z) > 72 && Math.abs(x - PARTY_ROAD.x) > 11 && wildWater(x, z) == null && !byWater(x, z) && x > DESERT.x0 + 20 && x < DESERT.x1 - 20) out.push({ k: 'cactus', x, y: heightAt(x, z) - 0.05, z, s: 0.8 + v * 0.8, ry, c: near(HOT) }); continue; }

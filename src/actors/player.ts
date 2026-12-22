@@ -425,7 +425,7 @@ export class Player {
     if (!s.open) {
       const k = 1 - Math.exp(-1.6 * dt); this.vel.x += (wx * 24 - this.vel.x) * k; this.vel.z += (wz * 24 - this.vel.z) * k; this.vel.y += (-46 - this.vel.y) * (1 - Math.exp(-0.55 * dt));
       if (am > 0.2) { const d = Math.atan2(wx, wz) - this.facing; this.facing += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 2.5); s.bank += (Math.max(-0.5, Math.min(0.5, Math.atan2(Math.sin(d), Math.cos(d)))) - s.bank) * Math.min(1, dt * 4); } else s.bank *= Math.exp(-3 * dt);
-      if ((a.jump && s.t > 0.4) || h < 62) { s.open = true; s.openT = 0; this.onSky('open'); }
+      if (this.vel.y < 4 && ((a.jump && s.t > 0.4) || h < 62)) { s.open = true; s.openT = 0; this.onSky('open'); }
     } else {
       s.openT += dt; this.facing -= a.moveX * 1.35 * dt; s.bank += (a.moveX * 0.42 - s.bank) * Math.min(1, dt * 2.5);
       const v = 9 + (a.moveY > 0 ? a.moveY * 7 : a.moveY * 6), k = 1 - Math.exp(-1.7 * dt), down = h < 5 ? 2.2 : 4.6 + Math.max(0, a.moveY) * 2 + Math.abs(a.moveX) * 0.8;
