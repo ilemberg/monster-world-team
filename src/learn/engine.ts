@@ -92,6 +92,7 @@ export interface Profile {
   scores?: Record<string, number>;
   /** the longest fish of each kind, in inches */
   fish?: Record<string, number>;
+  /** fish waiting to be sold: which kind and how long */ bucket?: [string, number][]; /** how many fish were sold so far */ sold?: number;
   /** the child's superhero name, from the name machine at HERO HQ */ hero?: string;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;

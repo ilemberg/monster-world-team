@@ -74,6 +74,7 @@ export const HOW: Record<string, [string, string]> = {
   boat: ['W to go, A and D to turn, Space for TURBO, stop and press F to FISH, E to get out', 'R2 to go, stick to turn, ✕ for TURBO, stop and press △ to FISH, □ to get out'],
   fishaim: ['Aim with W A S D, press E to throw the line, Esc to stop', 'Aim with the stick, press □ to throw the line, ○ to stop'],
   fishwait: ['Wait until the red ball goes under. Then press E, quick!', 'Wait until the red ball goes under. Then press □, quick!'],
+  fishshow: ['E: into your bucket, to sell it. Esc: let it go', '□: into your bucket, to sell it. ○: let it go'],
   fishreel: ['Hold Space to pull it in. Let go when the line is RED!', 'Hold ✕ to pull it in. Let go when the line is RED!'],
   sub: ['W to go, F goes DOWN, Space goes up, Shift for TURBO, E to get out', 'Stick to go, △ goes DOWN, ✕ goes up, R2 for TURBO, □ to get out'],
   coil: ['Hold on tight! E to jump off', 'Hold on tight! □ to jump off'],
