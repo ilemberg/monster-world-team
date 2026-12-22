@@ -17,7 +17,7 @@ export default {
     const site = req.headers.get('sec-fetch-site'); if (site && site !== 'same-origin' && site !== 'none') return say(403);
     if (req.method === 'GET') {
       const r = await get(path, { access: 'private', useCache: false }); if (!r || r.statusCode !== 200) return say(404);
-      return say(200, r.stream, { 'content-type': 'application/octet-stream', 'x-save-version': r.blob.etag });
+      return say(200, r.stream, { 'content-type': 'application/octet-stream', 'x-save-version': r.blob.etag.replace(/^W\//, '') });
     }
     if (req.method !== 'PUT') return say(405);
     const was = req.headers.get('x-save-version') ?? ''; if (!was) return say(400);
