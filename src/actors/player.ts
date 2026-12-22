@@ -111,6 +111,8 @@ export class Player {
   /** carrying something in both hands */
   holding = false;
   /** sets the arms after the walk (playing an instrument, holding a light-up stick) */
+  /** `arms` also while sitting (fishing from a boat) */
+  armsSeated = false;
   arms: ((kid: any, t: number) => void) | null = null;
   /** how big the carried thing is (radius), so the hands wrap round it */
   holdR = 0.25;
@@ -658,6 +660,7 @@ export class Player {
       const knee = this.seat.legsOut ? 0.25 : 1.45; // in a car the legs stretch out under the dashboard
       for (let i = 0; i < 2; i++) { this.kid.legs[i].rotation.x = -1.45; this.kid.knees[i].rotation.x = knee; }
       this.kid.inner.position.y = 0;
+      if (this.armsSeated) this.arms?.(this.kid, this.t);
       this.mesh.position.y = this.seat.y - 0.82;
       return;
     }

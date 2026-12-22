@@ -125,7 +125,7 @@ const css = `
 #mw-card.shake { animation: mwshake .35s; }
 @keyframes mwshake { 25% { transform: translateX(-12px); } 75% { transform: translateX(12px); } }
 #mw-toast { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); font: 700 38px Fredoka, system-ui, sans-serif; color: #fff; text-shadow: 0 4px 0 #0006; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 21; white-space: nowrap; }
-#mw-toast.long{text-align:center;font-size:min(30px,2.6vw);line-height:1.25;white-space:normal;width:min(720px,58vw);text-wrap:balance}
+#mw-toast.long{text-align:center;font-size:min(30px,2.6vw);line-height:1.25;white-space:pre-line;width:min(720px,58vw);text-wrap:balance}
 /* pie in the face */
 #mw-splat { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .6s; z-index: 19; }
 #mw-splat.on { opacity: 1; transition: opacity .05s; }
