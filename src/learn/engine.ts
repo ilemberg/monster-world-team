@@ -88,6 +88,8 @@ export interface Profile {
   books?: string[];
   /** the best score in every arcade game (ui/arcade) */
   scores?: Record<string, number>;
+  /** the longest fish of each kind, in inches */
+  fish?: Record<string, number>;
   /** the child's superhero name, from the name machine at HERO HQ */ hero?: string;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;

@@ -56,7 +56,7 @@ export const CATALOG: ShopItem[] = [
   { id: 'miner', slot: 'hat', name: 'Miner helmet', price: 50, icon: '⛑️' },
   { id: 'halo', slot: 'hat', name: 'Glowing halo', price: 45, icon: '😇' }, { id: 'astro', slot: 'hat', name: 'Space helmet', price: 80, icon: '🧑‍🚀' },
   // from the deep sea
-  { id: 'pearls', slot: 'hat', name: 'Pearl crown', price: 60, icon: '🦪' }, { id: 'coil', slot: 'hat', name: 'Snake on your head', price: 45, icon: '🐍' }, { id: 'octopus', slot: 'hat', name: 'Octopus on your head', price: 45, icon: '🐙' }, { id: 'shell', slot: 'hat', name: 'Shell hat', price: 30, icon: '🐚' },
+  { id: 'pearls', slot: 'hat', name: 'Pearl crown', price: 60, icon: '🦪' }, { id: 'coil', slot: 'hat', name: 'Snake on your head', price: 45, icon: '🐍' }, { id: 'octopus', slot: 'hat', name: 'Octopus on your head', price: 45, icon: '🐙' }, { id: 'shell', slot: 'hat', name: 'Shell hat', price: 30, icon: '🐚' }, { id: 'fisher', slot: 'hat', name: 'Fishing hat', price: 35, icon: '🎣' },
   { id: 'round', slot: 'glasses', name: 'Round glasses', price: 15, icon: '👓' }, { id: 'hearts', slot: 'glasses', name: 'Heart glasses', price: 25, icon: '💖' },
   { id: 'goggles', slot: 'glasses', name: 'Swim goggles', price: 18, icon: '🥽' },
   // a second big wardrobe: hair styles, face paint, shirt pictures, skirts, capes, wings, costumes
@@ -171,6 +171,15 @@ export function accessory(id: string): THREE.Object3D | null {
       add(new THREE.BoxGeometry(0.1, 0.06, 0.9), M(0xe09a10), 0, 0.62, -0.06).rotation.x = -0.18;
       add(new THREE.CylinderGeometry(0.15, 0.17, 0.14, 18), M(0x4a4a5a), 0, 0.42, 0.44).rotation.x = Math.PI / 2 - 0.2;
       add(new THREE.CircleGeometry(0.13, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0b0).multiplyScalar(1.7), toneMapped: false }), 0, 0.435, 0.52).rotation.x = -0.2;
+      break;
+    }
+    case 'fisher': {
+      const gm = M(0x8fae6a, { roughness: 0.95 }), dm = M(0x5f7d45, { roughness: 0.95 });
+      add(new THREE.CylinderGeometry(0.36, 0.45, 0.36, 26), gm, 0, 0.34, -0.03).rotation.x = -0.12; add(new THREE.CylinderGeometry(0.455, 0.46, 0.08, 26), dm, 0, 0.2, 0).rotation.x = -0.12;
+      const br = add(new THREE.CylinderGeometry(0.45, 0.72, 0.14, 30, 1, true), M(0x8fae6a, { roughness: 0.95, side: THREE.DoubleSide }), 0, 0.12, 0.02); br.rotation.x = -0.12;
+      const lure = (a: number, c: number) => { const x = Math.sin(a) * 0.47, z = Math.cos(a) * 0.47; add(new THREE.SphereGeometry(0.055, 10, 8), M(c, { roughness: 0.3 }), x, 0.26, z).scale.set(1, 1.5, 0.7); add(new THREE.ConeGeometry(0.035, 0.1, 6), M(0xffffff), x, 0.165, z); };
+      lure(0.35, 0xff4d5e); lure(-0.3, 0xffc928); lure(1.2, 0x4aa8ff); lure(-1.15, 0xff5ca8);
+      const ff = add(new THREE.SphereGeometry(0.1, 14, 10), M(0xff8a3c, { roughness: 0.35 }), 0.02, 0.36, 0.42); ff.scale.set(1.5, 0.9, 0.5); add(new THREE.ConeGeometry(0.08, 0.13, 8), M(0xffc928), -0.17, 0.36, 0.4).rotation.z = -Math.PI / 2; add(new THREE.SphereGeometry(0.025, 8, 6), M(0x14101c), 0.09, 0.385, 0.465);
       break;
     }
     case 'cowboy': {
