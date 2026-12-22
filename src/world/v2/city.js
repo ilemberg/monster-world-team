@@ -17,7 +17,7 @@ export const LOTS = [
 export const inDriveway = (x, z) => LOTS.some(l => { const c = Math.cos(l.ry), s = Math.sin(l.ry), dx = x - l.x, dz = z - l.z, a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < 14.6 && b > 12 && b < 21.5; });
 export const inLot = (x, z, pad = 0) => LOTS.some(l => Math.abs(x - l.x) < 14.2 + pad && Math.abs(z - l.z) < 14.2 + pad);
 // GAME: places outside the city that are built on (src/world/beach, zoo...): x0, z0, x1, z1. No trees grow there.
-export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394]];
+export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394], [326, 164, 338, 285], [336, 218, 530, 340]];
 export const isClear = (x, z) => CLEAR.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 const hx = c => '#' + c.getHexString();
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);

@@ -16,7 +16,7 @@ import { BASE } from './spaceBase';
 import { PIER } from './megaYacht';
 import type { Sparkles } from '../fx/sparkles';
 
-export type Glow = 'shroom' | 'bell' | 'crystal' | 'torch' | 'post' | 'lotus' | 'cactus' | 'shell' | 'stud' | 'bulb' | 'spiral' | 'palm' | 'anemone';
+export type Glow = 'shroom' | 'bell' | 'crystal' | 'torch' | 'post' | 'lotus' | 'cactus' | 'shell' | 'stud' | 'bulb' | 'globe' | 'spiral' | 'palm' | 'anemone';
 interface Kind { geo: THREE.BufferGeometry; max: number; /** drawn as the real thing this near */ r: number; /** its light on the ground: reach (0 none) and how high it sits */ reach: number; h: number; /** size of the dot it is from far away */ dot: number; im?: THREE.InstancedMesh; n: number }
 interface Site { k: Glow; x: number; y: number; z: number; s: number; ry: number; c: number; /** how wide, for the fairy lights round a trunk */ wide?: number; rz?: number }
 const CHUNK = 48, NEAR = 72, FAR = 260, DOTS = 2600;
@@ -73,7 +73,7 @@ function shapes(): Record<Glow, Kind> {
   return {
     shroom: k(shroom.geo(), 230, 62, 5.5, 1.1, 0.9), bell: k(bell.geo(), 150, 56, 4, 1.0, 0.6), crystal: k(crystal.geo(), 170, 72, 6.5, 0.9, 1.1), torch: k(torch.geo(), 60, 90, 8.5, 2.4, 1.2), post: k(post.geo(), 90, 95, 9, 2.3, 1.1),
     lotus: k(lotus.geo(), 60, 80, 4.5, 0.6, 0.8), cactus: k(cactus.geo(), 120, 80, 6, 1.2, 1.3), shell: k(shell.geo(), 120, 45, 2.4, 0.4, 0.4), stud: k(new Shape().ball(0.13, 0xffffff, 0, 0.08, 0, 1.6, 0, 0.8, 7).geo(), 260, 90, 0, 0, 0.45),
-    bulb: k(new Shape().ball(0.085, 0xffffff, 0, 0, 0, 1.7, 0, 1.15, 6).geo(), 420, 80, 0, 0, 0.35), spiral: k(spiral.geo(), 90, 90, 5.5, 1.8, 1.0), palm: k(palm.geo(), 60, 90, 6, 2.4, 1.2),
+    bulb: k(new Shape().ball(0.085, 0xffffff, 0, 0, 0, 1.7, 0, 1.15, 6).geo(), 420, 80, 0, 0, 0.35), globe: k(new Shape().ball(0.45, 0xffffff, 0, 0, 0, 1.1, 0, 1, 14).geo(), 90, 90, 9.5, 0, 0.9), spiral: k(spiral.geo(), 90, 90, 5.5, 1.8, 1.0), palm: k(palm.geo(), 60, 90, 6, 2.4, 1.2),
     anemone: k(anemone.geo(), 130, 46, 4.5, 0.6, 0),
   };
 }

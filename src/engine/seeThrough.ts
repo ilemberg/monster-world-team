@@ -54,8 +54,13 @@ export class SeeThrough {
 
   /** roots: groups whose meshes may fade (the train line); plus every tall instanced thing in the scene */
   constructor(scene: THREE.Scene, roots: THREE.Object3D[]) {
+    this.add(scene);
+    for (const r of roots) r.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as any).isInstancedMesh) { this.cands.push(m); if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (!this.squares.has(m.geometry)) this.squares.set(m.geometry, new Squares(m.geometry)); } });
+  }
+  /** the tall instanced things of a place that was built later step aside too */
+  add(root: THREE.Object3D) {
     const box = new THREE.Box3();
-    scene.traverse((o) => {
+    root.traverse((o) => {
       const im = o as THREE.InstancedMesh;
       if (!im.isInstancedMesh || !im.visible || im.userData.noHide || im.count > 8000 || im.parent?.parent?.name === 'facades') return;
       const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox!);
@@ -77,7 +82,6 @@ export class SeeThrough {
         for (const t of list) for (let i = Math.floor((t.x - t.r) / CELL); i <= Math.floor((t.x + t.r) / CELL); i++) for (let j = Math.floor((t.z - t.r) / CELL); j <= Math.floor((t.z + t.r) / CELL); j++) { const k = i + ',' + j, c = this.cells.get(k); if (c) c.push(t); else this.cells.set(k, [t]); }
       }
     });
-    for (const r of roots) r.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as any).isInstancedMesh) { this.cands.push(m); if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (!this.squares.has(m.geometry)) this.squares.set(m.geometry, new Squares(m.geometry)); } });
   }
 
   /** What a thing looks like while it is faded, one for each kind of material (so the graphics card can get ready for them). */
