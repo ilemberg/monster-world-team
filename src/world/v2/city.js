@@ -88,7 +88,9 @@ function facadeTile(style, color) {
 export const ROOFS = [[-66, 66, 'bare'], [-66, -66, 'bare'], [-66, -22.5, 'bare'], [-58.1, 22.5, 'bare'], [-30.5, -30.5, 'deck'], [30.5, -30.5, 'deck'], [30.5, 30.5, 'deck'], [-30.5, 30.5, 'deck']];
 export const roofKind = (x, z) => ROOFS.find(r => Math.abs(x - r[0]) < 0.9 && Math.abs(z - r[1]) < 0.9)?.[2] ?? null;
 // GAME: buildings with a front of their own (src/world/fronts.ts draws it, up to height h): no shop sign or awning there.
-export const SPECIAL = [{ x: -66, z: -22.5, h: 14.5, kind: 'nature', name: 'NATURAL HISTORY MUSEUM' }, { x: 110, z: -22.5, h: 14.5, kind: 'wonders', name: 'MUSEUM OF MONSTER WONDERS' }];
+export const SPECIAL = [{ x: -66, z: -22.5, h: 14.5, kind: 'nature', name: 'NATURAL HISTORY MUSEUM' }, { x: 110, z: -22.5, h: 14.5, kind: 'wonders', name: 'MUSEUM OF MONSTER WONDERS' },
+  // the stores with games, books and costumes (world/stores)
+  { x: -22.5, z: -110, h: 13, kind: 'games', name: 'GAME ON!' }];
 export const special = (x, z) => SPECIAL.find(r => Math.abs(x - r.x) < 0.9 && Math.abs(z - r.z) < 0.9) ?? null;
 export function buildCity(scene, S, R) {
   const rr = (a, b) => lerp(a, b, R()), pick = a => a[(R() * a.length) | 0];

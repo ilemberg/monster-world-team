@@ -86,6 +86,8 @@ export interface Profile {
   racers?: string[]; racer?: string; bestLap?: number;
   /** books from the library that are in the backpack */
   books?: string[];
+  /** the best score in every arcade game (ui/arcade) */
+  scores?: Record<string, number>;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */
