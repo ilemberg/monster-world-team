@@ -8,17 +8,46 @@ type Tall = { im: THREE.InstancedMesh; id: number; x: number; z: number; y0: num
 const CELL = 12;
 type Hidden = { mesh: THREE.InstancedMesh; id: number; m: THREE.Matrix4; seen: number };
 
+/** A shape's triangles sorted into squares seen from above, so one look along a line tests a few dozen of them instead of all. */
+class Squares {
+  private map = new Map<number, number[]>(); private pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute; private ix: THREE.BufferAttribute | null; private stamp: Uint32Array; private n = 0;
+  constructor(geo: THREE.BufferGeometry, private size = 4) {
+    this.pos = geo.attributes.position as THREE.BufferAttribute; this.ix = geo.index; const P = this.pos, S = size, count = (this.ix ? this.ix.count : P.count) / 3; this.stamp = new Uint32Array(count);
+    for (let t = 0; t < count; t++) {
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < 3; k++) { const v = this.at(t, k), x = P.getX(v), z = P.getZ(v); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) { const k = i * 65536 + j, c = this.map.get(k); if (c) c.push(t); else this.map.set(k, [t]); }
+    }
+  }
+  private at(t: number, k: number) { return this.ix ? this.ix.getX(t * 3 + k) : t * 3 + k; }
+  private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Vector3(); private q = new THREE.Vector3();
+  /** does the line hit it within `far`? (all in the shape's own space) */
+  hit(ray: THREE.Ray, far: number) {
+    const S = this.size, o = ray.origin, d = ray.direction, steps = Math.ceil((far * Math.hypot(d.x, d.z)) / (S * 0.45)) + 1, id = ++this.n; let last = NaN;
+    for (let s = 0; s <= steps; s++) {
+      const u = (s / steps) * far;
+      for (let e = -1; e <= 1; e += 2) { // the square and, near an edge, the one beside it
+        const k = Math.floor((o.x + d.x * u + e * S * 0.24) / S) * 65536 + Math.floor((o.z + d.z * u + e * S * 0.24) / S); if (k === last) continue; last = k;
+        for (const t of this.map.get(k) ?? []) {
+          if (this.stamp[t] === id) continue; this.stamp[t] = id;
+          this.a.fromBufferAttribute(this.pos, this.at(t, 0)); this.b.fromBufferAttribute(this.pos, this.at(t, 1)); this.c.fromBufferAttribute(this.pos, this.at(t, 2));
+          if (ray.intersectTriangle(this.a, this.b, this.c, false, this.q) && this.q.distanceTo(o) < far) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
 export class SeeThrough {
-  private cands: THREE.Object3D[] = [];
+  private cands: THREE.Mesh[] = [];
   private cells = new Map<string, Tall[]>();
   private look = 0;
   private faded = new Map<THREE.Mesh, Faded>();
   private hidden = new Map<string, Hidden>();
-  private ray = new THREE.Raycaster();
+  private squares = new Map<THREE.BufferGeometry, Squares>();
   private t = 0;
   private sz = new THREE.Vector3();
   private zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  private hits: THREE.Intersection[] = [];
   /** the same tall things and the knee-high ones (benches, hydrants), by where they stand, for cars to bend */
   private stands = new Map<string, Tall[]>();
   private bent = new Map<string, { t: Tall; m: THREE.Matrix4; ax: THREE.Vector3; k: number }>();
@@ -48,8 +77,17 @@ export class SeeThrough {
         for (const t of list) for (let i = Math.floor((t.x - t.r) / CELL); i <= Math.floor((t.x + t.r) / CELL); i++) for (let j = Math.floor((t.z - t.r) / CELL); j <= Math.floor((t.z + t.r) / CELL); j++) { const k = i + ',' + j, c = this.cells.get(k); if (c) c.push(t); else this.cells.set(k, [t]); }
       }
     });
-    for (const r of roots) r.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as any).isInstancedMesh) this.cands.push(m); });
+    for (const r of roots) r.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as any).isInstancedMesh) { this.cands.push(m); if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (!this.squares.has(m.geometry)) this.squares.set(m.geometry, new Squares(m.geometry)); } });
   }
+
+  /** What a thing looks like while it is faded, one for each kind of material (so the graphics card can get ready for them). */
+  faint() {
+    const done = new Set<THREE.Material>(), g = new THREE.Group();
+    for (const m of this.cands) { const o = m.material as THREE.Material; if (Array.isArray(o) || done.has(o)) continue; done.add(o); const f = new THREE.Mesh(m.geometry, this.thin(o)); f.receiveShadow = m.receiveShadow; g.add(f); }
+    return g;
+  }
+  private thin(o: THREE.Material) { const mat = o.clone() as THREE.Material & { opacity: number }; mat.transparent = true; mat.depthWrite = false; return mat; }
+  private inv = new THREE.Matrix4(); private line = new THREE.Ray(); private own = new THREE.Ray(); private ball = new THREE.Sphere(); private far = new THREE.Vector3();
 
   /** Trees and such along the line from the camera to the child step aside. */
   private tall(cam: THREE.Vector3, head: THREE.Vector3, d: number) {
@@ -119,16 +157,17 @@ export class SeeThrough {
       const dir = head.clone().sub(cam), d = dir.length();
       if (d > 1.5) {
         this.tall(cam, head, d);
-        this.ray.set(cam, dir.divideScalar(d)); this.ray.near = 0; this.ray.far = d - 1.2;
-        this.hits.length = 0;
-        this.ray.intersectObjects(this.cands, false, this.hits);
-        for (const h of this.hits) {
-          const o = h.object as THREE.Mesh;
+        this.line.set(cam, dir.divideScalar(d)); const reach = d - 1.2;
+        for (const o of this.cands) {
+          if (!o.visible || o.layers.mask === 512) continue; // hidden for being far away
+          this.ball.copy(o.geometry.boundingSphere!).applyMatrix4(o.matrixWorld); if (this.line.distanceSqToPoint(this.ball.center) > this.ball.radius ** 2) continue;
+          // the same line in the thing's own space
+          this.own.copy(this.line).applyMatrix4(this.inv.copy(o.matrixWorld).invert()); const long = this.far.copy(cam).addScaledVector(this.line.direction, reach).applyMatrix4(this.inv).distanceTo(this.own.origin);
+          if (!this.squares.get(o.geometry)!.hit(this.own, long)) continue;
           {
             let f = this.faded.get(o);
             if (!f) {
-              const orig = o.material as THREE.Material, mat = orig.clone() as THREE.Material & { opacity: number };
-              mat.transparent = true; mat.depthWrite = false;
+              const orig = o.material as THREE.Material, mat = this.thin(orig);
               f = { mesh: o, orig, mat, o: 1, seen: this.t }; o.material = mat; this.faded.set(o, f);
             }
             f.seen = this.t;

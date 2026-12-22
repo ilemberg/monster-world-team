@@ -196,10 +196,10 @@ export class Desert {
       face.ball(0.17, 0x7a1f3d, 0, cy - h * 0.05, w * 0.86, { sy: 0.7, sz: 0.4 }).box(0.16, 0.05, 0.03, 0xffffff, 0, cy + 0.035, w * 0.86 + 0.06);
       const make = (g: THREE.BufferGeometry, shadow: boolean) => {
         const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
-        mat.onBeforeCompile = (s) => { s.uniforms.uB = this.uB; s.vertexShader = 'uniform float uB;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        mat.onBeforeCompile = (s) => { s.uniforms.uB = this.uB; s.uniforms.uArm = { value: w + 0.05 }; s.vertexShader = 'uniform float uB, uArm;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
           { float ph = instanceMatrix[3][0] * 1.3 + instanceMatrix[3][2] * 0.7, b = uB + 0.12 * sin(ph), hp = abs(sin(b * 3.14159)), y = position.y; float sq = 1.0 - 0.14 * (1.0 - hp);
-            transformed.y *= sq; transformed.xz *= 1.0 + 0.1 * (1.0 - hp); transformed.y += hp * (0.12 + 0.22 * fract(ph * 3.7)); float w = sin(b * 1.5708 + ph) * 0.22 * y; transformed.x += w; float tw = sin(b * 0.7854 + ph * 2.0) * 0.5; transformed.xz = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * transformed.xz; if (abs(position.x) > ${(w + 0.05).toFixed(2)}) transformed.y += 0.16 * sin(b * 3.14159 + sign(position.x) * 1.2); }`); };
-        mat.customProgramCacheKey = () => 'partycrowd' + si;
+            transformed.y *= sq; transformed.xz *= 1.0 + 0.1 * (1.0 - hp); transformed.y += hp * (0.12 + 0.22 * fract(ph * 3.7)); float w = sin(b * 1.5708 + ph) * 0.22 * y; transformed.x += w; float tw = sin(b * 0.7854 + ph * 2.0) * 0.5; transformed.xz = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * transformed.xz; if (abs(position.x) > uArm) transformed.y += 0.16 * sin(b * 3.14159 + sign(position.x) * 1.2); }`); };
+        mat.customProgramCacheKey = () => 'partycrowd';
         const im = new THREE.InstancedMesh(g, mat, mine.length); im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; this.group.add(im); this.crowd.push(im);
         mine.forEach(([x, z, ry], i) => im.setMatrixAt(i, this.m4.compose(this.v.set(x, GY, z), this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), this.s.setScalar(0.85 + ((i * 37) % 10) / 22)))); return im;
       };

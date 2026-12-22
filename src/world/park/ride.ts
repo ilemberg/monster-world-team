@@ -56,8 +56,8 @@ export class Riders {
 /** After dark the park shines by itself: painted things glow softly in their own colours. */
 export const dusk = { uDusk: { value: 0 } };
 export function shine<T extends THREE.Object3D>(o: T, k = 0.5): T {
-  const m = (o as unknown as THREE.Mesh).material as THREE.MeshStandardMaterial; m.onBeforeCompile = (sh) => { sh.uniforms.uDusk = dusk.uDusk; sh.fragmentShader = 'uniform float uDusk;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uDusk * ${k.toFixed(2)};`); };
-  m.customProgramCacheKey = () => 'park-shine' + k.toFixed(2); return o;
+  const m = (o as unknown as THREE.Mesh).material as THREE.MeshStandardMaterial; m.onBeforeCompile = (sh) => { sh.uniforms.uDusk = dusk.uDusk; sh.uniforms.uShine = { value: k }; sh.fragmentShader = 'uniform float uDusk, uShine;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uDusk * uShine;`); };
+  m.customProgramCacheKey = () => 'park-shine'; return o;
 }
 
 /** Light bulbs: painted by day, shining and running round at night. */

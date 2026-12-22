@@ -60,8 +60,10 @@ import { buildSpace } from './world/space';
 import { askOne, quick } from './learn/quick';
 import { Mission2, BABIES2, STEP2 } from './world/mission2';
 import { buildHall, buildOffice, type TowerTools } from './world/tower';
-import { Culler, TINY, SMALL } from './engine/cull';
+import { Culler, TINY, SMALL, updateMatrices } from './engine/cull';
 import { Quality } from './engine/quality';
+import { buildPrograms, keepPrograms, sendAll } from './engine/warm';
+import { loaded, step } from './ui/loading';
 import { Home } from './world/home';
 import { Cabin } from './world/cabin';
 import { UnderGate } from './world/under/gate';
@@ -116,6 +118,7 @@ import { riverDist } from './world/v2/geo.js';
 import { HOME_XZ } from './world/v2/city.js';
 
 async function main() {
+  await step('start');
   const fresh = freshen(5); guardSaves(); // the newest saves from the family's other computers, while the world is being built
   const app = document.getElementById('app')!;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -127,6 +130,8 @@ async function main() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   app.appendChild(renderer.domElement);
+  renderer.debug.checkShaderErrors = !!(window as any).__noLoop; // asking after every program makes the browser wait for the graphics card
+  keepPrograms(renderer);
 
   const { RAPIER, world } = await initPhysics();
   const city = await buildMonsterCity(renderer, RAPIER, world);
@@ -134,17 +139,22 @@ async function main() {
   // the child's own apartment building: rooms, an elevator, and the pool and roller coaster on its roof
   const homeB = city.S.buildings.find((b: any) => Math.abs((b.x0 + b.x1) / 2 - HOME_XZ[0]) < 1 && Math.abs((b.z0 + b.z1) / 2 - HOME_XZ[1]) < 1);
   homeB.name = 'MY APARTMENT';
+  await step('props');
   const props = buildProps(scene, RAPIER, world);
   const crowd = buildCrowd(scene, RAPIER, world, city.S.buildings);
   const interact = buildInteract(scene, city.S, RAPIER, world);
   // after the props and the swaying trees: those two look through every instanced thing in the city, and must not see these
+  await step('fronts');
   const facades = buildFacades(scene, city.S.facades, city.S.buildings);
   const home = new Home(scene, RAPIER, world, homeB, city.S.buildings);
+  await step('cars');
   const cars = buildCars(scene, city.S, RAPIER, world);
   const fx = new Particles(scene);
   const sparkles = new Sparkles(scene);
   const train = new Train(scene, RAPIER, world);
+  await step('wild');
   const wild = new Wild(scene, RAPIER, world, sparkles);
+  await step('airport');
   const airport = new Airport(scene, RAPIER, world);
   const ocean = new Ocean(scene, RAPIER, world, sparkles, fx);
   // monsters going on holiday: planes and a ferry to the island and back; they stay home while it blows up
@@ -155,6 +165,7 @@ async function main() {
   const groundAt = (x: number, z: number) => { const y0 = Math.max(0, heightAt(x, z)) + 6; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 12, true); return h ? y0 - h.timeOfImpact : null; };
   /** The first solid thing below a point (roofs, trees, the ground), for flying. */
   const groundBelow = (x: number, y: number, z: number) => { downRay.origin = { x, y, z }; const h = world.castRay(downRay, 600, true); return h ? y - h.timeOfImpact : heightAt(x, z); };
+  await step('weather');
   const weather = new Weather(scene, city.S, groundAt, crowd.all);
   weather.onThunder = () => {
     if (room) return;
@@ -213,30 +224,36 @@ async function main() {
   const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins), () => pet, sparkles);
   /** 0 in the warm city and jungle, 1 up in the snowy mountains and at the cabin */
   const coldAt = (x: number, z: number) => Math.max(0, Math.min(1, (mountainness(x, z) - 0.3) * 3));
+  await step('extras');
   const extras = new Extras(scene, RAPIER, world, home.y, { ui: learnUi, sp: sparkles, player, learner: () => learner, onCoins: coinsShown, groundAt, crowd: crowd.all });
   extras.onFly = () => flyUfo();
   const stalls = new Stalls(scene, RAPIER, world, home.y, groundAt);
   stalls.onShop = (name) => openShop(name);
   const trouble = new Trouble(scene, { ui: learnUi, sp: sparkles, fx, player, cam, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
   // the party desert, the ninjas who pop up in town, and the snakes, scorpions and bugs out in nature
+  await step('desert');
   const desert = new Desert(scene, RAPIER, world, { ui: learnUi, sp: sparkles, fx, player, cam, music, learner: () => learner, onCoins: coinsShown });
   const inWall = (x: number, z: number) => city.S.buildings.some((b: any) => x > b.x0 - 0.8 && x < b.x1 + 0.8 && z > b.z0 - 0.8 && z < b.z1 + 0.8);
   const ninjas = new Ninjas(scene, { sp: sparkles, fx, player, cam, buildings: city.S.buildings, groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && !oceanAt(x, z), startle: (at, r) => crowd.startle(at, r), onFive: () => { learner?.addCoins(1); coinsShown(); } });
   const nature = (x: number, z: number) => !inFun(x, z) && !(Math.abs(x) < 236 && Math.abs(z) < 236) && !(x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) && !(z < 0 && z > PARTY_ROAD.z1 && Math.abs(x - PARTY_ROAD.x) < 6) && !(inDesert(x, z) && Math.hypot(x - PARTY.x, z - PARTY.z) < 40) && z < 385 && riverDist(x, z) > 15;
   const critters = new Critters(scene, sparkles, nature);
   // skateboards, skates, bikes, motorcycles and jetpacks, and fun things in every part of the city
+  await step('rides');
   const rides = new Rides(scene, { ui: learnUi, sp: sparkles, player, learner: () => learner, groundAt, title: (t) => hud.title(t), usingPad: () => input.usingPad });
   const fun = new CityFun(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
   const villages = new Villages(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), sit: (p, f, n) => sitAt(p, f, n) });
   const island = new Island(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r) });
+  await step('ski');
   const ski = new SkiHill(scene, RAPIER, world, { sp: sparkles, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, rides, usingPad: () => input.usingPad });
   // the theme park past the mountains
+  await step('park');
   const park = new Park(scene, {
     sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, usingPad: () => input.usingPad,
     solid: (x, y, z, hx, hy, hz, ry = 0) => { staticBox(RAPIER, world, x, y, z, hx, hy, hz, ry); }, round: (x, y, z, r, hh) => { world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z)); },
   }, { nightMats: city.S.nightMats, title: (t) => hud.title(t) });
   // the walkways over the plaza and the giant slide
   // grand fronts for the special buildings, and what is inside them
+  await step('halls');
   const fronts = buildFronts(scene, city.S, city.S.buildings, RAPIER, world);
   // the stories of Library Island: read aloud in a big book on the screen, taken home in the backpack
   const storyBook = new StoryBook(learnUi), shelves = new Shelves({ ui: learnUi, book: storyBook, learner: () => learner, pay: (n) => roomHooks.pay!(n), title: (t) => hud.title(t) });
@@ -257,6 +274,7 @@ async function main() {
   let express: Express | null = null, robots: RobotIsle | null = null, libr: LibraryIsle | null = null, suits: Suits | null = null, raceIsle: RaceIsle | null = null, race: Race | null = null;
   let lots: Lots | null = null;
   let petsAway = false; // the pets wait at home while the child is in the spaceship
+  await step('space');
   const base = new SpaceBase(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n), reading: () => learner?.track === 'reading', onSpace: () => toSpace(), hidePets: (on) => { petsAway = on; }, usingPad: () => input.usingPad });
   const openPack = () => { if (!busy && !room && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !player.seat && !learnUi.open && !care.active && learner) void rides.backpack(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) openPack(); });
@@ -329,7 +347,8 @@ async function main() {
   const wait = (secs: number): Step => { let t = 0; return { begin: () => { t = 0; }, tick: (dt) => (t += dt) >= secs }; };
   const doIt = (fn: () => void): Step => ({ begin: fn });
   const walk = (x: number, z: number, speed = 3.2): Step => ({ begin: () => player.walkTo(x, z, speed), tick: () => !player.script });
-  const fade = (on: boolean): Step => ({ begin: () => hud.setFade(on), tick: (() => { let t = 0; return (dt: number) => (t += dt) >= 0.28; })() });
+  /** the black screen; it stays until the new place is ready to be drawn */
+  const fade = (on: boolean): Step => { let t = 0, lit = 0; return { begin: () => { if (on) hud.setFade(true); }, tick: (dt) => { if (!on && lit < 3) { if (city.ready && ++lit === 3) hud.setFade(false); return false; } return (t += dt) >= 0.28; } }; };
   function runScenes(dt: number) {
     while (scene_.length) {
       const st = scene_[0];
@@ -1363,6 +1382,7 @@ async function main() {
   mission2.load();
 
   // Dragon Land and everybody who lives there
+  await step('dragons');
   drakes = new Drakes(scene, RAPIER, world, {
     player, cam, ui: learnUi, sp: sparkles, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), startle: (at, r) => crowd.startle(at, r), title: (t) => hud.title(t), go: (name, icon, p) => worldMap.go({ name, icon, p }), pad: () => input.usingPad, stopRides: () => rides.stop(),
     groundAt: (x, z) => groundBelow(x, player.position.y + 2.6, z), free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z),
@@ -1371,11 +1391,14 @@ async function main() {
   rides.more = () => [...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
   // Robot Island, the suits its robots give away, and the planes that go to the islands
   const isleTools = { ui: learnUi, sp: sparkles, fx, player, cam, learner: () => learner, pay: (n: number) => roomHooks.pay!(n), title: (t: string) => hud.title(t), pad: () => input.usingPad, ask: (t: string, i: string, n: string) => roomHooks.ask!(t, i, n), startle: (at: THREE.Vector3, r: number) => crowd.startle(at, r), nightMats: city.S.nightMats };
+  await step('robots');
   robots = new RobotIsle(scene, RAPIER, world, isleTools);
   suits = new Suits(scene, { player, cam, ui: learnUi, sp: sparkles, fx, learner: () => learner, crowd: crowd.all, dress, stopRides: () => rides.stop(), riding: () => !!rides.on || rides.jet, pad: () => input.usingPad, title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r) });
+  await step('library');
   libr = new LibraryIsle(scene, RAPIER, world, isleTools);
   libr.onBook = (s) => void shelves.read(shelves.choose(s)); doors.push(libr.b); setTimeout(() => { for (const t of libr!.big) renderer.initTexture(t); }, 6000);
   // Race Island: the road through eight worlds, six race cars, the races
+  await step('race');
   raceIsle = new RaceIsle(scene, RAPIER, world, isleTools); race = new Race(raceIsle, { ...isleTools, fade: (f) => hud.fade(f), stop: () => rides.stop(), onWin: () => lots!.load() });
   robots.onSuit = (id) => suits!.wear(id); robots.wearing = () => suits!.on;
   express = new Express(scene, RAPIER, world, { player, cam, sp: sparkles, title: (t) => hud.title(t), stop: () => rides.stop() }, [
@@ -1389,11 +1412,13 @@ async function main() {
   ([[makeZoomPlane(), 'Zoom Racer', RACE.x + 62, RACE.z - 172, Math.PI / 2], [makeRocketPlane(), 'Lightning', RACE.x + RUNWAY.x0 + 9, RACE.z + RUNWAY.z, Math.PI / 2]] as const).forEach(([pl, name, x, z, yaw]) => { pl.name = name; pl.home.set(x, (name === 'Lightning' ? RUNWAY.y : heightAt(x, z)) + 0.08, z); pl.homeYaw = yaw; pl.g.position.copy(pl.home); pl.g.rotation.y = yaw; airport.fleet.add(pl.g); airport.planes.push(pl); });
   ([[makeBookPlane(), 'Page Turner', LIBR.x + 83, LIBR.z + 44, Math.PI], [makePaperPlane(), 'Paper Plane', LIBR.x + 66, LIBR.z + 6, Math.PI / 2 + 0.4]] as const).forEach(([pl, name, x, z, yaw]) => { pl.name = name; pl.home.set(x, heightAt(x, z) + 0.08, z); pl.homeYaw = yaw; pl.g.position.copy(pl.home); pl.g.rotation.y = yaw; airport.fleet.add(pl.g); airport.planes.push(pl); });
   ([['Bolt', RSTRIP.x, 1152, Math.PI], ['Nut', RSTRIP.x + 18, 1106, -Math.PI / 2]] as const).forEach(([name, x, z, yaw]) => { const pl = makeRobotPlane(); pl.name = name; pl.home.set(x, ROBO.top + 0.06, z); pl.homeYaw = yaw; pl.g.position.copy(pl.home); pl.g.rotation.y = yaw; airport.fleet.add(pl.g); airport.planes.push(pl); });
+  await step('see');
   const seeThrough = new SeeThrough(scene, [train.group]);
   // no trees where the roller coaster runs
   { const gone = seeThrough.clear(home.coaster.samples.filter((p, i) => i % 3 === 0 && p.z > 222), 4.5); if (gone.length) world.forEachCollider((c) => { const t = c.translation(); if (gone.some((g) => Math.abs(g.x - t.x) < 0.6 && Math.abs(g.z - t.z) < 0.6)) c.setEnabled(false); }); }
   const ground = new GroundDetail(scene);
   // everything that glows at night, all over the world
+  await step('night');
   const night = new NightGlow(scene, { S: city.S, sp: sparkles, train, deck: ocean.deck, onBug: (n) => {
     if (n < 8) { learnUi.toast(`✨ Glow bug ${n} of 8`, 1.4); return; }
     learner?.addCoins(3); coinsShown(); sparkles.burst(player.position.add(new THREE.Vector3(0, 1.4, 0)), 90, undefined, 6, 0.13, -2); learnUi.toast('✨ 8 glow bugs! +3 coins', 3);
@@ -1406,6 +1431,7 @@ async function main() {
   const dropCar = (c: (typeof cars.cars)[number]) => { cars.remove(c); culler.drop(c.g); forget(c.g); };
   const carFun = new CarFun(scene, cars.cars, city.S.life, sparkles, fx);
   // fire station, police station, hospital, the child's garage and the car shop
+  await step('lots');
   lots = new Lots(scene, RAPIER, world, {
     ui: learnUi, sp: sparkles, fx, player, cam, learner: () => learner, pay: (n) => roomHooks.pay!(n), startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n),
     go: (to) => { jobGoal = to?.name ?? ''; if (to) worldMap.go(to); else worldMap.clear(); }, newCar, dropCar, settle: (c) => cars.settle(c), drive: () => drive, getOut, getIn, groundAt, pad: () => input.usingPad, nightMats: city.S.nightMats,
@@ -1417,6 +1443,7 @@ async function main() {
   const handsFree = () => canLook() && !boat && !mounted && !ride && !onTrain && !player.seat && !player.holding && !binoc.on && !ski.riding && !fun.busy;
   const snowballs = new Snowballs(scene, RAPIER, world, { player, cam, fx, ui: learnUi, crowd: crowd.all, ski, coins: (n) => { learner?.addCoins(n); coinsShown(); }, snowy: () => weather.snow > 0.35, free: handsFree });
   snowballs.build(ski.group);
+  await step('ground');
   weatherAll(scene, new Set<THREE.Object3D>([player.mesh, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, spots.group, critters.group, desert.group, rides.group, fun.group, park.mob, villages.group, island.group, mission2.root, base.group, helis.group, drakes.land.clouds, drakes.minis.group, robots.group, libr.group, raceIsle.group, suits.group, ...express.lines.map((l) => l.plane.g), ...drakes.actors, ...lots.groups]));
   Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   for (const w of crowd.all) { culler.actor(w.m.g, 95); if (w.dog) culler.actor(w.dog.m.g, 70); }
@@ -1447,12 +1474,12 @@ async function main() {
   culler.rest(scene, player.mesh);
   for (const h of thin) { const c = world.getCollider(h); if (c && !c.parent()?.isKinematic()) c.setCollisionGroups(SOFT); } // trees and posts give way to cars
   const quality = new Quality((r) => { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); city.resize(); });
-  let warmed = false, unwarm: (() => void) | null = null;
   const FAR = new THREE.Vector3(1e5, -100, 1e5);
   let usable: Usable | null = null, jumped = false;
   let raceHands = { x: 0, y: 0, turbo: false, lookX: 0, lookY: 0, zoom: 0, act: false };
   /** One frame of game logic without drawing. */
   function simulate(dt: number) {
+    if (!city.ready && !busy) return; // a new place is still being made ready
     surfaceFog();
     runScenes(dt);
     // a learning screen is up: the pad drives it, the world ignores the controls
@@ -1685,9 +1712,6 @@ async function main() {
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || lots!.under(camera.position) || race!.covered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
     if (!room) drakes!.land.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, camera.position, city.S.skyK?.night ?? 0);
     underwater();
-    // once the sky and lights are set up: get the graphics card ready for rain now, so a shower never stalls the game
-    if (unwarm) { unwarm(); unwarm = null; }
-    if (!warmed && scene.environment && !room) { warmed = true; const a = weather.warm(), b = warmDrive(scene, focus), c = base.warm(), d = carFun.warm(focus); unwarm = () => { a(); b(); c(); d(); }; } // drawn once this frame, put back next frame
     { const at = room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : focus, f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
       worldMap.hideMini = !!base.fly || !!race?.phase || binoc.on || !!room?.exit || duel.active || learnUi.open || care.active;
       worldMap.update(dt, at, f, cam.yaw, !room, drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.mesh.position); }
@@ -1741,9 +1765,22 @@ async function main() {
     if (frames < 4 && ++frames === 4) (window as any).__open?.();
     if (!(window as any).__noLoop) requestAnimationFrame(frame); else (window as any).__open?.(true);
   }
-  requestAnimationFrame(frame);
+  /** Before the first picture: everything the graphics card will ever need, so the game never has to wait for it (engine/warm.ts). */
+  async function getReady() {
+    simulate(1 / 60); const env = scene.environment as THREE.Texture | null, all = !(window as any).__noLoop || /[?&]warm/.test(location.search);
+    if (all) {
+      await step('rooms'); for (const k of windows.photos(env)) { await step('rooms', k); await new Promise((r) => setTimeout(r, 0)); }
+      // things that are only there now and then: rain, turbo flames, the rocket's fire, faded train pillars
+      const p = player.position, undo = [weather.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p)], faint = seeThrough.faint(); scene.add(faint);
+      await step('programs'); await buildPrograms(renderer, scene, camera, (k) => void step('programs', k));
+      dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); await dressing.warm(learner?.p.wear);
+      updateMatrices(scene); await step('send'); await sendAll(renderer, scene, camera, (k) => void step('send', k));
+      scene.remove(faint); for (const f of undo) f();
+    }
+    loaded(); last = lastReal = performance.now(); requestAnimationFrame(frame);
+  }
   (window as any).game = {
-    night, newCar, dropCar, carFun, partsOf, lots, FIRES,
+    night, newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b,
     drakes, robots, libr, raceIsle, race, storyBook, shelves, suits, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
@@ -1759,6 +1796,7 @@ async function main() {
       drawUi();
     },
   };
+  await getReady();
 }
 
 main();

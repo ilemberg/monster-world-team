@@ -7,7 +7,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Kit } from '../world/kit';
 import { dressKid, undress, type Wear } from '../actors/look';
-import type { Slot } from '../actors/outfit';
+import { DEFAULT_WEAR, type Slot } from '../actors/outfit';
+import { buildPrograms, sendAll } from '../engine/warm';
 // @ts-ignore preview code is plain JS
 import { poseKid } from '../world/v2/actors.js';
 
@@ -64,6 +65,8 @@ export class DressingRoom {
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType })); this.composer.addPass(new RenderPass(S, this.cam)); this.composer.addPass(new OutputPass());
   }
 
+  /** Build its programs while the game loads, so the closet opens at once. */
+  async warm(wear?: Wear) { this.scene.environment = this.env(); this.show(wear ?? { ...DEFAULT_WEAR } as Wear); await buildPrograms(this.renderer, this.scene, this.cam); await sendAll(this.renderer, this.scene, this.cam); this.close(); }
   open(wear: Wear) { this.on = true; this.scene.environment = this.env(); this.yaw = 1.6; this.yawTo = 0.3; this.show(wear); }
   close() { this.on = false; this.pics.length = 0; if (this.kid) { this.scene.remove(this.kid.g); undress(this.kid); this.kid = null; this.key = ''; } }
   /** Dress the child on the stage. */

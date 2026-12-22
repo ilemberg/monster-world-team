@@ -19,6 +19,8 @@ import { lerp, sstep } from './v2/core.js';
 import type { R } from '../engine/physics';
 import { SOFT } from '../engine/thin';
 import { updateMatrices } from '../engine/cull';
+import { buildPrograms, sendAll } from '../engine/warm';
+import { step } from '../ui/loading';
 
 type Sky = { top: number; bot: number; sun: number; si: number; hemi: number; night: number; el: number; az: number; cov: number };
 const DAY: Sky = { top: 0x2a78f0, bot: 0xb5dcfb, sun: 0xffedd2, si: 4.0, hemi: 0.95, night: 0, el: 0.5, az: 0.75, cov: 0.5 };
@@ -33,7 +35,9 @@ const eio = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 
 
 export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R, world: InstanceType<R['World']>) {
   await Promise.all(['700 60px Fredoka', '600 30px Fredoka', '500 30px Fredoka'].map((f) => document.fonts.load(f)));
+  await step('textures');
   buildTextures();
+  await step('city');
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xbfe6ff, 0.0015);
@@ -42,6 +46,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   // resting state of things the video animated
   S.tvRing.visible = false; S.tvNews.visible = false; S.tvIdle.visible = true; S.fill.intensity = 0;
   S.goods[0].visible = true; S.cageTop.position.y = 0; S.pickRing.visible = false;
+  await step('walls');
   addColliders(scene, S, RAPIER, world);
 
   // ---------- post-processing, as in the video ----------
@@ -90,7 +95,15 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   const waters: THREE.Mesh[] = [];
   scene.traverse((o: any) => { if (o.isMesh && o.material?.uniforms?.uDeep) waters.push(o); });
   const basin = waters.filter((w) => S.fWater?.includes(w.material)).map((w) => { w.updateWorldMatrix(true, false); const p = new THREE.Vector3().setFromMatrixPosition(w.matrixWorld); return { p, r: (w.geometry as any).parameters?.radius ?? 1 }; }).sort((x, y) => y.r - x.r)[0];
-  const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  // what is under the water must not show up in the mirror: the mirror camera's near plane lies on the
+  // water itself (a clipping plane would do too, but needs a second program for every material)
+  const under = new THREE.Plane(), cut = new THREE.Vector4(), corner = new THREE.Vector4();
+  const cutAt = (h: number) => {
+    under.normal.set(0, 1, 0); under.constant = -h + 0.02; under.applyMatrix4(mirrorCam.matrixWorldInverse); const m = mirrorCam.projectionMatrix, e = m.elements;
+    cut.set(under.normal.x, under.normal.y, under.normal.z, under.constant);
+    corner.set((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cut.multiplyScalar(2 / cut.dot(corner));
+    e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; mirrorCam.projectionMatrixInverse.copy(m).invert();
+  };
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const vA = new THREE.Vector3(), vB = new THREE.Vector3();
   const frustum = new THREE.Frustum(), viewM = new THREE.Matrix4(), ball = new THREE.Sphere();
@@ -123,23 +136,24 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.sky.layers.enable(SKY_LAYER);
     WU.uTexMat.value.copy(bias).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
     WU.uReflY.value = h;
-    clip.constant = -h + 0.02;
     for (const w of waters) w.visible = false;
-    const oldClip = renderer.clippingPlanes, oldShadow = renderer.shadowMap.needsUpdate, oldTarget = renderer.getRenderTarget();
-    renderer.clippingPlanes = [clip]; renderer.shadowMap.needsUpdate = false;
+    const oldShadow = renderer.shadowMap.needsUpdate, oldTarget = renderer.getRenderTarget();
+    renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(reflRT); renderer.clear();
     // the sky dome first (it is far beyond the mirror's reach), then the world near the water on top
     const oldAuto = renderer.autoClear; renderer.autoClear = false;
     mirrorCam.far = 4000; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(SKY_LAYER); renderer.render(scene, mirrorCam);
-    mirrorCam.far = 160; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
+    mirrorCam.far = 160; mirrorCam.updateProjectionMatrix(); cutAt(h); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
     renderer.autoClear = oldAuto;
-    renderer.setRenderTarget(oldTarget); renderer.clippingPlanes = oldClip; renderer.shadowMap.needsUpdate = oldShadow;
+    renderer.setRenderTarget(oldTarget); renderer.shadowMap.needsUpdate = oldShadow;
     for (const w of waters) w.visible = true;
     WU.uReflOn.value = 1;
   }
+  let ready = true, turn = 0;
   const composerRender = composer.render.bind(composer);
   let frameN = 0;
   composer.render = (dt?: number) => {
+    if (!ready) return; // a room is still being made ready, behind the black screen
     // place everything once a frame (three.js would do it again for every picture it draws)
     const other = renderPass.scene !== scene;
     if (!other) { scene.matrixWorldAutoUpdate = false; updateMatrices(scene); }
@@ -223,7 +237,13 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     /** water meshes hidden while the mirror picture is taken (add the sea's) */
     waters,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
-    show(other: THREE.Scene | null) { renderPass.scene = other ?? scene; ao.scene = other ?? scene; },
+    show(other: THREE.Scene | null) {
+      renderPass.scene = other ?? scene; ao.scene = other ?? scene; const n = ++turn; ready = true;
+      if (!other || (window as any).__noLoop) return;
+      ready = false; void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, Infinity)).catch((e) => console.error('ERR room', e)).then(() => { if (n === turn) ready = true; });
+    },
+    /** false while a room's programs are being built: keep the screen black until then */
+    get ready() { return ready; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },
     get timeOfDay() { return clock / DAY_SECONDS; },
   };

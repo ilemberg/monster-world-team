@@ -1,4 +1,4 @@
-// The map: a simple cartoon picture of the world with a few big places on it. Click a place
+// The map: a painted picture of the real land with a few big places on it. Click a place
 // (or pick it with the pad) and arrows on the ground lead the way, along the streets in the
 // city. The round corner map is the same picture, close up. No words, only a name on hover.
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export interface Place { name: string; icon: string; p: THREE.Vector3; /** where its picture sits on the map, if not right there */ at?: THREE.Vector3 }
 const spot = (pl: Place) => pl.at ?? pl.p;
 
-const W = 1900, H = 1069;   // the cartoon's own size
+const W = 1900, H = 1069;   // the picture's own size
 const MINI = 150;          // css px across
 /** The city is drawn bigger than it is, and the empty land smaller, so every place has room. */
 const XS = [[-2080, 0], [-1400, 200], [-262, 584], [262, 1200], [520, 1416], [1560, 1900]].map(([v, p]) => [v, p / W]), ZS = [[-1000, 0], [-262, 180], [262, 630], [560, 756], [1400, 1069]].map(([v, p]) => [v, p / H]);
@@ -57,57 +57,9 @@ export function route(a: P2, b: P2): P2[] {
   return out.map((p) => (p.x === 0 && p.z === 0 ? { x: 9, z: 9 } : p)).filter((p, i, l) => i === l.length - 1 || dist(p, a) > 7);
 }
 
-// ---------- the cartoon ----------
-function cartoon(fine = 1) {
-  const c = document.createElement('canvas'); c.width = W * fine; c.height = H * fine; const x = c.getContext('2d')!; x.scale(fine, fine);
-  const blob = (pts: number[][], fill: string) => { x.fillStyle = fill; x.beginPath(); pts.forEach(([a, b], i) => { const [p, q] = pts[(i + 1) % pts.length]; if (!i) x.moveTo((a + p) / 2, (b + q) / 2); else x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); }); const [a, b] = pts[0], [p, q] = pts[1]; x.quadraticCurveTo(a, b, (a + p) / 2, (b + q) / 2); x.fill(); };
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#a6e07a'); g.addColorStop(1, '#8fd46a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  // the snowy mountains and the jungle, out west
-  blob([[190, -60], [590, -60], [570, 210], [500, 330], [330, 380], [200, 340], [175, 160]], '#cfd8ea');
-  blob([[150, 400], [320, 400], [530, 400], [560, 560], [510, 780], [300, 800], [150, 780], [130, 600]], '#4fae52');
-  const peak = (px: number, py: number, s: number) => { x.fillStyle = '#8b93bd'; x.beginPath(); x.moveTo(px - s, py); x.lineTo(px, py - s * 1.35); x.lineTo(px + s, py); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(px - s * 0.4, py - s * 0.8); x.lineTo(px, py - s * 1.35); x.lineTo(px + s * 0.4, py - s * 0.8); x.lineTo(px + s * 0.16, py - s * 0.68); x.lineTo(px, py - s * 0.84); x.lineTo(px - s * 0.18, py - s * 0.66); x.fill(); };
-  for (const [a, b, s] of [[255, 170, 62], [340, 150, 90], [440, 180, 78], [520, 160, 52], [275, 300, 56], [470, 300, 48]]) peak(a, b, s);
-  const tree = (px: number, py: number, s: number, col: string) => { x.fillStyle = '#7a5236'; x.fillRect(px - s * 0.12, py - s * 0.2, s * 0.24, s * 0.6); x.fillStyle = col; for (const [a, b, r] of [[0, -0.55, 0.5], [-0.35, -0.3, 0.36], [0.35, -0.3, 0.36]]) { x.beginPath(); x.arc(px + a * s, py + b * s, r * s, 0, 7); x.fill(); } };
-  for (let i = 0; i < 26; i++) tree(180 + (i * 173) % 340, 460 + (i * 97) % 290, 34 + (i % 3) * 10, ['#2f8f3f', '#3fae4a', '#2a7f45', '#ff8fc0'][i % 9 === 8 ? 3 : i % 3]);
-  // the fun park, past the mountains: tents, a big wheel and a loop of coaster track
-  blob([[-60, 50], [90, 30], [178, 90], [176, 250], [120, 340], [-60, 350]], '#ffc7de');
-  { x.lineWidth = 7; x.strokeStyle = '#7a5cff'; x.beginPath(); x.moveTo(8, 318); x.bezierCurveTo(60, 200, 40, 330, 90, 300); x.bezierCurveTo(130, 260, 60, 236, 84, 292); x.bezierCurveTo(100, 330, 140, 300, 162, 250); x.stroke();
-    for (const [a, b, col] of [[24, 118, '#ff3d6e'], [146, 120, '#3d8bff'], [28, 236, '#ffb703'], [150, 206, '#2ec4b6']] as const) { x.fillStyle = '#fffbef'; x.fillRect(a - 15, b, 30, 24); x.fillStyle = col; x.beginPath(); x.moveTo(a - 22, b + 2); x.lineTo(a, b - 24); x.lineTo(a + 22, b + 2); x.fill(); x.fillRect(a - 3, b, 6, 24); } }
-  // the party desert, up north: sand, cactuses and coloured lights
-  blob([[590, -60], [1290, -60], [1270, 120], [1180, 168], [900, 160], [660, 172], [600, 110]], '#f0c67a');
-  for (const [a, b] of [[660, 60], [1090, 50], [1200, 110], [1010, 120]]) { x.strokeStyle = '#4f9a4a'; x.lineWidth = 11; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(a, b + 24); x.lineTo(a, b - 22); x.moveTo(a, b + 2); x.lineTo(a + 17, b + 2); x.lineTo(a + 17, b - 12); x.moveTo(a, b + 8); x.lineTo(a - 16, b + 8); x.lineTo(a - 16, b - 6); x.stroke(); }
-  // dragon land, in the clouds of the far corner
-  blob([[1330, -60], [1660, -60], [1660, 210], [1560, 236], [1430, 214], [1340, 150], [1312, 60]], '#b9a3e6'); blob([[1400, 60], [1500, 40], [1570, 90], [1540, 160], [1440, 164], [1390, 120]], '#a5dcb4');
-  { const puff = (a: number, b: number, s: number) => { x.fillStyle = '#fbf8ff'; for (const [p, q, r] of [[0, 0, 0.6], [-0.62, 0.14, 0.42], [0.62, 0.14, 0.42], [-0.26, -0.26, 0.4], [0.32, -0.2, 0.38]]) { x.beginPath(); x.arc(a + p * s, b + q * s, r * s, 0, 7); x.fill(); } }; for (const [a, b, s] of [[1330, 34, 40], [1326, 118, 36], [1376, 196, 38], [1462, 226, 40], [1560, 230, 38], [1418, 14, 34], [1572, 20, 40]]) puff(a, b, s); }
-  for (let i = 0; i < 22; i++) tree(1500 + (i * 137) % 390, 300 + (i * 83) % 350, 32 + (i % 3) * 9, ['#3fae4a', '#5cc05a', '#2f9a55'][i % 3]);
-  // the city: streets and bright little houses, the plaza in the middle, the park below it
-  const x0 = PX(-230), x1 = PX(230), z0 = PZ(-230), z1 = PZ(230); x.fillStyle = '#6d7390'; x.beginPath(); x.roundRect(x0, z0, x1 - x0, z1 - z0, 26); x.fill();
-  const cols = ['#ffb3c7', '#ffd98a', '#a5d8ff', '#c9b6ff', '#a8e6cf', '#ffc09f'];
-  for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
-    const a = PX(i * B + 5), b = PZ(j * B + 5), w = PX(i * B + B - 5) - a, h = PZ(j * B + B - 5) - b, plaza = (i === 0 || i === -1) && (j === 0 || j === -1), park = (i === 0 || i === -1) && j === 2;
-    x.fillStyle = park ? '#7fd06a' : plaza ? '#efe7d6' : cols[(i * 7 + j * 3 + 70) % 6]; x.beginPath(); x.roundRect(a, b, w, h, 8); x.fill();
-  }
-  x.fillStyle = '#efe7d6'; x.beginPath(); x.ellipse(PX(0), PZ(0), PX(22) - PX(0), PZ(24) - PZ(0), 0, 0, 7); x.fill();
-  x.strokeStyle = '#5cc4f5'; x.lineWidth = 22; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); for (const [a, b] of [[130, -262], [100, -190], [74, -120], [64, -60], [62, 0], [66, 60], [84, 120], [120, 180], [180, 240], [250, 300]]) x.lineTo(PX(a), PZ(b)); x.stroke();
-  // the runway, the beach and the sea
-  x.save(); x.translate(PX(400), PZ(-150)); x.fillStyle = '#7b8199'; x.beginPath(); x.roundRect(-34, -190, 68, 380, 14); x.fill(); x.fillStyle = '#fff'; for (let k = -4; k < 5; k++) x.fillRect(-4, k * 40 - 12, 8, 24); x.restore();
-  blob([[480, 740], [800, 684], [1200, 696], [1660, 684], [1960, 690], [1960, 960], [480, 960]], '#ffe3a1');
-  blob([[-60, 850], [460, 850], [620, 760], [800, 728], [1200, 740], [1660, 728], [1960, 734], [1960, 1180], [-60, 1180]], '#4bb8f0');
-  x.strokeStyle = '#ffffffaa'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 24; i++) { const a = 70 + (i * 211) % 1800, b = (a < 560 ? 880 : 785) + (i * 67) % (a < 560 ? 170 : 260); x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 14, b - 12, a + 28, b); x.quadraticCurveTo(a + 42, b + 12, a + 56, b); x.stroke(); }
-  // the secret island with its volcano
-  { const a = PX(640), b = PZ(990); x.fillStyle = '#ffe3a1'; x.beginPath(); x.ellipse(a, b + 14, 92, 46, 0, 0, 7); x.fill(); x.fillStyle = '#5fb85a'; x.beginPath(); x.ellipse(a, b + 9, 76, 34, 0, 0, 7); x.fill(); x.fillStyle = '#7a5a6a'; x.beginPath(); x.moveTo(a - 52, b + 16); x.lineTo(a - 14, b - 48); x.lineTo(a + 14, b - 48); x.lineTo(a + 52, b + 16); x.fill(); x.fillStyle = '#ff6a2a'; x.beginPath(); x.moveTo(a - 14, b - 48); x.lineTo(a + 14, b - 48); x.lineTo(a + 6, b - 18); x.lineTo(a, b - 30); x.lineTo(a - 7, b - 12); x.fill(); }
-  // Robot Island: a big gear with a robot's face
-  { const a = PX(70), b = PZ(1090); const cog = (r: number, sq: number, col: string, dy: number) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= 160; i++) { const t = (i / 160) * Math.PI * 2, q = r + r * 0.09 * Math.max(-1, Math.min(1, Math.sin(t * 10) * 2.4)); x.lineTo(a + Math.cos(t) * q, b + dy + Math.sin(t) * q * sq); } x.fill(); }; cog(92, 0.62, '#ffe3a1', 10); cog(84, 0.62, '#6f7c98', 5); cog(80, 0.62, '#a9b6cd', 0); x.fillStyle = '#e8762e'; x.beginPath(); x.ellipse(a, b, 34, 21, 0, 0, 7); x.fill(); }
-  // Library Island: an open book with a red ribbon
-  { const a = PX(1010), b = PZ(600), w = 96, h = 46; x.fillStyle = '#a8323a'; x.beginPath(); x.roundRect(a - w - 7, b - h - 1, w * 2 + 14, h * 2 + 12, 7); x.fill(); for (const s of [-1, 1]) { x.fillStyle = s < 0 ? '#fff6dc' : '#fbeecb'; x.beginPath(); x.moveTo(a, b - h + 8); x.quadraticCurveTo(a + s * 26, b - h - 9, a + s * w, b - h + 2); x.lineTo(a + s * w, b + h); x.quadraticCurveTo(a + s * 26, b + h - 11, a, b + h + 6); x.fill(); x.strokeStyle = '#8f86a8'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(a + s * 24, b - 24 + i * 14); x.lineTo(a + s * (i === 4 ? 56 : 82), b - 24 + i * 14); x.stroke(); } } x.fillStyle = '#e0414a'; x.fillRect(a - 5, b - 18, 10, h + 36); }
-  // Race Island: a round island with a loop of road, a volcano and a rainbow
-  { const a = PX(1215), b = PZ(1060), rx = 128, ry = 84; x.fillStyle = '#ffe3a1'; x.beginPath(); x.ellipse(a, b + 6, rx, ry, 0, 0, 7); x.fill(); for (const [d, e, p, q, col] of [[-6, -44, 92, 26, '#7fd06a'], [66, -18, 44, 34, '#e8a860'], [54, 40, 46, 26, '#4fae52'], [-2, 48, 38, 24, '#5a4a58'], [-54, 34, 44, 30, '#e8f0fa'], [-70, -14, 40, 28, '#ff9fd0'], [0, 0, 54, 28, '#8d84c8']] as const) { x.fillStyle = col; x.beginPath(); x.ellipse(a + d, b + e, p, q, 0, 0, 7); x.fill(); }
-    x.fillStyle = '#4a3c48'; x.beginPath(); x.moveTo(a - 24, b + 58); x.lineTo(a - 6, b + 20); x.lineTo(a + 12, b + 20); x.lineTo(a + 30, b + 58); x.fill(); x.fillStyle = '#ff7a2a'; x.beginPath(); x.ellipse(a + 3, b + 20, 9, 4, 0, 0, 7); x.fill(); for (const [w, col] of [[13, '#23305a'], [9, '#6d7390']] as const) { x.lineWidth = w; x.strokeStyle = col; x.beginPath(); x.ellipse(a, b + 2, rx - 20, ry - 18, 0, 0, 7); x.stroke(); } x.setLineDash([9, 9]); x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.beginPath(); x.ellipse(a, b + 2, rx - 20, ry - 18, 0, 0, 7); x.stroke(); x.setLineDash([]);
-    ['#ff4d6d', '#ffb03c', '#ffe45c', '#5fd86a', '#4fa8ff', '#9b6cff'].forEach((c, i) => { x.lineWidth = 4; x.strokeStyle = c; x.beginPath(); x.ellipse(a - 4, b + 4, 44 - i * 4, 34 - i * 4, 0, Math.PI, 0); x.stroke(); }); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#fff' : '#23305a'; x.fillRect(a - 7 + (i % 2) * 7, b - ry + 12 + Math.floor(i / 2) * 4, 7, 4); x.fillStyle = i % 2 ? '#23305a' : '#fff'; x.fillRect(a - 7 + ((i + 1) % 2) * 7, b - ry + 12 + Math.floor(i / 2) * 4, 7, 4); } }
-  // Lily Lake and its river, out in the jungle
-  x.strokeStyle = '#5cc4f5'; x.lineWidth = 12; x.beginPath(); for (const [a, b] of [[-770, 585], [-640, 492], [-535, 458], [-470, 440], [-386, 520], [-300, 620]]) x.lineTo(PX(a), PZ(b)); x.stroke(); x.fillStyle = '#5cc4f5'; for (const [a, b, r] of [[-470, 440, 34], [-300, 640, 22]]) { x.beginPath(); x.ellipse(PX(a), PZ(b), r, r * 0.7, 0, 0, 7); x.fill(); }
-  return c;
-}
+// ---------- the picture ----------
+/** The real land seen from above, painted once with tools/map (run that again after the land changes). */
+const picture = (file: string) => { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.src = `./${file}`; return im; };
 
 /** The big map has two pages: the whole world, and the city drawn this many times bigger. */
 const ZOOM = 2.256, CITY_AT = [PX(0) / W, PZ(0) / H], CORNER = [CITY_AT[0] - 0.43 / ZOOM, CITY_AT[1] + 0.39 / ZOOM];
@@ -117,7 +69,7 @@ export class WorldMap {
   open = false;
   /** called when the child gets there */
   onArrive: (name: string) => void = () => {};
-  private pic = cartoon();
+  private pic: ImageBitmap | null = null;
   private mini: HTMLCanvasElement;
   private wrap: HTMLDivElement;
   /** hide the small map (during games and screens) */
@@ -143,13 +95,14 @@ export class WorldMap {
 
   constructor(scene: THREE.Scene, private places: Place[], private groundY: (x: number, z: number) => number) {
     const dpr = Math.min(2, devicePixelRatio || 1);
+    { const im = picture('map-small.webp'); im.decode().then(() => createImageBitmap(im)).then((b) => { this.pic = b; }).catch(() => {}); }
     const st = document.createElement('style');
     st.textContent = `
 #mw-map { position:fixed; inset:0; z-index:20; display:none; background:#23305aee; font-family:Fredoka,system-ui,sans-serif; }
 #mw-map .sheet { position:absolute; left:50%; top:50%; aspect-ratio:${W}/${H}; width:min(94vw, 160vh); transform:translate(-50%,-50%); border-radius:28px; box-shadow:0 0 0 8px #fffbef, 0 20px 50px #0008; }
 #mw-map .clip { position:absolute; inset:0; border-radius:28px; overflow:hidden; }
 #mw-map .land { --z:1; --w:1; position:absolute; inset:0; transform-origin:0 0; transition:transform .45s ease-in-out; }
-#mw-map .land canvas, #mw-map .land > svg { position:absolute; inset:0; width:100%; height:100%; }
+#mw-map .land > img, #mw-map .land > svg { position:absolute; inset:0; width:100%; height:100%; }
 #mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:calc(5.6% * var(--w) / var(--z)); aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 calc(5px / var(--z)) 0 #0003; font-size:calc(min(3.15vw, 5.35vh) * var(--w) / var(--z)); line-height:1; cursor:pointer; transition:scale .12s; }
 #mw-map .pl:hover, #mw-map .pl.sel { scale:1.22; z-index:3; box-shadow:0 0 0 5px #ffc928, 0 6px 0 #0003; }
 #mw-map .pl.on { background:#ffc928; }
@@ -170,7 +123,7 @@ export class WorldMap {
     this.big = document.createElement('div'); this.big.id = 'mw-map';
     this.sheet = document.createElement('div'); this.sheet.className = 'sheet'; this.big.appendChild(this.sheet);
     const clip = document.createElement('div'); clip.className = 'clip'; this.sheet.appendChild(clip);
-    this.land = document.createElement('div'); this.land.className = 'land'; clip.appendChild(this.land); this.land.appendChild(cartoon(2));
+    this.land = document.createElement('div'); this.land.className = 'land'; clip.appendChild(this.land); this.land.appendChild(picture('map.webp'));
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     this.line = document.createElementNS(NS, 'polyline'); for (const [k, v] of Object.entries({ fill: 'none', stroke: '#ff4fa3', 'stroke-width': '12', 'stroke-dasharray': '4 24', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) this.line.setAttribute(k, v);
     svg.appendChild(this.line); this.land.appendChild(svg);
@@ -284,7 +237,7 @@ export class WorldMap {
     const c = this.mini, x = c.getContext('2d')!, S = c.width, R = S / 2, dpr = S / MINI, s = 0.6 * dpr;
     const mx = PX(this.me.x), mz = PZ(this.me.z);
     x.save(); x.clearRect(0, 0, S, S); x.beginPath(); x.arc(R, R, R - 2 * dpr, 0, 7); x.clip();
-    x.fillStyle = '#8fd46a'; x.fillRect(0, 0, S, S); x.drawImage(this.pic, R - mx * s, R - mz * s, W * s, H * s);
+    x.fillStyle = '#8fd46a'; x.fillRect(0, 0, S, S); if (this.pic) x.drawImage(this.pic, R - mx * s, R - mz * s, W * s, H * s);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${22 * dpr}px system-ui`; x.fillStyle = '#000';
     for (const pl of this.places) { const a = R + (PX(spot(pl).x) - mx) * s, b = R + (PZ(spot(pl).z) - mz) * s; if (Math.hypot(a - R, b - R) < R - 10 * dpr) x.fillText(pl.icon, a, b); }
     const d = this.dest;

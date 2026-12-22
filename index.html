@@ -17,8 +17,8 @@
   #load .up { top: -22vh; background: linear-gradient(#5b34d6 30%, #7a4bff); z-index: 2; }
   #load .down { bottom: -28vh; background: linear-gradient(#7a4bff, #4a26bb 60%); }
   #load .teeth { position: absolute; left: 0; right: 0; height: 13vh; }
-  #load .up .teeth { top: calc(100% - 2vh); transform: scaleY(-1); background: radial-gradient(ellipse 5.4vh 12vh at 50% 100%, #fffbe9 97%, #0000) 0 0 / 12vh 100%; }
-  #load .down .teeth { bottom: calc(100% - 2vh); background: radial-gradient(ellipse 5.4vh 12vh at 50% 100%, #fff3d0 97%, #0000) 6vh 0 / 12vh 100%; }
+  #load .up .teeth { top: calc(100% - 2vh); transform: scaleY(-1); background: radial-gradient(ellipse 5.4vh 12vh at 50% 100%, #fffbe9 97%, #0000) 0 0 / 12vh 100% repeat-x; }
+  #load .down .teeth { bottom: calc(100% - 2vh); background: radial-gradient(ellipse 5.4vh 12vh at 50% 100%, #fff3d0 97%, #0000) 6vh 0 / 12vh 100% repeat-x; }
   #load .spot { position: absolute; border-radius: 50%; background: #ffffff1c; }
   #load .face { position: absolute; left: 0; right: 0; bottom: 3vh; height: 40vh; }
   #load .eye { position: absolute; bottom: 3vh; width: 21vh; height: 21vh; margin-left: -10.5vh; border-radius: 50%; background: #fff; overflow: hidden; box-shadow: 0 1vh 0 #0002; }
@@ -27,15 +27,21 @@
   #load .horn { position: absolute; top: 24vh; width: 0; height: 0; border-left: 5vh solid #0000; border-right: 5vh solid #0000; border-bottom: 17vh solid #ffd23f; }
   #load h1 { position: absolute; left: 0; right: 0; bottom: 31vh; margin: 0; text-align: center; font-size: min(11vh, 11vw); font-weight: 700; letter-spacing: .02em; color: #ffe14d; text-shadow: 0 .06em 0 #ff5ca8, 0 .12em 0 #2b1675; }
   #load h1 span { display: inline-block; animation: hop 1.5s infinite; will-change: transform; }
-  #load .gang { position: absolute; left: 0; right: 0; top: 13vh; height: 26vh; }
+  #load .gang { position: absolute; left: 0; right: 0; top: 2vh; height: 26vh; }
   #load .m { position: absolute; bottom: 0; width: 15vh; height: 15vh; margin-left: -7.5vh; animation: bounce .9s infinite cubic-bezier(.3,.1,.6,1) alternate; transform-origin: 50% 100%; will-change: transform; }
-  #load .run { position: absolute; bottom: 0; left: 0; width: 15vh; height: 15vh; animation: run 5s linear infinite; will-change: transform; }
-  #load .run .m { position: static; margin: 0; animation-duration: .28s; }
+  /* how far it is: candy stripes fill a tube, and a little monster runs along on top of them */
+  #load .bar { position: absolute; left: 50%; top: 35.5vh; width: min(76vw, 120vh); height: 4.6vh; transform: translateX(-50%); }
+  #load .tube { position: absolute; inset: 0; border-radius: 3vh; overflow: hidden; background: #2b1675; box-shadow: 0 0 0 .7vh #fffbe9, 0 1.4vh 0 .5vh #0003; }
+  #load .fill { position: absolute; inset: 0; overflow: hidden; border-radius: 3vh; transform: translateX(-97%); transition: transform .3s linear; will-change: transform; background: #ff5ca8; }
+  #load .fill i { position: absolute; top: 0; bottom: 0; left: -12vh; right: 0; background: repeating-linear-gradient(115deg, #ffd23f 0 3vh, #ff5ca8 3vh 6vh); animation: candy .7s linear infinite; will-change: transform; }
+  #load .at { position: absolute; left: 0; bottom: 3.4vh; width: 100%; height: 13vh; transform: translateX(3%); transition: transform .3s linear; will-change: transform; pointer-events: none; }
+  #load .at .m { left: 0; width: 13vh; height: 13vh; margin-left: -8vh; animation: trot .3s infinite alternate ease-in-out; }
+  @keyframes candy { from { transform: translateX(0); } to { transform: translateX(6.62vh); } }
+  @keyframes trot { from { transform: translateY(0) rotate(-7deg) scale(1.08, .92); } to { transform: translateY(-2.6vh) rotate(7deg) scale(.95, 1.06); } }
   @keyframes look { 0%, 18% { transform: translate(-3.4vh, 1vh); } 26%, 46% { transform: translate(3.4vh, 1vh); } 54%, 72% { transform: translate(0, 3.6vh); } 80%, 100% { transform: translate(-3.4vh, 1vh); } }
   @keyframes blink { 0%, 90%, 100% { transform: translateY(-101%); } 94%, 96% { transform: translateY(0); } }
   @keyframes hop { 0%, 40%, 100% { transform: none; } 20% { transform: translateY(-.18em) rotate(-4deg); } }
   @keyframes bounce { from { transform: translateY(0) scale(1.14, .84); } 25% { transform: translateY(-1vh) scale(.95, 1.06); } to { transform: translateY(-9vh); } }
-  @keyframes run { from { transform: translateX(-20vh); } to { transform: translateX(110vw); } }
   #load.open .up { transform: translateY(-86vh); transition: transform .95s .15s cubic-bezier(.6,-.25,.6,1); }
   #load.open .down { transform: translateY(84vh); transition: transform .95s .15s cubic-bezier(.6,-.25,.6,1); }
 </style>
@@ -44,7 +50,7 @@
 <div id="app"></div>
 <div id="debug"></div>
 <div id="load" role="img" aria-label="Monster World is loading">
-  <div class="jaw down"><div class="teeth"></div><div class="gang" id="gang"></div></div>
+  <div class="jaw down"><div class="teeth"></div><div class="gang" id="gang"></div><div class="bar"><div class="tube"><div class="fill" id="fill"><i></i></div></div><div class="at" id="at"></div></div></div>
   <div class="jaw up">
     <div class="spot" style="left:6%;top:66%;width:12vh;height:12vh"></div><div class="spot" style="left:17%;top:72%;width:6vh;height:6vh"></div>
     <div class="spot" style="right:8%;top:60%;width:14vh;height:14vh"></div><div class="spot" style="right:19%;top:46%;width:7vh;height:7vh"></div>
@@ -68,7 +74,9 @@
     [['#ff7a3d', 2, 'horn', 14], ['#22c9a0', 1, 'ant', 30], ['#ffd23f', 3, 'tuft', 70], ['#ff5ca8', 2, 'ant', 86]].forEach(function (a, i) {
       var d = document.createElement('div'); d.className = 'm'; d.style.left = a[3] + '%'; d.style.animationDelay = -i * 0.37 + 's'; d.innerHTML = mon(a[0], a[1], a[2]); g.appendChild(d);
     });
-    var r = document.createElement('div'); r.className = 'run'; r.innerHTML = '<div class="m">' + mon('#3db8ff', 1, 'tuft') + '</div>'; g.appendChild(r);
+    var at = document.getElementById('at'), fill = document.getElementById('fill'); at.innerHTML = '<div class="m">' + mon('#3db8ff', 1, 'tuft') + '</div>';
+    /** Fill the tube up to k (0 to 1), taking ms for it. It glides by itself, also while the page is busy. */
+    window.__bar = function (k, ms) { if (!L) return; k = Math.max(.03, Math.min(1, k)); at.style.transitionDuration = fill.style.transitionDuration = ms + 'ms'; fill.style.transform = 'translateX(' + (k - 1) * 100 + '%)'; at.style.transform = 'translateX(' + k * 100 + '%)'; };
     /** The game is ready: open wide! */
     window.__open = function (now) { if (!L) return; var l = L; L = null; if (now) { l.remove(); return; } l.className = 'open'; setTimeout(function () { l.remove(); }, 1300); };
   })();

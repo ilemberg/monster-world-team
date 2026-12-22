@@ -26,13 +26,13 @@ const uni = { uT: { value: 0 }, uLit: { value: 0 } };
 /** painted things that shine; `beat` makes them breathe slowly */
 export function glowMat(k = 1, beat = 0.25, o: THREE.MeshStandardMaterialParameters = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: k, ...o });
-  m.onBeforeCompile = (sh) => { sh.uniforms.uT = uni.uT; sh.vertexShader = 'varying float vPh;\nuniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  m.onBeforeCompile = (sh) => { sh.uniforms.uT = uni.uT; sh.uniforms.uBeat = { value: beat }; sh.vertexShader = 'varying float vPh;\nuniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
     #ifdef USE_INSTANCING
       vPh = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
     #else
       vPh = position.x * 0.35 + position.z * 0.3;
-    #endif`); sh.fragmentShader = 'varying float vPh;\nuniform float uT;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= vColor.rgb * (1.0 - ${beat.toFixed(2)} + ${beat.toFixed(2)} * sin(uT * 1.3 + vPh));`); };
-  m.customProgramCacheKey = () => `under-glow${beat}`; return m;
+    #endif`); sh.fragmentShader = 'varying float vPh;\nuniform float uT, uBeat;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= vColor.rgb * (1.0 - uBeat + uBeat * sin(uT * 1.3 + vPh));`); };
+  m.customProgramCacheKey = () => 'under-glow'; return m;
 }
 // ---------- nothing stands between the camera and the child ----------
 const see = { uMe: { value: new THREE.Vector3() }, uSee: { value: 0 } };

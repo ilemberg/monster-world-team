@@ -25,27 +25,27 @@ const uT = { value: 0 };
 /** Sun ripples on everything below the waves; `sway` bends tall soft things, `glow` lets them shine by themselves. */
 export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?: number } = {}) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = uT;
-    sh.vertexShader = 'uniform float uT; varying vec3 vSea;\n' + sh.vertexShader
+    sh.uniforms.uT = uT; sh.uniforms.uBend = { value: o.sway ?? 0 }; sh.uniforms.uOwn = { value: o.glow ?? 0.12 }; // numbers, not text: one program for all of them
+    sh.vertexShader = 'uniform float uT, uBend; varying vec3 vSea;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${o.sway ? `{ float h = max(0.0, position.y); vec3 at = vec3(0.0);
           #ifdef USE_INSTANCING
           at = instanceMatrix[3].xyz;
           #endif
-          float ph = at.x * 0.5 + at.z * 0.3; transformed.x += sin(uT * 1.1 + ph + h * 0.5) * ${o.sway.toFixed(3)} * h; transformed.z += cos(uT * 0.8 + ph + h * 0.4) * ${(o.sway * 0.7).toFixed(3)} * h; }` : ''}`)
+          float ph = at.x * 0.5 + at.z * 0.3; transformed.x += sin(uT * 1.1 + ph + h * 0.5) * uBend * h; transformed.z += cos(uT * 0.8 + ph + h * 0.4) * uBend * 0.7 * h; }` : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 w = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
         w = instanceMatrix * w;
         #endif
         vSea = (modelMatrix * w).xyz; }`);
-    sh.fragmentShader = `uniform float uT; varying vec3 vSea;
+    sh.fragmentShader = `uniform float uT, uOwn; varying vec3 vSea;
       float seaRip(vec2 p){ float t = uT * 0.55; vec2 i = p; float c = 1.0; for (int n = 0; n < 3; n++) { float k = t * (1.0 - 3.2 / float(n + 1)); i = p + vec2(cos(k - i.x) + sin(k + i.y), sin(k - i.y) + cos(k + i.x)); c += 1.0 / length(vec2(p.x / (sin(i.x + k) * 200.0), p.y / (cos(i.y + k) * 200.0))); } c /= 3.0; c = 1.17 - pow(c, 1.4); return pow(abs(c), 8.0); }
       ` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float d = -1.3 - vSea.y; if (d > 0.0) { vec2 q = mod(vSea.xz * 0.9, 6.28318) - 250.0; float r = min(1.6, seaRip(q)); vec3 up = normalize(cross(dFdx(vSea), dFdy(vSea)));
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.75, 1.0, 0.95) * r * smoothstep(0.0, 1.0, d) * exp(-d * 0.05) * (0.25 + 0.75 * abs(up.y)) * 2.4 + diffuseColor.rgb * ${(o.glow ?? 0.12).toFixed(2)}; } }`);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.75, 1.0, 0.95) * r * smoothstep(0.0, 1.0, d) * exp(-d * 0.05) * (0.25 + 0.75 * abs(up.y)) * 2.4 + diffuseColor.rgb * uOwn; } }`);
   };
-  m.customProgramCacheKey = () => `sea|${o.sway ?? 0}|${o.glow ?? 0.12}`;
+  m.customProgramCacheKey = () => `sea|${o.sway ? 1 : 0}`;
   return m;
 }
 const mat = (o: THREE.MeshStandardMaterialParameters = {}, s: { sway?: number; glow?: number } = {}) => seaLit(new THREE.MeshStandardMaterial({ roughness: 0.7, ...o }), s);

@@ -86,18 +86,20 @@ export function buildWindows(scene: THREE.Scene, buildings: any[], renderer: THR
     for (const m of w.mats) { m.uniforms.map.value = rt.texture; m.uniforms.ready.value = 1; }
   }
 
-  /** Each frame. The first time the light is ready, photograph one room of every kind and hang it in all the shops of that name. */
   let shot = false;
-  function update(at: THREE.Vector3, env: THREE.Texture | null, night: number) {
-    for (const w of wins) { const on = Math.hypot(w.b.door[0] - at.x, w.b.door[1] - at.z) < 130; for (const m of w.mats) m.uniforms.night.value = night; for (const p of w.panes) p.visible = on; }
-    if (shot || !env) return;
-    shot = true;
-    const byName = new Map<string, Win>();
+  /** While the game loads: photograph one room of every kind and hang it in all the shops of that name. */
+  function* photos(env: THREE.Texture | null) {
+    shot = true; const byName = new Map<string, Win>(), names = new Set(wins.map((w) => w.b.name)).size;
     for (const w of wins) {
       const first = byName.get(w.b.name);
-      if (!first) { byName.set(w.b.name, w); snap(w, env); continue; }
+      if (!first) { byName.set(w.b.name, w); snap(w, env); yield byName.size / names; continue; }
       w.rt = first.rt; for (const m of w.mats) { m.uniforms.map.value = first.rt?.texture ?? null; m.uniforms.ready.value = first.rt ? 1 : 0; }
     }
   }
-  return { update, wins, group };
+  /** Each frame. */
+  function update(at: THREE.Vector3, env: THREE.Texture | null, night: number) {
+    for (const w of wins) { const on = Math.hypot(w.b.door[0] - at.x, w.b.door[1] - at.z) < 130; for (const m of w.mats) m.uniforms.night.value = night; for (const p of w.panes) p.visible = on; }
+    if (!shot && env) for (const _ of photos(env)) { /* all at once: only in tests, the loading screen has done it already */ }
+  }
+  return { update, photos, wins, group };
 }
