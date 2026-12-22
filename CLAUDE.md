@@ -61,6 +61,7 @@ Round 13 on (2026-12-22):
 - Special buildings: `SPECIAL` in `v2/city.js` lists buildings with a front of their own (`src/world/fronts.ts`, by `kind`) and a room of their own (`OWN` in main.ts). Very big rooms use `Hall` (`src/world/halls/hall.ts`: `shell`, `floor`, `gallery` = second floor with stairs, `show` = an exhibit, `addGuide` = clue hunt, `stroll` = visitors); `room.big` keeps the street camera, which looks in through the walls. Museums: `nature.ts`, `wonders.ts`. Everything discovered goes in `profile.found`.
 - Learning: 3rd grade topics in `learn/grade3.ts`, early reading in `learn/early.ts`, question kinds sort and match.
 - No teleport until the device that comes after mission 5 (ilya, 2026-12-22).
+- Saved games (ilya, 2026-12-22): `learn/save.ts` keeps each kid in localStorage (`mw.profile.<kid>`, a second copy `mw.safe.<kid>`, the game before a restart `mw.old.<kid>`); every change goes through `saveProfile`. `learn/cloud.ts` takes both kids to the family's other computers, but only after a grown-up made a family code (5 words, `mw.family`): the save is locked in the browser with the code, `api/save.ts` puts the scrambled lump in the private Vercel Blob store `monster-world-saves`. Never log, commit or show the code anywhere else. Free limit is 2,000 uploads a month, so it uploads every 6 minutes and when the page is left. `merge` decides between two saves: a restart (`era`) wins, then the save that already holds the other (`clock`), else the best of both; a new field in `Profile` that only grows belongs in `merge`. Cards: `ui/savedGame.ts` (name badge, Saved game; Start over needs a 3 second hold), `learnUi.form`.
 
 Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup.
 
@@ -68,6 +69,7 @@ Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off �
 - `src/engine` rendering, input, physics, camera
 - `src/world` areas
 - `src/actors` player, pets, monsters
+- `api` the one server function (saved games)
 - `src/ui`, `src/debug` (press ` for the debug readout)
 
 ## Commands

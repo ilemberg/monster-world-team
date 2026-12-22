@@ -1,6 +1,7 @@
 // Screens for the learning side: who's playing, the duel card (question, number pad,
 // picture choices, letter tiles, help), the pie splat, and the hidden parent peek.
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
+import { readSave } from '../learn/save';
 import { say as speak } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
@@ -26,9 +27,15 @@ const css = `
 #mw-who { background: radial-gradient(circle at 50% 30%, #2b3d7a, #0b1020); }
 #mw-who h1 { color: #fff; font-size: 54px; margin: 0 0 30px; text-align: center; text-shadow: 0 4px 0 #0005; }
 #mw-who .row { display: flex; gap: 40px; justify-content: center; }
-#mw-who .mw-b { width: 260px; height: 230px; font-size: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+#mw-who .mw-b { width: 260px; height: 268px; font-size: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #mw-who .mw-b small { font-size: 24px; font-weight: 500; color: #fff; padding: 4px 16px; border-radius: 99px; }
 #mw-who .face { font-size: 70px; line-height: 1; }
+#mw-who .mw-b em { font-style: normal; font-size: 22px; opacity: .75; }
+#mw-who .mw-b.code { width: auto; height: auto; font-size: 20px; margin-top: 34px; padding: 10px 22px; background: #ffffff22; color: #fff; box-shadow: none; }
+.mw-form { max-width: 640px; margin: 0 auto; } .mw-form p { font-size: 22px; line-height: 1.35; margin: 8px 0; } .mw-form p.big { font-size: 34px; font-weight: 700; } .mw-form p.bad { color: #d3345a; font-weight: 600; min-height: 30px; }
+.mw-form .row2 { flex-wrap: wrap; } .mw-form input { font: 600 28px Fredoka, system-ui, sans-serif; color: #23305a; width: 100%; box-sizing: border-box; padding: 12px 18px; border-radius: 16px; border: 4px solid #ffc928; background: #fff; text-align: center; outline: none; }
+.mw-form .words { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 14px 0; user-select: text; } .mw-form .words b { background: #fff; border-radius: 14px; padding: 8px 18px; font-size: 32px; box-shadow: 0 4px 0 #0002; }
+.mw-form .hold { background: linear-gradient(90deg, #ff8ba0 var(--h, 0%), #ffdbe1 var(--h, 0%)); touch-action: none; user-select: none; }
 /* badge with name and coins */
 #mw-badge { position: fixed; top: 14px; left: 14px; z-index: 10; font: 600 20px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef;
   border-radius: 99px; padding: 6px 16px 6px 8px; box-shadow: 0 4px 0 #0003; cursor: pointer; display: none; align-items: center; gap: 10px; border: 0; }
@@ -134,6 +141,7 @@ const css = `
 #mw-mission b { background: #ffd23f; color: #23305a; border-radius: 999px; padding: 2px 10px; font-size: 15px; }
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
+#mw-card .row2.four { display: grid; grid-template-columns: 1fr 1fr; } .mw-story .row2 .mw-b { min-width: 130px; }
 .mw-story .row2 .mw-b .face { display: grid; place-items: center; width: 90px; height: 90px; border-radius: 50%; font-size: 44px; margin: 0 auto 6px; }
 #mw-splat.water i { background: radial-gradient(circle at 38% 32%, #fff 0 10%, #9fe2ffcc 45%, #3d9be9aa); }
 /* shop */
@@ -206,6 +214,7 @@ export class LearnUi {
     this.top = document.createElement('div'); this.top.id = 'mw-top'; this.duel.appendChild(this.top);
     this.card = document.createElement('div'); this.card.id = 'mw-card'; this.duel.appendChild(this.card);
     this.badge = document.createElement('button'); this.badge.id = 'mw-badge'; document.body.appendChild(this.badge);
+    const letGo = () => { if (this.held) this.held.key = false; }; addEventListener('keyup', letGo); addEventListener('blur', () => { letGo(); if (this.held) this.held.mouse = null; });
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyP' && e.shiftKey) { this.togglePeek(); return; }
       if (this.peek.classList.contains('on')) { if (e.code === 'Escape') { this.togglePeek(); this.escUsed = true; } return; }
@@ -256,17 +265,20 @@ export class LearnUi {
     if (choose || (again && !this.onRepeat)) this.buttons()[this.focusI]?.click();
     else if (again) this.onRepeat?.();
     if (a.help) this.onHelp?.();
+    this.padHeld = a.hold;
   }
 
   /** ○ (B) or Options: leave the game or close the screen, like Esc. */
   back() { if (this.onQuit) this.onQuit(); else this.onKey?.({ code: 'Escape' } as KeyboardEvent); }
 
   // ---------- who's playing ----------
-  pickKid(): Promise<Kid> {
-    this.who.innerHTML = `<div><h1>Who's playing?</h1><div class="row">${KIDS.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.name === 'Logan' ? '🧡' : '💚'}</span>${k.name}<small style="background:${k.color}">${k.blurb}</small></button>`).join('')}</div></div>`;
+  /** 'code' = a grown-up has a family code from another computer (src/ui/savedGame.ts) */
+  pickKid(): Promise<Kid | 'code'> {
+    const coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
+    this.who.innerHTML = `<div><h1>Who's playing?</h1><div class="row">${KIDS.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.name === 'Logan' ? '🧡' : '💚'}</span>${k.name}<small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}</div><div class="row"><button class="mw-b code" data-k="code">🔑 I have a family code</button></div></div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
-      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k as Kid); }));
+      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k as Kid | 'code'); }));
       this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); if (e.code === 'Digit1') this.buttons()[0].click(); if (e.code === 'Digit2') this.buttons()[1].click(); };
     });
   }
@@ -337,7 +349,7 @@ export class LearnUi {
   /** A story card (mission news, finds, choices). Returns the button picked. Reading kids hear it. */
   story(pic: string, html: string, buttons: { text: string; face?: string; color?: string }[], speak = ''): Promise<number> {
     this.duel.classList.add('on'); this.top.innerHTML = '';
-    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
+    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2${buttons.length === 4 ? ' four' : ''}">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
     this.card.classList.add('wide');
     if (speak) say(speak);
     this.onRepeat = () => { if (speak) say(speak); };
@@ -347,6 +359,33 @@ export class LearnUi {
       this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => done(Number(b.dataset.i))));
       this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
     });
+  }
+
+  /** A card with its own content: buttons with data-i, maybe a box to type in (Enter presses the green button, 0), and
+   *  buttons with the class "hold" that only work when held down for 3 seconds. -1 = closed with Esc or ○. */
+  form(html: string, focus = 0): Promise<{ i: number; text: string }> {
+    this.duel.classList.add('on'); this.top.innerHTML = ''; this.showCard(`<div class="mw-story mw-form">${html}</div>`); this.card.classList.add('wide');
+    const box = this.card.querySelector<HTMLInputElement>('input'); this.held = { mouse: null, key: false, t: 0 };
+    return new Promise((res) => {
+      const done = (i: number) => { const text = box?.value ?? ''; this.held = null; this.card.classList.remove('wide'); this.hideCard(); this.duel.classList.remove('on'); res({ i, text }); }; this.heldDone = (b) => done(Number(b.dataset.i));
+      this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+        if (!b.classList.contains('hold')) { b.addEventListener('click', () => done(Number(b.dataset.i))); return; }
+        b.addEventListener('pointerdown', () => { this.focusOn(b); this.held!.mouse = b; }); for (const e of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(e, () => { if (this.held) this.held.mouse = null; });
+      });
+      // what is typed stays in the box: the game must not walk or change the music with it
+      if (box) { for (const e of ['keydown', 'keyup', 'keypress']) box.addEventListener(e, (ev) => { ev.stopPropagation(); if (e !== 'keydown') return; const k = (ev as KeyboardEvent).code; if (k === 'Enter' || k === 'NumpadEnter') { ev.preventDefault(); done(0); } else if (k === 'Escape') done(-1); }); box.focus(); }
+      this.setFocus(focus);
+      this.onKey = (e) => {
+        if (e.code === 'Escape') { done(-1); return; } if (e.code !== 'Enter' && e.code !== 'KeyE' && e.code !== 'Space') return; e.preventDefault();
+        const b = this.buttons()[this.focusI]; if (b?.classList.contains('hold')) { if (!e.repeat) this.held!.key = true; } else if (!e.repeat) b?.click();
+      };
+    });
+  }
+  /** a button being held down: by the mouse, a key or the pad, and for how long */
+  private held: { mouse: HTMLButtonElement | null; key: boolean; t: number } | null = null; private heldDone: (b: HTMLButtonElement) => void = () => {}; private padHeld = false;
+  private holding(dt: number) {
+    const h = this.held; if (!h) return; const f = this.buttons()[this.focusI], b = h.mouse ?? ((h.key || this.padHeld) && f?.classList.contains('hold') ? f : null); this.padHeld = false; h.t = b ? h.t + dt : 0;
+    this.card.querySelectorAll<HTMLButtonElement>('.hold').forEach((q) => q.style.setProperty('--h', `${q === b ? Math.min(100, (h.t / 3) * 100) : 0}%`)); if (b && h.t >= 3) this.heldDone(b);
   }
 
   /** "X wants a pie duel!" Yes / No. */
@@ -550,7 +589,7 @@ export class LearnUi {
   }
 
   toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > 38); this.toastEl.style.opacity = '1'; this.toastT = secs; }
-  update(dt: number) { if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
+  update(dt: number) { this.holding(dt); if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
 
   // ---------- the dressing room: closet and shops ----------
   /** Change the look: the child stands on a stage on the left (dressing.ts), everything it can wear is on
@@ -628,6 +667,7 @@ export class LearnUi {
   }
 
   // ---------- parent peek (Shift+P) ----------
+  onStartOver: (n: Kid) => void = () => {};
   togglePeek() {
     if (this.peek.classList.toggle('on')) this.drawPeek();
   }
@@ -645,6 +685,7 @@ export class LearnUi {
       const pr = progressOf(k.name);
       html += `<div class="kid"><h2 style="margin-top:0">${k.name} </h2>`;
       if (!pr) { html += `<div class="note">Hasn't played yet.</div></div>`; continue; }
+      html += `<button class="mw-b" data-over="${k.name}" style="float:right;font-size:18px;padding:8px 14px">🔄 Start over</button>`;
       const t = pr.days[0];
       html += `<div>🪙 ${pr.p.coins}${pr.p.placed ? '' : ' · placement not finished'}</div>`;
       html += `<h3>${pr.main} (on step ${pr.p.level})</h3><table><tr><th>Step</th><th></th><th>Mastered</th><th>Learning</th><th>Not yet</th></tr>${pr.steps.map((s) => `<tr><td>${s.step}. ${stepName[k.track][s.step]}</td><td><div class="st"><b style="flex:${s.mastered}"></b><s style="flex:${s.learning}"></s><i style="flex:${s.fresh}"></i></div></td><td>${s.mastered}</td><td>${s.learning}</td><td>${s.fresh}</td></tr>`).join('')}</table>`;
@@ -655,5 +696,6 @@ export class LearnUi {
       html += `</div>`;
     }
     this.peek.innerHTML = html + '</div>';
+    this.peek.querySelectorAll<HTMLButtonElement>('[data-over]').forEach((b) => b.addEventListener('click', () => { this.togglePeek(); if (!this.open) this.onStartOver(b.dataset.over as Kid); }));
   }
 }

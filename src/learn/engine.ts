@@ -1,10 +1,11 @@
 // The learning engine from the plan. It keeps one record per child on this PC
-// (localStorage), picks the next question, spaces reviews over days and decides
+// (localStorage, see save.ts), picks the next question, spaces reviews over days and decides
 // when a skill is mastered. The child never sees any of this; the parent peek does.
 import { ITEMS, SUBJECTS, isTopic, makeQuestion, type Item, type Question, type Track } from './skills';
 import { shuffle, type Sub } from './topics';
+import { keepSafe, readSave, writeSave, type Kid } from './save';
 
-export type Kid = 'Logan' | 'Caleb';
+export type { Kid } from './save';
 export const KIDS: { name: Kid; track: Track; color: string; blurb: string }[] = [
   { name: 'Logan', track: 'math', color: '#ff8a1f', blurb: '3rd grade' },
   { name: 'Caleb', track: 'reading', color: '#2ec4b6', blurb: 'Reading' },
@@ -74,9 +75,12 @@ export interface Profile {
   party?: { balloons: boolean; stick: boolean; confetti: number };
   /** the cuddly toys won in the theme park (world/park/games.ts) */
   plush?: number[];
+  /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */
+  era?: number;
+  /** when each computer last saved this game: tells whether one save already holds everything of another */
+  clock?: Record<string, number>;
 }
 
-const KEY = (n: Kid) => `mw.profile.${n}`;
 const WHO = 'mw.who';
 const DAY = 86400000;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -84,16 +88,15 @@ const isFact = (id: string) => id.startsWith('x:') || id.startsWith('d:');
 /** A new kind of question gets the worked example and two guided questions; facts and words share one per kind. */
 const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|sent):/.test(id) ? id.split(':')[0] : id);
 
+/** a save with everything in it that a new game starts with */
+function whole(name: Kid, p: Profile | null): Profile { const { track } = KIDS.find((k) => k.name === name)!; return { track, coins: 0, level: 1, placed: track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, recent: [], intro: {}, owned: [], wear: {}, ...p, name }; }
 export function loadProfile(name: Kid): Profile {
-  const kid = KIDS.find((k) => k.name === name)!;
-  const raw = localStorage.getItem(KEY(name));
-  const p: Profile = raw ? JSON.parse(raw) : { name, track: kid.track, coins: 0, level: 1, placed: kid.track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, recent: [], intro: {} };
-  p.intro ??= {}; p.owned ??= []; p.wear ??= {};
+  const p = whole(name, readSave(name)); keepSafe(name);
   // a new session after an hour away
   if (Date.now() - p.lastActive > 3600000) p.session++;
   return p;
 }
-export const saveProfile = (p: Profile) => { p.lastActive = Date.now(); localStorage.setItem(KEY(p.name), JSON.stringify(p)); };
+export const saveProfile = (p: Profile) => writeSave(p);
 export const whoIsPlaying = (): Kid | null => (localStorage.getItem(WHO) as Kid) || null;
 export const setWho = (k: Kid) => localStorage.setItem(WHO, k);
 
@@ -321,9 +324,7 @@ export class Learner {
 
 /** Numbers for the parent peek. */
 export function progressOf(name: Kid) {
-  const raw = localStorage.getItem(KEY(name));
-  if (!raw) return null;
-  const p: Profile = JSON.parse(raw);
+  const saved = readSave(name); if (!saved) return null; const p = whole(name, saved);
   const count = (its: Item[]) => {
     const ids = its.map((i) => i.id), m = ids.filter((id) => p.items[id]?.mastered).length, l = ids.filter((id) => p.items[id] && !p.items[id].mastered).length;
     return { total: ids.length, mastered: m, learning: l, fresh: ids.length - m - l };

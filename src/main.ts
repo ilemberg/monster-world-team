@@ -40,6 +40,9 @@ import { Music } from './audio/music';
 import { Pet } from './actors/pet';
 import { Care } from './learn/care';
 import { Learner, whoIsPlaying, setWho } from './learn/engine';
+import { freshen, setLive, startCloud } from './learn/cloud';
+import { guardSaves } from './learn/save';
+import { savedGame, startAgain, typeCode } from './ui/savedGame';
 import { Duel, GAME_VERB, type GameKind } from './learn/duel';
 import { makeQuestion, TOPIC } from './learn/skills';
 import { topicQueue } from './learn/topics';
@@ -90,6 +93,7 @@ import { riverDist } from './world/v2/geo.js';
 import { HOME_XZ } from './world/v2/city.js';
 
 async function main() {
+  const fresh = freshen(5); guardSaves(); // the newest saves from the family's other computers, while the world is being built
   const app = document.getElementById('app')!;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
@@ -251,11 +255,13 @@ async function main() {
   }
   const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; player.restyle(learner.p.wear as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
-    const k = await learnUi.pickKid();
+    let k = await learnUi.pickKid(); while (k === 'code') { await typeCode(learnUi); k = await learnUi.pickKid(); }
     setWho(k); learner = new Learner(k); dress();
     mission?.load(); mission2?.load(); base.load();
     await ensurePet();
   }
+  await fresh;
+  setLive(() => learner?.p ?? null, () => { if (duel.active || mission?.busy || mission2?.busy) return; mission?.load(); mission2?.load(); base.load(); dress(); }); startCloud();
   const saved = whoIsPlaying();
   if (saved) { learner = new Learner(saved); dress(); ensurePet(); } else choose();
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.shiftKey && !e.repeat) openCare(); });
@@ -281,9 +287,10 @@ async function main() {
   // the name in the corner: change the look, or let the other kid play
   learnUi.badge.addEventListener('click', async () => {
     if (duel.active || learnUi.open || busy || !learner) return;
-    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'Change my look', face: '👕', color: '#ffd23f' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
-    if (i === 0) openCloset(); else if (i === 1) choose();
+    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'Change my look', face: '👕', color: '#ffd23f' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Saved game', face: '💾', color: '#d9c8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
+    if (i === 0) openCloset(); else if (i === 1) choose(); else if (i === 2) void savedGame(learnUi, learner.p.name);
   });
+  learnUi.onStartOver = (n) => { if (!busy && !duel.active) void startAgain(learnUi, n); };
 
   // ---------- little scripted scenes: walking through doors, climbing into cars ----------
   type Step = { begin?: () => void; tick?: (dt: number) => boolean };
