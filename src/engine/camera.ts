@@ -21,7 +21,7 @@ export class FollowCam {
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private dist = 7;
-  private manualT = 0; // seconds since the camera was turned by hand
+  manualT = 0; // seconds since the camera was turned by hand
   private shakeT = 0; private shakeA = 0;
   /** A short wobble (a pie hit, a big zap). */
   kick(amount = 0.15, secs = 0.35) { this.shakeA = Math.max(this.shakeA, amount); this.shakeT = Math.max(this.shakeT, secs); }

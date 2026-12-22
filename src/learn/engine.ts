@@ -55,6 +55,8 @@ export interface Profile {
   pet2?: { name: string; i: number };
   /** the second mission (world/mission2.ts) and the baby the town gives you for it */
   mission2?: { phase: number; hall: boolean };
+  /** the space base: past the guards, and how many trips to space */
+  space?: { in?: boolean; trips: number };
   pet3?: { name: string; i: number };
   /** which hidden treasure chests have been opened (world/extras.ts) */
   treasure?: number[];

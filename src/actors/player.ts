@@ -122,6 +122,12 @@ export class Player {
     (this.ctrl as any).setCharacterMass?.(45); // heavy enough to knock a bin over
   }
 
+  /** A space suit over the clothes: white all over, an orange pack, a glass helmet. `restyle` takes it off. */
+  suit() {
+    this.restyle({}); const parent = this.mesh.parent, old = this.mesh, kid = makeKid({ ...BASE_LOOK, shirt: 0xe9edf5, pants: 0xdfe4ee, shoes: 0xffffff, pack: 0xff8a3c });
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.66, 24, 18), new THREE.MeshStandardMaterial({ color: 0xcfeeff, transparent: true, opacity: 0.2, roughness: 0.05, depthWrite: false })), ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.07, 10, 28).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.5 })); ring.position.y = -0.42; kid.head.add(glass, ring);
+    kid.g.position.copy(old.position); kid.g.rotation.copy(old.rotation); parent?.remove(old); parent?.add(kid.g); this.kid = kid; this.mesh = kid.g;
+  }
   /** Put on what the child bought: shirt, shoes and backpack colours, a hat, glasses. */
   restyle(wear: Partial<Record<Slot, string>>) {
     const col = (slot: Slot) => item(wear[slot])?.color;

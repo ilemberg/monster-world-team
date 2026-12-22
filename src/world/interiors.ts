@@ -124,6 +124,14 @@ export interface Room {
   step(player: Player): void;
   camera(dt: number, p: THREE.Vector3, cam: THREE.PerspectiveCamera, snap?: boolean): void;
   dispose(): void;
+  /** a place with its own way home (space): leaving goes through here */
+  exit?: () => void;
+  /** the child is strapped in: nothing to press but the controls */
+  flying?: boolean;
+  /** where the camera looks while flying */
+  view?: () => { p: THREE.Vector3; h: number; v: number; far: number };
+  /** the stick, while flying */
+  steer?: (x: number, y: number) => void;
   onExit: () => void;
 }
 

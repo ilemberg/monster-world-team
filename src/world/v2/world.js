@@ -119,12 +119,13 @@ export function buildWorld(scene) {
     const side = (R() * 4) | 0, t = rr(-262, 262), o = rr(232, 300), x = side < 2 ? t : (side === 2 ? -o : o), z = side < 2 ? (side ? o : -o) : t;
     if (riverDist(x, z) < 16 || wildNear(x, z, 4)) continue; S.tree(x, z, rr(1.2, 2.4));
   }
-  for (let i = 0; i < 90; i++) { const a = R() * PI * 2, r = rr(300, 520), x = Math.cos(a) * r, z = Math.sin(a) * r; if (riverDist(x, z) > 18 && Math.hypot(x - 140, z + 300) > 60 && !wildNear(x, z, 4)) S.tree(x, z, rr(1.6, 3)); }
+  for (let i = 0; i < 90; i++) { const a = R() * PI * 2, r = rr(300, 520), x = Math.cos(a) * r, z = Math.sin(a) * r; if (riverDist(x, z) > 18 && Math.hypot(x - 140, z + 300) > 60 && !wildNear(x, z, 4)) S.tree(x, x > 224 && Math.abs(z - 150) < 60 ? z + 125 : z, rr(1.6, 3)); }
   const hillM = mat(0xffffff, { map: rep(T.grass, 6, 4), roughness: 1 });
   for (let i = 0; i < 22; i++) {
     const a = i / 22 * PI * 2 + rr(-0.12, 0.12), r = rr(380, 560), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (riverDist(x, z) < 110 || wildNear(x, z, 130)) continue;
     const h = mesh(G.sph, hillM, scene, x, -10, z); h.scale.set(rr(70, 130), rr(26, 52), rr(70, 130)); h.castShadow = false;
+    if (Math.hypot(Math.max(0, Math.abs(x - 442) - 50), Math.max(0, Math.abs(z - 150) - 46)) < Math.max(h.scale.x, h.scale.z) + 4 || (x > 224 && x < 442 && Math.abs(z - 150) < h.scale.z + 6)) scene.remove(h); // the space base and its road (world/spaceBase.ts)
   }
   const peakGeo = (seed) => { const g = new THREE.ConeGeometry(1, 1, 28, 14, true), p = g.attributes.position, Rn = rng(seed), col = [], c = new THREE.Color();
     const jit = new Map();

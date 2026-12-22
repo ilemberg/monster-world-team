@@ -1,6 +1,7 @@
 // Close-up ground detail that follows the child: tufts of grass, little flowers, clover and
 // pebbles scattered over the grass (outside the paved city), placed the same way every time
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
+import { BASE } from './spaceBase';
 import * as THREE from 'three';
 import { inDesert, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, CABIN, wildWater } from './terrain';
 import { seaFloor } from './ocean';
@@ -57,6 +58,7 @@ export class GroundDetail {
   /** Is this a grassy spot (not road, city paving, sea, sand, river, runway, snow or cliff)? */
   private grassy(x: number, z: number) {
     if (Math.abs(x) < 236 && Math.abs(z) < 236) return false;
+    if (x > 226 && Math.abs(z - BASE.z) < 5 && x < BASE.x1 || x > BASE.x0 && x < BASE.x1 && z > BASE.z0 && z < BASE.z1) return false; // the space base and its road
     if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
     if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
     if (seaFloor(x, z) != null) return false;
