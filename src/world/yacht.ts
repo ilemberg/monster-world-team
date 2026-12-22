@@ -25,8 +25,11 @@ export class Yacht {
   readonly pos: THREE.Vector3; yaw: number; speed = 0; driven = false; readonly turbo = 44; readonly flames: THREE.Object3D[] = [-1.5, 1.5].map((x) => flame(this.g, x, 0.7, -10.6, 0.55, 5));
   readonly seat = new THREE.Vector3(0, TOP + 0.62, 2.0);
   readonly len = 11; readonly max = 22; readonly turn = 0.75; readonly draft = 1.3; readonly half = 2.6;
+  /** what the driving, the camera and the prompts need to know about a boat you walk about on */
+  readonly big = true; readonly title = 'yacht'; readonly camUp = 5; readonly camFar = 16; readonly high = 8;
   readonly handles = new Set<number>();
   hooks: YachtHooks | null = null;
+  moor() { /* stays where you leave it */ }
   private body: InstanceType<R['RigidBody']>;
   private captain: any; private bather: any;
   private t = 0; private talk = 0;

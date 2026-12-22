@@ -152,3 +152,34 @@ export function makeGulp(): Plane {
   const f = flaps(g, [15, Y + 3.35, -1.9, 6, 0.8, 0, -0.03], [0, Y + 0.7, -20.6, 5, 0.7], [0, Y + 3.8, -19.3, 4.6, 0.9], C, T);
   return base(g, 'Gulp', new THREE.Vector3(0, Y + 3.72, 9.4), { cruise: 32, turbo: 66, accel: 8, lift: 26, turn: 0.85, cam: 34, tall: 11.5, out: 7, nose: 17, tail: 18, wide: 3.9, tip: [20.2, Y + 3.2, -0.6] }, f, fl, spin);
 }
+
+/** A chubby island hopper full of monsters on holiday: they look out of every window. The child does not fly this one. */
+export function makeHopper(color: number, trim: number, crowd: number[]): { g: THREE.Group; props: THREE.Object3D[]; door: THREE.Vector3; hatch: THREE.Group } {
+  const g = new THREE.Group(), k = new Kit(), Y = 2.75;
+  const prof: P2 = [[-9.4, 0.2], [-8.4, 0.62], [-6, 1.12], [-3.4, 1.62], [-1, 1.85], [3, 1.88], [5, 1.7], [6.6, 1.2], [7.5, 0.6], [7.8, 0]], r = radius(prof);
+  k.add(tube(prof, 34), color, 0, Y, 0); k.add(skin(r, -8.2, 7.4, -1.0, 1.0, 0.04), CREAM, 0, Y, 0);
+  // a tropical shirt pattern: big flowers all over the back
+  for (let i = 0; i < 14; i++) { const z = -7.4 + (i % 7) * 1.0, a = PI + (i % 2 ? 1 : -1) * (0.35 + ((i * 5) % 7) * 0.17), R = r(z); for (let j = 0; j < 5; j++) { const q = (j / 5) * PI * 2; k.ball(0.17, trim, Math.sin(a) * R + Math.cos(q) * 0.2 * Math.cos(a), Y - Math.cos(a) * R + Math.sin(q) * 0.02, z + Math.sin(q) * 0.2, { sx: 0.8, sy: 0.35 }); } k.ball(0.12, GOLD, Math.sin(a) * (R + 0.03), Y - Math.cos(a) * (R + 0.03), z, { sy: 0.6 }); }
+  for (const s of [-1, 1]) {
+    // six round windows with a face in each
+    for (let i = 0; i < 6; i++) {
+      const z = 4.0 - i * 1.32; if (s < 0 && i === 1) continue; const X = s * (r(z) * 0.965), c = crowd[(i * 2 + (s > 0 ? 1 : 0)) % crowd.length];
+      k.add(new THREE.TorusGeometry(0.44, 0.09, 8, 22), GOLD, X, Y + 0.42, z, { ry: PI / 2 }).cyl(0.42, 0.42, 0.05, GLASS, X - s * 0.01, Y + 0.42, z, { rz: PI / 2 }, 20).ball(0.33, c, X - s * 0.02, Y + 0.34, z, { sx: 0.5 });
+      const n = 1 + ((i + (s > 0 ? 1 : 0)) % 2); for (let e = 0; e < n; e++) { const ez = z + (n === 1 ? 0 : (e - 0.5) * 0.28); k.ball(n === 1 ? 0.15 : 0.11, 0xffffff, X + s * 0.13, Y + 0.44, ez, { sx: 0.5 }).ball(0.06, INK, X + s * 0.2, Y + 0.44, ez, { sx: 0.5 }); } k.ball(0.09, INK, X + s * 0.135, Y + 0.24, z, { sx: 0.3, sy: 0.5, sz: 1.5 });
+    }
+    // high wings with round tips, one propeller engine each
+    k.add(plate(mir([[0, 3.2], [8.2, 2.3], [9.4, 1.5], [9.3, 0.4], [8, 0], [0, -0.4]], s), 0.42), color, 0, Y + 1.78, 0, { rz: s * 0.03 }); k.add(plate(mir([[7.4, 2.44], [8.25, 2.34], [9.46, 1.52], [9.36, 0.36], [7.4, -0.06]], s), 0.46), trim, 0, Y + 1.79, 0, { rz: s * 0.03 });
+    k.add(tube([[-1.6, 0.18], [-0.4, 0.6], [2.2, 0.72], [3.4, 0.66], [3.7, 0.4]], 22), CREAM, s * 4.2, Y + 1.66, 0.6); k.add(tube([[3.2, 0.68], [3.4, 0.7], [3.55, 0.66]], 22), trim, s * 4.2, Y + 1.66, 0.6);
+    eye(k, s * 0.72, Y + 1.0, 6.05, 0.5); k.ball(0.28, 0xff8fb0, s * 0.95, Y - 0.12, 6.35, { sz: 0.5 });
+    k.add(plate(mir([[0, -7.2], [3.5, -8.4], [3.6, -9.4], [0, -9.2]], s), 0.24), trim, 0, Y + 2.75, 0);
+    k.ball(0.55, color, s * 1.75, 1.2, -0.4, { sz: 1.7 }); wheel(k, s * 1.85, 0.55, -0.4, 0.55, 0.36);
+  }
+  k.add(plate([[0.2, -5.4], [2.6, -7.4], [2.9, -9.3], [0.2, -9.1]], 0.3), color, 0, Y, 0, { rz: PI / 2 });
+  for (let i = 0; i <= 12; i++) { const a = -0.95 + (i / 12) * 1.9, z = 7.15; k.ball(0.075, INK, Math.sin(a) * r(z) * 1.05, Y - 0.05 - Math.cos(a) * r(z) * 0.8, z + 0.05); }
+  rod(k, STEEL, [0, Y - 1, 5.2], [0, 0.5, 5.3], 0.1); wheel(k, 0, 0.45, 5.3, 0.45, 0.3);
+  made(k, g); lights(g, 9.3, Y + 2.1, 1, 0.14, [Y + 2.9, -9.4]);
+  // the door is a stair that folds down on the side
+  const door = new THREE.Vector3(-1.75, Y - 0.6, 2.68), hatch = new THREE.Group(); hatch.position.set(-1.72, Y - 0.75, 2.68); g.add(hatch); { const q = new Kit(); q.box(0.12, 2.0, 1.0, color, 0, 1.0, 0); for (let i = 0; i < 6; i++) q.box(0.26, 0.08, 0.9, GOLD, 0.12, 0.25 + i * 0.3, 0); made(q, hatch); }
+  const props = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(s * 4.2, Y + 1.66, 4.35); g.add(p); const q = new Kit(); q.cone(0.32, 0.6, trim, 0, 0, 0.15, { rx: PI / 2 }, 18); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; q.box(0.26, 1.5, 0.06, INK, -Math.sin(a) * 0.85, Math.cos(a) * 0.85, 0, { rz: a, ry: 0.3 }).box(0.27, 0.25, 0.07, GOLD, -Math.sin(a) * 1.5, Math.cos(a) * 1.5, 0, { rz: a, ry: 0.3 }); } made(q, p); return p; });
+  return { g, props, door, hatch };
+}

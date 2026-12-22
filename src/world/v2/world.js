@@ -164,10 +164,11 @@ export function buildWorld(scene) {
 
   // ---------- mountain mission area ----------
   const mt = new THREE.Group(); mt.position.set(MX, 0, 0); scene.add(mt); S.mt = mt;
-  const snowM = mat(0xf3f8ff, { roughness: 0.6, bumpMap: rep(T.snowBump, 9, 9), bumpScale: 1.4 });
+  const snowM = mat(0xb4c0d2, { // GAME: greyer, pure white glared like a lamp in the sun
+    roughness: 0.95, bumpMap: rep(T.snowBump, 9, 9), bumpScale: 1.4 });
   const snowG = mesh(new THREE.CircleGeometry(230, 64), snowM, mt, 0, 0.08, 0); snowG.rotation.x = -PI / 2; snowG.castShadow = false;
   const drift = new THREE.IcosahedronGeometry(1, 3);
-  const trailM = mat(0xd5e2f6, { roughness: 0.7, bumpMap: rep(T.snowBump, 2, 12), bumpScale: 3 });
+  const trailM = mat(0xa2b0c6, { roughness: 0.7, bumpMap: rep(T.snowBump, 2, 12), bumpScale: 3 });
   const trail = mesh(new THREE.PlaneGeometry(5, 64), trailM, mt, -18, 0.11, 12); trail.rotation.x = -PI / 2; trail.rotation.z = -1.05; trail.castShadow = false;
   const pineM = mat(0x2a8a72, { roughness: 0.9, map: rep(T.shingle, 4, 2), bumpMap: rep(T.shingleBump, 4, 2), bumpScale: 2 }), trunkM = mat(0x7a5236, { roughness: 0.9 }), rockM = mat(0x9aa0c4, { map: rep(T.rock, 2, 2), bumpMap: rep(T.rockBump, 2, 2), bumpScale: 3, roughness: 0.95 }), snowCap = mat(0xffffff, { roughness: 0.6 });
   const tfm = new THREE.Matrix4();

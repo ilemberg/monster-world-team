@@ -62,6 +62,7 @@ export class Airport {
     flat(40, RUN_Z0 - RUN_Z1 + 30, RUNWAY_X, (RUN_Z0 + RUN_Z1) / 2, tar);
     flat(52, 190, 360, -230, tar);
     flat(80, 185, 460, -195, tar); // the giants' parking, across the runway
+    flat(18, 164, 437, -368, tar); flat(30, 22, 432, -434, tar); flat(34, 34, 451, -316, tar); // the island hoppers' stand and the way to the runway's far end
     flat(16, 30, 290, -10, tar); flat(60, 12, 260, 0, tar); flat(14, 200, 290, -110, tar);
     const lineM = std(0xffffff, { roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), yel = std(0xffc928, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     for (let z = RUN_Z0 - 10; z > RUN_Z1 + 10; z -= 18) flat(0.8, 9, RUNWAY_X, z, lineM, GROUND + 0.05);
