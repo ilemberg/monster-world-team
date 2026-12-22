@@ -13,9 +13,8 @@ const COYOTE = 0.12; // s of grace to jump after walking off a ledge
 const JUMP_BUFFER = 0.15; // s a jump press is remembered before landing
 
 // @ts-ignore preview code is plain JS
-import { makeKid, poseKid } from '../world/v2/actors.js';
-import { accessory, item, type Slot } from './outfit';
-const BASE_LOOK = { shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 };
+import { poseKid } from '../world/v2/actors.js';
+import { dressKid, undress, type Wear } from './look';
 
 export interface Wheels { kind: 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis'; /** slides on snow: slopes make it go */ snow?: boolean; max: number; fast: number; /** top speed with the turbo held */ turbo: number; acc: number; turn: number; glide: number; jump: number; up: number }
 
@@ -117,7 +116,7 @@ export class Player {
   home = new THREE.Vector3(0, 3, 16);
 
   constructor(private RAPIER: R, private world: InstanceType<R['World']>, scene: THREE.Scene, start: THREE.Vector3) {
-    this.kid = makeKid(BASE_LOOK);
+    this.kid = dressKid({});
     this.mesh = this.kid.g;
     scene.add(this.mesh);
     this.body = world.createRigidBody(
@@ -134,21 +133,16 @@ export class Player {
     (this.ctrl as any).setCharacterMass?.(45); // heavy enough to knock a bin over
   }
 
-  /** A space suit over the clothes: white all over, an orange pack, a glass helmet. `restyle` takes it off. */
-  suit() {
-    this.restyle({}); const parent = this.mesh.parent, old = this.mesh, kid = makeKid({ ...BASE_LOOK, shirt: 0xe9edf5, pants: 0xdfe4ee, shoes: 0xffffff, pack: 0xff8a3c });
-    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.66, 24, 18), new THREE.MeshStandardMaterial({ color: 0xcfeeff, transparent: true, opacity: 0.2, roughness: 0.05, depthWrite: false })), ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.07, 10, 28).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.5 })); ring.position.y = -0.42; kid.head.add(glass, ring);
-    kid.g.position.copy(old.position); kid.g.rotation.copy(old.rotation); parent?.remove(old); parent?.add(kid.g); this.kid = kid; this.mesh = kid.g;
-  }
-  /** Put on what the child bought: shirt, shoes and backpack colours, a hat, glasses. */
-  restyle(wear: Partial<Record<Slot, string>>) {
-    const col = (slot: Slot) => item(wear[slot])?.color;
-    const kid = makeKid({ ...BASE_LOOK, shirt: col('shirt') ?? BASE_LOOK.shirt, pants: col('pants') ?? BASE_LOOK.pants, hair: col('hair') ?? BASE_LOOK.hair, skin: col('skin'), eyes: col('eyes'), hairTuft: wear.style === 'style-spiky', shoes: col('shoes') ?? 0xff5a4d, pack: col('pack') ?? BASE_LOOK.pack });
-    for (const slot of ['hat', 'glasses'] as const) { const a = wear[slot] && accessory(wear[slot]!); if (a) kid.head.add(a); }
-    const parent = this.mesh.parent, old = this.mesh;
-    kid.g.position.copy(old.position); kid.g.rotation.copy(old.rotation);
-    parent?.remove(old); parent?.add(kid.g);
-    this.kid = kid; this.mesh = kid.g;
+  /** what the child wears now */
+  private wear: Wear = {};
+  /** A space suit over the clothes, with a glass helmet; face and hair stay. `restyle` takes it off. */
+  suit() { this.restyle({ ...this.wear, suit: 'space' }); }
+  /** Dress the child: skin, hair, face, clothes, hats, capes, costumes (look.ts). */
+  restyle(wear: Wear) {
+    this.wear = { ...wear }; const kid = dressKid(wear), parent = this.mesh.parent, old = this.kid, g = this.mesh;
+    kid.g.position.copy(g.position); kid.g.rotation.copy(g.rotation); kid.g.scale.copy(g.scale); kid.g.visible = g.visible;
+    parent?.remove(g); parent?.add(kid.g);
+    this.kid = kid; this.mesh = kid.g; undress(old);
   }
 
   get position() {

@@ -44,6 +44,7 @@ import { makeQuestion, TOPIC } from './learn/skills';
 import { topicQueue } from './learn/topics';
 import { Mission, BABIES, CREW, TV_POS, PHASE } from './world/mission';
 import { DEFAULT_WEAR } from './actors/outfit';
+import { DressingRoom } from './ui/dressing';
 import { buildFacades } from './world/facades';
 import { SpaceBase, BASE } from './world/spaceBase';
 import { buildSpace } from './world/space';
@@ -199,12 +200,14 @@ async function main() {
   /** The kid's pet: choose a starter the first time, then it rides along. */
   async function ensurePet() {
     if (!learner) return;
-    if (!learner.p.pet) { const name = await learnUi.pickPet(learner.p.name); learner.choosePet(name); }
+    const first = !learner.p.pet;
+    if (first) { const name = await learnUi.pickPet(learner.p.name); learner.choosePet(name); }
     pet?.dispose();
     const ps = learner.p.pet!;
     pet = new Pet(ps.name, ps.stage, room ? room.scene : scene);
     pet.mood = learner.petMood;
     makePet2(); makePet3();
+    if (first) void openShop('Make your look!', 'closet');
   }
   /** the baby the town gives for the secret treasure */
   function makePet3() {
@@ -228,11 +231,12 @@ async function main() {
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.shiftKey && !e.repeat) openCare(); });
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet) care.open(); }
   // the shop: the market stall by the fountain, and the till in every shop
-  let shopping = false;
+  let shopping = false, dressing: DressingRoom | null = null;
   async function openShop(name: string, mode: 'shop' | 'closet' = 'shop') {
     if (!learner || shopping) return;
     shopping = true;
-    await learnUi.openShop(learner, name, dress, mode);
+    dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null);
+    await learnUi.openShop(learner, name, dressing, dress, mode);
     shopping = false;
   }
   const openCloset = () => { if (!busy && !duel.active && !drive && !learnUi.open && !care.active) openShop('My closet', 'closet'); };
@@ -243,7 +247,12 @@ async function main() {
   roomHooks.pay = (n) => { if (!learner) return; learner.addCoins(n); learnUi.setBadge(learner.p.name, learner.p.coins); };
   roomHooks.onCloset = () => openShop('My closet', 'closet');
   roomHooks.onMusicNext = () => music.skip();
-  learnUi.badge.addEventListener('click', () => { if (!duel.active) choose(); });
+  // the name in the corner: change the look, or let the other kid play
+  learnUi.badge.addEventListener('click', async () => {
+    if (duel.active || learnUi.open || busy || !learner) return;
+    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'Change my look', face: '👕', color: '#ffd23f' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
+    if (i === 0) openCloset(); else if (i === 1) choose();
+  });
 
   // ---------- little scripted scenes: walking through doors, climbing into cars ----------
   type Step = { begin?: () => void; tick?: (dt: number) => boolean };
@@ -955,6 +964,7 @@ async function main() {
     if (b) out.push({ text: `Let's peek inside ${b.name}!`, how: 'Go to the door and press E to go in.', at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
     if (weather.snow > 0.4) out.push({ text: 'Snow everywhere! It\'s so slippery! Wheee!', how: 'Run and then turn fast. You slide like on ice!', at: null });
     if (weather.wet > 0.4 && weather.snow < 0.3) { const q = weather.nearestPuddle(p.x, p.z); if (q) out.push({ text: 'Puddles! Jump in one!', how: 'Run at it and press Space to jump. SPLASH!', at: () => q }); }
+    out.push({ text: 'Want to look like a dinosaur? Or a superhero? Let\'s dress up!', how: 'Press C, or up on the d-pad, and pick hair, faces, clothes and costumes.', at: null });
     if (pet) out.push({ text: `${pet.name} wants some love!`, how: 'Press P to feed, wash and play with your pet.', at: null });
     out.push({ text: 'Let\'s splash in the fountain!', how: 'Walk right into the water and jump.', at: () => new THREE.Vector3(0, 0, 4.2) });
     return out;
@@ -1260,6 +1270,7 @@ async function main() {
     else if (actions.pause && room && !input.usingPad) leave(); // Esc in a room: straight back outside
     else if (actions.pause) openCare();
     if (learnUi.open) {
+      if (dressing?.on) dressing.turn(actions.lookX);
       if (input.usingPad) learnUi.nav(actions, input.usualPad);
       actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0 };
     }
@@ -1479,7 +1490,7 @@ async function main() {
     simulate(dt);
     drawUi();
     renderer.info.reset();
-    city.composer.render(dt);
+    if (dressing?.on) dressing.render(dt); else city.composer.render(dt);
     if (dbg.style.display === 'block') {
       const p = player.position;
       dbg.textContent = `fps ${fps.toFixed(0)}\npos ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\ngrounded ${player.grounded}\ncalls ${renderer.info.render.calls}\ntime ${(city.timeOfDay * 24).toFixed(1)}h  AO ${city.ao.enabled ? 'on' : 'off'}${room ? `\nroom ${room.name} (${room.theme})` : ''}${drive ? `\ncar ${drive.speed.toFixed(1)} m/s` : ''}`;
@@ -1498,7 +1509,7 @@ async function main() {
     /** tests: read the real input devices and run frames with them */
     play(frames = 1) { for (let i = 0; i < frames; i++) { input.pedals = !!drive || boat || !!flight?.ground; actions = input.read(); simulate(1 / 60); } drawUi(); },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */
-    draw() { drawUi(); renderer.info.reset(); city.composer.render(1 / 60); },
+    draw() { drawUi(); renderer.info.reset(); if (dressing?.on) dressing.render(1 / 60); else city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing
     sim(secs: number, a: Partial<Actions>) {
       for (let i = 0; i < secs * 60; i++) { actions = { ...actions, moveX: 0, moveY: 0, run: false, turbo: false, boost: false, hold: false, wings: false, ...a, jump: !!a.jump && i === 0, action: !!a.action && i === 0, map: !!a.map && i === 0, tool: i === 0 ? (a.tool ?? 0) : 0, lookX: i === 0 ? (a.lookX ?? 0) : 0, lookY: i === 0 ? (a.lookY ?? 0) : 0, zoom: i === 0 ? (a.zoom ?? 0) : 0 }; simulate(1 / 60); }

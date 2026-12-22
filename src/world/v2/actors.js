@@ -337,7 +337,8 @@ export function makeKid(o = {}) {
   const M = (c, x = {}) => ghost || pmat(c, { roughness: 0.7, ...x });
   const cloth = { sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xffffff), roughness: 0.85, bumpMap: T.fine, bumpScale: 0.5 };
   const sc = new THREE.Color(o.shirt ?? 0x3aa0ff), hx = c => '#' + c.getHexString();
-  const shirtTex = tex(canvas(64, 128, x => { x.fillStyle = hx(sc); x.fillRect(0, 0, 64, 128); x.fillStyle = hx(sc.clone().lerp(new THREE.Color(0xffffff), 0.75)); for (let k = 0; k < 4; k++) x.fillRect(0, 34 + k * 20, 64, 7); x.fillStyle = hx(sc.clone().multiplyScalar(0.7)); for (let k = 0; k < 4; k++) x.fillRect(0, 41 + k * 20, 64, 2); }));
+  // GAME: a shirt design drawn elsewhere (o.shirtMap), bare shins under shorts and skirts (o.bare), hair styles that need no cap or no tufts
+  const shirtTex = o.shirtMap ?? tex(canvas(64, 128, x => { x.fillStyle = hx(sc); x.fillRect(0, 0, 64, 128); x.fillStyle = hx(sc.clone().lerp(new THREE.Color(0xffffff), 0.75)); for (let k = 0; k < 4; k++) x.fillRect(0, 34 + k * 20, 64, 7); x.fillStyle = hx(sc.clone().multiplyScalar(0.7)); for (let k = 0; k < 4; k++) x.fillRect(0, 41 + k * 20, 64, 2); }));
   const skin = M(o.skin ?? 0xffd3b0, { roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color(0xff9a80) }), shirt = M(0xffffff, { ...cloth, map: shirtTex }), sleeve = M(o.shirt ?? 0x3aa0ff, cloth), pants = M(o.pants ?? 0x3b4a8c, cloth), hairM = M(o.hair ?? 0x6b4226, { roughness: 0.45, sheen: 1 });
   const shoeM = M(o.shoes ?? 0xff5a4d, { roughness: 0.45 }), white = M(0xffffff, { roughness: 0.5 }), dark = M(0x2a2238, { roughness: 0.3 }), packM = M(o.pack ?? 0xffc928, cloth);
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
@@ -347,8 +348,8 @@ export function makeKid(o = {}) {
     const p = new THREE.Group(); p.position.set(0.15 * s, 0.95, 0); inner.add(p);
     cap(0.128, 0.3, pants, p, -0.2);
     const k = new THREE.Group(); k.position.y = -0.42; p.add(k);
-    const kn = mesh(G.sph, pants, k); kn.scale.setScalar(0.118);
-    cap(0.105, 0.26, pants, k, -0.17);
+    const kn = mesh(G.sph, o.bare ? skin : pants, k); kn.scale.setScalar(o.bare ? 0.1 : 0.118);
+    cap(o.bare ? 0.09 : 0.105, 0.26, o.bare ? skin : pants, k, -0.17);
     const sock = mesh(G.cyl, white, k, 0, -0.36, 0); sock.scale.set(0.095, 0.08, 0.095);
     const sh = mesh(rbox(0.2, 0.15, 0.4, 0.07), shoeM, k, 0, -0.43, 0.07);
     const sole = mesh(rbox(0.21, 0.05, 0.42, 0.02), white, k, 0, -0.505, 0.07);
@@ -360,16 +361,17 @@ export function makeKid(o = {}) {
   const chest = mesh(new THREE.CapsuleGeometry(0.26, 0.26, 8, 16), shirt, torso, 0, 0.33, 0); chest.scale.z = 0.82;
   const neck = mesh(G.cyl, skin, torso, 0, 0.72, 0); neck.scale.set(0.1, 0.16, 0.1);
   const collar = mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 20), sleeve, torso, 0, 0.67, 0); collar.rotation.x = PI / 2;
+  const armM = o.arms != null ? M(o.arms, cloth) : skin, handM = o.hands != null ? M(o.hands, cloth) : skin; // GAME: long sleeves and gloves
   for (const s of [-1, 1]) {
     const p = new THREE.Group(); p.position.set(0.3 * s, 0.55, 0); torso.add(p);
     const shd = mesh(G.sph, sleeve, p); shd.scale.setScalar(0.11);
     cap(0.092, 0.14, sleeve, p, -0.1);
-    cap(0.074, 0.2, skin, p, -0.17);
+    cap(o.arms != null ? 0.082 : 0.074, 0.2, armM, p, -0.17);
     const el = new THREE.Group(); el.position.y = -0.3; p.add(el);
-    const eb = mesh(G.sph, skin, el); eb.scale.setScalar(0.076);
-    cap(0.068, 0.2, skin, el, -0.13);
-    const h = mesh(G.sph, skin, el, 0, -0.29, 0); h.scale.set(0.085, 0.1, 0.07);
-    const th = mesh(G.sph, skin, el, 0.02 * s, -0.26, 0.07); th.scale.setScalar(0.04);
+    const eb = mesh(G.sph, armM, el); eb.scale.setScalar(o.arms != null ? 0.083 : 0.076);
+    cap(o.arms != null ? 0.078 : 0.068, 0.2, armM, el, -0.13);
+    const h = mesh(G.sph, handM, el, 0, -0.29, 0); h.scale.set(0.085, 0.1, 0.07);
+    const th = mesh(G.sph, handM, el, 0.02 * s, -0.26, 0.07); th.scale.setScalar(0.04);
     p.rotation.z = 0.15 * s; arms.push(p); elbows.push(el);
     const strap = mesh(new THREE.TorusGeometry(0.24, 0.032, 6, 16), packM, torso, 0.17 * s, 0.4, -0.04); strap.rotation.y = PI / 2; strap.scale.set(1, 1.2, 1);
   }
@@ -381,12 +383,12 @@ export function makeKid(o = {}) {
   const head = new THREE.Group(); head.position.set(0, 1.02, 0); head.scale.setScalar(0.8); torso.add(head);
   const hd = mesh(G.sph, skin, head); hd.scale.set(0.45, 0.46, 0.43);
   const jaw = mesh(G.sph, skin, head, 0, -0.17, 0.05); jaw.scale.set(0.34, 0.3, 0.34);
-  const hair = mesh(new THREE.SphereGeometry(0.485, 24, 16, 0, PI * 2, 0, PI * 0.52), hairM, head); hair.rotation.x = -0.42;
+  const hair = mesh(new THREE.SphereGeometry(0.485, 24, 16, 0, PI * 2, 0, PI * 0.52), hairM, head); hair.rotation.x = -0.42; hair.visible = o.cap !== false;
   const hr = rng(o.hairSeed ?? 3), tufts = new THREE.Group(); head.add(tufts);
-  for (let i = 0; i < 7; i++) { const a = -1.1 + i * 0.37; const tf = mesh(G.sph, hairM, tufts, Math.sin(a) * 0.35, 0.27 + hr() * 0.06, 0.27 * Math.cos(a) + 0.1); tf.scale.set(0.16, 0.11, 0.15); tf.rotation.z = -a * 0.6; }
-  for (const s of [-1, 1]) { const sb = mesh(G.sph, hairM, head, 0.42 * s, 0.02, -0.02); sb.scale.set(0.09, 0.2, 0.16); }
+  if (o.tufts !== false) for (let i = 0; i < 7; i++) { const a = -1.1 + i * 0.37; const tf = mesh(G.sph, hairM, tufts, Math.sin(a) * 0.35, 0.27 + hr() * 0.06, 0.27 * Math.cos(a) + 0.1); tf.scale.set(0.16, 0.11, 0.15); tf.rotation.z = -a * 0.6; }
+  if (o.cap !== false) for (const s of [-1, 1]) { const sb = mesh(G.sph, hairM, head, 0.42 * s, 0.02, -0.02); sb.scale.set(0.09, 0.2, 0.16); }
   if (o.hairTuft) for (let i = 0; i < 4; i++) mesh(taperTube([[0, 0, 0], [0.07 * (i - 1.5), 0.18, 0.02], [0.17 * (i - 1.5), 0.34, 0.1]], 0.075, 0.015, 6, 6), hairM, tufts, 0.03, 0.42, 0.05);
-  else mesh(taperTube([[0, 0, 0], [0.05, 0.14, -0.02], [0.16, 0.2, -0.06]], 0.06, 0.012, 6, 6), hairM, tufts, -0.05, 0.46, -0.05);
+  else if (o.tufts !== false && o.tip !== false) mesh(taperTube([[0, 0, 0], [0.05, 0.14, -0.02], [0.16, 0.2, -0.06]], 0.06, 0.012, 6, 6), hairM, tufts, -0.05, 0.46, -0.05);
   const eyeParts = [];
   for (const s of [-1, 1]) {
     const ear = mesh(G.sph, skin, head, 0.45 * s, -0.04, 0); ear.scale.set(0.06, 0.1, 0.08);

@@ -1,10 +1,16 @@
-// Things to buy with coins and wear: hats, glasses, shirt, shoe and backpack colours.
+// Everything the child can look like and wear: skin, hair, eyes, face paint, clothes, hats, capes,
+// wings and whole costumes. Some are free from the start, the rest cost coins. `look.ts` puts them on.
 import * as THREE from 'three';
 
-export type Slot = 'hat' | 'glasses' | 'shirt' | 'pants' | 'shoes' | 'pack' | 'hair' | 'style' | 'skin' | 'eyes' | 'food';
-/** price 0 = free for everyone from the start (the closet shows them all) */
+export type Slot = 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
+/** price 0 = free for everyone from the start */
 export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number }
-export const SLOT_NAME: Record<Slot, string> = { hat: 'Hats', glasses: 'Glasses', shirt: 'Shirts', pants: 'Pants', shoes: 'Shoes', pack: 'Backpacks', hair: 'Hair colour', style: 'Hair style', skin: 'Skin', eyes: 'Eyes', food: 'Pet food' };
+export const SLOT_NAME: Record<Slot, string> = { suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair colour', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants colour', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
+export const SLOT_ICON: Record<Slot, string> = { suit: '🦖', hat: '🎩', glasses: '🕶️', style: '💇', hair: '🎨', face: '🎭', eyes: '👁️', skin: '✋', shirt: '👕', print: '⭐', legs: '🩳', pants: '👖', shoes: '👟', pack: '🎒', back: '🦋', food: '🍪' };
+/** the slots that are just a colour, and the ones that can be empty */
+export const COLOR_SLOTS: Slot[] = ['hair', 'eyes', 'skin', 'shirt', 'pants', 'shoes', 'pack'];
+export const EMPTY_SLOTS: Slot[] = ['suit', 'hat', 'glasses', 'face', 'back'];
+const colors = (slot: Slot, icon: string, word: string, list: [string, string, number, number][]): ShopItem[] => list.map(([id, n, color, price]) => ({ id: `${slot}-${id}`, slot, name: word ? `${n} ${word}` : n, price, icon, color }));
 
 export const CATALOG: ShopItem[] = [
   { id: 'snack', slot: 'food', name: 'Pet snack', price: 3, icon: '🍪' },
@@ -49,9 +55,31 @@ export const CATALOG: ShopItem[] = [
   { id: 'halo', slot: 'hat', name: 'Glowing halo', price: 45, icon: '😇' }, { id: 'astro', slot: 'hat', name: 'Space helmet', price: 80, icon: '🧑‍🚀' },
   { id: 'round', slot: 'glasses', name: 'Round glasses', price: 15, icon: '👓' }, { id: 'hearts', slot: 'glasses', name: 'Heart glasses', price: 25, icon: '💖' },
   { id: 'goggles', slot: 'glasses', name: 'Swim goggles', price: 18, icon: '🥽' },
+  // a second big wardrobe: hair styles, face paint, shirt pictures, skirts, capes, wings, costumes
+  { id: 'style-long', slot: 'style', name: 'Long', price: 0, icon: '💁' }, { id: 'style-bob', slot: 'style', name: 'Bob', price: 0, icon: '👧' }, { id: 'style-pony', slot: 'style', name: 'Ponytail', price: 0, icon: '🐴' }, { id: 'style-pigtails', slot: 'style', name: 'Pigtails', price: 0, icon: '🎀' },
+  { id: 'style-curly', slot: 'style', name: 'Curly', price: 0, icon: '🌀' }, { id: 'style-bald', slot: 'style', name: 'No hair', price: 0, icon: '🥚' }, { id: 'style-braids', slot: 'style', name: 'Braids', price: 12, icon: '🪢' }, { id: 'style-buns', slot: 'style', name: 'Space buns', price: 15, icon: '👽' },
+  { id: 'style-flat', slot: 'style', name: 'Flat top', price: 15, icon: '📏' }, { id: 'style-mohawk', slot: 'style', name: 'Mohawk', price: 20, icon: '🐓' }, { id: 'style-rainbow', slot: 'style', name: 'Rainbow curls', price: 35, icon: '🌈' }, { id: 'style-flame', slot: 'style', name: 'Fire hair', price: 45, icon: '🔥' },
+  { id: 'face-freckles', slot: 'face', name: 'Freckles', price: 0, icon: '🍓' }, { id: 'face-hearts', slot: 'face', name: 'Heart cheeks', price: 0, icon: '💗' }, { id: 'face-star', slot: 'face', name: 'Star', price: 0, icon: '⭐' }, { id: 'face-cat', slot: 'face', name: 'Cat', price: 12, icon: '🐱' },
+  { id: 'face-tiger', slot: 'face', name: 'Tiger', price: 15, icon: '🐯' }, { id: 'face-butterfly', slot: 'face', name: 'Butterfly', price: 15, icon: '🦋' }, { id: 'face-hero', slot: 'face', name: 'Hero mask', price: 15, icon: '🦸' }, { id: 'face-rainbow', slot: 'face', name: 'Rainbow', price: 12, icon: '🌈' },
+  { id: 'face-clown', slot: 'face', name: 'Clown', price: 15, icon: '🤡' }, { id: 'face-monster', slot: 'face', name: 'Monster', price: 15, icon: '👹' }, { id: 'face-fangs', slot: 'face', name: 'Fangs', price: 15, icon: '🧛' }, { id: 'face-moustache', slot: 'face', name: 'Moustache', price: 10, icon: '🥸' }, { id: 'face-beard', slot: 'face', name: 'Big beard', price: 20, icon: '🧔' },
+  { id: 'print-stripes', slot: 'print', name: 'Stripes', price: 0, icon: '🦓' }, { id: 'print-plain', slot: 'print', name: 'Plain', price: 0, icon: '⬜' }, { id: 'print-star', slot: 'print', name: 'Big star', price: 0, icon: '⭐' }, { id: 'print-dots', slot: 'print', name: 'Dots', price: 0, icon: '⚪' }, { id: 'print-heart', slot: 'print', name: 'Heart', price: 0, icon: '❤️' },
+  { id: 'print-bolt', slot: 'print', name: 'Lightning', price: 8, icon: '⚡' }, { id: 'print-number', slot: 'print', name: 'Number', price: 8, icon: '8️⃣' }, { id: 'print-monster', slot: 'print', name: 'Monster', price: 12, icon: '👾' }, { id: 'print-dino', slot: 'print', name: 'Dino', price: 12, icon: '🦕' }, { id: 'print-checks', slot: 'print', name: 'Checks', price: 8, icon: '🏁' },
+  { id: 'print-camo', slot: 'print', name: 'Camo', price: 10, icon: '🌿' }, { id: 'print-rainbow', slot: 'print', name: 'Rainbow', price: 15, icon: '🌈' }, { id: 'print-galaxy', slot: 'print', name: 'Galaxy', price: 20, icon: '🌌' }, { id: 'print-bones', slot: 'print', name: 'Bones', price: 15, icon: '🦴' },
+  { id: 'legs-long', slot: 'legs', name: 'Long pants', price: 0, icon: '👖' }, { id: 'legs-shorts', slot: 'legs', name: 'Shorts', price: 0, icon: '🩳' }, { id: 'legs-skirt', slot: 'legs', name: 'Skirt', price: 0, icon: '👗' }, { id: 'legs-tutu', slot: 'legs', name: 'Tutu', price: 20, icon: '🩰' }, { id: 'legs-gown', slot: 'legs', name: 'Long gown', price: 25, icon: '👸' },
+  { id: 'back-cape', slot: 'back', name: 'Hero cape', price: 25, icon: '🦸' }, { id: 'back-rainbow', slot: 'back', name: 'Rainbow cape', price: 35, icon: '🌈' }, { id: 'back-star', slot: 'back', name: 'Starry cape', price: 35, icon: '🌟' }, { id: 'back-fox', slot: 'back', name: 'Fox tail', price: 20, icon: '🦊' }, { id: 'back-dino', slot: 'back', name: 'Dino tail', price: 25, icon: '🦕' },
+  { id: 'back-fairy', slot: 'back', name: 'Fairy wings', price: 40, icon: '🧚' }, { id: 'back-angel', slot: 'back', name: 'Feather wings', price: 45, icon: '🪽' }, { id: 'back-dragon', slot: 'back', name: 'Dragon wings', price: 55, icon: '🐉' },
+  { id: 'suit-dino', slot: 'suit', name: 'Dinosaur', price: 50, icon: '🦖' }, { id: 'suit-hero', slot: 'suit', name: 'Superhero', price: 50, icon: '🦸' }, { id: 'suit-royal', slot: 'suit', name: 'Princess', price: 50, icon: '👸' }, { id: 'suit-ninja', slot: 'suit', name: 'Ninja', price: 55, icon: '🥷' }, { id: 'suit-shark', slot: 'suit', name: 'Shark', price: 60, icon: '🦈' },
+  { id: 'suit-robot', slot: 'suit', name: 'Robot', price: 70, icon: '🤖' }, { id: 'suit-astro', slot: 'suit', name: 'Astronaut', price: 80, icon: '🧑‍🚀' }, { id: 'suit-pirate', slot: 'suit', name: 'Pirate', price: 55, icon: '🏴‍☠️' }, { id: 'suit-bee', slot: 'suit', name: 'Bumblebee', price: 55, icon: '🐝' }, { id: 'suit-gold', slot: 'suit', name: 'King of gold', price: 150, icon: '🤴' },
+  ...colors('skin', '✋', '', [['green', 'Monster green', 0x7ec850, 20], ['blue', 'Monster blue', 0x5aa9e6, 20], ['purple', 'Monster purple', 0xa98be8, 20], ['pink', 'Monster pink', 0xff9ec4, 20], ['silver', 'Robot silver', 0xaab2c0, 40], ['gold', 'Gold', 0xe0a92e, 60]]),
+  ...colors('hair', '💇', 'hair', [['white', 'White', 0xd8d4cc, 0], ['orange', 'Orange', 0xe87a2a, 0], ['darkbrown', 'Dark brown', 0x3a2416, 0], ['teal', 'Teal', 0x22b8a0, 20], ['red', 'Bright red', 0xe0303a, 20], ['silver', 'Silver', 0x9aa4b4, 20]]),
+  ...colors('eyes', '👁️', 'eyes', [['grey', 'Grey', 0x7a8896, 0], ['black', 'Black', 0x1e1a1a, 0], ['pink', 'Pink', 0xff5ca8, 15], ['ice', 'Ice blue', 0x7fe0ff, 15], ['red', 'Red', 0xe0303a, 15], ['lime', 'Lime', 0x9be15d, 15]]),
+  ...colors('shirt', '👕', 'shirt', [['teal', 'Teal', 0x1fb8a8, 0], ['yellow', 'Yellow', 0xffd23f, 0], ['navy', 'Navy', 0x2a3a78, 10], ['lime', 'Lime', 0x9be15d, 10], ['brown', 'Brown', 0x8a5a32, 10], ['sky', 'Sky blue', 0x8fd8ff, 10], ['silver', 'Silver', 0xaab2c0, 25]]),
+  ...colors('pants', '👖', 'pants', [['black', 'Black', 0x2a2a33, 0], ['brown', 'Brown', 0x7a5236, 0], ['blue', 'Blue', 0x3d8bff, 10], ['pink', 'Pink', 0xff7ac8, 10], ['yellow', 'Yellow', 0xffd23f, 10], ['teal', 'Teal', 0x1fb8a8, 10], ['white', 'White', 0xd8d4cc, 10], ['orange', 'Orange', 0xff8a1f, 10]]),
+  ...colors('shoes', '👟', 'shoes', [['white', 'White', 0xd8d4cc, 0], ['purple', 'Purple', 0x9b5cff, 10], ['orange', 'Orange', 0xff8a1f, 10], ['yellow', 'Yellow', 0xffd23f, 10], ['silver', 'Silver', 0xaab2c0, 25]]),
+  ...colors('pack', '🎒', 'backpack', [['blue', 'Blue', 0x3d8bff, 0], ['pink', 'Pink', 0xff7ac8, 10], ['orange', 'Orange', 0xff8a1f, 10], ['black', 'Black', 0x2a2a33, 10], ['teal', 'Teal', 0x1fb8a8, 10], ['silver', 'Silver', 0xaab2c0, 30]]),
 ];
 /** What a kid wears before choosing anything (the free basics). */
-export const DEFAULT_WEAR: Partial<Record<Slot, string>> = { skin: 'skin-1', hair: 'hair-0', style: 'style-swoop', eyes: 'eyes-0', shirt: 'shirt-blue', pants: 'pants-navy', shoes: 'shoes-red', pack: 'pack-yellow' };
+export const DEFAULT_WEAR: Partial<Record<Slot, string>> = { skin: 'skin-1', hair: 'hair-0', style: 'style-swoop', eyes: 'eyes-0', shirt: 'shirt-blue', print: 'print-stripes', legs: 'legs-long', pants: 'pants-navy', shoes: 'shoes-red', pack: 'pack-yellow' };
 export const isFree = (id: string) => (CATALOG.find((i) => i.id === id)?.price ?? 1) === 0;
 export const item = (id?: string) => CATALOG.find((i) => i.id === id);
 
@@ -136,9 +164,13 @@ export function accessory(id: string): THREE.Object3D | null {
       break;
     }
     case 'pirate': {
-      const pm = M(0x1e1a1a, { roughness: 0.7 });
-      const h = add(new THREE.CylinderGeometry(0.55, 0.55, 0.32, 3), pm, 0, 0.5, 0); h.rotation.y = Math.PI / 2; h.scale.set(1, 1, 0.55);
-      add(new THREE.SphereGeometry(0.07, 10, 8), M(0xffffff), 0, 0.55, 0.3);
+      // a wide hat with both brims turned up, gold along the edge, a skull in front
+      const pm = M(0x1a1620, { roughness: 0.75 }), gold = M(0xe0a92e, { metalness: 0.6, roughness: 0.35 }), bone = M(0xe8e2d4);
+      const brim = (k: number, d: number) => { const q = new THREE.Shape(); q.moveTo(-0.72 * k, 0.02); q.quadraticCurveTo(-0.5 * k, 0.2, -0.34 * k, 0.42 * k); q.quadraticCurveTo(0, 0.68 * k, 0.34 * k, 0.42 * k); q.quadraticCurveTo(0.5 * k, 0.2, 0.72 * k, 0.02); q.quadraticCurveTo(0, -0.2, -0.72 * k, 0.02); return new THREE.ExtrudeGeometry(q, { depth: d, bevelEnabled: false, curveSegments: 18 }); };
+      for (const s of [-1, 1]) { const a = add(brim(1, 0.05), pm, 0, 0.36, s > 0 ? 0.3 : -0.42), b = add(brim(1.05, 0.03), gold, 0, 0.355, s > 0 ? 0.29 : -0.4); a.rotation.x = b.rotation.x = s * 0.16; }
+      const dome = add(new THREE.SphereGeometry(0.47, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), pm, 0, 0.28, -0.04); dome.scale.set(1.08, 0.95, 0.92);
+      const sk = add(new THREE.SphereGeometry(0.1, 16, 12), bone, 0, 0.64, 0.4); sk.scale.z = 0.5; add(new THREE.BoxGeometry(0.1, 0.07, 0.07), bone, 0, 0.55, 0.39);
+      for (const s of [-1, 1]) { add(new THREE.SphereGeometry(0.026, 8, 6), pm, s * 0.038, 0.64, 0.45); const b = add(new THREE.CapsuleGeometry(0.02, 0.3, 4, 8), bone, 0, 0.5, 0.385); b.rotation.z = s * 1.15; }
       break;
     }
     case 'flowers': {

@@ -7,7 +7,9 @@ import type { Asked, Kid } from '../learn/engine';
 import { KIDS, progressOf, type Learner } from '../learn/engine';
 import { topicName } from '../learn/skills';
 import { shuffle } from '../learn/topics';
-import { CATALOG, SLOT_NAME, isFree, type Slot } from '../actors/outfit';
+import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
+import type { Wear } from '../actors/look';
+import type { DressingRoom } from './dressing';
 import { STARTERS, type PetName } from '../actors/pet';
 
 const css = `
@@ -34,6 +36,7 @@ const css = `
 /* duel */
 #mw-duel { place-items: center end; padding-right: 4vw; pointer-events: none; }
 #mw-duel > * { pointer-events: auto; }
+#mw-top:empty { display: none !important; }
 #mw-top { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: #fffbef; border-radius: 99px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; font-size: 22px; font-weight: 600; }
 #mw-top .quit { font-size: 18px; padding: 6px 14px; background: #e9e6f2; margin-left: 6px; }
 #mw-meter { width: 260px; height: 22px; border-radius: 99px; background: #e9e6f2; overflow: hidden; box-shadow: inset 0 2px 0 #0002; }
@@ -145,10 +148,18 @@ const css = `
 #mw-shop .it .pr { font-size: 18px; color: #6b6f86; }
 #mw-shop .it.on { background: #d9f7d0; } #mw-shop .it.on .pr { color: #2f9e44; }
 #mw-shop .it.poor { opacity: .55; }
-#mw-shop .it.lock .ic { filter: grayscale(.8); }
-#mw-shop .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-#mw-shop .tab { font-size: 18px; padding: 6px 14px; }
-#mw-shop .tab.on { background: #ffc928; }
+/* the dressing room: the child on the left, everything to wear on the right */
+#mw-shop.look { background: none; display: block; } body:has(#mw-shop.look) :is(#mw-badge, #mw-mission) { display: none !important; }
+#mw-shop.look .mir { position: absolute; inset: 0 52% 0 0; cursor: grab; } #mw-shop.look .mir:active { cursor: grabbing; }
+#mw-shop.look .box { position: absolute; right: 2vw; top: 3vh; bottom: 3vh; width: 50vw; box-sizing: border-box; max-width: none; max-height: none; overflow: hidden; display: flex; flex-direction: column; padding: 16px 18px 12px; }
+#mw-shop.look .head { font-size: 28px; gap: 14px; } #mw-shop.look .head .mw-b { font-size: 20px; padding: 8px 16px; }
+#mw-shop.look .tabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin: 10px 0 8px; }
+#mw-shop.look .tab { font-size: 12px; line-height: 1.05; padding: 5px 2px 6px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 1px; } #mw-shop.look .tab i { font-style: normal; font-size: 25px; line-height: 1.15; } #mw-shop .tab.on { background: #ffc928; }
+#mw-shop.look .grid { flex: 1; overflow: auto; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; padding: 6px 8px 8px 6px; scrollbar-width: thin; } #mw-shop.look .grid.cols { grid-template-columns: repeat(6, 1fr); }
+#mw-shop.look .it { padding: 6px 4px 7px; font-size: 15px; line-height: 1.1; gap: 3px; min-height: 0; border-radius: 18px; } #mw-shop.look .it canvas { width: 100%; aspect-ratio: 1; border-radius: 13px; background: #cfe4ff; }
+#mw-shop.look .it .sw { position: static; width: 62px; height: 62px; border: 5px solid #fff; box-shadow: 0 2px 0 #0002; } #mw-shop.look .it .pr { font-size: 15px; min-height: 17px; }
+#mw-shop.look .it.try { background: #ffe9a8; } #mw-shop.look .it.try .pr { color: #b35c00; font-weight: 700; }
+#mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; }
 /* parent peek */
 #mw-peek { background: #0b1020ee; color: #fff; place-items: start center; overflow: auto; padding: 30px; }
 #mw-peek .wrap { max-width: 980px; width: 100%; }
@@ -216,6 +227,7 @@ export class LearnUi {
     const bs = this.buttons(); if (!bs.length) return;
     this.focusI = Math.max(0, Math.min(bs.length - 1, i));
     bs.forEach((b, k) => b.classList.toggle('f', k === this.focusI));
+    if (this.shop.classList.contains('look')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
   }
   private focusOn(b: HTMLButtonElement | null) { const i = this.buttons().indexOf(b as HTMLButtonElement); if (i >= 0) this.setFocus(i); }
   private move(dx: number, dy: number) {
@@ -539,56 +551,59 @@ export class LearnUi {
   toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.style.opacity = '1'; this.toastT = secs; }
   update(dt: number) { if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
 
-  // ---------- shop and closet ----------
-  /** The shop (buy with coins) or the closet (wear what you have). Tabs by kind. Resolves when closed. */
-  openShop(L: Learner, name: string, onChange: () => void, mode: 'shop' | 'closet' = 'shop'): Promise<void> {
-    const sh = this.shop;
-    sh.classList.add('on');
-    let msg = '', tab: Slot | 'new' = mode === 'shop' ? 'new' : 'shirt';
-    const BODY: Slot[] = ['skin', 'hair', 'style', 'eyes', 'shirt', 'pants', 'shoes', 'pack'];
-    const tabs: (Slot | 'new')[] = mode === 'shop' ? ['new', 'hat', 'glasses', 'shirt', 'pants', 'shoes', 'pack', 'hair', 'eyes', 'food'] : ['shirt', 'pants', 'shoes', 'pack', 'hat', 'glasses', 'hair', 'style', 'skin', 'eyes'];
-    const tabName = (t: Slot | 'new') => t === 'new' ? '⭐ To buy' : SLOT_NAME[t];
+  // ---------- the dressing room: closet and shops ----------
+  /** Change the look: the child stands on a stage on the left (dressing.ts), everything it can wear is on
+   *  the right. The first press tries something on; what is not yours yet asks for its coins on the second. */
+  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop'): Promise<void> {
+    const sh = this.shop, p = L.p, w = p.wear as Wear; sh.classList.add('on', 'look');
+    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (mode === 'shop') tabs.push('food');
+    let tab: Slot = mode === 'shop' ? 'suit' : 'style', trying: ShopItem | null = null, msg = '';
+    const has = (id: string) => isFree(id) || p.owned.includes(id), css = (c: number) => '#' + c.toString(16).padStart(6, '0'), need = (it: ShopItem) => `You need ${it.price - p.coins} more coins. Win games with monsters, or work a shift at a shop!`;
+    /** what the child looks like with this on: a costume hides clothes, so those take it off; hats come off to show the hair */
+    const withIt = (it: ShopItem | null, slot: Slot): Wear => { const o: Wear = { ...w }; if (slot !== 'suit' && !['eyes', 'skin', 'glasses'].includes(slot)) delete o.suit; if (slot === 'style' || slot === 'hair') delete o.hat; if (it) o[slot] = it.id; return o; };
+    const mirror = (pop = false) => { const o = trying ? withIt(trying, trying.slot) : { ...w }; if (tab === 'style' || tab === 'hair') { delete o.hat; delete o.suit; } room.show(o, pop); };
+    room.open({ ...w }); room.part(tab);
     return new Promise((res) => {
-      const close = () => { sh.classList.remove('on'); this.onKey = null; res(); };
-      const has = (id: string) => isFree(id) || L.p.owned.includes(id);
-      const draw = (focusSel?: string) => {
-        const p = L.p;
-        const list = CATALOG.filter((it) => tab === 'new' ? !has(it.id) && it.slot !== 'food' : it.slot === tab);
-        sh.innerHTML = `<div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins">🪙 ${p.coins}</span><button class="mw-b no x" data-a="close">Done</button></div>
-          <div class="tabs">${tabs.map((t) => `<button class="mw-b tab${t === tab ? ' on' : ''}" data-tab="${t}">${tabName(t)}</button>`).join('')}</div>
-          <div class="msg">${msg}</div>
-          <div class="grid">${list.map((it) => {
-            const own = has(it.id), on = p.wear[it.slot] === it.id;
-            const sw = it.color ? `<i class="sw" style="background:#${it.color.toString(16).padStart(6, '0')}"></i>` : '';
-            const food = it.slot === 'food';
-            const pr = food ? `🪙 ${it.price}${p.pet ? ` · have ${p.pet.food}` : ''}` : on ? 'Wearing ✔' : own ? (it.price === 0 ? 'Free · Wear' : 'Wear') : mode === 'closet' ? `🔒 🪙 ${it.price}` : `🪙 ${it.price}`;
-            return `<button class="mw-b it${on ? ' on' : ''}${!own && mode === 'closet' ? ' lock' : ''}${(food || !own) && p.coins < it.price ? ' poor' : ''}" data-id="${it.id}"><span class="ic">${it.icon}${sw}</span><span class="nm">${it.name}</span><span class="pr">${pr}</span></button>`;
-          }).join('') || `<p style="grid-column:1/-1;font-size:22px">You have everything here!</p>`}</div></div>`;
-        sh.querySelector('[data-a="close"]')!.addEventListener('click', close);
-        sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab as any; msg = ''; draw(`[data-tab="${tab}"]`); }));
-        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => b.addEventListener('click', () => {
-          const it = CATALOG.find((i) => i.id === b.dataset.id)!;
-          const sel = `[data-id="${it.id}"]`;
-          if (it.slot === 'food') {
-            if (!L.p.pet) msg = 'Choose a pet first!';
-            else if (!L.buyFood(it.price)) msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters, or work a shift at a shop!`;
-            else msg = `Yum! Your pet has ${L.p.pet.food} snacks. Press P to feed it.`;
-            onChange(); draw(sel); return;
-          }
-          if (!has(it.id)) {
-            if (mode === 'closet') { msg = `The ${it.name} costs 🪙 ${it.price}. You can buy it at any shop!`; draw(sel); return; }
-            if (!L.buy(it.id, it.price)) { msg = `You need ${it.price - L.p.coins} more coins. Win games with monsters, or work a shift at a shop!`; draw(sel); return; }
-            msg = `You bought the ${it.name}!`;
-            L.p.wear[it.slot] = it.id; L.save();
-          } else if (BODY.includes(it.slot)) { L.p.wear[it.slot] = it.id; L.save(); msg = ''; }
-          else { L.toggleWear(it.slot, it.id); msg = ''; }
-          onChange(); draw(sel);
-        }));
-        const bs = this.buttons(), f = focusSel ? sh.querySelector<HTMLButtonElement>(focusSel) : null;
-        const i = f ? bs.indexOf(f) : bs.findIndex((x) => x.classList.contains('it'));
-        this.setFocus(Math.max(0, i));
+      const close = () => { sh.classList.remove('on', 'look'); sh.onpointerdown = sh.onpointermove = sh.onpointerup = null; this.onKey = null; room.close(); onChange(); res(); };
+      const $ = <T extends HTMLElement>(q: string) => sh.querySelector<T>(q)!;
+      const list = () => CATALOG.filter((i) => i.slot === tab).sort((a, b) => a.price - b.price);
+      /** colours, prices and marks of the buttons, without building them again */
+      const paint = () => {
+        $('.coins').textContent = `🪙 ${p.coins}`; $('.msg').textContent = msg;
+        for (const b of sh.querySelectorAll<HTMLButtonElement>('.it')) {
+          const it = item(b.dataset.id)!, food = it.slot === 'food', own = has(it.id), on = w[it.slot] === it.id, t = trying === it;
+          b.classList.toggle('on', on); b.classList.toggle('try', t); b.classList.toggle('poor', (food || !own) && p.coins < it.price);
+          b.querySelector('.pr')!.textContent = food ? `🪙 ${it.price}${p.pet ? ` · have ${p.pet.food}` : ''}` : on ? '✔' : own ? '' : t && p.coins >= it.price ? `Buy 🪙 ${it.price}` : `🪙 ${it.price}`;
+        }
+        const buy = $<HTMLButtonElement>('.buy'); buy.style.display = trying && p.coins >= trying.price ? '' : 'none'; if (trying) buy.textContent = `Buy for 🪙 ${trying.price}`;
       };
-      draw();
+      const press = (it: ShopItem) => {
+        msg = '';
+        if (it.slot === 'food') msg = !p.pet ? 'Choose a pet first!' : !L.buyFood(it.price) ? need(it) : `Yum! Your pet has ${p.pet.food} snacks. Press P to feed it.`;
+        else if (!has(it.id)) {
+          if (trying !== it) { trying = it; msg = p.coins >= it.price ? `${it.name}: do you like it?` : `${it.name}: ${need(it)}`; mirror(true); paint(); return; }
+          if (!L.buy(it.id, it.price)) { msg = need(it); paint(); return; }
+          msg = `The ${it.name} is yours!`; trying = null; wear(it, true); mirror(); room.show({ ...w }, true);
+        } else { trying = null; wear(it, false); mirror(true); }
+        paint();
+      };
+      const wear = (it: ShopItem, keep: boolean) => { if (!keep && w[it.slot] === it.id && EMPTY_SLOTS.includes(it.slot)) delete w[it.slot]; else { const o = withIt(it, it.slot); if (!o.suit && it.slot !== 'suit') delete w.suit; w[it.slot] = it.id; } L.save(); };
+      /** a new look out of everything the child has */
+      const surprise = () => { trying = null; msg = ''; for (const s of tabs) { if (s === 'skin' || s === 'food') continue; const own = CATALOG.filter((i) => i.slot === s && has(i.id)), odds = s === 'suit' ? 0.2 : EMPTY_SLOTS.includes(s) ? 0.5 : 1; if (own.length && Math.random() < odds) w[s] = own[(Math.random() * own.length) | 0].id; else if (EMPTY_SLOTS.includes(s)) delete w[s]; } L.save(); room.show({ ...w }, true); paint(); };
+      const build = () => {
+        const col = COLOR_SLOTS.includes(tab), items = list();
+        sh.innerHTML = `<div class="mir"></div><div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins"></span><button class="mw-b rnd">🎲 Surprise!</button><button class="mw-b go x">Done</button></div>
+          <div class="tabs">${tabs.map((t) => `<button class="mw-b tab${t === tab ? ' on' : ''}" data-tab="${t}"><i>${SLOT_ICON[t]}</i>${SLOT_NAME[t]}</button>`).join('')}</div>
+          <div class="grid${col ? ' cols' : ''}">${items.map((it) => `<button class="mw-b it" data-id="${it.id}">${col ? `<span class="sw" style="background:${css(it.color!)}"></span>` : tab === 'food' ? `<span class="ic">${it.icon}</span>` : '<canvas width="150" height="150"></canvas>'}<span class="nm">${it.name}</span><span class="pr"></span></button>`).join('')}</div>
+          <div class="low"><span class="msg"></span><button class="mw-b go buy"></button></div></div>`;
+        $('.x').onclick = close; $('.rnd').onclick = surprise; $('.buy').onclick = () => { if (trying) press(trying); };
+        sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => { b.onclick = () => { tab = b.dataset.tab as Slot; trying = null; msg = ''; room.part(tab); mirror(); build(); this.focusOn($(`[data-tab="${tab}"]`)); }; });
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { const it = item(b.dataset.id)!; b.onclick = () => { this.focusOn(b); press(it); }; const c = b.querySelector('canvas'); if (c) room.picture(c, withIt(it, tab), tab); });
+        paint(); this.focusOn(sh.querySelector<HTMLButtonElement>('.it.on') ?? $('.it'));
+      };
+      // drag the child round with the mouse
+      let from: number | null = null; sh.onpointerdown = (e) => { if ((e.target as HTMLElement).classList.contains('mir')) { from = e.clientX; (e.target as HTMLElement).setPointerCapture(e.pointerId); } }; sh.onpointermove = (e) => { if (from != null) { room.turn((e.clientX - from) * 0.012); from = e.clientX; } }; sh.onpointerup = () => { from = null; };
+      build();
       this.onKey = (e) => { if (e.code === 'Escape') close(); else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
     });
   }
