@@ -2,7 +2,7 @@
 // styles, face paint, shirt pictures, skirts, capes, wings, tails and whole costumes are made here.
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
-import { accessory, item, type Slot } from './outfit';
+import { accessory, CATALOG, item, type Slot } from './outfit';
 import { BOTS, PAINT, botGeos, wearBot, type BotId } from './botSuit';
 // @ts-ignore preview code is plain JS
 import { makeKid } from '../world/v2/actors.js';
@@ -232,3 +232,19 @@ export function dressKid(wear: Wear) {
 const shared = new Set<unknown>(Object.values(SHARED));
 /** Hand back what an old child took on the graphics card (the shapes everybody shares stay). */
 export function undress(kid: { g: THREE.Object3D }) { kid.g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (!shared.has(m.geometry) && !botGeos.has(m.geometry)) m.geometry.dispose(); const t = (m.material as THREE.MeshStandardMaterial).map; if (t && (t as any).isCanvasTexture) t.dispose(); }); }
+/** One small hidden piece of every kind of cloth in `kids` (the kinds differ in what the graphics card has to do for them). */
+export function clothKinds(kids: Iterable<{ g: THREE.Object3D }>, done = new Set<string>(), out = new THREE.Group()) {
+  out.visible = false;
+  for (const kid of kids) kid.g.traverse((o) => {
+    const m = o as THREE.Mesh, q = m.material as THREE.MeshPhysicalMaterial; if (!m.isMesh || Array.isArray(q)) return;
+    const id = [q.type, q.transparent, q.side, q.flatShading, !!q.map, q.vertexColors, q.alphaTest > 0, q.clearcoat > 0, q.sheen > 0, q.depthWrite, m.castShadow, m.receiveShadow, q.customProgramCacheKey().length, ...Object.keys(m.geometry.attributes)].join(); if (done.has(id)) return; done.add(id);
+    const c = new THREE.Mesh(m.geometry.clone(), q.clone()); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.userData.noCollide = true; if (c.material.map) c.material.map = blank; out.add(c);
+  });
+  return out;
+}
+const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true; blank.userData.keep = true;
+/** Everything there is to wear, for the loading screen: a new costume must never be the first of its kind while playing. */
+export function wardrobe() {
+  const kids = function* () { for (const i of CATALOG) if (['suit', 'back', 'face', 'hat', 'style', 'legs', 'glasses'].includes(i.slot)) { const k = dressKid({ [i.slot]: i.id } as Wear); yield k; undress(k); } };
+  return clothKinds(kids());
+}

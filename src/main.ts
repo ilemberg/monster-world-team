@@ -5,6 +5,7 @@ import { GroundDetail } from './world/groundDetail';
 import { initPhysics, staticBox } from './engine/physics';
 import { Input, type Actions } from './engine/input';
 import { FollowCam } from './engine/camera';
+import { wardrobe } from './actors/look';
 import { Player } from './actors/player';
 import { buildMonsterCity } from './world/monsterCity';
 import '@fontsource/fredoka/500.css';
@@ -1792,11 +1793,11 @@ async function main() {
     if (all) {
       await step('rooms'); for (const k of windows.photos(env)) { await step('rooms', k); await new Promise((r) => setTimeout(r, 0)); }
       // things that are only there now and then: rain, turbo flames, the rocket's fire, faded train pillars
-      const p = player.position, undo = [weather.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p)], faint = seeThrough.faint(); scene.add(faint);
+      const p = player.position, undo = [weather.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p)], faint = seeThrough.faint(), cloth = wardrobe(); scene.add(faint, cloth);
       await step('programs'); await buildPrograms(renderer, scene, camera, (k) => void step('programs', k));
-      dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); await dressing.warm(learner?.p.wear);
+      dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); await dressing.warm(learner?.p.wear, cloth); scene.add(cloth);
       updateMatrices(scene); await step('send'); await sendAll(renderer, scene, camera, (k) => void step('send', k));
-      scene.remove(faint); for (const f of undo) f();
+      scene.remove(faint, cloth); for (const f of undo) f();
     }
     loaded(); last = lastReal = performance.now(); requestAnimationFrame(frame);
   }

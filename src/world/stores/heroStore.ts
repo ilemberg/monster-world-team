@@ -10,7 +10,7 @@ import { poseKid } from '../v2/actors.js';
 import type { R } from '../../engine/physics';
 import { bakeMonster } from '../../actors/bake';
 import { HEROES, NAMES, type Hero, type HeroId } from '../../actors/heroes';
-import { dressKid, emblem, type Wear } from '../../actors/look';
+import { clothKinds, dressKid, emblem, type Wear } from '../../actors/look';
 import { DEFAULT_WEAR } from '../../actors/outfit';
 import { fuse } from '../fuse';
 import { Kit } from '../kit';
@@ -37,13 +37,15 @@ export function buildHeroStore(RAPIER: R, world: World, env: THREE.Texture | nul
 
   // ================= eight heroes on their platforms =================
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.07, 10, 40).rotateX(L), new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true })); ring.visible = false; root.add(ring); const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); glow.visible = false; root.add(glow);
+  // one hidden piece of every kind of cloth, so that the graphics card knows them all before the first try-on
+  const kinds = new Set<string>(), spare = new THREE.Group(); spare.visible = false; root.add(spare);
   const own = (h: Hero) => !!T.learner()?.p.owned.includes(`hero-${h.id}`), me = (T.learner()?.p.wear ?? {}) as Wear;
   HEROES.forEach((h, i) => {
     const s = i < 4 ? -1 : 1, x = s * 18.6, z = [12.5, 6.1, -0.4, -6.9][i % 4], ry = -s * L, c = '#' + new THREE.Color(h.dark).getHexString(); const G = new THREE.Group(); G.position.set(x, 0, z); G.rotation.y = ry; root.add(G);
     k.origin(x, 0, z, ry).cyl(1.35, 1.5, 0.34, h.dark, 0, 0.17, 0, {}, 32).add(rbox(3.6, 4.0, 0.3, 0.1), h.dark, 0, 2.1, -1.35).add(rbox(3.1, 3.5, 0.2, 0.08), h.color, 0, 2.1, -1.24); for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2 + 0.2; k.box(0.18, 1.5, 0.06, 0xffffff, Math.cos(a) * 1.15, 1.7 + Math.sin(a) * 1.15, -1.12, { rz: a + L }); } k.origin(0, 0, 0); lit.origin(x, 0, z, ry).add(new THREE.TorusGeometry(1.38, 0.05, 8, 40), h.color, 0, 0.36, 0, { rx: L }).origin(0, 0, 0); H.round(x, 0.9, z, 1.3, 0.9);
     const b = board(`${h.icon} ${h.name}`, c, '#ffffff', 3.3, 0.58); b.position.set(0, 4.3, -1.0); G.add(b); const d = dressKid({ ...DEFAULT_WEAR, skin: me.skin ?? DEFAULT_WEAR.skin, eyes: me.eyes ?? DEFAULT_WEAR.eyes, suit: `hero-${h.id}` } as Wear); poseKid(d, i * 1.7, { emo: 'happy' });
     // heroes stand like heroes: fists on the hips, or one arm up
-    for (let j = 0; j < 2; j++) { const q = j ? 1 : -1; if (i % 3 === 1 && j) { d.arms[j].rotation.set(-2.9, 0, 0.15); d.elbows[j].rotation.set(0, 0, 0); } else { d.arms[j].rotation.set(0.25, 0, q * 0.85); d.elbows[j].rotation.set(-0.2, 0, -q * 1.75); } d.legs[j].rotation.set(0, 0, q * 0.16); } if (i % 3 === 2) d.head.rotation.y = 0.35; d.pack.visible = false; d.g.position.set(0, 0.34, 0.1); d.g.scale.setScalar(1.18); d.g.updateMatrixWorld(true); G.add(d.g); fuse(d.g);
+    for (let j = 0; j < 2; j++) { const q = j ? 1 : -1; if (i % 3 === 1 && j) { d.arms[j].rotation.set(-2.9, 0, 0.15); d.elbows[j].rotation.set(0, 0, 0); } else { d.arms[j].rotation.set(0.25, 0, q * 0.85); d.elbows[j].rotation.set(-0.2, 0, -q * 1.75); } d.legs[j].rotation.set(0, 0, q * 0.16); } if (i % 3 === 2) d.head.rotation.y = 0.35; d.pack.visible = false; d.g.position.set(0, 0.34, 0.1); d.g.scale.setScalar(1.18); d.g.updateMatrixWorld(true); clothKinds([d], kinds, spare); G.add(d.g); fuse(d.g);
     H.steps.push((_dt, t, p) => { if (Math.hypot(p.x - x, p.z - z) < 14) d.g.rotation.y = Math.sin(t * 0.8 + i) * 0.35; });
     H.usables.push({ get quiet() { return busy; }, p: at(x - s * 2.5, 2.4, z), reach: 2.1, name: h.name, verb: () => (T.wearNow() === `hero-${h.id}` ? `Take off ${h.name}` : `Try on ${h.name}`), use: () => (T.wearNow() === `hero-${h.id}` ? void off() : void change(h, x - s * 3.2, z, -s * L)) });
   });
@@ -112,5 +114,5 @@ export function buildHeroStore(RAPIER: R, world: World, env: THREE.Texture | nul
   for (const s of [-1, 1]) for (const z of [12.5, 6.1, -0.4, -6.9]) lit.cyl(0.34, 0.2, 0.2, 0xfff2c4, s * 17.4, GY - 0.55, z, {}, 16);
   for (const x of [-9, 0, 9]) for (const z of [2, 10]) { k.cyl(0.03, 0.03, 2.2, INK, x, HH - 1.1, z, {}, 6); lit.add(new THREE.TorusGeometry(1.2, 0.1, 8, 34), 0xfff2c4, x, HH - 2.2, z, { rx: L }); }
   H.stroll([[-9.4, 0, 9.5], [-9.6, 0, -4], [-8, 0, -9], [-4.4, 0, 0.4], [4.4, 0, 0.4], [8, 0, -9], [9.6, 0, -4], [9.4, 0, 9.5]], 4);
-  const room = H.finish(), dispose = room.dispose.bind(room); room.dispose = () => { T.powers().targets = []; T.tryOn(null); dispose(); }; return room;
+  const room = H.finish(), dispose = room.dispose.bind(room); root.add(T.powers().group); room.dispose = () => { T.powers().targets = []; T.powers().home(); T.tryOn(null); dispose(); }; return room;
 }

@@ -66,7 +66,7 @@ export class DressingRoom {
   }
 
   /** Build its programs while the game loads, so the closet opens at once. */
-  async warm(wear?: Wear) { this.scene.environment = this.env(); this.show(wear ?? { ...DEFAULT_WEAR } as Wear); await buildPrograms(this.renderer, this.scene, this.cam); await sendAll(this.renderer, this.scene, this.cam); this.close(); }
+  async warm(wear?: Wear, cloth?: THREE.Object3D) { if (cloth) this.scene.add(cloth); this.scene.environment = this.env(); this.show(wear ?? { ...DEFAULT_WEAR } as Wear); await buildPrograms(this.renderer, this.scene, this.cam); await sendAll(this.renderer, this.scene, this.cam); if (cloth) this.scene.remove(cloth); this.close(); }
   open(wear: Wear) { this.on = true; this.scene.environment = this.env(); this.yaw = 1.6; this.yawTo = 0.3; this.show(wear); }
   close() { this.on = false; this.pics.length = 0; if (this.kid) { this.scene.remove(this.kid.g); undress(this.kid); this.kid = null; this.key = ''; } }
   /** Dress the child on the stage. */

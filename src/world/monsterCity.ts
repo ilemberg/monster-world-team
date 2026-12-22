@@ -239,7 +239,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
     show(other: THREE.Scene | null) {
       renderPass.scene = other ?? scene; ao.scene = other ?? scene; const n = ++turn; ready = true;
-      if (!other || (window as any).__noLoop) return;
+      if (!other || ((window as any).__noLoop && !/[?&]warm/.test(location.search))) return;
       ready = false; void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, Infinity)).catch((e) => console.error('ERR room', e)).then(() => { if (n === turn) ready = true; });
     },
     /** false while a room's programs are being built: keep the screen black until then */

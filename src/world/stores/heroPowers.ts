@@ -27,7 +27,7 @@ export class HeroPowers {
   private breath: Breath; private t = 0; private puff = 0; private was = false; private mine = false; private jetOn = false; private toots = 0; private talk = 0; private seen = 12; private a = V(); private b = V();
   private cubes: { m: THREE.Mesh; w: Walker | null; t: number }[] = []; private balls: THREE.InstancedMesh; private shots: { p: THREE.Vector3; v: THREE.Vector3; y: number; t: number }[] = []; private m4 = new THREE.Matrix4();
   private band: THREE.Mesh; private trail: { p: THREE.Vector3; x: number; z: number; t: number }[] = [];
-  constructor(scene: THREE.Scene, private k: HeroTools) {
+  constructor(private scene: THREE.Scene, private k: HeroTools) {
     this.group.name = 'heroPowers'; scene.add(this.group); this.breath = new Breath(this.group);
     const ice = new THREE.MeshStandardMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.5, roughness: 0.08, metalness: 0, emissive: 0x5cc6ff, emissiveIntensity: 0.22, depthWrite: false }), box = rbox(1, 1, 1, 0.1) as THREE.BufferGeometry; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(box, ice); m.visible = false; m.renderOrder = 6; this.group.add(m); this.cubes.push({ m, w: null, t: 0 }); }
     this.balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.26, 14, 10), new THREE.MeshStandardMaterial({ color: 0x6fe04a, roughness: 0.15, emissive: 0x3fae2a, emissiveIntensity: 0.35 }), 12); this.balls.count = 0; this.balls.frustumCulled = false; this.balls.castShadow = true; this.group.add(this.balls);
@@ -37,6 +37,8 @@ export class HeroPowers {
     this.band = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false })); this.band.frustumCulled = false; this.band.visible = false; this.band.renderOrder = 5; this.group.add(this.band);
     this.group.traverse((o) => { o.userData.noCollide = true; o.userData.noHide = true; });
   }
+  /** back to the town, before a room is taken down */
+  home() { this.scene.add(this.group); }
   get how() { return this.on ? `hero-${this.on}` : null; }
   /** both fists forward, or one up for flying */
   private arms = (kid: { arms: THREE.Object3D[]; elbows: THREE.Object3D[] }) => {
