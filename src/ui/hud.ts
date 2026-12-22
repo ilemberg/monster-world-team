@@ -38,7 +38,7 @@ const HOW: Record<string, [string, string]> = {
   car: ['Press W to go, A and D to turn, hold Space for TURBO', 'Hold R2 to go, L2 to stop, hold ✕ for TURBO'],
   wingcar: ['This car can FLY! Press F for wings, hold Space for TURBO', 'This car can FLY! Press △ for wings, hold ✕ for TURBO'],
   flycar: ['Hold Space to go up, W to go, F to land, Shift for TURBO', 'Hold ✕ to go up, R2 to go, △ to land, R1 for TURBO'],
-  climb: ['Push up to climb, Space to let go', 'Push up to climb, ✕ to let go'],
+  climb: ['Up to climb, Space to leap, down and Space to let go', 'Up to climb, ✕ to leap, down and ✕ to let go'],
   boat: ['Press W to go, A and D to turn, E to get out', 'Hold R2 to go, stick to turn, ○ to get out'],
   plane: ['Hold W to take off, A and D to turn, E to land', 'Hold R2 to take off, stick to turn, □ to land'],
   ufo: ['Press W to go, Space to go up, stop over a monster to beam it up', 'Stick to go, ✕ to go up, stop over a monster to beam it up'],
@@ -51,13 +51,13 @@ const HOW: Record<string, [string, string]> = {
 export type Tool = { id: number; icon: string; label: string; on?: boolean };
 
 const KEYS = [
-  ['Move', 'W A S D or the left stick'], ['Run', 'Shift'], ['Jump', 'Space'], ['Climb', 'jump at a wall, then push up'], ['Leave a building', 'Esc, or the door button'], ['Use anything', 'E'], ['Look', 'drag the mouse'], ['Zoom', 'mouse wheel'],
+  ['Move', 'W A S D or the left stick'], ['Run', 'Shift'], ['Jump', 'Space'], ['Climb', 'walk into a wall'], ['Leave a building', 'Esc, or the door button'], ['Use anything', 'E'], ['Look', 'drag the mouse'], ['Zoom', 'mouse wheel'],
   ['Map', 'Tab, or click the map'], ['Clothes', 'C'], ['Pet', 'P'], ['Help in a game', 'H'], ['Music', 'M'], ['Rain', 'R'], ['Boo the ghost', 'B, Esc says bye'], ['Set up a gamepad', 'G'],
 ];
 const CAR_KEYS = [['Drive', 'W and S'], ['Turn', 'A and D'], ['Turbo', 'hold Space or Shift'], ['Wings out and in', 'F (cars with little wings)'], ['Lights', '1'], ['Wipers', '2'], ['Honk', '3'], ['Bounce', '4'], ['Get out', 'E']];
 
 const PAD = [
-  ['Move', 'left stick'], ['Run', 'R2, or push the stick far'], ['Jump', '✕'], ['Climb', 'jump at a wall, then push up'], ['Use anything', '□'], ['Back, get out', '○'], ['Look', 'right stick'], ['Zoom', 'L1 and R1'],
+  ['Move', 'left stick'], ['Run', 'R2, or push the stick far'], ['Jump', '✕'], ['Climb', 'walk into a wall'], ['Use anything', '□'], ['Back, get out', '○'], ['Look', 'right stick'], ['Zoom', 'L1 and R1'],
   ['Map', 'Share or the touchpad'], ['Pet', 'Options or d-pad down'], ['Clothes', 'd-pad up'], ['Boo the ghost', 'd-pad left'], ['Music', 'd-pad right'], ['Help in a game', '△'], ['Rain', 'press the right stick'],
 ];
 const CAR_PAD = [['Go', 'R2'], ['Brake, go back', 'L2'], ['Turn', 'left stick'], ['Turbo', 'hold ✕ or R1'], ['Wings out and in', '△ (cars with little wings)'], ['Honk', 'd-pad left'], ['Lights', 'd-pad up'], ['Wipers', 'd-pad down'], ['Bounce', 'd-pad right'], ['Get out', '○ or □']];

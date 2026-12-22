@@ -423,6 +423,7 @@ export function poseKid(k, t, p = {}) {
   const amp = 0.7 + run * 0.45;
   for (let i = 0; i < 2; i++) {
     const s = i ? -1 : 1, a = Math.sin(ph) * s;
+    k.legs[i].rotation.y = k.legs[i].rotation.z = k.arms[i].rotation.y = k.elbows[i].rotation.y = 0; // GAME: whatever riding, climbing or swimming left behind (this crossed the legs)
     k.legs[i].rotation.x = a * amp * mv - air * 0.5 * (i ? 1 : 0.4);
     k.knees[i].rotation.x = mv * (0.15 + Math.max(0, Math.cos(ph) * s) * (0.9 + run * 0.7)) + air * 0.9;
     const think = i ? (p.think ?? 0) : 0, point = i ? (p.point ?? 0) : 0;

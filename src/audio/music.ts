@@ -4,7 +4,7 @@
 // M turns music off and on, remembered on this PC.
 // tracks.json also has each song's tempo and where its first beat falls, so the party dances in time.
 const KEY = 'mw.music';
-const CITY_VOL = 0.35, GAME_VOL = 0.15, PARTY_VOL = 0.75;
+const CITY_VOL = 0.2, GAME_VOL = 0.09, PARTY_VOL = 0.55;
 /** "i-want-you-to-stay.ogg" -> "I Want You To Stay" */
 export const songName = (f: string) => f.replace(/\.ogg$/, '').replace(/dont/, "don't").split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 

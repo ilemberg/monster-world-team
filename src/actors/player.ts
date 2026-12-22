@@ -65,7 +65,13 @@ export class Player {
   steep = 0;
   /** how slippery the ground is, 0 dry .. 1 icy (set by the game) */
   slip = 0;
-  private climbCD = 0; private climbT = 0; private clingT = 0; private stuckT = 0; private keepT = 0;
+  private climbCD = 0; private climbT = 0;
+  /** standing by something the action button is for (a door, a car): grab the wall only after a good long push */
+  noGrab = false;
+  /** the slope of what the child stands or climbs on: which way it leans, smoothed */
+  private ground = new THREE.Vector3(0, 1, 0);
+  /** which wall to hold on to once a hop round a corner ends */
+  private after: THREE.Vector3 | null = null;
   /** carrying something in both hands */
   holding = false;
   /** sets the arms after the walk (playing an instrument, holding a light-up stick) */
@@ -119,7 +125,7 @@ export class Player {
   teleport(x: number, y: number, z: number, facing?: number) {
     this.body.setTranslation({ x, y: y + 0.75, z }, true);
     this.body.setNextKinematicTranslation({ x, y: y + 0.75, z });
-    this.vel.set(0, 0, 0); this.push.set(0, 0, 0);
+    this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.climbing = null; this.after = null;
     if (facing !== undefined) this.facing = facing;
   }
 
@@ -168,14 +174,14 @@ export class Player {
   }
 
   update(dt: number, a: Actions, camYaw: number) {
-    if (this.carry || this.script || this.seat) this.climbing = null;
+    if (this.carry || this.seat) { this.climbing = null; this.after = null; }
     if (this.carry) {
       const c = this.carry;
       this.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.75, z: c.z });
       this.vel.set(c.vx ?? 0, 0, c.vz ?? 0); this.facing = c.facing; this.grounded = true; this.landed = 0;
       return;
     }
-    if (this.script) { this.runScript(dt); return; }
+    if (this.script) { this.runScript(dt); if (this.after) { this.facing = Math.atan2(-this.after.x, -this.after.z); if (!this.script) { this.grab(this.after, 0, 0); this.held.set(0, 0); this.after = null; this.grounded = false; } } else this.climbing = null; return; }
     if (this.seat) {
       // sitting still; spinning chairs turn slowly
       const st = this.seat;
@@ -194,7 +200,7 @@ export class Player {
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const wish = right.multiplyScalar(a.moveX).add(fwd.multiplyScalar(a.moveY));
     const amount = Math.min(1, wish.length());
-    const slow = (1 - Math.min(0.55, this.wade * 0.7)) * (1 - 0.45 * this.steep); // water drags at your legs, steep hills are slow
+    const slow = (1 - Math.min(0.55, this.wade * 0.7)) * (1 - 0.2 * this.steep); // water drags at your legs, steep hills are slow
     if (this.climb(dt, a, wish, amount)) return;
     const speed = swim ? (a.run ? 7 : 5) * this.swimBoost * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
     if (amount > 0.01) wish.normalize();
@@ -247,6 +253,13 @@ export class Player {
     // safety net: never fall out of the world
     if (t.y < -30) { this.body.setNextKinematicTranslation({ x: this.home.x, y: this.home.y, z: this.home.z }); this.vel.set(0, 0, 0); }
 
+    // feel the slope underfoot, so the body leans into a hill or a rock instead of standing bolt upright on it
+    {
+      this.ray.origin = { x: t.x, y: t.y, z: t.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
+      const h = this.grounded && !swim ? this.world.castRayAndGetNormal(this.ray, 1.6, true, this.RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, this.collider) : null;
+      const g = h && h.normal.y > 0.15 ? h.normal : { x: 0, y: 1, z: 0 };
+      this.ground.lerp(new THREE.Vector3(g.x, g.y, g.z), Math.min(1, dt * 9)).normalize();
+    }
     // turn to face movement
     const hs = Math.hypot(this.vel.x, this.vel.z);
     if (hs > 0.3) {
@@ -267,53 +280,105 @@ export class Player {
     const n = new THREE.Vector3(h.normal.x, 0, h.normal.z).normalize(); if (n.x * dx + n.z * dz > 0) n.negate();
     return { d: h.timeOfImpact, n };
   }
-  /** Climbing: jump at a wall and hold on. Up goes up, sideways goes along, Space lets go, and at the top the child pulls themselves over. */
+  /**
+   * How far the wall's surface is in front of the child (from the middle of the body) at some height. It looks
+   * from outside in, so anything sticking out (an awning, a sill, a sign) is found first and the child flows round it.
+   */
+  private reach(n: THREE.Vector3, up: number, room: number) {
+    const p = this.position, f = this.RAPIER.QueryFilterFlags;
+    this.ray.origin = { x: p.x + n.x * room, y: p.y + up, z: p.z + n.z * room }; this.ray.dir = { x: -n.x, y: 0, z: -n.z };
+    const h = this.world.castRayAndGetNormal(this.ray, room + 1.15, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC, CAR_HITS, this.collider, undefined, (c) => !noClimb.has(c.handle));
+    return h ? { w: h.timeOfImpact - room, n: h.normal } : null;
+  }
+  /** Hold on to a wall that faces this way. `mx`, `my`: how the stick is pushed right now; that keeps meaning "up" until it changes. */
+  private grab(n: THREE.Vector3, mx: number, my: number) {
+    this.climbing = n; this.climbT = 0; this.leapT = 0; this.held.set(mx, my).normalize(); this.vel.set(0, 0, 0); this.pushT = 0;
+    this.facing = Math.atan2(-n.x, -n.z);
+  }
+  private held = new THREE.Vector2(); private leapT = 0;
+  /**
+   * Climbing. Walk into a wall and the child grabs it. Up goes up, down goes down, left and right go along (and round
+   * corners), Space leaps further, down with Space lets go. At the top the child pulls themselves over.
+   */
   private climb(dt: number, a: Actions, wish: THREE.Vector3, amount: number): boolean {
-    this.climbCD = Math.max(0, this.climbCD - dt); this.keepT = Math.max(0, this.keepT - dt);
+    this.climbCD = Math.max(0, this.climbCD - dt);
     if (!this.canClimb || this.mount || this.swimming || this.holding) { this.climbing = null; return false; }
     if (!this.climbing) {
-      const p = this.position, still = Math.hypot(p.x - this.lastP.x, p.y - this.lastP.y, p.z - this.lastP.z) < 0.02; this.lastP.copy(p);
-      this.pushT = this.climbEasy && still && amount > 0.5 ? this.pushT + dt : 0;
-      if (this.climbCD > 0 || (this.grounded && this.pushT < 0.3 && this.keepT <= 0) || amount < 0.5) return false;
-      const x = wish.x / Math.max(wish.length(), 1e-3), z = wish.z / Math.max(wish.length(), 1e-3), w = this.wallAt(x, z, 0.75, 0.62), hi = this.wallAt(x, z, 1.35, 0.8);
-      if (!w || (!hi && !this.climbEasy) || -(w.n.x * x + w.n.z * z) < 0.55) return false;
-      this.climbing = w.n; this.climbT = 0; this.clingT = 0; this.stuckT = 0;
+      const p = this.position, moved = Math.hypot(p.x - this.lastP.x, p.y - this.lastP.y, p.z - this.lastP.z); this.lastP.copy(p);
+      this.pushT = amount > 0.5 && moved < (this.climbEasy ? 0.02 : 0.03) ? this.pushT + dt : 0;
+      if (this.climbCD > 0 || amount < 0.5 || (this.grounded && this.pushT < (this.noGrab ? 0.7 : 0.16))) return false;
+      const x = wish.x / Math.max(wish.length(), 1e-3), z = wish.z / Math.max(wish.length(), 1e-3), w = this.wallAt(x, z, 0.75, 0.66), hi = this.wallAt(x, z, 1.35, 0.85);
+      if (!w || (!hi && !this.climbEasy) || -(w.n.x * x + w.n.z * z) < 0.6) return false;
+      this.grab(w.n, a.moveX, a.moveY);
     }
-    const n = this.climbing, t = this.body.translation(); this.climbT += dt;
-    const chest = this.wallAt(-n.x, -n.z, 0.75, 1.15), feet = this.wallAt(-n.x, -n.z, 0.1, 1.15), w = chest ?? feet;
-    if (a.jump) { this.climbing = null; this.climbCD = 0.45; this.vel.set(n.x * 5.5, 6, n.z * 5.5); this.facing = Math.atan2(n.x, n.z); this.grounded = false; this.airTime = COYOTE; return false; }
-    if (!w) { this.climbing = null; this.climbCD = 0.2; this.vel.set(-n.x * 3, 3, -n.z * 3); return false; }
-    n.lerp(w.n, Math.min(1, dt * 10)).normalize();
-    const into = -(wish.x * n.x + wish.z * n.z), side = wish.x * n.z - wish.z * n.x, up = Math.abs(into) > 0.25 ? into * (a.run ? 6 : 4) : 0;
-    // over the top: nothing in front of the chest any more
-    if (!chest && up > 0) {
-      const from = this.position, to = new THREE.Vector3(from.x - n.x * 1.05, 0, from.z - n.z * 1.05);
-      this.ray.origin = { x: to.x, y: from.y + 2, z: to.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
-      const h = this.world.castRay(this.ray, 2.6, true, undefined, undefined, this.collider); to.y = h ? from.y + 2 - h.timeOfImpact + 0.03 : from.y + 0.9;
-      this.climbing = null; this.climbCD = 0.3; this.hopTo(to, 0.38, 0.35); return true;
+    const n = this.climbing!, t = this.body.translation(); this.climbT += dt;
+    // the push that grabbed the wall means "up" for as long as it is held that way
+    let mx = a.moveX, my = a.moveY; const am = Math.hypot(mx, my);
+    if (this.held.lengthSq() > 0) { if (am > 0.3 && (mx * this.held.x + my * this.held.y) / am > 0.8) { mx = 0; my = am; } else this.held.set(0, 0); }
+    if (Math.abs(mx) < 0.25) mx = 0; if (Math.abs(my) < 0.25) my = 0;
+    if (a.jump) {
+      if (my < 0) { this.climbing = null; this.climbCD = 0.5; this.vel.set(n.x * 5, 4, n.z * 5); this.facing = Math.atan2(n.x, n.z); this.grounded = false; this.airTime = COYOTE; this.jumpBuf = 0; return false; }
+      if (this.leapT <= 0) { this.leapT = 0.42; this.squash = 0.5; if (!mx && !my) my = 1; }
     }
-    // a ledge sticking out overhead: lean out and go round it
-    const out = (0.4 - w.d) * 8, lean = this.clingT > 0.1 ? 2.2 : 0;
-    const d = { x: (n.x * (lean || out) + n.z * side * 3) * dt, y: up * dt, z: (n.z * (lean || out) - n.x * side * 3) * dt };
-    this.ctrl.computeColliderMovement(this.collider, d);
-    const mv = this.ctrl.computedMovement();
-    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
-    this.clingT = up > 0 && mv.y < d.y * 0.4 ? Math.min(0.35, this.clingT + dt) : Math.max(0, this.clingT - dt);
-    // still under it (a shop's awning): swing up on top and go on climbing from there
-    this.stuckT = up > 0 && mv.y < d.y * 0.4 ? this.stuckT + dt : Math.max(0, this.stuckT - dt * 0.5);
-    if (this.stuckT > 0.35) {
-      this.stuckT = 0;
+    const leap = this.leapT > 0 ? 1 + 1.9 * Math.min(1, this.leapT / 0.3) : 1; this.leapT -= dt; if (this.leapT > 0 && !mx && !my) my = 1;
+    const sp = (a.run ? 7.5 : 5) * leap;
+    // room behind the child for the look at the wall (a narrow alley has little)
+    this.ray.origin = { x: t.x, y: t.y + 0.2, z: t.z }; this.ray.dir = { x: n.x, y: 0, z: n.z };
+    const free = this.world.castRay(this.ray, 2, true, undefined, CAR_HITS, this.collider), room = free ? Math.max(0.1, free.timeOfImpact - 0.1) : 2;
+    const rows = Array.from({ length: 13 }, (_, i) => this.reach(n, 0.08 + i * 0.16, room)); // close enough together to feel a thin balcony
+    const mid = rows[5] ?? rows[8] ?? rows[1];
+    const right = { x: n.z, z: -n.x }, side = mx * sp * 0.8; // the child's right hand, looking at the wall
+    let dx = right.x * side * dt, dz = right.z * side * dt;
+    this.ground.lerp(mid ? new THREE.Vector3(mid.n.x, Math.max(0, mid.n.y), mid.n.z) : n, Math.min(1, dt * 9)).normalize();
+    if (mid) { if (Math.abs(mid.n.y) < 0.6) { const h = new THREE.Vector3(mid.n.x, 0, mid.n.z).normalize(); if (h.dot(n) > 0.2) n.lerp(h, Math.min(1, dt * 9)).normalize(); } }
+    if (mx) {
+      const s = Math.sign(mx), rx = right.x * s, rz = right.z * s, f = this.RAPIER.QueryFilterFlags, y = t.y;
+      // a wall in the way: carry on along that one
+      const inn = this.wallAt(rx, rz, 0.8, 0.55);
+      if (inn) { this.climbing = inn.n; this.facing = Math.atan2(-inn.n.x, -inn.n.z); this.held.set(0, 0); return true; }
+      // the wall ends: go round the corner
+      this.ray.origin = { x: t.x + rx * 0.45 + n.x * 0.1, y, z: t.z + rz * 0.45 + n.z * 0.1 }; this.ray.dir = { x: -n.x, y: 0, z: -n.z };
+      if (!this.world.castRay(this.ray, 1.3, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC, CAR_HITS, this.collider)) {
+        this.ray.origin = { x: t.x + rx * 1.3 - n.x * 0.95, y, z: t.z + rz * 1.3 - n.z * 0.95 }; this.ray.dir = { x: -rx, y: 0, z: -rz };
+        const h = this.world.castRay(this.ray, 1.9, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC, CAR_HITS, this.collider);
+        if (h && h.timeOfImpact > 0.05) {
+          const q = this.ray.origin, d = h.timeOfImpact - 0.42, m = new THREE.Vector3(rx, 0, rz);
+          this.hopTo(new THREE.Vector3(q.x - rx * d, t.y - 0.75, q.z - rz * d), 0.2, 0); this.after = m; return true;
+        }
+        dx = dz = 0; // nothing round there to hold on to
+      }
+    }
+    // over the top: no wall in front of the chest any more
+    const near = (r: { w: number } | null): boolean => !!r && r.w < 0.95;
+    if (my >= 0 && !rows.some((r, i) => i > 3 && near(r))) {
+      if (!my && rows.some(near)) return this.hang(t); // holding on to the edge
       const p = this.position;
-      this.ray.origin = { x: p.x, y: p.y + 4.6, z: p.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
-      const h = this.world.castRay(this.ray, 3.4, true, undefined, undefined, this.collider);
-      if (h && h.timeOfImpact > 0.05) { this.climbing = null; this.climbCD = 0.45; this.keepT = 1.6; this.hopTo(new THREE.Vector3(p.x, p.y + 4.6 - h.timeOfImpact + 0.05, p.z), 0.5, 0.4); return true; }
+      for (const inn of [1.05, 0.7, 0.45]) {
+        this.ray.origin = { x: p.x - n.x * inn, y: p.y + 2.1, z: p.z - n.z * inn }; this.ray.dir = { x: 0, y: -1, z: 0 };
+        const h = this.world.castRay(this.ray, 2.6, true, undefined, CAR_HITS, this.collider);
+        if (h && h.timeOfImpact > 0.02) { this.climbing = null; this.climbCD = 0.12; this.hopTo(new THREE.Vector3(p.x - n.x * inn, p.y + 2.1 - h.timeOfImpact + 0.03, p.z - n.z * inn), 0.26, 0.25); return true; }
+      }
+      this.climbing = null; this.climbCD = 0.25; this.vel.set(-n.x * 3, 4, -n.z * 3); this.grounded = false; this.airTime = COYOTE; return false;
     }
-    this.vel.set(0, up, 0); this.facing = Math.atan2(-n.x, -n.z); this.landed = 0; this.airTime = COYOTE;
-    this.stride += dt * (Math.abs(up) + Math.abs(side) * 3) * 1.6;
-    this.grounded = false;
-    if (up < 0 && this.ctrl.computedGrounded()) { this.climbing = null; this.climbCD = 0.3; this.grounded = true; }
+    if (!rows.some(near)) { this.climbing = null; this.climbCD = 0.2; this.grounded = false; this.airTime = COYOTE; return false; }
+    // hug the surface: whatever sticks out furthest decides how far out the body is
+    let w = 9; for (const r of rows) if (r && r.w < w) w = r.w;
+    const out = 0.42 - w, ease = Math.min(1, dt * 16), slow = Math.max(0.12, 1 - Math.max(0, out - 0.05) * 3.2);
+    dx += n.x * out * ease; dz += n.z * out * ease;
+    let dy = my * sp * (my > 0 ? slow : 1.15) * dt;
+    if (my < 0) {
+      this.ray.origin = { x: t.x, y: t.y, z: t.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
+      const h = this.world.castRay(this.ray, 0.78 - dy, true, undefined, CAR_HITS, this.collider);
+      if (h) { this.climbing = null; this.climbCD = 0.35; this.grounded = true; dy = 0.76 - h.timeOfImpact; }
+    }
+    this.body.setNextKinematicTranslation({ x: t.x + dx, y: t.y + dy, z: t.z + dz });
+    this.vel.set(0, dy / dt, 0); this.landed = 0; this.airTime = COYOTE; this.stride += Math.abs(dy) * 2.1 + Math.abs(side) * dt * 2.1;
+    if (this.climbing) this.grounded = false;
+    { const want = Math.atan2(-n.x, -n.z), d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing)); this.facing += d * Math.min(1, dt * 12); }
     return true;
   }
+  /** Hanging still on the edge at the top. */
+  private hang(t: { x: number; y: number; z: number }) { this.body.setNextKinematicTranslation({ x: t.x, y: t.y, z: t.z }); this.vel.set(0, 0, 0); this.landed = 0; this.grounded = false; this.airTime = COYOTE; return true; }
 
   /** Copy physics state to the mesh and pose the kid rig from the video. */
   sync(dt: number) {
@@ -348,29 +413,42 @@ export class Player {
         const s = i ? 1 : -1;
         this.kid.arms[i].rotation.set(-((this.t * sp * 0.55 + i * Math.PI) % (Math.PI * 2)), 0, -s * 0.15);
         this.kid.elbows[i].rotation.set(0, 0, 0);
-        this.kid.legs[i].rotation.set(Math.sin(this.t * sp * 1.6 + i * Math.PI) * 0.35, 0, -s * 0.05);
+        this.kid.legs[i].rotation.set(Math.sin(this.t * sp * 1.6 + i * Math.PI) * 0.35, 0, s * 0.05);
         this.kid.knees[i].rotation.x = 0.15 + Math.max(0, Math.sin(this.t * sp * 1.6 + i * Math.PI)) * 0.3;
       }
       this.kid.inner.position.y = 0;
       return;
     }
-    if (this.climbing || (this.steep > 0.42 && this.grounded && !this.mount && !this.seat && !this.carry)) {
-      // hands and feet on the wall (or the cliff), reaching up one after the other
-      const wall = !!this.climbing, ph = wall ? this.stride : this.stride * 1.6;
-      poseKid(this.kid, this.t, { emo: 'happy' });
-      this.mesh.rotation.x = wall ? 0.05 : 0.5;
+    if (this.climbing || this.after) {
+      // hand over hand: one arm reaches high while the other pulls down, knees out to the sides like a frog
+      const ph = this.stride, leap = this.leapT > 0 ? 1 : 0;
+      poseKid(this.kid, this.t, { emo: leap ? 'laugh' : 'happy' });
       for (let i = 0; i < 2; i++) {
-        const s = i ? 1 : -1, u = Math.sin(ph + i * Math.PI);
-        this.kid.arms[i].rotation.set(-2.5 - u * 0.45, 0, -s * 0.25); this.kid.elbows[i].rotation.set(-0.5 + u * 0.35, 0, 0);
-        this.kid.legs[i].rotation.set(-0.75 + u * 0.5, 0, -s * 0.35); this.kid.knees[i].rotation.x = 1.25 - u * 0.4;
+        const s = i ? 1 : -1, u = Math.sin(ph + i * Math.PI), up = 0.5 + 0.5 * u, dn = 0.5 - 0.5 * u;
+        this.kid.arms[i].rotation.set(-1.75 - (leap ? 1.1 : up * 1.15), 0, s * (0.32 - up * 0.2)); this.kid.elbows[i].rotation.set(leap ? -0.15 : -0.25 - dn * 1.25, 0, 0);
+        this.kid.legs[i].rotation.set(leap ? -0.15 : -0.35 - dn * 0.95, 0, s * (0.22 + dn * 0.38)); this.kid.knees[i].rotation.x = leap ? 0.35 : 0.55 + dn * 1.15;
       }
-      this.kid.inner.position.y = 0;
+      this.mesh.rotation.x = Math.asin(Math.max(0, Math.min(0.8, this.ground.y))) * 0.8; // lie along a wall that leans back
+      this.kid.inner.position.y = 0; this.kid.inner.rotation.z = Math.sin(ph) * 0.07; this.kid.torso.rotation.x = -0.04; this.kid.torso.rotation.y = Math.sin(ph) * 0.14;
+      return;
+    }
+    const tip = Math.acos(Math.min(1, this.ground.y)); // the slope's angle
+    if (this.grounded && !this.mount && !this.seat && !this.carry && tip > 0.12) {
+      // the body follows the slope a little on hills, a lot on cliffs
+      const k = tip * (0.25 + 0.5 * Math.min(1, tip / 1.1)), h = Math.hypot(this.ground.x, this.ground.z) || 1, away = (this.ground.x * Math.sin(this.facing) + this.ground.z * Math.cos(this.facing)) / h, side = (this.ground.x * Math.cos(this.facing) - this.ground.z * Math.sin(this.facing)) / h;
+      this.mesh.rotation.x = away * k; this.mesh.rotation.z = -side * k * 0.7;
+    }
+    if (tip > 0.75 && this.grounded && !this.mount && !this.seat && !this.carry) {
+      // a steep hillside: leaning into it, hands on the ground ahead
+      poseKid(this.kid, this.t, { emo: 'happy', walk: Math.min(1, hs / 3), phase: this.stride });
+      this.kid.torso.rotation.x = 0.5;
+      for (let i = 0; i < 2; i++) { const u = Math.sin(this.stride + i * Math.PI); this.kid.arms[i].rotation.set(-1.55 - u * 0.45, 0, 0); this.kid.elbows[i].rotation.set(-0.35, 0, 0); }
       return;
     }
     if (this.mount) {
       // astride the animal: legs apart round its back, hands forward holding on
       poseKid(this.kid, this.t, { emo: hs > 2 ? 'laugh' : 'happy' });
-      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; this.kid.legs[i].rotation.set(-1.1, 0, -s * 0.55); this.kid.knees[i].rotation.x = 1.2; this.kid.arms[i].rotation.set(-1.0, 0, -s * 0.2); }
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; this.kid.legs[i].rotation.set(-1.1, 0, s * 0.5); this.kid.knees[i].rotation.x = 1.2; this.kid.arms[i].rotation.set(-1.0, 0, -s * 0.2); }
       this.kid.inner.position.y = 0;
       this.mesh.position.y += this.mount.height - 0.82 + (this.grounded ? Math.abs(Math.sin(this.stride * 1.6)) * 0.12 * Math.min(1, hs / 4) : 0);
       return;

@@ -4,8 +4,8 @@
 // ground here?" question (animals, plants, the train's pillars).
 import * as THREE from 'three';
 
-/** The wild area (x0..x1, z0..z1). Outside it the flat land of the city carries on. */
-export const WILD = { x0: -1400, x1: -228, z0: -1000, z1: 900 };
+/** The wild area (x0..x1, z0..z1; the sizes must divide by CELL, or the ground stops short of the city and leaves a hole). Outside it the flat land of the city carries on. */
+export const WILD = { x0: -1398, x1: -228, z0: -1000, z1: 900 };
 const CELL = 5;
 const NX = Math.round((WILD.x1 - WILD.x0) / CELL), NZ = Math.round((WILD.z1 - WILD.z0) / CELL);
 const LAND_Y = -0.27;

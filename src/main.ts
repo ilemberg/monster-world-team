@@ -1111,7 +1111,7 @@ async function main() {
           if (ride.walk) trainWalk(STEP, actions);
           else { const sw = train.seatWorld(0, ride.seat); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing }; }
         }
-        player.canClimb = !room && !busy && !duel.active; player.climbEasy = pp.x < -240 || pp.z < -330; player.steep = room || pp.y < 1 && pp.x > -228 ? 0 : slopeAt(pp.x, pp.z) > 0.12 && Math.abs(pp.y - heightAt(pp.x, pp.z)) < 0.6 ? Math.min(1, slopeAt(pp.x, pp.z) * 1.6) : 0;
+        player.noGrab = !!usable; player.canClimb = !room && !busy && !duel.active; player.climbEasy = pp.x < -240 || pp.z < -330; player.steep = room || pp.y < 1 && pp.x > -228 ? 0 : slopeAt(pp.x, pp.z) > 0.12 && Math.abs(pp.y - heightAt(pp.x, pp.z)) < 0.6 ? Math.min(1, slopeAt(pp.x, pp.z) * 1.6) : 0;
         player.slip = room || player.wade > 0 ? 0 : slipAt(pp.x, pp.z);
         player.update(STEP, busy || duel.active || care.active ? { ...actions, moveX: 0, moveY: 0, jump: false } : actions, cam.yaw);
       }
@@ -1195,7 +1195,7 @@ async function main() {
       else if (ride && !ride.walk) { const v = train.view(); cam.update(dt, player.mesh.position, v.h, train.speed, 1.5); }
       else if (ride) cam.update(dt, player.mesh.position, player.facing, 0, -1.8);
       else if (onTrain) cam.update(dt, player.mesh.position, player.facing, 0, 1.0);
-      else if (!duel.active && !care.active) cam.update(dt, player.position, player.facing, player.climbing ? 3 : Math.hypot(player.vel.x, player.vel.z));
+      else if (!duel.active && !care.active) cam.climb(dt, !!player.climbing), cam.update(dt, player.position, player.facing, player.climbing ? 3 : Math.hypot(player.vel.x, player.vel.z), player.climbing ? 2.2 : 0, !!player.climbing);
       city.update(wdt, focus);
       // trees, pillars and the train line fade out of the way between the camera and the child (or the car)
       ground.update(dt, focus, true);

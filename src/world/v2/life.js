@@ -45,18 +45,15 @@ export function buildLife(scene, S, R, C) {
   // ---------- birds ----------
   const wingG = new THREE.BufferGeometry(); wingG.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0.72, 0, 0.02, 0.45, 0, -0.2, 0, 0, 0.18, 0.45, 0, -0.2, 0, 0, -0.2], 3)); wingG.computeVertexNormals();
   const birdBody = new THREE.SphereGeometry(1, 10, 8); birdBody.scale(0.13, 0.12, 0.34);
-  const NB = 52, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
+  const NB = 18, bc = new THREE.Color(), BC = [0xff7ad9, 0x7fd8ff, 0xffe14d, 0xffffff, 0xa3e635, 0xff9a4d];
   const bm = mat(0xffffff, { roughness: 0.7, side: THREE.DoubleSide });
   const bBody = new THREE.InstancedMesh(birdBody, bm, NB), bWL = new THREE.InstancedMesh(wingG, bm, NB), bWR = new THREE.InstancedMesh(wingG, bm, NB);
   for (const im of [bBody, bWL, bWR]) { im.frustumCulled = false; im.castShadow = true; scene.add(im); for (let i = 0; i < NB; i++) im.setColorAt(i, bc.set(BC[i % BC.length])); }
-  const flocks = [
-    { n: 14, c: t => [Math.cos(t * 0.2) * 62, 34 + Math.sin(t * 0.33) * 9, Math.sin(t * 0.2) * 48 - 10] },
-    { n: 8, c: t => [-110 + Math.cos(-t * 0.24 + 2) * 55, 70 + Math.sin(t * 0.3) * 14, -110 + Math.sin(-t * 0.24 + 2) * 50] },
-    { n: 6, c: t => [Math.cos(t * 0.3 + 1) * 15, 7.5 + Math.sin(t * 0.5) * 2.2, Math.sin(t * 0.3 + 1) * 15 - 8] },
-    { n: 7, c: t => [64 + Math.sin(t * 0.21) * 12, 9 + Math.sin(t * 0.4) * 3, Math.cos(t * 0.21) * 120] },
-    { n: 7, c: t => [Math.sin(t * 0.25) * 24, 12 + Math.sin(t * 0.45) * 2.5, 96 + Math.cos(t * 0.25) * 16] },
+  const flocks = [ // GAME: fewer than in the video (ilya, 2026-12-22)
+    { n: 6, c: t => [Math.cos(t * 0.2) * 62, 34 + Math.sin(t * 0.33) * 9, Math.sin(t * 0.2) * 48 - 10] },
+    { n: 5, c: t => [-110 + Math.cos(-t * 0.24 + 2) * 55, 70 + Math.sin(t * 0.3) * 14, -110 + Math.sin(-t * 0.24 + 2) * 50] },
     // GAME: a little flock that keeps near the child, swooping down past them and back up
-    { n: 7, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 4.2 + 2.6 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
+    { n: 4, near: true, c: t => { const h = L.home || { x: 0, y: 0, z: 0 }, a = t * 0.55, r = 7.5 + Math.sin(t * 0.23) * 2.5; return [h.x + Math.cos(a) * r, h.y + 4.2 + 2.6 * (0.5 + 0.5 * Math.sin(t * 0.37)), h.z + Math.sin(a) * r]; } },
   ];
   L.flocks = flocks;
   const bseed = Array.from({ length: NB }, () => [R(), R(), R(), R(), R()]);

@@ -84,6 +84,14 @@ export class FollowCam {
     const e = new THREE.Vector3(0, 0, 1).applyQuaternion(want); if (Math.hypot(e.x, e.z) > 0.3) this.yaw = Math.atan2(e.x, e.z); this.look.copy(p); this.dist = back;
   }
 
+  private climbPitch: number | null = null;
+  /** On a wall the camera sinks low so the child sees where they are going, and comes back up after. */
+  climb(dt: number, on: boolean) {
+    if (on && this.climbPitch == null) { this.climbPitch = this.pitch; this.manualT = Math.max(this.manualT, 2.6); }
+    if (on && this.manualT > 2.5) this.pitch += (0.1 - this.pitch) * (1 - Math.exp(-2.5 * dt));
+    if (!on && this.climbPitch != null) { this.pitch += (this.climbPitch - this.pitch) * (1 - Math.exp(-3 * dt)); if (Math.abs(this.climbPitch - this.pitch) < 0.01 || this.manualT < 0.1) this.climbPitch = null; }
+  }
+
   update(dt: number, target: THREE.Vector3, facing: number, speed: number, far = 0, chase = false) {
     this.manualT += dt;
     if (this.rideOn) { this.rideOn = false; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); }
