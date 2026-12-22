@@ -12,6 +12,8 @@ import type { Usable } from './interiors';
 import { Yacht } from './yacht';
 import { Reef, seaLit } from './reef';
 import { Kit } from './kit';
+import { SeaLife } from './seaLife';
+import { islandAt } from './islandShape';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -66,7 +68,9 @@ export function seaFloor(x: number, z: number): number | null {
   const g = ensure(), fx = (x - SEA.x0) / CELL, fz = (z - SEA.z0) / CELL;
   const i = Math.min(NX - 1, Math.floor(fx)), j = Math.min(NZ - 1, Math.floor(fz)), u = fx - i, v = fz - j;
   const a = g[j * (NX + 1) + i], b = g[j * (NX + 1) + i + 1], c = g[(j + 1) * (NX + 1) + i], d = g[(j + 1) * (NX + 1) + i + 1];
-  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  const y = u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  const isl = islandAt(x, z); // the secret island rises out of the sea
+  return isl != null && isl > y ? isl : y;
 }
 /** Is there sea here (the floor under the surface)? */
 export function oceanAt(x: number, z: number) { const f = seaFloor(x, z); return f != null && f < OCEAN_Y - 0.02; }
@@ -126,6 +130,7 @@ export class Ocean {
   readonly small: Boat;
   readonly yacht: Yacht;
   readonly reef: Reef;
+  readonly life: SeaLife;
   boat: Boat;
   private jumpers: { g: THREE.Group; tail: THREE.Object3D; t: number; dur: number; a: THREE.Vector3; b: THREE.Vector3; h: number; on: boolean }[] = [];
   private whale: ReturnType<typeof makeWhale>;
@@ -172,6 +177,7 @@ export class Ocean {
     this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0);
     this.group.add(b.g);
     this.reef = new Reef(this.group, RAPIER, world, seaFloor, OCEAN_Y, sp); this.jelly();
+    this.life = new SeaLife(scene, seaFloor, OCEAN_Y, fx);
     this.whale = makeWhale(); this.group.add(this.whale.g);
     // treasure on the reef
     {
@@ -326,6 +332,7 @@ export class Ocean {
   /** Each frame. focus = the child (or the boat). */
   private placed = false;
   update(dt: number, focus: THREE.Vector3) {
+    { const b = this.small.driven ? this.small : this.yacht.driven ? this.yacht : null; this.life.update(dt, focus, b ? b.yaw : 0, b ? Math.abs(b.speed) : 0); }
     this.t += dt; this.voiceCool -= dt; this.sway.value = this.t;
     if (focus.z < SEA.z0 - 120 && this.placed) return;
     this.placed = true; // the first time everything is put in its place, even with the child far away

@@ -3,6 +3,7 @@
 // One height grid drives the ground mesh, its collider and every "how high is the
 // ground here?" question (animals, plants, the train's pillars).
 import * as THREE from 'three';
+import { islandAt } from './islandShape';
 
 /** The wild area (x0..x1, z0..z1; the sizes must divide by CELL, or the ground stops short of the city and leaves a hole). Outside it the flat land of the city carries on. */
 export const WILD = { x0: -1398, x1: -228, z0: -1000, z1: 900 };
@@ -205,6 +206,7 @@ function ensureGrid() {
 /** Ground height at (x, z): the terrain in the wild, the flat land elsewhere (0 in the city). Matches the mesh exactly. */
 export function heightAt(x: number, z: number) {
   if (inDesert(x, z)) return duneAt(x, z);
+  if (!inWild(x, z)) { const i = islandAt(x, z); if (i != null && i > LAND_Y) return i; }
   if (!inWild(x, z)) return x > -232 && x < 232 && z > -232 && z < 232 ? 0 : LAND_Y;
   const g = ensureGrid();
   const fx = (x - WILD.x0) / CELL, fz = (z - WILD.z0) / CELL;

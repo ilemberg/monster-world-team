@@ -225,6 +225,8 @@ export class Drive {
     g.add(this.bubble); this.extras.push(this.bubble);
   }
 
+  /** blown somewhere by a strong wind (flying) */
+  blow(x: number, z: number, heading: number) { const t = this.body.translation(); this.body.setTranslation({ x, y: t.y, z }, true); this.body.setNextKinematicTranslation({ x, y: t.y, z }); this.heading = heading; }
   get position() { const t = this.body.translation(); return new THREE.Vector3(t.x, t.y - HALF.y - 0.05, t.z); }
   get vel() { return new THREE.Vector3(Math.sin(this.going) * this.speed, this.vy, Math.cos(this.going) * this.speed); }
 

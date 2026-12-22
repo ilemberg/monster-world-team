@@ -9,7 +9,7 @@ const spot = (pl: Place) => pl.at ?? pl.p;
 const W = 1600, H = 900;   // the cartoon's own size
 const MINI = 150;          // css px across
 /** The city is drawn bigger than it is, and the empty land smaller, so every place has room. */
-const XS = [[-1400, 0], [-262, 0.34], [262, 0.78], [520, 1]], ZS = [[-1000, 0], [-262, 0.2], [262, 0.76], [560, 1]];
+const XS = [[-1400, 0], [-262, 0.34], [262, 0.74], [520, 0.88], [1100, 1]], ZS = [[-1000, 0], [-262, 0.2], [262, 0.7], [560, 0.84], [1400, 1]];
 const warp = (v: number, t: number[][]) => {
   if (v <= t[0][0]) return 0.015; if (v >= t[t.length - 1][0]) return 0.985;
   let i = 0; while (v > t[i + 1][0]) i++;
@@ -83,9 +83,13 @@ function cartoon() {
   x.strokeStyle = '#5cc4f5'; x.lineWidth = 22; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); for (const [a, b] of [[130, -262], [100, -190], [74, -120], [64, -60], [62, 0], [66, 60], [84, 120], [120, 180], [180, 240], [250, 300]]) x.lineTo(PX(a), PZ(b)); x.stroke();
   // the runway, the beach and the sea
   x.save(); x.translate(PX(400), PZ(-150)); x.fillStyle = '#7b8199'; x.beginPath(); x.roundRect(-34, -190, 68, 380, 14); x.fill(); x.fillStyle = '#fff'; for (let k = -4; k < 5; k++) x.fillRect(-4, k * 40 - 12, 8, 24); x.restore();
-  blob([[480, 800], [800, 770], [1200, 785], [1660, 770], [1660, 960], [480, 960]], '#ffe3a1');
-  blob([[-60, 850], [460, 850], [800, 822], [1200, 838], [1660, 822], [1660, 1000], [-60, 1000]], '#4bb8f0');
-  x.strokeStyle = '#ffffffaa'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = 120 + i * 175, b = 872 + (i % 2) * 14; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 14, b - 12, a + 28, b); x.quadraticCurveTo(a + 42, b + 12, a + 56, b); x.stroke(); }
+  blob([[480, 740], [800, 684], [1200, 696], [1660, 684], [1660, 960], [480, 960]], '#ffe3a1');
+  blob([[-60, 850], [460, 850], [620, 760], [800, 728], [1200, 740], [1660, 728], [1660, 1000], [-60, 1000]], '#4bb8f0');
+  x.strokeStyle = '#ffffffaa'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = 120 + i * 175, b = (a < 560 ? 872 : 790) + (i % 3) * 32; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 14, b - 12, a + 28, b); x.quadraticCurveTo(a + 42, b + 12, a + 56, b); x.stroke(); }
+  // the secret island with its volcano
+  { const a = PX(640), b = PZ(990); x.fillStyle = '#ffe3a1'; x.beginPath(); x.ellipse(a, b + 14, 92, 46, 0, 0, 7); x.fill(); x.fillStyle = '#5fb85a'; x.beginPath(); x.ellipse(a, b + 9, 76, 34, 0, 0, 7); x.fill(); x.fillStyle = '#7a5a6a'; x.beginPath(); x.moveTo(a - 52, b + 16); x.lineTo(a - 14, b - 48); x.lineTo(a + 14, b - 48); x.lineTo(a + 52, b + 16); x.fill(); x.fillStyle = '#ff6a2a'; x.beginPath(); x.moveTo(a - 14, b - 48); x.lineTo(a + 14, b - 48); x.lineTo(a + 6, b - 18); x.lineTo(a, b - 30); x.lineTo(a - 7, b - 12); x.fill(); }
+  // Lily Lake and its river, out in the jungle
+  x.strokeStyle = '#5cc4f5'; x.lineWidth = 12; x.beginPath(); for (const [a, b] of [[-770, 585], [-640, 492], [-535, 458], [-470, 440], [-386, 520], [-300, 620]]) x.lineTo(PX(a), PZ(b)); x.stroke(); x.fillStyle = '#5cc4f5'; for (const [a, b, r] of [[-470, 440, 34], [-300, 640, 22]]) { x.beginPath(); x.ellipse(PX(a), PZ(b), r, r * 0.7, 0, 0, 7); x.fill(); }
   return c;
 }
 

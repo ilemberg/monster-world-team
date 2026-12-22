@@ -51,7 +51,7 @@ export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?:
 const mat = (o: THREE.MeshStandardMaterialParameters = {}, s: { sway?: number; glow?: number } = {}) => seaLit(new THREE.MeshStandardMaterial({ roughness: 0.7, ...o }), s);
 
 /** Many fish, each swimming its own ring; the graphics card does all the swimming. */
-function swarm(parent: THREE.Object3D, geo: THREE.BufferGeometry, list: { c: THREE.Vector3; r: number; sp: number; ph: number; dy: number; s: number; col: number }[], wag: number) {
+export function swarm(parent: THREE.Object3D, geo: THREE.BufferGeometry, list: { c: THREE.Vector3; r: number; sp: number; ph: number; dy: number; s: number; col: number }[], wag: number) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), im = new THREE.InstancedMesh(geo, m, list.length), A = new Float32Array(list.length * 4), B = new Float32Array(list.length * 4), c = new THREE.Color(), id = new THREE.Matrix4();
   list.forEach((f, i) => { A.set([f.c.x, f.c.y, f.c.z, f.r], i * 4); B.set([f.sp, f.ph, f.dy, f.s], i * 4); im.setMatrixAt(i, id); im.setColorAt(i, c.set(f.col)); });
   geo.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); geo.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4));
@@ -67,7 +67,14 @@ function swarm(parent: THREE.Object3D, geo: THREE.BufferGeometry, list: { c: THR
   im.frustumCulled = false; parent.add(im); return im;
 }
 /** colour a geometry's vertices with a function of position */
-function tint(g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => number) { const h = g.index ? g.toNonIndexed() : g, p = h.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) c.set(f(p.getX(i), p.getY(i), p.getZ(i))).toArray(a, i * 3); h.setAttribute('color', new THREE.BufferAttribute(a, 3)); h.deleteAttribute('uv'); return h; }
+export function tint(g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => number) { const h = g.index ? g.toNonIndexed() : g, p = h.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) c.set(f(p.getX(i), p.getY(i), p.getZ(i))).toArray(a, i * 3); h.setAttribute('color', new THREE.BufferAttribute(a, 3)); h.deleteAttribute('uv'); return h; }
+
+/** a little fish with stripes, big eyes and fins */
+export function fishGeo(light = false) {
+  const body = tint(new THREE.SphereGeometry(0.22, light ? 7 : 12, light ? 9 : 18).rotateX(Math.PI / 2).scale(0.5, 0.95, 1.5), (x, y, z) => (Math.abs(z - 0.06) < 0.035 || Math.abs(z + 0.17) < 0.03 ? 0xffffff : y < -0.1 ? 0xfff2d8 : 0xe8e0e0));
+  const eyes = [-1, 1].flatMap((s) => [tint(new THREE.SphereGeometry(0.055, light ? 5 : 8, light ? 4 : 6).translate(s * 0.075, 0.05, 0.2), () => 0xffffff), tint(new THREE.SphereGeometry(0.032, light ? 4 : 6, light ? 3 : 5).translate(s * 0.108, 0.05, 0.215), () => 0x0a0a18)]);
+  return mergeGeometries([body, ...eyes, tint(new THREE.ConeGeometry(0.19, 0.28, 3).scale(0.2, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -0.42), () => 0xffe9b8), tint(new THREE.ConeGeometry(0.12, 0.22, 3).scale(0.25, 1, 1.3).translate(0, 0.27, -0.02), () => 0xffe9b8)])!;
+}
 
 export class Reef {
   readonly group = new THREE.Group();
@@ -130,9 +137,7 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
       this.usables.push({ p: new THREE.Vector3(), reach: 4, verb: () => 'Ride the turtle', name: 'turtle', use: () => { this.riding = true; this.speak('Hop on, little one! Hold tight!', 33, 1.4); } });
     }
     // ---------- swarms, little reef fish and gliding rays ----------
-    const body = tint(new THREE.SphereGeometry(0.22, 12, 18).rotateX(Math.PI / 2).scale(0.5, 0.95, 1.5), (x, y, z) => (Math.abs(z - 0.06) < 0.035 || Math.abs(z + 0.17) < 0.03 ? 0xffffff : y < -0.1 ? 0xfff2d8 : 0xe8e0e0));
-    const eyes = [-1, 1].flatMap((s) => [tint(new THREE.SphereGeometry(0.055, 8, 6).translate(s * 0.075, 0.05, 0.2), () => 0xffffff), tint(new THREE.SphereGeometry(0.032, 6, 5).translate(s * 0.108, 0.05, 0.215), () => 0x0a0a18)]);
-    const fish = mergeGeometries([body, ...eyes, tint(new THREE.ConeGeometry(0.19, 0.28, 3).scale(0.2, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -0.42), () => 0xffe9b8), tint(new THREE.ConeGeometry(0.12, 0.22, 3).scale(0.25, 1, 1.3).translate(0, 0.27, -0.02), () => 0xffe9b8)])!;
+    const fish = fishGeo();
     const list: Parameters<typeof swarm>[2] = [];
     for (let k = 0; k < 13; k++) { const x = k < 4 ? rr(30, 70) : rr(-60, 170), z = k < 4 ? rr(590, 640) : rr(580, 760), y = F(x, z); if (y > top - 4) continue; const c = new THREE.Vector3(x, rr(y + 2.5, Math.min(top - 1.5, y + 7)), z), col = pick(REEF), r = rr(3, 8), sp = rr(1.4, 2.6) * (rnd() < 0.5 ? -1 : 1), a = rnd() * 6; for (let i = 0; i < 26; i++) list.push({ c: c.clone().add(new THREE.Vector3(0, rr(-0.9, 0.9), 0)), r: r + rr(-0.9, 0.9), sp, ph: a + rr(0, 1.7), dy: 0.5, s: rr(0.7, 1.1), col }); }
     for (let i = 0; i < 130; i++) { const x = rr(0, 130), z = rr(600, 720), y = F(x, z); if (y > top - 3) continue; list.push({ c: new THREE.Vector3(x, y + rr(0.6, 2.6), z), r: rr(0.8, 2.4), sp: rr(0.4, 1.2) * (rnd() < 0.5 ? -1 : 1), ph: rnd() * 6, dy: 0.3, s: rr(0.8, 1.7), col: pick(REEF) }); }
