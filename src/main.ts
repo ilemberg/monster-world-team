@@ -257,7 +257,9 @@ async function main() {
   const fronts = buildFronts(scene, city.S, city.S.buildings, RAPIER, world);
   // the stories of Library Island: read aloud in a big book on the screen, taken home in the backpack
   const storyBook = new StoryBook(learnUi), shelves = new Shelves({ ui: learnUi, book: storyBook, learner: () => learner, pay: (n) => roomHooks.pay!(n), title: (t) => hud.title(t) });
-  const hallTools: HallTools = { ui: learnUi, sp: sparkles, cam, player, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), nextSong: () => music.skip() };
+  const hallTools: HallTools = { ui: learnUi, sp: sparkles, cam, player, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), nextSong: () => music.skip(),
+    beat: (t) => music.beat(t), title: (t) => hud.title(t), shop: (n) => openShop(n), ready: () => { if (room) city.show(room.scene); },
+    through: (from, swap, to, done) => play(...from.map((q) => walk(q.x, q.z, 2.8)), fade(true), doIt(swap), fade(false), { begin: () => { const q = to(); player.walkTo(q.x, q.z, 2.8); }, tick: () => !player.script }, doIt(done)) };
   /** the special buildings' own rooms, by kind (SPECIAL in v2/city.js) */
   const OWN: Record<string, () => Room> = {
     nature: () => buildNature(RAPIER, world, scene.environment as THREE.Texture, hallTools), wonders: () => buildWonders(RAPIER, world, scene.environment as THREE.Texture, hallTools),

@@ -9,7 +9,11 @@ const css = `
   box-shadow: 0 4px 0 #0003, 0 0 0 3px #ffc928; white-space: nowrap; align-items: center; gap: 8px; }
 #use .k { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: #23305a; color: #fff; font-size: 17px; }
 #use .k.pad { background: #ff5d73; }
-#fade { position: fixed; inset: 0; background: #0b1020; opacity: 0; pointer-events: none; transition: opacity .25s; }
+#fade { position: fixed; inset: 0; background: #0b1020; opacity: 0; pointer-events: none; transition: opacity .25s; display: grid; place-items: center; }
+/* when it takes longer than a moment, a little monster hops along, so nobody thinks the game is stuck */
+#fade svg { width: 130px; opacity: 0; overflow: visible; } #fade.on svg { animation: fade-in .3s .7s forwards; }
+#fade .b { animation: fade-hop .5s ease-in-out infinite alternate; } #fade .l { animation: fade-step .5s ease-in-out infinite alternate; } #fade .r { animation-direction: alternate-reverse; }
+@keyframes fade-in { to { opacity: 1; } } @keyframes fade-hop { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-9px) rotate(5deg); } } @keyframes fade-step { from { transform: translate(-6px, 0); } to { transform: translate(6px, -4px); } }
 #where { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 700 30px Fredoka, system-ui, sans-serif; color: #fff;
   text-shadow: 0 3px 0 #0006; pointer-events: none; opacity: 0; transition: opacity .4s; letter-spacing: 1px; }
 #how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
@@ -115,7 +119,7 @@ export class Hud {
   constructor(private input: Input) {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const mk = (id: string) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); return d; };
-    this.use = mk('use'); this.fadeEl = mk('fade'); this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help'); this.howEl = mk('how');
+    this.use = mk('use'); this.fadeEl = mk('fade'); this.fadeEl.innerHTML = '<svg viewBox="-60 -70 120 90" aria-hidden="true"><g class="b"><path d="M-20 -44 L-28 -64 L-8 -50 Z M20 -44 L28 -64 L8 -50 Z" fill="#ffd23f"/><ellipse cx="0" cy="-22" rx="32" ry="30" fill="#5ad8c8"/><circle cx="0" cy="-28" r="13" fill="#fff"/><circle cx="3" cy="-28" r="6" fill="#23305a"/><path d="M-12 -10 Q0 2 12 -10 Z" fill="#23305a"/></g><path class="l" d="M-12 6 V16" stroke="#5ad8c8" stroke-width="9" stroke-linecap="round"/><path class="l r" d="M12 6 V16" stroke="#5ad8c8" stroke-width="9" stroke-linecap="round"/></svg>'; this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help'); this.howEl = mk('how');
     this.more = document.createElement('button'); this.more.id = 'more'; this.more.textContent = '?'; this.more.setAttribute('aria-label', 'Show the buttons'); document.body.appendChild(this.more);
     this.more.addEventListener('click', () => { this.more.blur(); this.setOpen(!this.opened); });
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.opened) { this.setOpen(false); this.escUsed = true; } });
@@ -161,7 +165,7 @@ export class Hud {
   set hidden(h: boolean) { const d = h ? 'none' : 'block'; if (this.more.style.display === d) return; this.more.style.display = d; if (h) this.setOpen(false); }
 
   /** Black screen on or off (it eases over a quarter second). */
-  setFade(on: boolean) { this.fadeEl.style.opacity = on ? '1' : '0'; }
+  setFade(on: boolean) { this.fadeEl.style.opacity = on ? '1' : '0'; this.fadeEl.classList.toggle('on', on); }
 
   /** Fade to black, run the swap, fade back in. */
   async fade(swap: () => void) {

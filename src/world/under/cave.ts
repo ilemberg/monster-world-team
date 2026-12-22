@@ -66,7 +66,7 @@ export function buildUnder(RAPIER: R, world: World, env: THREE.Texture | null, T
   U.steps.push((dt, t, me) => { const d = Math.hypot(me.x - NP[0].x, me.z - NP[0].z); if (d > 46) return; nt += dt; clap = Math.max(0, clap - dt); if (st === 'out' && nt > 14 && d > 9) { st = 'hide'; } show += ((st === 'out' ? 1 : 0) - show) * Math.min(1, dt * 7);
     for (const n of ninjas) { const peek = st === 'hide' && d > 5 && Math.sin(t * 0.7 + n.i * 2) > 0.6 ? 0.35 : 0, hop = st === 'out' && nt < 1.1 ? Math.sin(Math.min(1, nt / 1.1) * Math.PI) * 1.8 : 0; n.hat.position.y = n.p.y + peek + show * (1.05 + Math.sin(t * 3 + n.i) * 0.04) + hop; n.hat.scale.setScalar(1 - show * 0.42); n.m.g.position.y = n.p.y + hop; const f = Math.atan2(me.x - n.p.x, me.z - n.p.z); n.m.g.rotation.y = turnTo(n.m.g.rotation.y, f, dt * 8); n.hat.rotation.y = n.m.g.rotation.y; n.m.g.scale.setScalar(1 - (1 - show) * 0.28 * (peek ? 0.6 : 1)); n.tails.rotation.x = Math.sin(t * 5 + n.i) * 0.2; poseMonster(n.m, t, { emo: st === 'out' ? (clap > 0 ? 'laugh' : 'happy') : 'smug', waveR: clap > 0 ? 1 : 0, cheer: st === 'out' && nt < 2.5 ? 1 : 0 }); } });
 
-  Object.assign(U.room, { getOff: () => { if (N.on) { N.off(); return true; } if (F.on) { F.off(); return true; } return ridden; } });
+  Object.assign(U.room, { getOff: () => { if (F.houses.inside) { F.houses.out(); return true; } if (F.houses.busy) return true; if (N.on) { N.off(); return true; } if (F.on) { F.off(); return true; } return ridden; } });
   Object.assign(U, { parts: { floor: floorAt, lamps: L, folk: F, giant: G, worm: N, goals, lift: { get y() { return y; }, go } } });
   return U.finish();
 }

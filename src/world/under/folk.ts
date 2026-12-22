@@ -13,6 +13,7 @@ import { cell, cave, floorAt, noise } from './shape';
 import { O, TAU, V, clearView, dice, glowMat, turnTo, type Under } from './base';
 import { helmet, moley, type Goal } from './lamps';
 import { layout } from './rails';
+import { houses, type Door } from './houses';
 
 const LOOK = [{ color: 0x8a6a5a, shape: 'pear', eyes: 2, top: 'ears', teeth: 'grin' }, { color: 0x6a6a8a, shape: 'round', eyes: 2, top: 'ears', teeth: 'fang' }, { color: 0xa8805a, shape: 'squat', eyes: 2, top: 'ears', teeth: 'grin' }];
 const dress = (m: any) => { helmet(m); moley(m); };
@@ -20,12 +21,13 @@ const dress = (m: any) => { helmet(m); moley(m); };
 export function folk(U: Under, goals: Goal[]) {
   const C = cell('village'), { k, lit } = U.zone('village'), T = U.T, R = dice(555), W = (x: number, z: number) => V(x, floorAt(x, z), z);
   // ================= houses =================
+  const doors: Door[] = [];
   const house = (x: number, z: number, r: number, h: number, wall: number, roof: number, door: number) => {
     const y = floorAt(x, z) - 0.15, ry = Math.atan2(C.x - x, C.z - z); k.origin(x, y, z, ry); lit.origin(x, y, z, ry);
     const pts = [[1.12, 0], [1.08, 0.12], [1, 0.3], [0.86, 0.44]].map(([a, b]) => new THREE.Vector2(a * r, b * h)), g = new THREE.LatheGeometry(pts, 22), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const f = 1 + noise(p.getX(i) + x, p.getY(i), p.getZ(i) + z) * 0.07; p.setXYZ(i, p.getX(i) * f, p.getY(i), p.getZ(i) * f); } g.computeVertexNormals(); k.add(g, wall, 0, 0, 0);
     const top = new THREE.LatheGeometry([[1.2, 0.41], [1.06, 0.47], [0.74, 0.62], [0.4, 0.8], [0.14, 0.95], [0.02, 1.02]].map(([a, b]) => new THREE.Vector2(a * r, b * h)), 22), q = top.attributes.position; for (let i = 0; i < q.count; i++) { const v = Math.max(0, q.getY(i) / h - 0.45); q.setX(i, q.getX(i) + v * v * r * 1.1 * Math.sin(x)); } top.computeVertexNormals(); k.add(top, roof, 0, 0, 0);
-    // a round door, a step, windows with light, a crooked chimney
-    k.add(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 22), door, 0, 0.86, r * 1.03, { rx: Math.PI / 2 }).add(new THREE.TorusGeometry(0.76, 0.1, 7, 24), 0x5a4030, 0, 0.86, r * 1.06).ball(0.07, 0xffd23f, 0.4, 0.84, r * 1.03 + 0.12).box(1.3, 0.16, 0.6, 0x6a5a50, 0, 0.18, r * 1.16);
+    // a round door (houses.ts opens it), a step, windows with light, a crooked chimney
+    doors.push({ x, y, z, ry, r: r * 1.03, color: door }); k.add(new THREE.TorusGeometry(0.76, 0.1, 7, 24), 0x5a4030, 0, 0.86, r * 1.06).box(1.3, 0.16, 0.6, 0x6a5a50, 0, 0.18, r * 1.16);
     for (const s of [-1, 1]) { const a = s * 0.85, wx = Math.sin(a) * r * 0.99, wz = Math.cos(a) * r * 0.99; lit.add(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 16), 0xffc860, wx, h * 0.29, wz, { rx: Math.PI / 2, rz: -a }); k.add(new THREE.TorusGeometry(0.36, 0.06, 6, 18), 0x5a4030, wx * 1.03, h * 0.29, wz * 1.03, { ry: a }).add(new THREE.BoxGeometry(0.68, 0.05, 0.06), 0x5a4030, wx * 1.05, h * 0.29, wz * 1.05, { ry: a }).add(new THREE.BoxGeometry(0.05, 0.68, 0.06), 0x5a4030, wx * 1.05, h * 0.29, wz * 1.05, { ry: a }); }
     k.cyl(0.16, 0.2, 1.3, 0x7a6a60, r * 0.55, h * 0.72, -r * 0.2, { rz: -0.15 }).cyl(0.26, 0.2, 0.2, 0x5a4a44, r * 0.65, h * 0.72 + 0.68, -r * 0.2, { rz: -0.15 }); k.origin(0, 0, 0); lit.origin(0, 0, 0); U.round(x, y + h * 0.3, z, r * 1.05, h * 0.3);
   };
@@ -37,7 +39,8 @@ export function folk(U: Under, goals: Goal[]) {
   // carts of gems, barrels, shovels
   for (const [x, z, s] of [[60.4, -52.6, 1], [70.4, -36.4, 2], [77.6, -46.6, 3], [53.6, -43.4, 4]]) { const c = W(x, z); k.origin(c.x, c.y, c.z, s); k.cyl(0.42, 0.36, 0.9, 0x8a5a36, 0, 0.45, 0, {}, 12).add(new THREE.TorusGeometry(0.42, 0.035, 5, 16), 0x5a6078, 0, 0.25, 0, { rx: Math.PI / 2 }).add(new THREE.TorusGeometry(0.43, 0.035, 5, 16), 0x5a6078, 0, 0.68, 0, { rx: Math.PI / 2 }).cyl(0.03, 0.03, 1.3, 0xa87a4a, 0.75, 0.6, 0, { rz: -0.25 }, 6).box(0.3, 0.36, 0.06, 0x8a93a8, 0.93, 1.3, 0, { rz: -0.25 }); k.origin(0, 0, 0); lit.origin(c.x, c.y, c.z, s); for (let i = 0; i < 6; i++) lit.add(new THREE.OctahedronGeometry(0.13 + (i % 3) * 0.03), [0x5ad8ff, 0xff6ab0, 0x7dff8a][i % 3], Math.sin(i * 1.1) * 0.24, 0.96 + (i % 2) * 0.08, Math.cos(i * 1.1) * 0.24); lit.origin(0, 0, 0); U.round(c.x, c.y + 0.5, c.z, 0.45, 0.5); }
   // the look-out tower, with a lamp baby on top
-  { const x = 58.5, z = -54, y = floorAt(x, z), top = 3.5, n = 16, h = top - y; k.cyl(1.7, 2, h, 0x8a7060, x, y + h / 2, z, {}, 18).cyl(1.9, 1.7, 0.3, 0xa88a70, x, top - 0.14, z, {}, 18); U.round(x, y + h / 2, z, 1.75, h / 2); for (let i = 0; i < n; i++) { const a = -0.6 - (i / n) * TAU * 1.45, sy = y + ((i + 1) / (n + 1)) * h, sx = x + Math.sin(a) * 2.5, sz = z + Math.cos(a) * 2.5; k.box(1.75, 0.34, 1.6, i % 2 ? 0xa88a70 : 0x94785e, sx, sy - 0.17, sz, { ry: a }); U.solid(sx, sy - 0.17, sz, 0.875, 0.17, 0.8, a); if (i % 3 === 1) lit.ball(0.1, 0xffc860, x + Math.sin(a) * 3.3, sy + 0.12, z + Math.cos(a) * 3.3); } }
+  { const x = 58.5, z = -54, y = floorAt(x, z), top = 3.5, n = 16, h = top - y; k.cyl(1.7, 2, h, 0x8a7060, x, y + h / 2, z, {}, 18).cyl(1.9, 1.7, 0.3, 0xa88a70, x, top - 0.14, z, {}, 18); U.round(x, y + h / 2, z, 1.75, h / 2); for (let i = 0; i < n; i++) { const a = -0.6 - (i / n) * TAU * 1.45, sy = y + ((i + 1) / (n + 1)) * h, sx = x + Math.sin(a) * 2.5, sz = z + Math.cos(a) * 2.5; k.box(1.75, 0.34, 1.6, i % 2 ? 0xa88a70 : 0x94785e, sx, sy - 0.17, sz, { ry: a }); U.solid(sx, sy - 0.17, sz, 0.875, 0.17, 0.8, a); if (i % 3 === 1) lit.ball(0.1, 0xffc860, x + Math.sin(a) * 3.3, sy + 0.12, z + Math.cos(a) * 3.3); }
+    const ry = 0.56; doors.push({ x, y, z, ry, r: 1.94, color: 0xb84a3a }); k.origin(x, y, z, ry).add(new THREE.TorusGeometry(0.76, 0.1, 7, 24), 0x5a4030, 0, 0.86, 2.02).box(1.3, 0.14, 0.5, 0x6a5a50, 0, 0.07, 2.25); k.origin(0, 0, 0); k.cyl(0.5, 0.5, 0.05, 0x5a4030, x - 0.6, top + 0.03, z - 0.5, {}, 18).add(new THREE.TorusGeometry(0.5, 0.06, 6, 20), 0xffd23f, x - 0.6, top + 0.05, z - 0.5, { rx: Math.PI / 2 }); }
 
   // ================= moles about their day =================
   const paths = [[[62, -46], [69, -47], [70, -40], [62, -38.5]], [[58.4, -43.6], [50, -47], [41, -49.4], [50, -48.6]], [[67, -52], [69.6, -60], [72, -72], [69.4, -61]], [[62, -34], [70, -31.6], [70.6, -38], [61, -37]]].map((l) => l.map(([x, z]) => V(x, 0, z)));
@@ -50,12 +53,15 @@ export function folk(U: Under, goals: Goal[]) {
   let talker: (typeof walkers)[number] | null = null, line = 0; const LINES: [string, string][] = [['We dig, dig, dig! Did you see our tunnels?', '⛏️'], ['The lantern tree was so bright before the lamp babies got lost.', '🌳'], ['Shhh. The stone giant has been asleep for a hundred years.', '🗿'], ['Noodle the worm loves glow berries. Yum!', '🪱'], ['I have never seen the sun. Is it a big lantern?', '☀️'], ['Moles cannot see far, but we can smell a snack from here!', '🍪']];
   const tu = U.use(V(), 1.8, () => (talker ? 'Talk to the mole' : ''), () => { if (!talker) return; talker.wait = 4; const [s, f] = LINES[line++ % LINES.length]; U.tell(f, s, monsterVoice(700 + talker.look + line, 0.6)); });
   U.steps.push((dt, t, me) => {
-    const n = [0, 0, 0]; let L = 0, best = 2.2; talker = null;
+    if (H.inside) return; party = Math.max(0, party - dt); const n = [0, 0, 0]; let L = 0, best = 2.2; talker = null;
     const put = (i: number, x: number, y: number, z: number, h: number, pitch: number, roll: number, sq: number) => { flocks[i].set(n[i]++, x, y, z, pitch, h, roll, 1, sq); const f = 0.6; lampG.setMatrixAt(L++, mt.makeTranslation(x + Math.sin(h) * f * (1 + pitch), y + 1.17 - pitch * 0.5, z + Math.cos(h) * f)); };
-    for (const w of walkers) { const d = Math.hypot(w.p.x - me.x, w.p.z - me.z); if (d < best && Math.abs(floorAt(w.p.x, w.p.z) - me.y) < 1.5) { best = d; talker = w; } let go = 0; if (d < 1.7) w.h = turnTo(w.h, Math.atan2(me.x - w.p.x, me.z - w.p.z), dt * 5); else if (w.wait > 0) w.wait -= dt; else { const o = w.path[w.i], dx = o.x - w.p.x, dz = o.z - w.p.z, l = Math.hypot(dx, dz); if (l < 0.4) { w.i = (w.i + 1) % 4; if (R() < 0.4) w.wait = 1 + R() * 4; } else { w.p.x += dx / l * w.v * dt; w.p.z += dz / l * w.v * dt; w.h = turnTo(w.h, Math.atan2(dx, dz), dt * 5); go = 1; } } const s = Math.sin(t * 8 * w.v + w.ph); w.p.y = floorAt(w.p.x, w.p.z); put(w.look, w.p.x, w.p.y + go * Math.abs(s) * 0.07, w.p.z, w.h, 0, go * s * 0.07, go ? 0 : Math.sin(t * 2 + w.ph) * 0.02); }
+    for (const w of walkers) { const d = Math.hypot(w.p.x - me.x, w.p.z - me.z); if (d < best && Math.abs(floorAt(w.p.x, w.p.z) - me.y) < 1.5) { best = d; talker = w; } let go = 0; if (d < 1.7) w.h = turnTo(w.h, Math.atan2(me.x - w.p.x, me.z - w.p.z), dt * 5); else if (w.wait > 0) w.wait -= dt; else { const o = w.path[w.i], dx = o.x - w.p.x, dz = o.z - w.p.z, l = Math.hypot(dx, dz); if (l < 0.4) { w.i = (w.i + 1) % 4; if (R() < 0.4) w.wait = 1 + R() * 4; } else { w.p.x += dx / l * w.v * dt; w.p.z += dz / l * w.v * dt; w.h = turnTo(w.h, Math.atan2(dx, dz), dt * 5); go = 1; } } const s = Math.sin(t * 8 * w.v + w.ph); w.p.y = floorAt(w.p.x, w.p.z); put(w.look, w.p.x, w.p.y + go * Math.abs(s) * 0.07 + (party > 0 ? Math.abs(Math.sin(t * 6 + w.ph)) * 0.6 : 0), w.p.z, w.h, 0, go * s * 0.07, go ? 0 : Math.sin(t * 2 + w.ph) * 0.02); }
     miners.forEach((m, i) => { const s = Math.max(0, Math.sin(t * 3.4 + i * 1.7)), hit = s > 0.96; put(m.look, m.p.x, m.p.y, m.p.z, m.h, s * 0.22, 0, 0); picks.setMatrixAt(i, mt.compose(V(m.p.x + Math.sin(m.h) * 0.42 + Math.cos(m.h) * 0.42, m.p.y + 0.5, m.p.z + Math.cos(m.h) * 0.42 - Math.sin(m.h) * 0.42), q.setFromEuler(e.set(-0.9 + s * 1.7, m.h, 0)), one)); if (hit && Math.random() < 0.12 && Math.hypot(m.p.x - me.x, m.p.z - me.z) < 30) U.burst(V(m.p.x + Math.sin(m.h) * 1.1, m.p.y + 0.7, m.p.z + Math.cos(m.h) * 1.1), 4, [0xffe08a, 0x8ad8ff], 2, 0.06, -4); });
     flocks.forEach((f, i) => { f.mesh.count = n[i]; f.done(); }); lampG.count = L; lampG.instanceMatrix.needsUpdate = picks.instanceMatrix.needsUpdate = true; if (talker) tu.p.set(O.x + (talker as { p: THREE.Vector3 }).p.x, O.y + (talker as { p: THREE.Vector3 }).p.y + 1.7, O.z + (talker as { p: THREE.Vector3 }).p.z);
   });
+
+  // ================= behind the doors =================
+  let party = 0; const H = houses(U, doors, () => { party = 7; });
 
   // ================= the king and his cart =================
   const king = makeMonster({ color: 0x7a5a8a, shape: 'squat', eyes: 2, top: 'ears', teeth: 'grin', size: 1.25, seed: 62 }), KP = W(60.6, -34); moley(king, 0.85, 0.92); { const c = new Kit().cyl(0.52, 0.46, 0.28, 0xe8b020, 0, 0, 0, {}, 20); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; c.cone(0.1, 0.3, 0xe8b020, Math.sin(a) * 0.49, 0.26, Math.cos(a) * 0.49, {}, 6).ball(0.065, [0xff4a5a, 0x4ab8ff, 0x5ad86a][i % 3], Math.sin(a) * 0.5, 0.02, Math.cos(a) * 0.5); } for (const s of [-1, 1]) c.add(new THREE.TorusGeometry(0.2, 0.06, 6, 12, Math.PI), 0xe8e0f0, s * 0.2, -0.86, 0.98, { rz: Math.PI + s * 0.2 }); const m = new THREE.Mesh(c.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 })); m.position.y = 1.58; ((king as any).body ?? king.g).add(m); }
@@ -87,5 +93,5 @@ export function folk(U: Under, goals: Goal[]) {
     else U.tell('👑', n ? `You have ${n} of my 3 golden wheels. Keep looking!` : 'Oh no! My cart lost its three golden wheels. One in the mushroom hall, one in the lake, one by the worm. Can you find them?', KV);
   });
   goals.push({ icon: '🛞', text: 'Fix the king\'s cart', hint: 'Find three golden wheels for King Moldwin. Then you can ride his cart!', at: () => (fixed() ? null : wheels.find((w) => !w.got)?.m.position ?? KP) });
-  return { track, ride, off, wheels, get on() { return on; } };
+  return { track, ride, off, wheels, houses: H, get on() { return on; } };
 }

@@ -24,6 +24,12 @@ export interface HallTools {
   pay(n: number): void;
   ask(title: string, icon: string, note: string): Promise<boolean | null>;
   nextSong(): void;
+  /** how many beats of the song have gone by */ beat?(t: number): number;
+  /** a title at the top for a moment */ title?(text: string): void;
+  /** the shop's counter */ shop?(name: string): void;
+  /** something new was built in the room on show: the screen stays black until it is ready */ ready?(): void;
+  /** through a door inside a room: walk along `from`, black, swap, bright again, walk to `to` */
+  through?(from: { x: number; z: number }[], swap: () => void, to: () => { x: number; z: number }, done: () => void): void;
 }
 export interface Show {
   id: string; name: string; face: string;

@@ -38,6 +38,7 @@ export function glowMat(k = 1, beat = 0.25, o: THREE.MeshStandardMaterialParamet
 const see = { uMe: { value: new THREE.Vector3() }, uSee: { value: 0 } };
 /** things made of this fade out in a circle around the child when they are in the way */
 export function clearView<T extends THREE.Material>(m: T): T {
+  if (m.userData.see) return m; m.userData.see = true;
   const was = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (sh, r) => {
     was.call(m, sh, r); Object.assign(sh.uniforms, see);
     sh.vertexShader = 'varying vec3 vSee;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
