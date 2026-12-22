@@ -310,6 +310,7 @@ export class Wild {
       }
     }
     const canM = std(0xffffff, { roughness: 0.8 });
+    canM.userData.plant = leafA.userData.plant = leafB.userData.plant = fernM.userData.plant = 2; // they change with the seasons
     this.inst([[trunk, bark], [canopy, canM, true], [vines, leafA]], trees, 520);
     const palmBark = std(0x9b7a52, { roughness: 0.95 });
     this.inst([[palmT, palmBark], [palmL, std(0xffffff, { roughness: 0.75, side: THREE.DoubleSide }), true], [nuts, std(0x6b4a2b, { roughness: 0.7 })]], palms, 520);

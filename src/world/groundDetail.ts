@@ -57,7 +57,7 @@ export class GroundDetail {
 
   constructor(scene: THREE.Scene) {
     const max = Math.ceil((2 * R / CELL) ** 2) * PER;
-    const grassM = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
+    const grassM = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }); grassM.userData.plant = 1;
     grassM.onBeforeCompile = (sh) => { sh.uniforms.uSway = this.sway; sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float ph = instanceMatrix[3][0] * 0.7 + instanceMatrix[3][2] * 0.5; transformed.x += sin(uSway * 1.7 + ph) * 0.06 * position.y * 2.0; transformed.z += cos(uSway * 1.3 + ph) * 0.04 * position.y * 2.0; }'); };
     this.tufts = new THREE.InstancedMesh(tuftGeo(), grassM, max);
     const fl = new THREE.SphereGeometry(0.07, 6, 4).scale(1, 0.5, 1).translate(0, 0.28, 0);
@@ -72,6 +72,7 @@ export class GroundDetail {
     for (const p of parts) { const nn = p.toNonIndexed(); P.push(...(nn.attributes.position.array as any)); N.push(...(nn.attributes.normal.array as any)); }
     merged.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); merged.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); cl.dispose();
     this.clover = new THREE.InstancedMesh(merged, new THREE.MeshStandardMaterial({ color: 0x3f9e44, roughness: 0.8, side: THREE.DoubleSide }), max / 3);
+    (this.clover.material as THREE.Material).userData.plant = 1;
     this.pebbles = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.08, 0).scale(1, 0.55, 1), new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.9 }), max / 4);
     for (const m of [this.tufts, this.flowers, flowerStems, this.clover, this.pebbles]) { m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.detail = true; scene.add(m); }
   }

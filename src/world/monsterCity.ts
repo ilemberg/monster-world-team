@@ -174,6 +174,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   const envCache = new Map<string, THREE.Texture>();
 
   const cA = new THREE.Color(), cB = new THREE.Color(), white = new THREE.Color(0xffffff), grassC = new THREE.Color(0x8fd07a);
+  /** the colours of the season's sky by day (year/year.ts) */
+  const tint = { top: new THREE.Color(), bot: new THREE.Color(), sun: new THREE.Color(), k: 0 };
   const sunDir = new THREE.Vector3(0, 1, 0), vTmp = new THREE.Vector3();
   function skyAt(phase: number) {
     let i = 0; while (i < CYCLE.length - 2 && phase > CYCLE[i + 1][0]) i++;
@@ -181,9 +183,10 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     const u = eio(Math.min(1, Math.max(0, (phase - t0) / (t1 - t0))));
     const L = (k: keyof Sky) => lerp(a[k], b[k], u);
     const key = a === b ? 'c' + i : i + ':' + Math.round(u * 40);
+    const tk = Math.round(tint.k * (1 - L('night')) * 24) / 24;
     return {
-      key, cov: L('cov'), si: L('si'), hemi: L('hemi'), night: L('night'), el: L('el'), az: L('az'),
-      top: cA.set(a.top).lerp(cB.set(b.top), u).clone(), bot: cA.set(a.bot).lerp(cB.set(b.bot), u).clone(), sun: cA.set(a.sun).lerp(cB.set(b.sun), u).clone(),
+      key: key + '|' + (tk ? tk.toFixed(2) + tint.bot.getHexString().replace(/(.)./g, '$1') : ''), cov: L('cov'), si: L('si'), hemi: L('hemi'), night: L('night'), el: L('el'), az: L('az'),
+      top: cA.set(a.top).lerp(cB.set(b.top), u).lerp(tint.top, tk).clone(), bot: cA.set(a.bot).lerp(cB.set(b.bot), u).lerp(tint.bot, tk).clone(), sun: cA.set(a.sun).lerp(cB.set(b.sun), u).lerp(tint.sun, tk).clone(),
     };
   }
 
@@ -234,6 +237,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
 
   return {
     scene, camera, composer, ao, update, S, resize, renderPass, reflRT,
+    tint,
     /** water meshes hidden while the mirror picture is taken (add the sea's) */
     waters,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */

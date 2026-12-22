@@ -6,6 +6,10 @@ import * as THREE from 'three';
 
 /** 0 dry .. 1 soaked, and 0 bare .. 1 deep snow */
 export const sky = { wet: { value: 0 }, snow: { value: 0 } };
+/** The year going round (year/year.ts sets these): how much spring, autumn and winter there is in the leaves, and how deep the winter's snow lies on the main land. */
+export const year = { season: { value: new THREE.Vector3() }, winter: { value: 0 } };
+/** Winter snow lies north of the beach, but not in Dragon Land above the clouds. */
+export const winterHere = (x: number, z: number) => z < 312 && x < 1500 && !isDry(x, z) && !(x > 490 && z < -390);
 /** The desert stays dry and hot whatever the weather does (x0, x1, z0, z1). */
 export const DRY = { x0: -260, x1: 320, z0: -1160, z1: -330 };
 /** Coloured light from glowing things near the child at night: 10 of them, each x y z reach + r g b, and one ball that holds them all (see nightGlow.ts). */
@@ -13,21 +17,39 @@ export const LAMPS = 10;
 export const glow = { k: { value: 0 }, at: { value: new Float32Array(LAMPS * 8) }, all: { value: new THREE.Vector4(0, 0, 0, 1) } };
 export const isDry = (x: number, z: number) => x > DRY.x0 && x < DRY.x1 && z > DRY.z0 && z < DRY.z1;
 
-const HEAD = `uniform float uWet; uniform float uSnow; uniform float uGlowK; uniform vec4 uGlow[${LAMPS * 2}]; uniform vec4 uGlowAll;
+const HEAD = `uniform float uPlant; uniform vec3 uSeason; uniform float uWinter; uniform float uWet; uniform float uSnow; uniform float uGlowK; uniform vec4 uGlow[${LAMPS * 2}]; uniform vec4 uGlowAll;
 float gfxHash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float gfxNoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(gfxHash(i),gfxHash(i+vec2(1,0)),f.x),mix(gfxHash(i+vec2(0,1)),gfxHash(i+vec2(1,1)),f.x),f.y); }
 `;
+// leaves (2) and grass (1) change with the season: only what is green in them does, and every tree a little differently
 const BODY = `#include <normal_fragment_maps>
-if (uWet + uSnow > 0.004) {
+if (uPlant > 0.5 && uSeason.x + uSeason.y + uSeason.z > 0.01) {
+  vec3 sP = cameraPosition - vViewPosition * mat3(viewMatrix), k0 = diffuseColor.rgb, k1 = k0;
+  float gr = smoothstep(0.02, 0.2, (k0.g - max(k0.r, k0.b)) / (k0.g + 0.01)), lum = k0.g, n1 = gfxNoise(sP.xz * 0.13), n2 = gfxNoise(sP.xz * 1.3 + sP.y * 0.9);
+  if (uPlant > 1.5) {
+    vec3 fall = mix(vec3(0.56, 0.035, 0.02), vec3(0.83, 0.2, 0.015), smoothstep(0.22, 0.45, n1)); fall = mix(fall, vec3(0.88, 0.5, 0.04), smoothstep(0.5, 0.72, n1 + (n2 - 0.5) * 0.25));
+    k1 = mix(k1, fall * (0.55 + lum * 1.5) * (0.85 + 0.3 * n2), uSeason.y);
+    float bloom = smoothstep(0.4, 0.55, n1) * smoothstep(0.12, 0.5, n2 + n1 * 0.3); vec3 fresh = k0 * vec3(1.5, 1.2, 0.75), pink = mix(vec3(0.94, 0.2, 0.4), vec3(0.95, 0.66, 0.76), smoothstep(0.55, 0.8, gfxNoise(sP.zx * 0.09 + 7.0)));
+    k1 = mix(k1, mix(fresh, pink * (0.6 + lum * 0.9), bloom), uSeason.x);
+    k1 = mix(k1, mix(k0, vec3(0.3, 0.37, 0.4) * (0.7 + lum), 0.62), uSeason.z);
+  } else {
+    k1 = mix(k1, mix(k0, vec3(0.42, 0.27, 0.06) * (0.55 + lum * 1.2), 0.35 + 0.4 * n1), uSeason.y);
+    k1 = mix(k1, k0 * vec3(1.35, 1.15, 0.8), uSeason.x);
+    k1 = mix(k1, mix(k0, vec3(0.27, 0.27, 0.17) * (0.6 + lum), 0.55), uSeason.z);
+  }
+  diffuseColor.rgb = mix(k0, k1, gr);
+}
+if (uWet + uSnow + uWinter > 0.004) {
   mat3 gv = mat3(viewMatrix);
   vec3 gN = normal * gv, gP = cameraPosition - vViewPosition * gv;
   float gUp = smoothstep(0.35, 0.8, gN.y);
   gUp *= step(gP.x, 3000.0) * (1.0 - step(${DRY.x0}.0, gP.x) * step(gP.x, ${DRY.x1}.0) * step(gP.z, ${DRY.z1}.0) * step(${DRY.z0}.0, gP.z));
+  float gSn = max(uSnow, uWinter * (1.0 - smoothstep(300.0, 330.0, gP.z)) * (1.0 - step(490.0, gP.x) * step(gP.z, -390.0)) * step(gP.x, 1500.0));
   float gA = gfxNoise(gP.xz * 0.23), gB = gfxNoise(gP.xz * 1.7);
   float gW = uWet * gUp;
   diffuseColor.rgb *= 1.0 - 0.42 * gW;
   roughnessFactor = mix(roughnessFactor, 0.36 + 0.25 * smoothstep(0.35, 0.7, gA), gW * 0.9);
-  float gS = smoothstep(0.0, 0.22, uSnow * 1.35 - (gA * 0.65 + gB * 0.35)) * gUp;
+  float gS = smoothstep(0.0, 0.22, gSn * 1.35 - (gA * 0.65 + gB * 0.35)) * gUp;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63, 0.70, 0.81) * (0.93 + 0.07 * gB), gS);
   roughnessFactor = mix(roughnessFactor, 0.85, gS);
 }
@@ -41,7 +63,7 @@ if (uGlowK > 0.01 && distance(lP, uGlowAll.xyz) < uGlowAll.w) {
   for (int i = 0; i < ${LAMPS}; i++) { vec4 a = uGlow[i * 2]; vec3 d = a.xyz - lP; float q = dot(d, d) / (a.w * a.w); if (q < 1.0) { float f = 1.0 - q; lS += uGlow[i * 2 + 1].rgb * f * f * (0.45 + 0.55 * max(0.0, dot(lN, d) * inversesqrt(dot(d, d) + 0.01))); } }
   reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.8 + 0.06) * lS * uGlowK;
 }`;
-const NONE = { value: 0 };
+const NONE = { value: 0 }, PLANT = [NONE, { value: 1 }, { value: 2 }];
 const done = new WeakSet<THREE.Material>();
 /** Let the weather lie on everything in the scene, except on what hangs under `skip` (monsters, cars, the child): that only gets the night glow. */
 export function weatherAll(scene: THREE.Object3D, skip: Set<THREE.Object3D>) {
@@ -60,7 +82,7 @@ function patch(m: THREE.Material, dry: boolean) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     was.call(m, sh, r);
-    sh.uniforms.uWet = dry ? NONE : sky.wet; sh.uniforms.uSnow = dry ? NONE : sky.snow; sh.uniforms.uGlowK = glow.k; sh.uniforms.uGlow = glow.at; sh.uniforms.uGlowAll = glow.all;
+    sh.uniforms.uWet = dry ? NONE : sky.wet; sh.uniforms.uSnow = dry ? NONE : sky.snow; sh.uniforms.uPlant = PLANT[m.userData.plant ?? 0]; sh.uniforms.uSeason = year.season; sh.uniforms.uWinter = dry ? NONE : year.winter; sh.uniforms.uGlowK = glow.k; sh.uniforms.uGlow = glow.at; sh.uniforms.uGlowAll = glow.all;
     sh.fragmentShader = HEAD + sh.fragmentShader.replace('#include <normal_fragment_maps>', BODY)
       // the sun shines on wet ground, but never as a blinding white patch
       .replace('#include <lights_fragment_end>', LIGHTS);

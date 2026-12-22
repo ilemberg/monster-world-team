@@ -55,6 +55,7 @@ export class Player {
   orient: THREE.Quaternion | null = null;
   /** sea floor under the child while at the beach (null elsewhere); deep water means swimming */
   seaFloorY: number | null = null;
+  /** the water here is frozen: walk on it */ iced = false;
   /** on the hoverboard, over water that is not too deep for it */ private overWater = false;
   swimming = false;
   /** faster in the water (riding the turtle) */
@@ -232,7 +233,7 @@ export class Player {
     if (this.sky) { this.skyStep(dt, a, camYaw); return; }
     if (this.grinding) { if (this.wheels && !this.mount) { this.grindStep(dt, a); return; } this.grinding = null; }
     const feet = this.position.y;
-    this.overWater = !!this.wheels?.hover && this.waterY != null && (this.seaFloorY == null || this.waterY - this.seaFloorY < HOVER_DEEP);
+    this.overWater = (this.iced || !!this.wheels?.hover) && this.waterY != null && (this.seaFloorY == null || this.waterY - this.seaFloorY < HOVER_DEEP);
     this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
     const swim = !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
     this.swimming = swim;

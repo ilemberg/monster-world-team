@@ -82,7 +82,7 @@ export function buildWorld(scene) {
   S.rim = new THREE.DirectionalLight(0xffffff, 0); scene.add(S.rim, S.rim.target);
 
   // ---------- land ----------
-  const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 });
+  const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 }); grassM.userData.plant = 1;
   // flat land everywhere except the wild lands west of the city (terrain.ts builds those)
   for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, SEA.z0], [SEA.x1, 3200, SEA.z0, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
   /** GAME: Dragon Land (world/drake/shape.ts) keeps its corner free. The dice still roll, so nothing else moves. */
@@ -123,7 +123,7 @@ export function buildWorld(scene) {
     if (riverDist(x, z) < 16 || wildNear(x, z, 4)) continue; S.tree(x, z, rr(1.2, 2.4));
   }
   for (let i = 0; i < 90; i++) { const a = R() * PI * 2, r = rr(300, 520), x = Math.cos(a) * r, z = Math.sin(a) * r; if (riverDist(x, z) > 18 && Math.hypot(x - 140, z + 300) > 60 && !wildNear(x, z, 4)) { const s = rr(1.6, 3); if (!drakeNear(x, z, 4)) S.tree(x, x > 224 && Math.abs(z - 150) < 60 ? z + 125 : z, s); } }
-  const hillM = mat(0xffffff, { map: rep(T.grass, 6, 4), roughness: 1 });
+  const hillM = mat(0xffffff, { map: rep(T.grass, 6, 4), roughness: 1 }); hillM.userData.plant = 1;
   for (let i = 0; i < 22; i++) {
     const a = i / 22 * PI * 2 + rr(-0.12, 0.12), r = rr(380, 560), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (riverDist(x, z) < 110 || wildNear(x, z, 130)) continue;

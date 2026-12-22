@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { thin, SOFT } from './engine/thin';
 import { SeeThrough } from './engine/seeThrough';
-import { GroundDetail } from './world/groundDetail';
+import { GroundDetail, grassy } from './world/groundDetail';
 import { initPhysics, staticBox } from './engine/physics';
 import { Input, type Actions } from './engine/input';
 import { FollowCam } from './engine/camera';
@@ -19,7 +19,7 @@ import { Particles } from './fx/particles';
 import { Sparkles } from './fx/sparkles';
 import { Train, type Station } from './world/train';
 import { Weather } from './world/weather';
-import { weatherAll } from './world/groundFx';
+import { isDry, weatherAll } from './world/groundFx';
 import { NightGlow } from './world/nightGlow';
 import { Wild, type Critter } from './world/wild';
 import { heightAt, SKI_BASE, skiAt, skiNear, inWild, snowAt, slopeAt, trailAt, mountainness, UFO_SPOT } from './world/terrain';
@@ -127,12 +127,17 @@ import { Drakes, PUFF_TOWN, type Drake } from './world/drake/dragons';
 import { SPOTS as DRAKE_SPOTS } from './world/drake/land';
 import { DRAKE, GREEN as DRAKE_GREEN, inDrake } from './world/drake/shape';
 import { Snowballs } from './world/snowball';
+import { Year } from './world/year/year';
+import { Deco } from './world/year/deco';
+import { findSites } from './world/year/sites';
 import { Villages } from './world/villages';
 import { CityFun, SKATE, SPLASH } from './world/cityFun';
 import { AIRPORT } from './world/airport';
 import { Helis, type Heli, type Deck } from './world/heli';
 import { Parachute } from './world/parachute';
 import { Binoculars, FACTS, type Sight } from './world/binoculars';
+// @ts-ignore preview code is plain JS
+import { inDriveway, inLot } from './world/v2/city.js';
 import { inDesert, PARTY, PARTY_ROAD, wildWater } from './world/terrain';
 // @ts-ignore preview code is plain JS
 import { riverDist } from './world/v2/geo.js';
@@ -1540,6 +1545,12 @@ async function main() {
   // no trees where the roller coaster runs
   { const gone = seeThrough.clear(home.coaster.samples.filter((p, i) => i % 3 === 0 && p.z > 222), 4.5); if (gone.length) world.forEachCollider((c) => { const t = c.translation(); if (gone.some((g) => Math.abs(g.x - t.x) < 0.6 && Math.abs(g.z - t.z) < 0.6)) c.setEnabled(false); }); }
   const ground = new GroundDetail(scene);
+  // the year goes round: seasons, and a holiday every month
+  const inTree = new Set<string>(); for (const l of city.S.treeSpots.values()) for (const t of l) inTree.add(Math.round(t.x / 2) + ',' + Math.round(t.z / 2));
+  const year = new Year({ scene, S: city.S, city, weather, groundAt: (x, z) => { const y = groundAt(x, z), h = heightAt(x, z); return y != null && y > h + 0.9 ? null : y ?? (grassy(x, z) ? h : null); }, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z) && !inTree.has(Math.round(x / 2) + ',' + Math.round(z / 2)) && !(inWild(x, z) && !grassy(x, z)) });
+  year.hold = () => !!busy || !!duel.active || !!race?.held;
+  const deco = new Deco(scene, RAPIER, world, findSites(city.S, { groundAt: heightAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z), keep: (x, z) => !inDriveway(x, z) && !inLot(x, z, 1) }), crowd.all, year.m, city.S.bunting);
+  year.onMonth = () => deco.set(year.m);
   // everything that glows at night, all over the world
   await step('night');
   const night = new NightGlow(scene, { S: city.S, sp: sparkles, train, deck: ocean.deck, onBug: (n) => {
@@ -1575,7 +1586,7 @@ async function main() {
   const snowballs = new Snowballs(scene, RAPIER, world, { player, cam, fx, ui: learnUi, crowd: crowd.all, ski, coins: (n) => { learner?.addCoins(n); coinsShown(); }, snowy: () => weather.snow > 0.35, free: handsFree });
   snowballs.build(ski.group);
   await step('ground');
-  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, spots.group, critters.group, desert.group, rides.group, fun.group, park.mob, villages.group, island.group, mission2.root, base.group, helis.group, drakes.land.clouds, drakes.minis.group, robots.group, libr.group, raceIsle.group, suits.group, toys.group, snacks.group, ...seaside.houses.map((h) => h.inn), ...express.lines.map((l) => l.plane.g), ...drakes.actors, ...lots.groups]));
+  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, deco.group, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, spots.group, critters.group, desert.group, rides.group, fun.group, park.mob, villages.group, island.group, mission2.root, base.group, helis.group, drakes.land.clouds, drakes.minis.group, robots.group, libr.group, raceIsle.group, suits.group, toys.group, snacks.group, ...seaside.houses.map((h) => h.inn), ...express.lines.map((l) => l.plane.g), ...drakes.actors, ...lots.groups]));
   Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   for (const w of crowd.all) { culler.actor(w.m.g, 95); if (w.dog) culler.actor(w.dog.m.g, 70); }
   for (const g of rides.actors) culler.actor(g, 130);
@@ -1721,7 +1732,8 @@ async function main() {
         }
         player.noGrab = !!usable; player.canClimb = !room && !busy && !duel.active; player.climbEasy = pp.x < -240 || pp.z < -330 || pp.z > 700; player.steep = room || pp.y < 1 && pp.x > -228 ? 0 : slopeAt(pp.x, pp.z) > 0.12 && Math.abs(pp.y - heightAt(pp.x, pp.z)) < 0.6 ? Math.min(1, slopeAt(pp.x, pp.z) * 1.6) : 0;
         player.onSnow = !room && (weather.snow > 0.35 || inWild(pp.x, pp.z) && snowAt(pp.x, pp.z) > 0.45);
-        player.slip = room ? room.slip?.(pp.x, pp.z) ?? 0 : player.wade > 0 ? 0 : slipAt(pp.x, pp.z);
+        player.iced = !room && year.ice > 0.6 && player.waterY != null && player.waterY < -1 && pp.z < 312 && Math.abs(pp.x) < 420 && waterAt(pp.x, pp.z) != null && wildWater(pp.x, pp.z) == null;
+        player.slip = room ? room.slip?.(pp.x, pp.z) ?? 0 : player.iced ? 0.82 : player.wade > 0 ? 0 : slipAt(pp.x, pp.z);
         player.update(STEP, busy || duel.active || care.active || park.busy || sky.ride || drakes!.held || express!.held || robots!.held || race!.held || fishing.on || seaside!.held ? { ...actions, moveX: 0, moveY: 0, jump: false, hold: false } : seaside!.flipped ? { ...actions, moveX: -actions.moveX } : actions, cam.yaw);
       }
       deepRoom()?.pad(busy ? { ...actions, moveX: 0, moveY: 0, hold: false, fire: false, boost: false } : actions);
@@ -1858,6 +1870,8 @@ async function main() {
     }
     ghost.hidden = !!room || binoc.on;
     ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !onRide() && !learnUi.open && !!learner, ghostIdeas);
+    deco.update(dt, drive ? drive.position : player.position, city.S.skyK?.night ?? 0, !room, drive ? 0 : Math.hypot(player.vel.x, player.vel.z));
+    year.update(dt, drive ? drive.position : player.position, drive ? (drive.flying ? 0 : Math.abs(drive.speed)) : player.grounded ? Math.hypot(player.vel.x, player.vel.z) : 0, camera.position, { out: !room && !lots!.under(camera.position) && !race!.covered, night: city.S.skyK?.night ?? 0, landed: player.landed > 2, dry: isDry(player.position.x, player.position.z) || player.position.y < -4 || inDrake(player.position.x, player.position.z) || player.position.z > 470 });
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || lots!.under(camera.position) || seaside!.inside || race!.covered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
     if (!room) drakes!.land.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, camera.position, city.S.skyK?.night ?? 0);
     underwater();
@@ -1930,7 +1944,7 @@ async function main() {
   }
   (window as any).game = {
     night, newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
-    dressKid, CATALOG, drakes, robots, libr, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    dressKid, CATALOG, drakes, year, deco, robots, libr, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     fleet, fishing, FISH, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
