@@ -1,11 +1,12 @@
 // The learning engine from the plan. It keeps one record per child on this PC
 // (localStorage), picks the next question, spaces reviews over days and decides
 // when a skill is mastered. The child never sees any of this; the parent peek does.
-import { ITEMS, makeQuestion, type Question, type Track } from './skills';
+import { ITEMS, SUBJECTS, isTopic, makeQuestion, type Item, type Question, type Track } from './skills';
+import { shuffle, type Sub } from './topics';
 
 export type Kid = 'Logan' | 'Caleb';
 export const KIDS: { name: Kid; track: Track; color: string; blurb: string }[] = [
-  { name: 'Logan', track: 'math', color: '#ff8a1f', blurb: 'Math' },
+  { name: 'Logan', track: 'math', color: '#ff8a1f', blurb: '3rd grade' },
   { name: 'Caleb', track: 'reading', color: '#2ec4b6', blurb: 'Reading' },
 ];
 
@@ -36,14 +37,15 @@ export interface Profile {
   name: Kid;
   track: Track;
   coins: number;
-  level: number;        // highest step unlocked
+  level: number;        // highest step unlocked on the main ladder
+  levels?: Partial<Record<Sub, number>>; // the same for the other subjects
+  runs?: Partial<Record<Sub, number>>;   // new things right first time in a row, per subject
   placed: boolean;      // placement check done
   session: number;
   lastActive: number;
   turn: number;
   items: Record<string, ItemState>;
   log: Record<string, { q: number; right: number; secs: number }>; // per day
-  firstTryRun: number;  // new items right first time in a row (steps the level up early)
   intro: Record<string, number>;
   owned: string[];                 // things bought in the shop
   wear: Record<string, string>;    // what's being worn, by slot
@@ -72,7 +74,6 @@ const KEY = (n: Kid) => `mw.profile.${n}`;
 const WHO = 'mw.who';
 const DAY = 86400000;
 const today = () => new Date().toISOString().slice(0, 10);
-const MAX_STEP = (t: Track) => Math.max(...ITEMS(t).map((i) => i.step));
 const isFact = (id: string) => id.startsWith('x:') || id.startsWith('d:');
 /** A new kind of question gets the worked example and two guided questions; facts and words share one per kind. */
 const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|sent):/.test(id) ? id.split(':')[0] : id);
@@ -80,7 +81,7 @@ const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|
 export function loadProfile(name: Kid): Profile {
   const kid = KIDS.find((k) => k.name === name)!;
   const raw = localStorage.getItem(KEY(name));
-  const p: Profile = raw ? JSON.parse(raw) : { name, track: kid.track, coins: 0, level: 1, placed: kid.track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, firstTryRun: 0, recent: [], intro: {} };
+  const p: Profile = raw ? JSON.parse(raw) : { name, track: kid.track, coins: 0, level: 1, placed: kid.track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, recent: [], intro: {} };
   p.intro ??= {}; p.owned ??= []; p.wear ??= {};
   // a new session after an hour away
   if (Date.now() - p.lastActive > 3600000) p.session++;
@@ -103,10 +104,14 @@ export class Learner {
   p: Profile;
   private placementQ: string[] = [];
   private placementRight = 0;
-  private slow = 0;
+  private slow = 0; // questions left with "take your time" and the hint showing
   /** how often each thing came up in the current game */
   private inGame: Record<string, number> = {};
-  startGame() { this.inGame = {}; } // questions left with "take your time" and the hint showing
+  /** new topics shown in this game, and the subjects still to come (each one twice, never the same twice in a row) */
+  private newTopics = 0;
+  private bag: Sub[] = [];
+  private lastSub: Sub | null = null;
+  startGame() { this.inGame = {}; this.newTopics = 0; }
 
   constructor(name: Kid) {
     this.p = loadProfile(name);
@@ -132,7 +137,52 @@ export class Learner {
     return r.length < 3 ? 1 : r.filter((x) => x.right).length / r.length;
   }
 
-  /** The next question: 3 in 4 at the edge or due, 1 in 4 something already known. */
+  levelOf(sub: Sub) { return sub === SUBJECTS[this.track][0].sub ? this.p.level : (this.p.levels?.[sub] ?? 1); }
+  private nextSub(): Sub {
+    if (!this.bag.length) { const s = SUBJECTS[this.track].map((x) => x.sub); this.bag = [...shuffle([...s]), ...shuffle([...s])]; }
+    const i = Math.max(0, this.bag.findIndex((s) => s !== this.lastSub));
+    return (this.lastSub = this.bag.splice(i, 1)[0]);
+  }
+  /** One item of a subject: 3 in 4 at the edge or due, 1 in 4 something already known. */
+  private pick(sub: Sub, must = false): string | undefined {
+    const all = ITEMS(this.track).filter((i) => i.sub === sub), items = this.p.items, turn = this.p.turn, level = this.levelOf(sub), main = sub === SUBJECTS[this.track][0].sub;
+    // nothing comes back within 5 turns, and nothing more than twice in one game
+    const fresh = (id: string) => turn - (items[id]?.last ?? -99) > 5 && (this.inGame[id] ?? 0) < (main ? 2 : 1);
+    const seen = all.filter((i) => items[i.id]);
+    const known = seen.filter((i) => items[i.id].box >= 2 || items[i.id].mastered).map((i) => i.id).filter(fresh);
+    let id: string | undefined;
+    // below the current step, unseen things were confirmed by placement and count as known
+    const below = all.filter((i) => i.step < level && !items[i.id]);
+    if (below.length) known.push(below[Math.floor(Math.random() * below.length)].id);
+    if (!id && known.length && Math.random() < 0.25) {
+      const dueK = known.filter((k) => this.due(k));
+      id = (dueK.length ? dueK : known)[Math.floor(Math.random() * (dueK.length || known.length))];
+    }
+    if (!id) {
+      const learning = seen.filter((i) => items[i.id].box <= 1 && !items[i.id].mastered).map((i) => i.id);
+      const dueL = learning.filter((k) => this.due(k) && fresh(k));
+      const dueLong = seen.filter((i) => items[i.id].box >= 2 && this.due(i.id) && fresh(i.id)).map((i) => i.id);
+      // only take on something new while the child is getting about 4 of 5 right and has few things in the air
+      const canNew = this.accuracy() >= 0.6 && learning.length < (main ? 6 : 5) && (main || this.newTopics < 2);
+      const unseen = all.filter((i) => i.step <= level && !items[i.id]);
+      // the current step goes first, then anything left below it
+      const low = unseen.some((i) => i.step === level) ? level : unseen.length ? Math.min(...unseen.map((i) => i.step)) : 0;
+      const newOnes = unseen.filter((i) => i.step === low).map((i) => i.id);
+      if (dueL.length) id = dueL[0];
+      else if (dueLong.length) id = dueLong[0];
+      else if (canNew && newOnes.length) id = newOnes[Math.floor(Math.random() * newOnes.length)];
+      else {
+        // nothing due: the least recently seen thing still being learned, else anything known
+        const pool = (learning.filter(fresh).length ? learning.filter(fresh) : known.length ? known : seen.map((i) => i.id).filter(fresh));
+        const old = (l: string[]) => l.sort((a, b) => (items[a]?.last ?? -99) - (items[b]?.last ?? -99))[0];
+        id = old(pool);
+        if (!id && must) id = old(all.map((i) => i.id).filter((i) => i in items && (this.inGame[i] ?? 0) < 2)) ?? newOnes[0] ?? all[0].id;
+      }
+    }
+    return id;
+  }
+
+  /** The next question. The subjects take turns; a miss comes back first. */
   next(opts: { mixed?: boolean } = {}): Asked {
     // the big boss duel mixes everything practised so far, one kind after another
     if (opts.mixed && !this.placementQ.length) {
@@ -149,44 +199,15 @@ export class Learner {
       const id = this.placementQ[0];
       return { q: makeQuestion(this.track, id), isNew: false, guided: false, placement: true };
     }
-    const all = ITEMS(this.track), items = this.p.items, turn = this.p.turn;
-    // nothing comes back within 5 turns, and nothing more than twice in one game
-    const fresh = (id: string) => turn - (items[id]?.last ?? -99) > 5 && (this.inGame[id] ?? 0) < 2;
-    const seen = all.filter((i) => items[i.id]);
-    const known = seen.filter((i) => items[i.id].box >= 2 || items[i.id].mastered).map((i) => i.id).filter(fresh);
-    // a missed question comes back within a few turns
-    const missed = seen.filter((i) => items[i.id].box === 0 && items[i.id].wrong > 0 && this.due(i.id)).map((i) => i.id).filter((id) => (this.inGame[id] ?? 0) < 2);
-    let id: string | undefined = missed[0];
-    // below the current step, unseen things were confirmed by placement and count as known
-    const below = all.filter((i) => i.step < this.p.level && !items[i.id]);
-    if (below.length) known.push(below[Math.floor(Math.random() * below.length)].id);
-    if (!id && known.length && Math.random() < 0.25) {
-      const dueK = known.filter((k) => this.due(k));
-      id = (dueK.length ? dueK : known)[Math.floor(Math.random() * (dueK.length || known.length))];
-    }
-    if (!id) {
-      const learning = seen.filter((i) => items[i.id].box <= 1 && !items[i.id].mastered).map((i) => i.id);
-      const dueL = learning.filter((k) => this.due(k) && fresh(k));
-      const dueLong = seen.filter((i) => items[i.id].box >= 2 && this.due(i.id) && fresh(i.id)).map((i) => i.id);
-      // only take on something new while the child is getting about 4 of 5 right and has few things in the air
-      const canNew = this.accuracy() >= 0.6 && learning.length < 6;
-      const unseen = all.filter((i) => i.step <= this.p.level && !items[i.id]);
-      // the current step goes first, then anything left below it
-      const low = unseen.some((i) => i.step === this.p.level) ? this.p.level : unseen.length ? Math.min(...unseen.map((i) => i.step)) : 0;
-      const newOnes = unseen.filter((i) => i.step === low).map((i) => i.id);
-      if (dueL.length) id = dueL[0];
-      else if (dueLong.length) id = dueLong[0];
-      else if (canNew && newOnes.length) id = newOnes[Math.floor(Math.random() * newOnes.length)];
-      else {
-        // nothing due: the least recently seen thing still being learned, else anything known
-        const pool = (learning.filter(fresh).length ? learning.filter(fresh) : known.length ? known : seen.map((i) => i.id).filter(fresh));
-        const fb = pool.length ? pool : all.map((i) => i.id).filter((i) => i in items && (this.inGame[i] ?? 0) < 2);
-        id = fb.sort((a, b) => (items[a]?.last ?? -99) - (items[b]?.last ?? -99))[0] ?? newOnes[0] ?? all[0].id;
-      }
-    }
+    // a missed question comes back within a few turns, whatever its subject
+    const items = this.p.items, back = ITEMS(this.track).find((i) => items[i.id]?.box === 0 && items[i.id].wrong > 0 && this.due(i.id) && (this.inGame[i.id] ?? 0) < 2 && this.p.turn - items[i.id].last > 2);
+    let id = back?.id;
+    for (let n = 0; !id && n < 10; n++) id = this.pick(this.nextSub());
+    id ??= this.pick(SUBJECTS[this.track][0].sub, true)!;
     this.inGame[id] = (this.inGame[id] ?? 0) + 1;
-    const fam = family(id), isNew = this.p.intro[fam] == null;
-    if (isNew) this.p.intro[fam] = 2;
+    const fam = family(id), isNew = this.p.intro[fam] == null, topic = isTopic(id);
+    // a new topic starts with its mini lesson; a new kind of sum or word also gets two questions done together
+    if (isNew) { this.p.intro[fam] = topic ? 0 : 2; if (topic) this.newTopics++; }
     const guided = this.p.intro[fam] > 0 || this.slow > 0;
     return { q: makeQuestion(this.track, id), isNew, guided, placement: false, scaffold: (this.p.items[id]?.box ?? 0) < 2 };
   }
@@ -212,7 +233,7 @@ export class Learner {
       p.turn++; saveProfile(p);
       return { slowDown: false, mastered, levelUp };
     }
-    const s = this.st(id);
+    const s = this.st(id), sub = ITEMS(p.track).find((i) => i.id === id)!.sub, runs = (p.runs ??= {}), main = sub === SUBJECTS[p.track][0].sub, level = this.levelOf(sub);
     const first = s.seen === 0;
     s.seen++; s.last = p.turn;
     const fam = family(id);
@@ -230,17 +251,20 @@ export class Learner {
       if ((!isFact(id) || ms <= 3000) && !s.days.includes(day)) s.days.push(day);
       if (s.days.length >= 3 && !s.mastered) { s.mastered = true; mastered = true; }
       // a run of new things right first time: step up early
-      if (first || s.seen <= 3) p.firstTryRun++;
+      if (first || s.seen <= 3) runs[sub] = (runs[sub] ?? 0) + 1;
     } else if (right) {
       s.right++; s.dueTurn = p.turn + 3;
     } else {
       s.wrong++; s.box = 0; s.dueTurn = p.turn + 3; s.dueSession = 0; s.dueAt = 0;
-      p.firstTryRun = 0;
+      runs[sub] = 0;
     }
     // unlock the next step when most of this one is learned, or after a quick run of rights
-    const step = ITEMS(p.track).filter((i) => i.step === p.level);
+    const mine = ITEMS(p.track).filter((i) => i.sub === sub), step = mine.filter((i) => i.step === level);
     const learned = step.filter((i) => (p.items[i.id]?.box ?? 0) >= 2).length;
-    if (p.level < MAX_STEP(p.track) && (learned >= Math.ceil(step.length * 0.8) || p.firstTryRun >= 8)) { p.level++; p.firstTryRun = 0; levelUp = true; }
+    if (level < Math.max(...mine.map((i) => i.step)) && (learned >= Math.ceil(step.length * 0.8) || (runs[sub] ?? 0) >= (main ? 8 : 5))) {
+      if (main) p.level++; else (p.levels ??= {})[sub] = level + 1;
+      runs[sub] = 0; levelUp = true;
+    }
     // guessing: several fast wrong answers in a row
     const last4 = p.recent.slice(-4), fastWrong = last4.filter((r) => !r.right && r.ms < 2500).length;
     const slowDown = fastWrong >= 3;
@@ -294,13 +318,14 @@ export function progressOf(name: Kid) {
   const raw = localStorage.getItem(KEY(name));
   if (!raw) return null;
   const p: Profile = JSON.parse(raw);
-  const steps = [...new Set(ITEMS(p.track).map((i) => i.step))].map((step) => {
-    const ids = ITEMS(p.track).filter((i) => i.step === step).map((i) => i.id);
-    const m = ids.filter((id) => p.items[id]?.mastered).length;
-    const l = ids.filter((id) => p.items[id] && !p.items[id].mastered).length;
-    return { step, total: ids.length, mastered: m, learning: l, fresh: ids.length - m - l };
-  });
+  const count = (its: Item[]) => {
+    const ids = its.map((i) => i.id), m = ids.filter((id) => p.items[id]?.mastered).length, l = ids.filter((id) => p.items[id] && !p.items[id].mastered).length;
+    return { total: ids.length, mastered: m, learning: l, fresh: ids.length - m - l };
+  };
+  const [main, ...others] = SUBJECTS[p.track], all = ITEMS(p.track), first = all.filter((i) => i.sub === main.sub);
+  const steps = [...new Set(first.map((i) => i.step))].map((step) => ({ step, ...count(first.filter((i) => i.step === step)) }));
+  const subjects = others.map((x) => ({ name: x.name, level: p.levels?.[x.sub] ?? 1, ...count(all.filter((i) => i.sub === x.sub)) }));
   const days = Object.entries(p.log).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 7);
   const struggling = Object.entries(p.items).filter(([, s]) => !s.mastered && s.wrong >= 2).sort(([, a], [, b]) => b.wrong - a.wrong).slice(0, 8).map(([id, s]) => ({ id, wrong: s.wrong, right: s.right }));
-  return { p, steps, days, struggling };
+  return { p, main: main.name, steps, subjects, days, struggling };
 }

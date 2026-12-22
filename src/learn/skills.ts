@@ -2,12 +2,17 @@
 // A skill is small (one fact, one spelling pattern). Each item has an id the engine
 // tracks, a step on the ladder, and makes a question when asked.
 
+import { makeTopic, type Sub, type Topic } from './topics';
+import { NUMBERS, WORDS, SCIENCE, WORLD } from './grade3';
+import { EARS, BUILD, STORY } from './early';
+
 export type Track = 'math' | 'reading';
 
 export interface Question {
   item: string;            // the skill item this question practises
   step: number;
-  kind: 'number' | 'choice' | 'tiles';
+  /** sort: put `things` in `bins`; match: join the `pairs` */
+  kind: 'number' | 'choice' | 'tiles' | 'sort' | 'match';
   prompt: string;          // text shown (math) or a short line (reading)
   say?: string;            // spoken by Chrome's voice (reading track)
   picture?: string;        // an emoji picture shown big
@@ -24,6 +29,18 @@ export interface Question {
   why?: (given: string) => string;
   /** said after a right answer (blending the word back slowly) */
   praise?: string;
+  /** a drawing above the answers (clock, graph, map), and a short text to read first */
+  art?: string;
+  passage?: string;
+  /** a new topic's mini lesson, and one line on why this answer is right */
+  lesson?: string;
+  tip?: string;
+  /** tiles that are whole words or lines, and how the finished answer reads */
+  words?: boolean;
+  shown?: string;
+  bins?: string[];
+  things?: { label: string; bin: number }[];
+  pairs?: [string, string][];
   /** a sentence the pet acts out after a right answer */
   move?: 'hop' | 'spin' | 'run' | 'dig' | 'jump' | 'dance';
 }
@@ -35,7 +52,8 @@ const rows = (a: number, b: number) => `<div class="rows${a * b > 40 ? ' many' :
 
 // ---------------- math ----------------
 /** Every item on the math ladder, in order. Facts are one item each; bigger skills are families. */
-export const MATH_ITEMS: { id: string; step: number }[] = [];
+export interface Item { id: string; step: number; sub: Sub }
+const MATH_ITEMS: { id: string; step: number }[] = [];
 for (let a = 2; a <= 12; a++) for (let b = a; b <= 12; b++) MATH_ITEMS.push({ id: `x:${a}x${b}`, step: 1 });
 for (let a = 2; a <= 12; a++) for (let b = 2; b <= 12; b++) if (a <= b) MATH_ITEMS.push({ id: `d:${a * b}/${a}`, step: 2 });
 ['tens', 'hundreds', '2by1', '3by1'].forEach((f) => MATH_ITEMS.push({ id: `m3:${f}`, step: 3 }));
@@ -181,6 +199,7 @@ export function mathQuestion(item: string): Question {
       example: `<p>The bottom was multiplied by ${k}, so the top is too.</p><p>${n} × ${k} = <b>${n * k}</b></p>` };
   }
   if (rest === 'compare') {
+    if (d < 3) return mathQuestion(item); // halves have only one piece to compare
     let a = ri(1, d - 1), b = ri(1, d - 1); while (b === a) b = ri(1, d - 1);
     const big = Math.max(a, b);
     return { item, step: 6, kind: 'choice', prompt: `Which is bigger?`, answer: `${big}/${d}`,
@@ -219,7 +238,7 @@ const cvcPic = Object.fromEntries(CVC);
 // close look-alikes, for picking the right picture
 const NEAR: Record<string, string[]> = { cat: ['cap', 'hat'], cap: ['cat', 'map'], hat: ['cat', 'bat'], bat: ['hat', 'rat'], rat: ['bat', 'cat'], pig: ['pen', 'pan'], pan: ['pen', 'pig'], pen: ['pan', 'hen'], hen: ['pen', 'ten'], ten: ['hen', 'net'], net: ['nut', 'ten'], nut: ['net', 'bug'], dog: ['log', 'fox'], log: ['dog', 'leg'], leg: ['log', 'egg'], fox: ['box', 'dog'], box: ['fox', 'bus'], bus: ['box', 'bug'], bug: ['bus', 'mug'], mug: ['bug', 'cup'], cup: ['mug', 'cap'], sun: ['bus', 'nut'] };
 
-export const READ_ITEMS: { id: string; step: number }[] = [];
+const READ_ITEMS: { id: string; step: number }[] = [];
 LETTERS.forEach((l) => READ_ITEMS.push({ id: `first:${l}`, step: 1 }));
 const STEP_WORDS = CVC.filter(([w]) => w !== 'cot' && w !== 'six' && w !== 'kid').map(([w]) => w);
 STEP_WORDS.forEach((w) => READ_ITEMS.push({ id: `last:${w}`, step: 2 }));
@@ -328,12 +347,35 @@ export function readingQuestion(item: string): Question {
     example: `${big(pic)}<p class="word">${x}</p>` };
 }
 
-export function makeQuestion(track: Track, item: string) { return track === 'math' ? mathQuestion(item) : readingQuestion(item); }
-export const ITEMS = (t: Track) => (t === 'math' ? MATH_ITEMS : READ_ITEMS);
+// ---------------- every subject ----------------
+/** The subjects each child gets, in the order the grown-ups' page lists them. */
+export const SUBJECTS: Record<Track, { sub: Sub; name: string; topics?: Topic[] }[]> = {
+  math: [{ sub: 'math', name: 'Times, divide, fractions' }, { sub: 'numbers', name: 'Everyday math', topics: NUMBERS }, { sub: 'words', name: 'Reading and language', topics: WORDS }, { sub: 'science', name: 'Science', topics: SCIENCE }, { sub: 'world', name: 'Social studies', topics: WORLD }],
+  reading: [{ sub: 'reading', name: 'Letters to sentences' }, { sub: 'ears', name: 'Rhymes and sounds', topics: EARS }, { sub: 'build', name: 'Building words and sentences', topics: BUILD }, { sub: 'story', name: 'Stories and meaning', topics: STORY }],
+};
+export const TOPIC: Record<string, Topic> = {};
+const ALL = Object.fromEntries((['math', 'reading'] as Track[]).map((t) => [t, SUBJECTS[t].flatMap((s) => { s.topics?.forEach((x) => (TOPIC[x.id] = x)); return (s.topics ?? (t === 'math' ? MATH_ITEMS : READ_ITEMS)).map((x) => ({ id: x.id, step: x.step, sub: s.sub })); })])) as Record<Track, Item[]>;
+export const isTopic = (id: string) => id in TOPIC;
+export const topicName = (id: string) => TOPIC[id]?.name;
+
+export function makeQuestion(track: Track, item: string) { return TOPIC[item] ? makeTopic(TOPIC[item]) : track === 'math' ? mathQuestion(item) : readingQuestion(item); }
+export const ITEMS = (t: Track) => ALL[t];
 
 /** The same question with three answers to pick from (Balloon pop). */
 export function asChoices(q: Question): Question {
-  if (q.kind === 'choice') return q;
+  if (q.kind === 'choice') return q.choices!.length <= 3 ? q : { ...q, choices: shuffle([q.choices!.find((c) => c.label === q.answer)!, ...shuffle(q.choices!.filter((c) => c.label !== q.answer)).slice(0, 2)]) };
+  if (q.kind === 'sort') {
+    const t = q.things![ri(0, q.things!.length - 1)];
+    return { ...q, kind: 'choice', prompt: `${t.label}: which one?`, say: `${t.label.replace(/\p{Extended_Pictographic}/gu, '')}. ${q.bins!.join(', or ')}?`, answer: q.bins![t.bin], choices: q.bins!.map((label) => ({ label, say: label })) };
+  }
+  if (q.kind === 'match') {
+    const [p, ...o] = shuffle([...q.pairs!]);
+    return { ...q, kind: 'choice', prompt: `Which one goes with “${p[0]}”?`, say: `Which one goes with ${p[0].replace(/\p{Extended_Pictographic}/gu, '')}?`, answer: p[1], choices: shuffle([p, ...o.slice(0, 2)]).map((x) => ({ label: x[1], say: x[1] })) };
+  }
+  if (q.words) {
+    const line = q.units!.join(' ');
+    return { ...q, kind: 'choice', words: false, prompt: `${q.prompt} Which one is <b>first</b>?`, say: `${q.say} Which one is first?`, answer: q.units![0], choices: shuffle([q.units![0], ...shuffle(q.units!.slice(1).filter((u) => u !== q.units![0])).slice(0, 2)]).map((label) => ({ label })), tip: line };
+  }
   if (q.kind === 'tiles') {
     const near = (NEAR[q.answer] ?? pickOther(STEP_WORDS, [q.answer], 2)).slice(0, 2);
     return { ...q, kind: 'choice', say: `${q.answer}. Find the word ${q.answer}.`, choices: shuffle([q.answer, ...near]).map((w) => ({ label: w })), tiles: undefined };

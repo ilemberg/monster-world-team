@@ -5,6 +5,8 @@ import { say as speak } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
 import { KIDS, progressOf, type Learner } from '../learn/engine';
+import { topicName } from '../learn/skills';
+import { shuffle } from '../learn/topics';
 import { CATALOG, SLOT_NAME, isFree, type Slot } from '../actors/outfit';
 import { STARTERS, type PetName } from '../actors/pet';
 
@@ -52,6 +54,29 @@ const css = `
 #mw-card .ch .mw-b { font-size: 54px; min-width: 120px; height: 120px; }
 #mw-card .ch .mw-b.picb { font-size: 80px; }
 #mw-card .ch .mw-b.picb.two { font-size: 54px; white-space: nowrap; letter-spacing: -4px; }
+#mw-card .ch { flex-wrap: wrap; }
+#mw-card .q.mid { font-size: 33px; line-height: 1.2; letter-spacing: 1px; max-width: 560px; margin: 4px auto; }
+#mw-card .ch.four .mw-b { min-width: 88px; } #mw-card .ch.four.mid { gap: 12px; } #mw-card .ch.four.mid .mw-b { font-size: 28px; padding: 0 14px; height: 80px; }
+#mw-card .ch.mid .mw-b { font-size: 34px; height: 92px; padding: 0 22px; }
+#mw-card .ch.col { flex-direction: column; gap: 10px; align-items: stretch; max-width: 560px; margin-left: auto; margin-right: auto; }
+#mw-card .ch.col .mw-b { font-size: 25px; line-height: 1.2; height: auto; min-height: 62px; padding: 10px 20px; }
+#mw-card .ch .mw-b.picb.lab { font-size: 62px; line-height: 1.05; height: 128px; padding: 4px 14px; }
+#mw-card .ch .mw-b.picb.lab small { display: block; font-size: 22px; }
+#mw-card .ch.bal.long { gap: 12px; } #mw-card .ch.bal.long .mw-b { width: 178px; height: 172px; font-size: 21px; line-height: 1.15; padding: 8px 14px; }
+#mw-card .passage { font-size: 23px; line-height: 1.42; text-align: left; background: #fff; border-radius: 16px; padding: 12px 18px; max-width: 580px; margin: 4px auto 8px; box-shadow: inset 0 0 0 2px #23305a18; }
+#mw-card .line { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; min-height: 58px; padding: 6px 10px; margin: 6px auto 12px; border-radius: 16px; background: #f0ebda; max-width: 560px; font-size: 28px; font-weight: 600; }
+#mw-card .line i { font-style: normal; background: #fff; border-radius: 10px; padding: 4px 12px; } #mw-card .line i.gap { background: #0000000d; min-width: 34px; min-height: 34px; }
+#mw-card .tiles.words .mw-b { font-size: 28px; width: auto; height: 64px; padding: 0 18px; }
+#mw-card .thing { font-size: 40px; font-weight: 700; background: #fff; border-radius: 18px; padding: 14px 26px; display: inline-block; margin: 8px 0 4px; box-shadow: 0 4px 0 #0002; animation: mwpop .25s; }
+@keyframes mwpop { 0% { transform: scale(.6); } 70% { transform: scale(1.06); } }
+#mw-card .bins { display: flex; gap: 14px; justify-content: center; margin-top: 10px; }
+#mw-card .bins .mw-b { flex: 1; min-width: 140px; min-height: 150px; font-size: 25px; line-height: 1.15; padding: 12px 10px; display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 16px 16px 34px 34px; }
+#mw-card .bins small { font-size: 18px; font-weight: 600; background: #fff; color: #23305a; border-radius: 8px; padding: 2px 9px; } #mw-card .bins small.fix { background: #ffe2b8; }
+#mw-card .bad { animation: mwshake .35s; }
+#mw-card .pairs { display: grid; grid-template-columns: auto auto; gap: 10px 26px; justify-content: center; margin-top: 8px; }
+#mw-card .pairs .mw-b { font-size: 25px; line-height: 1.15; min-height: 60px; min-width: 150px; max-width: 290px; padding: 8px 16px; }
+#mw-card .pairs .mw-b.sel { outline: 5px solid #ff9d1c; } #mw-card .pairs .mw-b:disabled { background: #d6f5d6; color: #23305a; box-shadow: none; opacity: 1; }
+#mw-card .ans.list { font-size: 25px; line-height: 1.35; } #mw-card .ans.list div { margin: 3px 0; }
 #mw-card .grid { display: grid; gap: 6px; margin: 6px auto 2px; max-width: 420px; }
 #mw-card .gs { display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; border-radius: 12px; background: #f0ebda; font-size: 26px; font-weight: 600; opacity: .55; }
 #mw-card .gs b { min-width: 90px; text-align: right; font-size: 30px; }
@@ -325,8 +350,8 @@ export class LearnUi {
 
   /** A worked example for something new: about 20 seconds, then "Got it!". */
   example(a: Asked, reading: boolean): Promise<void> {
-    this.showCard(`<div class="tag">New!</div>${a.q.example}<div class="row2"><button class="mw-b go">Got it!</button>${reading ? '<button class="mw-b say">🔊</button>' : ''}</div>`);
-    const speak = () => reading && say(plain(a.q.example));
+    this.showCard(`<div class="tag">New!</div>${a.q.lesson ?? a.q.example}<div class="row2"><button class="mw-b go">Got it!</button>${reading ? '<button class="mw-b say">🔊</button>' : ''}</div>`);
+    const speak = () => reading && say(plain(a.q.lesson ?? a.q.example));
     speak();
     this.onRepeat = speak;
     this.setFocus(0);
@@ -344,18 +369,25 @@ export class LearnUi {
     let help = a.guided ? 1 : 0, helped = false;
     const helpHtml = () => (help >= 2 ? q.example : help >= 1 ? q.hint : '');
     const sayBtn = reading && q.say ? `<button class="mw-b say">🔊</button>` : '';
-    let head = '';
+    let head = q.passage ? `<div class="passage">${q.passage}</div>` : '';
     if (q.picture) head += `<div class="pic">${q.picture}</div>`;
-    if (q.prompt) head += `<div class="q${q.prompt.length > 40 ? ' story' : q.prompt.length > 9 ? ' small' : ''}">${q.prompt}${!q.picture ? sayBtn : ''}</div>`;
-    if (q.picture && sayBtn) head = head.replace('</div>', `${sayBtn}</div>`);
+    const long = q.prompt.replace(/<[^>]+>/g, '').length;
+    if (q.prompt) head += `<div class="q${long > 64 ? ' story' : long > 22 ? ' mid' : long > 9 ? ' small' : ''}">${q.prompt}${!q.picture ? sayBtn : ''}</div>`;
+    if (q.picture && sayBtn) head = head.replace(/(<div class="pic">[^<]*)/, `$1${sayBtn}`);
     if (!q.prompt && !q.picture && sayBtn) head += sayBtn;
+    if (q.art) head += q.art;
     let body = '';
     const grid = q.kind === 'number' && q.steps && a.scaffold;
     if (grid) body = `<div class="grid">${q.steps!.map((st, i) => `<div class="gs${i ? '' : ' cur'}"><span>${st.label}</span><b>&nbsp;</b></div>`).join('')}</div>`;
     if (q.kind === 'number') body += `<div class="shown">&nbsp;</div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="mw-b k" data-n="${n}">${n}</button>`).join('')}<button class="mw-b k" data-n="del">⌫</button><button class="mw-b k" data-n="0">0</button><button class="mw-b k go" data-n="ok">✓</button></div>`;
-    if (q.kind === 'choice') body = `<div class="ch${balloons ? ' bal' : ''}">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}${c.pic && [...c.pic].filter((ch) => /\p{Extended_Pictographic}/u.test(ch)).length > 1 ? ' two' : ''}" data-i="${i}"${balloons ? ` style="--bc:${BALLOON_CSS[i % 3]}"` : ''}>${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<br>${c.label}` : c.label}</button>`).join('')}</div>`;
+    const most = Math.max(0, ...(q.choices ?? []).map((c) => (c.pic ? 0 : c.label.length))), size = most > 13 || (most > 7 && q.choices!.length > 3) ? (balloons ? ' long' : ' col') : most > 4 ? (balloons ? ' long' : ' mid') : '';
+    if (q.kind === 'choice') body = `<div class="ch${balloons ? ' bal' : q.choices!.length > 3 ? ' four' : ''}${size}">${q.choices!.map((c, i) => `<button class="mw-b${c.pic ? ' picb' : ''}${c.pic && !(c as any).hideLabel ? ' lab' : ''}${c.pic && [...c.pic].filter((ch) => /\p{Extended_Pictographic}/u.test(ch)).length > 1 ? ' two' : ''}" data-i="${i}"${balloons ? ` style="--bc:${BALLOON_CSS[i % 3]}"` : ''}>${c.pic && (c as any).hideLabel ? c.pic : c.pic ? `${c.pic}<small>${c.label}</small>` : c.label}</button>`).join('')}</div>`;
     const units = q.units ?? q.answer.split('');
-    if (q.kind === 'tiles') body = `<div class="slots">${units.map(() => '<span></span>').join('')}</div><div class="tiles">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
+    if (q.kind === 'tiles' && q.words) body = `<div class="line"></div><div class="tiles words">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
+    else if (q.kind === 'tiles') body = `<div class="slots">${units.map(() => '<span></span>').join('')}</div><div class="tiles">${q.tiles!.map((t, i) => `<button class="mw-b" data-i="${i}">${t}</button>`).join('')}<button class="mw-b no" data-i="del">⌫</button></div>`;
+    if (q.kind === 'sort') body = `<div class="thing"></div><div class="bins">${q.bins!.map((b, i) => `<button class="mw-b" data-i="${i}">${b}</button>`).join('')}</div>`;
+    const right = q.kind === 'match' ? shuffle(q.pairs!.map((_, i) => i)) : [];
+    if (q.kind === 'match') body = `<div class="pairs">${q.pairs!.map((p, i) => `<button class="mw-b l" data-i="${i}">${p[0]}</button><button class="mw-b r" data-i="${right[i]}">${q.pairs![right[i]][1]}</button>`).join('')}</div>`;
     this.showCard(`${note ? `<p class="note" style="color:#ff5d73;font-weight:700">${note}</p>` : ''}${head}${body}<div class="help${help ? ' on' : ''}">${helpHtml()}</div><div class="foot"><span class="note">${a.guided ? 'Let’s do it together' : ''}</span><button class="mw-b no hb">💡 Help <small>(H)</small></button></div>`);
     const speak = () => { if (reading && q.say) say(q.say); };
     speak();
@@ -408,21 +440,53 @@ export class LearnUi {
           // typing the letter picks it too
           const L = /^Key([A-Z])$/.exec(e.code); if (L && e.code !== 'KeyE' && e.code !== 'KeyH') { const i = q.choices!.findIndex((c) => c.label === L[1].toLowerCase()); if (i >= 0) bs[i].click(); }
         };
+      } else if (q.kind === 'sort') {
+        // one thing at a time; a slip goes to the right bin anyway, in orange
+        const bins = [...this.card.querySelectorAll<HTMLButtonElement>('.bins .mw-b')], th = this.card.querySelector<HTMLDivElement>('.thing')!;
+        let at = 0, slips = 0;
+        const show = () => { const t = q.things![at]; th.remove(); th.textContent = t.label; bins[0].parentElement!.before(th); if (reading) say(at ? plain(t.label) : `${q.say} ${plain(t.label)}.`); };
+        bins.forEach((b, i) => b.addEventListener('click', () => {
+          const t = q.things![at]; if (!t) return;
+          const ok = i === t.bin; if (!ok) { slips++; b.classList.remove('bad'); void b.offsetWidth; b.classList.add('bad'); }
+          bins[t.bin].insertAdjacentHTML('beforeend', `<small${ok ? '' : ' class="fix"'}>${t.label}</small>`);
+          this.focusOn(b);
+          if (++at < q.things!.length) show(); else { th.style.visibility = 'hidden'; if (slips) helped = true; setTimeout(() => finish(slips <= 1 ? q.answer : ''), 450); }
+        }));
+        this.onRepeat = () => reading && say(plain(q.things![at]?.label ?? '')); show();
+        this.onKey = (e) => { const d = /^Digit(\d)$/.exec(e.code); if (d) bins[Number(d[1]) - 1]?.click(); else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
+      } else if (q.kind === 'match') {
+        const L = [...this.card.querySelectorAll<HTMLButtonElement>('.pairs .l')], R = [...this.card.querySelectorAll<HTMLButtonElement>('.pairs .r')];
+        let sel: HTMLButtonElement | null = null, slips = 0, left = L.length;
+        const tap = (b: HTMLButtonElement) => {
+          if (reading) say(plain(b.innerHTML));
+          this.focusOn(b);
+          if (!sel || sel.classList.contains('l') === b.classList.contains('l')) { sel?.classList.remove('sel'); sel = sel === b ? null : b; sel?.classList.add('sel'); if (sel) this.focusOn((b.classList.contains('l') ? R : L).find((x) => !x.disabled)!); return; }
+          const a2 = sel; sel = null; a2.classList.remove('sel');
+          if (a2.dataset.i === b.dataset.i) {
+            a2.disabled = b.disabled = true; a2.classList.remove('f'); b.classList.remove('f'); left--;
+            if (!left) { if (slips) helped = true; setTimeout(() => finish(slips <= 1 ? q.answer : ''), 350); } else this.focusOn(L.find((x) => !x.disabled)!);
+          } else { slips++; for (const x of [a2, b]) { x.classList.remove('bad'); void x.offsetWidth; x.classList.add('bad'); } }
+        };
+        [...L, ...R].forEach((b) => b.addEventListener('click', () => tap(b)));
+        this.onKey = (e) => { const d = /^Digit(\d)$/.exec(e.code), k = d ? Number(d[1]) - 1 : -1; if (d) { const b = (sel ? (sel.classList.contains('l') ? R : L) : L)[k]; if (b && !b.disabled) tap(b); } else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
       } else {
-        const built: number[] = [];
+        const built: number[] = [], line = this.card.querySelector<HTMLDivElement>('.line');
         const slots = [...this.card.querySelectorAll<HTMLSpanElement>('.slots span')];
         const tiles = [...this.card.querySelectorAll<HTMLButtonElement>('.tiles .mw-b')];
-        const redraw = () => { slots.forEach((s, i) => (s.textContent = built[i] != null ? q.tiles![built[i]] : '')); tiles.forEach((t, i) => t.classList.toggle('used', built.includes(i))); };
+        const redraw = () => { if (line) line.innerHTML = built.map((b) => `<i>${q.tiles![b]}</i>`).join('') + '<i class="gap"></i>'.repeat(units.length - built.length); slots.forEach((s, i) => (s.textContent = built[i] != null ? q.tiles![built[i]] : '')); tiles.forEach((t, i) => t.classList.toggle('used', built.includes(i))); };
         const tap = (i: string) => {
           if (i === 'del') built.pop();
-          else { const n = Number(i); if (built.includes(n)) return; built.push(n); }
+          else { const n = Number(i); if (built.includes(n)) return; built.push(n); if (reading && line) say(plain(q.tiles![n])); }
           redraw();
-          if (built.length === units.length) setTimeout(() => finish(built.map((b) => q.tiles![b]).join('')), 250);
+          if (built.length === units.length) setTimeout(() => finish(built.map((b) => q.tiles![b]).join(line ? ' ' : '')), line ? 500 : 250);
         };
+        redraw();
         tiles.forEach((b) => b.addEventListener('click', () => { tap(b.dataset.i!); this.focusOn(b); }));
         this.onKey = (e) => {
           if (e.code === 'Backspace') tap('del');
           else if (e.code === 'Enter' || e.code === 'Space') this.buttons()[this.focusI]?.click();
+          else if (line && e.code === 'KeyE') this.buttons()[this.focusI]?.click();
+          else if (line) { const d = /^Digit(\d)$/.exec(e.code); if (d) tiles[Number(d[1]) - 1]?.click(); }
           else { const L = /^Key([A-Z])$/.exec(e.code); if (L && e.code !== 'KeyH') { const i = q.tiles!.findIndex((t, k) => t[0] === L[1].toLowerCase() && !built.includes(k)); if (i >= 0) tap(String(i)); } }
         };
       }
@@ -448,11 +512,12 @@ export class LearnUi {
     setTimeout(() => bl.classList.remove('on'), 900);
     const q = a.q;
     const ans = q.kind === 'choice' && q.choices?.find((c) => c.label === q.answer)?.pic && (q.choices.find((c) => c.label === q.answer) as any).hideLabel
-      ? q.choices.find((c) => c.label === q.answer)!.pic : q.answer;
-    this.showCard(`<p style="font-size:30px;font-weight:700">${SPLAT_TITLE[how].replace('#', who)}</p>${q.prompt ? `<div class="q small">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${given ? `Not ${given}. ` : ''}It's</p><div class="ans">${ans}</div>${q.why?.(given) ? `<p class="why">💬 ${q.why(given)}</p>` : ''}<div class="help on">${q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
+      ? q.choices.find((c) => c.label === q.answer)!.pic : q.kind === 'sort' ? q.bins!.map((b, i) => `<div><b>${b}</b>: ${q.things!.filter((t) => t.bin === i).map((t) => t.label).join(', ')}</div>`).join('') : q.kind === 'match' ? q.pairs!.map((p) => `<div>${p[0]} = <b>${p[1]}</b></div>`).join('') : q.shown ?? q.answer;
+    const list = q.kind === 'sort' || q.kind === 'match' || (q.words && q.shown!.length > 22) ? ' list' : ans!.length > 14 && !ans!.includes('<') ? ' list' : '';
+    this.showCard(`<p style="font-size:30px;font-weight:700">${SPLAT_TITLE[how].replace('#', who)}</p>${q.prompt ? `<div class="q small${q.prompt.length > 64 ? ' story' : q.prompt.length > 22 ? ' mid' : ''}">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${q.kind === 'sort' || q.kind === 'match' || q.words ? 'Here is how it goes:' : given.length > 13 || q.answer.length > 13 ? 'The answer is' : `${given ? `Not ${given}. ` : ''}It's`}</p><div class="ans${list}">${ans}</div>${q.why?.(given) ? `<p class="why">💬 ${q.why(given)}</p>` : ''}<div class="help on">${q.lesson ? q.hint : q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
     this.card.classList.add('shake');
     const w = q.why?.(given) ?? '';
-    if (reading) say(`It's ${q.answer}. ${w.replace(/<[^>]+>/g, '')}`);
+    if (reading) say(`${q.kind === 'sort' || q.kind === 'match' ? 'Let us look together.' : `It's ${q.answer}.`} ${w.replace(/<[^>]+>/g, '')}`);
     this.setFocus(0);
     return new Promise((res) => {
       const go = this.card.querySelector<HTMLButtonElement>('.go')!;
@@ -553,7 +618,7 @@ export class LearnUi {
   private drawPeek() {
     const name = (id: string) => {
       const [k, r] = id.split(':');
-      return ({ x: () => r.replace('x', ' × '), d: () => r.replace('/', ' ÷ '), first: () => `first letter ${r}`, last: () => `missing letter in ${r}`, read: () => `read “${r}”`, spell: () => `spell “${r}”` } as any)[k]?.() ?? id;
+      return ({ x: () => r.replace('x', ' × '), d: () => r.replace('/', ' ÷ '), first: () => `first letter ${r}`, last: () => `missing letter in ${r}`, read: () => `read “${r}”`, spell: () => `spell “${r}”` } as any)[k]?.() ?? topicName(id) ?? id;
     };
     const stepName: Record<string, string[]> = {
       math: ['', 'Times tables to 12 × 12', 'Division facts', 'Multiply big by one digit', 'Two digits × two digits', 'Remainders and long division', 'Fractions', 'Fractions with different bottoms, and times a whole', 'Two-step town stories'],
@@ -562,11 +627,12 @@ export class LearnUi {
     let html = `<div class="wrap"><h1>Progress</h1><div class="note">Only for grown-ups. Shift+P or Esc closes. Mastered means right without help on 3 different days.</div>`;
     for (const k of KIDS) {
       const pr = progressOf(k.name);
-      html += `<div class="kid"><h2 style="margin-top:0">${k.name} · ${k.blurb}</h2>`;
+      html += `<div class="kid"><h2 style="margin-top:0">${k.name} </h2>`;
       if (!pr) { html += `<div class="note">Hasn't played yet.</div></div>`; continue; }
       const t = pr.days[0];
-      html += `<div>Working on step ${pr.p.level} · 🪙 ${pr.p.coins}${pr.p.placed ? '' : ' · placement not finished'}</div>`;
-      html += `<table><tr><th>Step</th><th></th><th>Mastered</th><th>Learning</th><th>Not yet</th></tr>${pr.steps.map((s) => `<tr><td>${s.step}. ${stepName[k.track][s.step]}</td><td><div class="st"><b style="flex:${s.mastered}"></b><s style="flex:${s.learning}"></s><i style="flex:${s.fresh}"></i></div></td><td>${s.mastered}</td><td>${s.learning}</td><td>${s.fresh}</td></tr>`).join('')}</table>`;
+      html += `<div>🪙 ${pr.p.coins}${pr.p.placed ? '' : ' · placement not finished'}</div>`;
+      html += `<h3>${pr.main} (on step ${pr.p.level})</h3><table><tr><th>Step</th><th></th><th>Mastered</th><th>Learning</th><th>Not yet</th></tr>${pr.steps.map((s) => `<tr><td>${s.step}. ${stepName[k.track][s.step]}</td><td><div class="st"><b style="flex:${s.mastered}"></b><s style="flex:${s.learning}"></s><i style="flex:${s.fresh}"></i></div></td><td>${s.mastered}</td><td>${s.learning}</td><td>${s.fresh}</td></tr>`).join('')}</table>`;
+      html += `<h3>Other subjects</h3><table><tr><th>Subject</th><th></th><th>Mastered</th><th>Learning</th><th>Not yet</th></tr>${pr.subjects.map((s) => `<tr><td>${s.name} (level ${s.level})</td><td><div class="st"><b style="flex:${s.mastered}"></b><s style="flex:${s.learning}"></s><i style="flex:${s.fresh}"></i></div></td><td>${s.mastered}</td><td>${s.learning}</td><td>${s.fresh}</td></tr>`).join('')}</table>`;
       html += `<h3>Last days</h3><table><tr><th>Day</th><th>Questions</th><th>Right</th><th>Minutes answering</th></tr>${pr.days.map(([d, v]) => `<tr><td>${d}</td><td>${v.q}</td><td>${Math.round((v.right / Math.max(1, v.q)) * 100)}%</td><td>${Math.round(v.secs / 60)}</td></tr>`).join('') || '<tr><td colspan=4>none yet</td></tr>'}</table>`;
       if (pr.struggling.length) html += `<h3>Tricky right now</h3><div>${pr.struggling.map((s) => `${name(s.id)} (${s.right} right, ${s.wrong} missed)`).join(' · ')}</div>`;
       void t;

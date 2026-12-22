@@ -512,7 +512,7 @@ export class Duel {
     const w = this.w!, p = this.player.position;
     // in a row between the two, first one nearest the child (the camera films from the side, child on the left)
     this.balloons = a.q.choices!.map((c, i) => {
-      const b = this.add(makeBalloon(BALLOON_HEX[i % 3], c.pic && (c as any).hideLabel ? c.pic : c.label));
+      const b = this.add(makeBalloon(BALLOON_HEX[i % 3], c.pic ?? (c.label.length > 9 ? 'ABC'[i] : c.label)));
       b.position.copy(p).lerp(w.pos, 0.28 + i * 0.22); b.position.y = 0.5;
       b.userData.y = 2.3 + (i % 2) * 0.25;
       return b;

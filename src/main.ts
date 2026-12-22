@@ -38,7 +38,8 @@ import { Pet } from './actors/pet';
 import { Care } from './learn/care';
 import { Learner, whoIsPlaying, setWho } from './learn/engine';
 import { Duel, GAME_VERB, type GameKind } from './learn/duel';
-import { makeQuestion } from './learn/skills';
+import { makeQuestion, TOPIC } from './learn/skills';
+import { topicQueue } from './learn/topics';
 import { Mission, BABIES, CREW, TV_POS, PHASE } from './world/mission';
 import { DEFAULT_WEAR } from './actors/outfit';
 import { buildFacades } from './world/facades';
@@ -1374,7 +1375,7 @@ async function main() {
   requestAnimationFrame(frame);
   (window as any).game = {
     rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
-    player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
+    player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     input,
