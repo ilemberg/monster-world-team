@@ -7,11 +7,13 @@
 //   "night; gus 50 0 40 happy hop; 🎩 50 48 14 fly"
 // means: at night, Gus in the middle (50 of 100), on the ground (0), 40 big, happy and hopping, and
 // a hat above. A few things have a drawing of their own (THINGS in book.ts: bus, rocket, jar...). The words after the size are a mood, a way to move, and "flip". See src/ui/book.ts.
+import { STORE_BOOKS, ownBook, type StoreShelf } from './storeBooks';
+
 export type Shelf = 'silly' | 'space' | 'dino' | 'sea' | 'magic' | 'animal';
 /** how a story monster looks: colour, shape, eyes, what is on its head, belly colour, extra */
 export interface Look { c: string; s?: 'blob' | 'egg' | 'tall' | 'box' | 'drop' | 'ghost' | 'fish' | 'snail'; e?: 1 | 2 | 3; top?: 'horns' | 'ears' | 'antenna' | 'spikes' | 'bow' | 'hair' | 'crown' | 'leaf' | 'hat' | 'cap'; b?: string; x?: 'glasses' | 'trunk' | 'wings' | 'cape' | 'mustache' | 'tail' | 'scarf' | 'claws' }
 export interface Story {
-  id: string; title: string; icon: string; color: string; shelf: Shelf; easy: boolean; who: Record<string, Look>;
+  id: string; title: string; icon: string; color: string; shelf: Shelf | StoreShelf | 'mine'; easy: boolean; who: Record<string, Look>;
   /** [picture, words] */ pages: [string, string][];
   /** the question, the right answer, two wrong ones */ q: [string, string, string, string];
   /** a new word and what it means */ word?: [string, string];
@@ -250,4 +252,5 @@ export const STORIES: Story[] = [
     ['room; ivy 34 0 40 laugh hop; 📖 68 0 42 bob; 🥧 68 34 16 fly', 'Ivy woke up on the library floor. Was it a dream? She opened the book. There was the wolf in a baker\'s hat, waving. And there was a crumb of pie on her sleeve.'],
   ], q: ['How did Ivy change the story?', 'She wrote a new line', 'She closed the book', 'She baked a pie'], word: ['enormous', 'very, very big'] },
 ];
-export const storyById = (id: string) => STORIES.find((s) => s.id === id);
+/** any book there is: from the library, from the book store, or made by the child */
+export const storyById = (id: string) => STORIES.find((s) => s.id === id) ?? STORE_BOOKS.find((s) => s.id === id) ?? ownBook(id);

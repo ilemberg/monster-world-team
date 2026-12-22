@@ -52,7 +52,7 @@ const sky = (a: string, b: string, c = '') => { const id = `bg${gid++}`; return 
 const hills = (y: number, h: number, c: string, s: number) => { let d = `M0,320 L0,${y}`; for (let i = 0; i < 4; i++) d += ` Q${i * 100 + 50},${y - h * (0.5 + R(i, s))} ${(i + 1) * 100},${y - h * 0.25 * R(i, s + 9)}`; return path(d + ' L400,320 Z', c); };
 const ground = (c: string, y = 250) => path(`M0,320 L0,${y} Q100,${y - 9} 200,${y} T400,${y} L400,320 Z`, c) + path(`M0,320 L0,${y + 26} Q120,${y + 12} 230,${y + 26} T400,${y + 20} L400,320 Z`, dark(c, 90));
 const cloud = (x: number, y: number, s: number, c = '#fff') => `<g class="drift" style="animation-delay:-${(x % 17)}s"><g transform="translate(${x},${y}) scale(${s})">${elp(0, 0, 34, 14, c)}${circ(-14, -8, 13, c)}${circ(8, -12, 17, c)}</g></g>`;
-const stars = (n: number, h: number, s = 1) => Array.from({ length: n }, (_, i) => circ(R(i, s) * 400, R(i, s + 3) * h, 0.8 + R(i, s + 5) * 1.7, '#fff', `class="tw" style="animation-delay:-${(R(i, 7) * 3).toFixed(1)}s"`)).join('');
+const stars = (n: number, h: number, s = 1) => Array.from({ length: n }, (_, i) => circ(R(i, s) * 400, R(i, s + 3) * h, 0.8 + R(i, s + 5) * 1.7, `#fff;animation-delay:-${(R(i, 7) * 3).toFixed(1)}s`, 'class="tw"')).join('');
 const tree = (x: number, y: number, s: number, c: string, k = '#8a5a36') => `<g transform="translate(${x},${y}) scale(${s})">${box(-5, -36, 10, 40, k, 3)}${circ(0, -58, 26, c)}${circ(-18, -46, 18, dark(c, 88))}${circ(18, -46, 18, dark(c, 92))}${circ(-6, -66, 10, lite(c, 80))}</g>`;
 const pine = (x: number, y: number, s: number, c: string) => `<g transform="translate(${x},${y}) scale(${s})">${box(-4, -14, 8, 16, '#6e4a30', 2)}${path('M-26,-12 L0,-48 L26,-12Z', dark(c, 82))}${path('M-21,-34 L0,-68 L21,-34Z', c)}${path('M-15,-54 L0,-86 L15,-54Z', lite(c, 86))}</g>`;
 const house = (x: number, y: number, w: number, h: number, c: string, night: boolean, s: number) => { let q = box(x, y - h, w, h + 20, c, 3) + box(x - 3, y - h - 6, w + 6, 8, dark(c, 74), 2); for (let i = 0; i < Math.floor(h / 24); i++) for (let j = 0; j < Math.floor(w / 18); j++) q += box(x + 6 + j * 18, y - h + 10 + i * 24, 10, 13, night ? (R(i * 9 + j, s) > 0.4 ? '#ffe08a' : dark(c, 60)) : '#dff3ff', 2); return q; };
@@ -182,8 +182,8 @@ export class StoryBook {
   /** for tests: what is open */ cur: { st: Story; page: number } | null = null;
   constructor(private ui: LearnUi) { const s = document.createElement('style'); s.textContent = css; document.head.append(s); this.el.id = 'mw-book'; document.body.append(this.el); }
   get open() { return this.el.classList.contains('on'); }
-  /** `mine` = the child has this book already */
-  read(st: Story, mine: boolean, onRight: () => void): Promise<ReadResult> {
+  /** `mine` = the child has this book already; `price` = what it costs to take it home (book store) */
+  read(st: Story, mine: boolean, onRight: () => void, price = 0): Promise<ReadResult> {
     const el = this.el, N = st.pages.length, easy = st.easy ? ' easy' : ''; let page = -1, busy = false, right = false, finished = false; el.style.setProperty('--c', st.color); el.classList.add('on');
     return new Promise((res) => {
       const close = (r: ReadResult) => { this.stopRead?.(); this.stopRead = null; stopVoice(); el.classList.remove('on'); el.innerHTML = ''; this.cur = null; this.ui.release(); res(r); };
@@ -193,7 +193,7 @@ export class StoryBook {
         if (p < 0) return `<div class="front"><h1>${esc(st.title)}</h1><div class="bar" style="position:static;justify-content:center;margin-top:5%"><button class="mw-b go" data-a="next">Open the book</button></div></div>`;
         if (p < N) return `<div class="tx${easy}"><div>${words(st.pages[p][1])}</div></div><div class="bar"><button class="mw-b" data-a="back">◀</button><button class="mw-b" data-a="again">🔊</button><button class="mw-b" data-a="quiet">${this.quiet ? '👂 Read to me' : '📖 I read'}</button><button class="mw-b nx" data-a="next">Next ▶</button></div><div class="no">${p + 1}</div>`;
         if (!right) { const o = [1, 2, 3].sort((a, b) => R(a, st.id.length + st.title.length) - R(b, st.id.length + st.title.length)); return `<div class="tx${easy}" style="inset:7% 8% 6% 9%"><div class="wq">${words(st.q[0])}</div><div class="qs">${o.map((i) => `<button class="mw-b" data-q="${i}">${esc(st.q[i])}</button>`).join('')}</div></div>`; }
-        return `<div class="tx${easy}" style="inset:7% 8% 6% 9%;text-align:center"><div style="font-size:2em">🌟</div><div>${finished ? 'The End' : 'Yes! You got it!'}</div>${st.word ? `<div class="wd">New word: <b>${esc(st.word[0])}</b><br>${esc(st.word[1])}</div>` : ''}<div class="qs"><button class="mw-b go" data-a="take" style="text-align:center">${mine ? '🎒 Keep it in my backpack' : '🎒 Take it with me'}</button><button class="mw-b" data-a="put" style="text-align:center">📚 Put it back</button></div></div>`;
+        return `<div class="tx${easy}" style="inset:7% 8% 6% 9%;text-align:center"><div style="font-size:2em">🌟</div><div>${finished ? 'The End' : 'Yes! You got it!'}</div>${st.word ? `<div class="wd">New word: <b>${esc(st.word[0])}</b><br>${esc(st.word[1])}</div>` : ''}<div class="qs"><button class="mw-b go" data-a="take" style="text-align:center">${mine ? '🎒 Keep it in my backpack' : price ? `🎒 Buy it: 🪙 ${price}` : '🎒 Take it with me'}</button><button class="mw-b" data-a="put" style="text-align:center">📚 Put it back</button></div></div>`;
       };
       const wire = () => {
         el.querySelectorAll<HTMLButtonElement>('.pg.r button, .x').forEach((b) => b.addEventListener('click', () => {

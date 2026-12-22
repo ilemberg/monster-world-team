@@ -148,7 +148,7 @@ export function buildSquare(scene, S, R, C) {
   // ---------- lamps, palms, benches ----------
   const lamps = [], pools = [], palmsA = [], palmsB = [];
   const lamp = (x, z, ry) => { if (inDriveway(x, z)) return; lamps.push({ x, z, ry }); pools.push({ x: x + Math.cos(ry) * 1.7, y: 0.04, z: z - Math.sin(ry) * 1.7, s: 11 }); };
-  const palm = (x, z) => { const l = R() < 0.3 ? palmsB : palmsA, p = { x, z, ry: R() * 6.28, s: rr(0.85, 1.25), rz: rr(-0.06, 0.06) }; if (!inDriveway(x, z)) l.push(p); };
+  const palm = (x, z) => { const l = R() < 0.3 ? palmsB : palmsA, p = { x, z, ry: R() * 6.28, s: rr(0.85, 1.25), rz: rr(-0.06, 0.06) }; if (!inDriveway(x, z) && !(Math.abs(x + 6.5) < 1 && Math.abs(z - 65) < 2)) l.push(p); }; // (none in front of the book store's door)
   const clear = (x, z) => riverDist(x, z) > 13 && Math.hypot(x, z) > 27 && !(Math.abs(x) < 42 && z > 90 && z < 130);
   for (let k = -5; k <= 5; k++) for (let s = -212; s <= 212; s += 22) {
     const side = (Math.round(s / 22) & 1) ? 1 : -1, off = (k === 0 ? 5 : 4) + 1.1;
