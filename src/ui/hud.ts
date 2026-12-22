@@ -67,6 +67,7 @@ const HOW: Record<string, [string, string]> = {
   chute: ['A and D to turn, W to go faster, S to slow down', 'Stick to turn, push up to go faster, pull back to slow down'],
   ufo: ['Press W to go, Space to go up, stop over a monster to beam it up, F to JUMP OUT', 'Stick to go, ✕ to go up, stop over a monster to beam it up, △ to JUMP OUT'],
   bird: ['Press Space to flap, A and D to turn, E to land, F to JUMP OFF', 'Press ✕ to flap, stick to turn, □ to land, △ to JUMP OFF'],
+  dragon: ['Hold F to BREATHE FIRE! Space to flap, Shift to go fast, E to land', 'Hold △ to BREATHE FIRE! ✕ to flap, R2 to go fast, □ to land'],
   animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
   swim: ['Press E to dive', 'Press □ to dive'],
   dive: ['Hold Space to swim up', 'Hold ✕ to swim up'],

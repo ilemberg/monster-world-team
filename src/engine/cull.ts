@@ -76,6 +76,7 @@ export function updateMatrices(o: THREE.Object3D, force = false) {
   if (o.matrixWorldNeedsUpdate || force) {
     if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix);
     o.matrixWorldNeedsUpdate = false; force = true;
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).bindMatrixInverse.copy(o.matrixWorld).invert(); // three.js does this in its own update, which this one replaces
   }
   const ch = o.children; for (let i = 0; i < ch.length; i++) updateMatrices(ch[i], force);
 }

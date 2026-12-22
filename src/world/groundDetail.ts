@@ -3,6 +3,7 @@
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
 import { BASE } from './spaceBase';
 import * as THREE from 'three';
+import { inDrake, pathDist, NESTS } from './drake/shape';
 import { inDesert, inFun, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, snowAt, skiNear, CABIN, wildWater } from './terrain';
 import { parkGrass } from './park/ways';
 import { seaFloor } from './ocean';
@@ -33,6 +34,7 @@ export function grassy(x: number, z: number) {
   if (x > AIRPORT.x0 - 6 && x < AIRPORT.x1 + 6 && z > AIRPORT.z0 - 6 && z < AIRPORT.z1 + 6) return false;
   if (inDesert(x, z) || (z < 0 && Math.abs(x - PARTY_ROAD.x) < 6)) return false;
   if (inFun(x, z) && !parkGrass(x, z)) return false;
+  if (inDrake(x, z) && (pathDist(x, z) < 4 || heightAt(x, z) > 16 || slopeAt(x, z) > 0.35 || NESTS.some(([a, b, r]) => Math.hypot(x - a, z - b) < r))) return false;
   if (seaFloor(x, z) != null) return false;
   if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
   const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;

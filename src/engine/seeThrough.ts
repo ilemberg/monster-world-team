@@ -28,7 +28,7 @@ export class SeeThrough {
     const box = new THREE.Box3();
     scene.traverse((o) => {
       const im = o as THREE.InstancedMesh;
-      if (!im.isInstancedMesh || !im.visible || im.count > 8000 || im.parent?.parent?.name === 'facades') return;
+      if (!im.isInstancedMesh || !im.visible || im.userData.noHide || im.count > 8000 || im.parent?.parent?.name === 'facades') return;
       const g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox!);
       if (box.max.y - box.min.y < 0.5) return; // flowers, ferns, little things stay
       const small = box.max.y - box.min.y < 1.6 || box.max.y < 1.6;

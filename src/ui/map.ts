@@ -76,6 +76,9 @@ function cartoon(fine = 1) {
   // the party desert, up north: sand, cactuses and coloured lights
   blob([[590, -60], [1290, -60], [1270, 120], [1180, 168], [900, 160], [660, 172], [600, 110]], '#f0c67a');
   for (const [a, b] of [[660, 60], [1090, 50], [1200, 110], [1010, 120]]) { x.strokeStyle = '#4f9a4a'; x.lineWidth = 11; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(a, b + 24); x.lineTo(a, b - 22); x.moveTo(a, b + 2); x.lineTo(a + 17, b + 2); x.lineTo(a + 17, b - 12); x.moveTo(a, b + 8); x.lineTo(a - 16, b + 8); x.lineTo(a - 16, b - 6); x.stroke(); }
+  // dragon land, in the clouds of the far corner
+  blob([[1330, -60], [1660, -60], [1660, 210], [1560, 236], [1430, 214], [1340, 150], [1312, 60]], '#b9a3e6'); blob([[1400, 60], [1500, 40], [1570, 90], [1540, 160], [1440, 164], [1390, 120]], '#a5dcb4');
+  { const puff = (a: number, b: number, s: number) => { x.fillStyle = '#fbf8ff'; for (const [p, q, r] of [[0, 0, 0.6], [-0.62, 0.14, 0.42], [0.62, 0.14, 0.42], [-0.26, -0.26, 0.4], [0.32, -0.2, 0.38]]) { x.beginPath(); x.arc(a + p * s, b + q * s, r * s, 0, 7); x.fill(); } }; for (const [a, b, s] of [[1330, 34, 40], [1326, 118, 36], [1376, 196, 38], [1462, 226, 40], [1560, 230, 38], [1418, 14, 34], [1572, 20, 40]]) puff(a, b, s); }
   // the city: streets and bright little houses, the plaza in the middle, the park below it
   const x0 = PX(-230), x1 = PX(230), z0 = PZ(-230), z1 = PZ(230); x.fillStyle = '#6d7390'; x.beginPath(); x.roundRect(x0, z0, x1 - x0, z1 - z0, 26); x.fill();
   const cols = ['#ffb3c7', '#ffd98a', '#a5d8ff', '#c9b6ff', '#a8e6cf', '#ffc09f'];

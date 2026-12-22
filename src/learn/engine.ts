@@ -78,6 +78,8 @@ export interface Profile {
   plush?: number[];
   /** the cars that live in the child's garage (world/lots/garage.ts) */
   garage?: { id: string; look: CarLook }[];
+  /** the dragons who are friends, and the one ridden last (world/drake/dragons.ts) */
+  dragons?: string[]; dragon?: string;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */

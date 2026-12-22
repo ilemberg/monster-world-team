@@ -17,6 +17,8 @@ export interface Actions {
   boost: boolean;
   /** Space or ✕ held down (rise in a flying car) */
   hold: boolean;
+  /** held down: F or △ breathes fire while riding a dragon */
+  fire: boolean;
   /** pressed this frame: wings out or in (F, or △ in a car) */
   wings: boolean;
   /** start or stop the rain (press the right stick) */
@@ -136,7 +138,7 @@ export class Input {
     const dt = Math.min(0.1, (performance.now() - this.lastRead) / 1000); this.lastRead = performance.now();
 
     let back = false, rain = false, wings = wingsKey, hold = this.k('Space'), turbo = this.k('ShiftLeft', 'ShiftRight', 'Space');
-    let boost = this.k('ShiftLeft', 'ShiftRight');
+    let boost = this.k('ShiftLeft', 'ShiftRight'), fire = this.k('KeyF');
     const pad = readPad();
     if (pad) {
       if (pad.id !== this.padId) {
@@ -170,11 +172,12 @@ export class Input {
       if ((sx || sy) && x === sx && y === sy || rx || ry || pad.b.some(Boolean)) this.usingPad = true;
       if (btn(this.padMap.jump)) hold = turbo = true;
       if (this.pedals && btn(5)) turbo = true;
+      if (btn(this.padMap.help)) fire = true;
       if (this.pedals && edge(this.padMap.help)) { wings = true; help = false; }
       this.prevPad = pad.b.slice();
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, wings, scope, map, tool, lookX, lookY, zoom };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, fire, wings, scope, map, tool, lookX, lookY, zoom };
   }
 }

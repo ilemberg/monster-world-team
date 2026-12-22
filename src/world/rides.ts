@@ -127,11 +127,13 @@ export class Rides {
   }
   /** everyone has binoculars in the backpack */
   onBinoculars: () => void = () => {};
+  /** more things in it: the dragon whistle once the child has a dragon friend */
+  more: () => { text: string; use(): void }[] = () => [];
   async backpack() {
     if (this.on || this.jet) { this.stop(); return; }
-    const own = this.gear;
-    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', [...own.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}` })), { text: '🔭 Binoculars' }], 'What do you want to use?');
-    if (own[i]) this.wear(own[i]); else if (i === own.length) this.onBinoculars();
+    const own = this.gear, more = this.more();
+    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', [...own.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}` })), { text: '🔭 Binoculars' }, ...more.map((m) => ({ text: m.text }))], 'What do you want to use?');
+    if (own[i]) this.wear(own[i]); else if (i === own.length) this.onBinoculars(); else more[i - own.length - 1]?.use();
   }
   wear(g: Gear) {
     this.stop();

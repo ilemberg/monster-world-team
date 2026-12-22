@@ -47,7 +47,7 @@ export function merge(a: Profile, b: Profile): Profile {
   out.coins = max(n.coins, o.coins); out.level = max(n.level, o.level); out.session = max(n.session, o.session); out.turn = max(n.turn, o.turn); out.placed = n.placed || o.placed;
   out.levels = each(n.levels as Record<string, number>, o.levels as Record<string, number>, Math.max); out.intro = each(n.intro, o.intro, Math.min) ?? {};
   out.items = each(n.items, o.items, (p, q) => (q.right + q.wrong > p.right + p.wrong ? q : p)) ?? {}; out.log = each(n.log, o.log, (p, q) => (q.q > p.q ? q : p)) ?? {};
-  out.owned = all(n.owned, o.owned) ?? []; for (const k of ['found', 'spotted', 'treasure', 'gear', 'plush'] as const) (out as unknown as Record<string, unknown>)[k] = all(n[k] as unknown[], o[k] as unknown[]);
+  out.owned = all(n.owned, o.owned) ?? []; for (const k of ['found', 'spotted', 'treasure', 'gear', 'plush', 'dragons'] as const) (out as unknown as Record<string, unknown>)[k] = all(n[k] as unknown[], o[k] as unknown[]);
   if ((o.mission?.phase ?? -1) > (n.mission?.phase ?? -1)) out.mission = o.mission; if ((o.mission2?.phase ?? -1) > (n.mission2?.phase ?? -1)) out.mission2 = o.mission2;
   out.jobs = each(n.jobs, o.jobs, Math.max); if (n.garage || o.garage) out.garage = [...(n.garage ?? []), ...(o.garage ?? []).filter((c) => !c.id.startsWith('my') && !n.garage?.some((q) => q.id === c.id))]; // prizes are never lost; the child's own cars are the newer ones
   if (n.space || o.space) out.space = { in: n.space?.in || o.space?.in, trips: max(n.space?.trips, o.space?.trips) };
