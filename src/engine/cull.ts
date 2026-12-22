@@ -39,6 +39,9 @@ export class Culler {
   /** A place (the beach, the airport): its small things are only drawn when the camera is near it. */
   zone(root: THREE.Object3D, box: THREE.Box3, far = 160, maxR = 3) { this.zones.push({ box, far, parts: partsOf(root, maxR), on: true }); }
 
+  /** The things of a place that are drawn many at once and never left out by themselves (trees, birds, lamps). */
+  many(root: THREE.Object3D, box: THREE.Box3, far: number) { this.zones.push({ box, far, parts: partsOf(root).filter((p) => (p.o as THREE.InstancedMesh).isInstancedMesh && !p.o.frustumCulled), on: true }); }
+
   /** Once, when the world is built: tiny things cast no shadow and are left out of the mirror. */
   static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } for (const p of partsOf(scene, 0.55)) if (p.layer === 0) { p.o.layers.set(SMALL); if (p.r < 0.26) p.o.castShadow = false; } }
 

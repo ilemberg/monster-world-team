@@ -9,6 +9,7 @@ import { partsOf, type Car } from '../cars';
 import type { CarLook } from '../carLook';
 import { shine } from '../park/ride';
 import type { Learner } from '../../learn/engine';
+import { RACERS, racerOf, type RaceStyle } from '../isles/race/raceCars';
 
 const PI = Math.PI, DARK = 0x3a3f56, STEEL = 0x8f99a8, HOT = 0xff4f9a, CYAN = 0x39d8f0, GOLD = 0xe8b33a;
 export const BAYS = 12, OWN_MAX = 6;
@@ -22,6 +23,8 @@ export const PRIZES: { id: string; look: CarLook; name: string; how: string; ico
   { id: 'truck', look: { style: 'truck', acc: 0 }, name: 'candy truck', how: 'Do 10 jobs at the stations, any you like!', icon: '🚚' },
 ];
 export type MyCar = { id: string; look: CarLook };
+/** the round plate at the back: a race car won on Race Island stands here, one at a time */
+const RACE_SPOT = { x: 0, z: -7.4, ry: 0 };
 
 export class Garage {
   /** the cars that stand here now, by id */ readonly here = new Map<string, Car>(); private ghosts = new Map<string, THREE.Group>(); private ghostM: THREE.MeshStandardMaterial; private who = '';
@@ -50,17 +53,20 @@ export class Garage {
     const m = this.ghostM = new THREE.MeshStandardMaterial({ color: 0x2a3c78, emissive: 0x2f58c8, emissiveIntensity: 0.55, transparent: true, opacity: 0.34, roughness: 0.5 }); PRIZES.forEach((p, i) => { const b = this.bays[i], g = makeStyle(p.look.style, p.look.acc); g.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) { q.material = m; q.castShadow = q.receiveShadow = false; } }); g.position.set(b.x, 0.05, b.z); g.rotation.y = b.ry; L.inn.add(g); this.ghosts.set(p.id, g); });
     PRIZES.forEach((p, i) => { const b = this.bays[i]; L.use(b.x - Math.sign(b.x) * 3.6, 1.6, b.z, 2.2, () => (this.ghosts.get(p.id)!.visible ? `Find out how to win the ${p.name}` : ''), () => { L.t.ui.toast(`${p.icon} ${p.how}`, 4.5); const to = this.jobAt(p.id); if (to) L.t.go(to); }); });
     L.use(0.2, 1.6, -12.2, 2.2, 'Look at my cars', () => { void this.list(); });
+    // the plate for the race car: chequered, with a ring of light and a flag on each side
+    k.cyl(3.2, 3.3, 0.06, 0x2b2550, RACE_SPOT.x, 0.05, RACE_SPOT.z, {}, 44); for (let i = 0; i < 28; i++) for (let j = 0; j < 2; j++) { const a = ((i + 0.5) / 28) * PI * 2, r = 2.72 + j * 0.28; k.box((r * PI * 2) / 28, 0.02, 0.28, (i + j) % 2 ? 0x1b1c26 : 0xaeb3c0, RACE_SPOT.x + Math.sin(a) * r, 0.085, RACE_SPOT.z + Math.cos(a) * r, { ry: a }); } lit.add(new THREE.TorusGeometry(3.25, 0.05, 6, 52), CYAN, RACE_SPOT.x, 0.08, RACE_SPOT.z, { rx: PI / 2 });
+    { const g = makeStyle('fang'); g.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) { q.material = m; q.castShadow = q.receiveShadow = false; } }); g.position.set(RACE_SPOT.x, 0.08, RACE_SPOT.z); L.inn.add(g); this.ghosts.set('race', g); L.use(RACE_SPOT.x, 1.6, RACE_SPOT.z + 3.9, 2.0, () => (g.visible ? 'Find out how to win a race car' : ''), () => { L.t.ui.toast('🏁 Win a race on Race Island! The plane waits at the beach pier.', 4.5); const to = this.jobAt('race'); if (to) L.t.go(to); }); }
     let t = 0; L.steps.push((dt, _t, _m, near) => { if (!near) return; t += dt; m.opacity = 0.3 + Math.sin(t * 2) * 0.08; });
     L.lights.push({ p: L.w(0, H + 2.5, HALF + 1), c: 0xff6fb0 }, { p: L.w(0, 3, HALF + 2), c: 0x5fe0f4 }, { p: L.w(10, 3, HALF + 1), c: 0xff6fb0 }, { p: L.w(-10, 3, HALF + 1), c: 0xff6fb0 });
   }
 
   /** where a car lives here: prizes have their own bay, the child's own ones take the rest */
-  private bayOf(id: string, own: MyCar[]) { const i = PRIZES.findIndex((p) => p.id === id); return this.bays[i >= 0 ? i : PRIZES.length + Math.max(0, own.filter((c) => !PRIZES.some((p) => p.id === c.id)).findIndex((c) => c.id === id))]; }
+  private bayOf(id: string, own: MyCar[]) { if (id === 'race') return RACE_SPOT; const i = PRIZES.findIndex((p) => p.id === id); return this.bays[i >= 0 ? i : PRIZES.length + Math.max(0, own.filter((c) => c.id !== 'race' && !PRIZES.some((p) => p.id === c.id)).findIndex((c) => c.id === id))]; }
   /** Put the right cars here for this child (at the start, and when the other child plays). */
   load(L: Learner | null) {
-    const P = L?.p, who = P?.name ?? ''; const want: MyCar[] = P?.garage ?? []; if (who !== this.who) { for (const c of this.here.values()) this.L.t.dropCar(c); this.here.clear(); this.who = who; }
-    for (const [id, c] of [...this.here]) if (!want.some((w) => w.id === id)) { if (this.L.t.drive()?.car === c) continue; this.L.t.dropCar(c); this.here.delete(id); }
-    for (const w of want) if (!this.here.has(w.id)) this.park(w, want); for (const p of PRIZES) this.ghosts.get(p.id)!.visible = !want.some((w) => w.id === p.id);
+    const P = L?.p, who = P?.name ?? ''; const want: MyCar[] = [...(P?.garage ?? []), ...(P?.racer && racerOf(P.racer) ? [{ id: 'race', look: { style: P.racer as RaceStyle, acc: 0 } }] : [])]; if (who !== this.who) { for (const c of this.here.values()) this.L.t.dropCar(c); this.here.clear(); this.who = who; }
+    for (const [id, c] of [...this.here]) if (!want.some((w) => w.id === id && (id !== 'race' || w.look.style === partsOf(c).style))) { if (this.L.t.drive()?.car === c) continue; this.L.t.dropCar(c); this.here.delete(id); }
+    for (const w of want) if (!this.here.has(w.id)) this.park(w, want); for (const [id, g] of this.ghosts) g.visible = !want.some((w) => w.id === id);
   }
   private park(w: MyCar, all: MyCar[]) { const b = this.bayOf(w.id, all), p = this.L.w(b.x, 0.03, b.z), c = this.L.t.newCar(w.look, p.x, p.y, p.z, this.L.ry + b.ry, w.id); this.here.set(w.id, c); return c; }
   /** A car won: it stands in its bay from now on. True when it is new. */
@@ -74,11 +80,12 @@ export class Garage {
   }
   /** The computer on the workbench: every car, call one home, or give one of your own away. */
   private async list() {
-    const L = this.L.t.learner(); if (!L) return; const own = () => L.p.garage ?? []; if (!own().length) { this.L.t.ui.toast('No cars yet! Do a job at the fire station, or change a car at the car shop.', 4); return; }
+    const L = this.L.t.learner(); if (!L) return; const own = () => L.p.garage ?? [], fast = L.p.racers ?? []; if (!own().length && !fast.length) { this.L.t.ui.toast('No cars yet! Do a job at the fire station, or change a car at the car shop.', 4); return; }
     const name = (c: MyCar) => PRIZES.find((p) => p.id === c.id)?.name ?? partsOf(this.here.get(c.id)!).name, icon = (c: MyCar) => PRIZES.find((p) => p.id === c.id)?.icon ?? '🚗';
-    const i = await this.L.t.ui.story('🚗', `<b>${own().length}</b> ${own().length === 1 ? 'car lives' : 'cars live'} in your garage.`, [{ text: 'Bring them all home', face: '🏠' }, ...(this.own().length ? [{ text: 'Give one away', face: '🎁' }] : []), { text: 'Bye!', face: '👋' }], 'These are your cars!');
+    const i = await this.L.t.ui.story('🚗', `<b>${own().length + fast.length}</b> ${own().length + fast.length === 1 ? 'car lives' : 'cars live'} in your garage.`, [{ text: 'Bring them all home', face: '🏠' }, ...(this.own().length ? [{ text: 'Give one away', face: '🎁' }] : []), ...(fast.length > 1 ? [{ text: 'My race cars', face: '🏁' }] : []), { text: 'Bye!', face: '👋' }], 'These are your cars!'), race = fast.length > 1 && i === (this.own().length ? 2 : 1);
+    if (race) await this.L.t.ui.pickGrid('Which race car stands on the plate?', () => null, () => fast.map((id) => ({ icon: racerOf(id)?.icon ?? '🏎️', name: racerOf(id)?.name ?? id, on: L.p.racer === id })), (n) => { if (this.L.t.drive()?.car.own === 'race') return 'Get out of it first!'; L.p.racer = fast[n]; L.save(); this.load(L); return `Here comes ${racerOf(fast[n])?.name}!`; }, 3);
     if (i === 0) { const d = this.L.t.drive()?.car; for (const c of this.here.values()) if (c !== d) { const h = c.home; c.g.position.set(h.x, h.y, h.z); c.g.rotation.set(0, h.ry, 0); c.moved = false; this.L.t.settle(c); } this.L.t.ui.toast('All your cars are home!', 2.4); }
-    if (i === 1 && this.own().length) await this.L.t.ui.pickGrid('Which one do you want to give away?', () => null, () => this.own().map((c) => ({ icon: icon(c), name: `${c.look.paint ?? ''} ${name(c)}`.trim(), note: 'give away' })), (n) => { const c = this.own()[n]; if (!c) return; L.p.garage = own().filter((q) => q.id !== c.id); L.save(); this.load(L); return 'Somebody is very happy now!'; }, 3);
+    if (i === 1 && !race && this.own().length) await this.L.t.ui.pickGrid('Which one do you want to give away?', () => null, () => this.own().map((c) => ({ icon: icon(c), name: `${c.look.paint ?? ''} ${name(c)}`.trim(), note: 'give away' })), (n) => { const c = this.own()[n]; if (!c) return; L.p.garage = own().filter((q) => q.id !== c.id); L.save(); this.load(L); return 'Somebody is very happy now!'; }, 3);
   }
 }
 void CREAM;

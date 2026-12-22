@@ -42,6 +42,8 @@ const HOW: Record<string, [string, string]> = {
   dumptruck: ['Press W to go, A and D to turn, 4 to tip out the candy', 'Hold R2 to go, L2 to stop, d-pad right to tip out the candy'],
   wingcar: ['This car can FLY! Press F for wings, hold Space for TURBO', 'This car can FLY! Press △ for wings, hold ✕ for TURBO'],
   flycar: ['Hold Space to go up, W to go, F to land, Shift for TURBO', 'Hold ✕ to go up, R2 to go, △ to land, R1 for TURBO'],
+  race: ['A and D to steer, W for faster, Space for TURBO', 'Stick to steer, R2 for faster, ✕ for TURBO'],
+  freerace: ['A and D to steer, W for faster, Space for TURBO, E to get out', 'Stick to steer, R2 for faster, ✕ for TURBO, □ to get out'],
   climb: ['Up to climb, Space to leap, down and Space to let go', 'Up to climb, ✕ to leap, down and ✕ to let go'],
   board: ['Space to jump, Space again in the air for flips, land on benches and walls to GRIND, Shift for TURBO', '✕ to jump, ✕ again in the air for flips, land on benches and walls to GRIND, R2 for TURBO'],
   skates: ['Space to jump, Space again in the air for flips, land on benches and walls to GRIND, Shift for TURBO', '✕ to jump, ✕ again in the air for flips, land on benches and walls to GRIND, R2 for TURBO'],

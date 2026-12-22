@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { Kit } from './kit';
 import { bigCar, type BigStyle } from './bigCars';
+import { isRace, raceCar, type RaceStyle } from './isles/race/raceCars';
 
-export type CarStyle = 'bug' | 'sedan' | 'pickup' | 'van' | 'sports' | 'jeep' | 'minivan' | 'police' | 'monster' | BigStyle;
+export type CarStyle = 'bug' | 'sedan' | 'pickup' | 'van' | 'sports' | 'jeep' | 'minivan' | 'police' | 'monster' | BigStyle | RaceStyle;
 export interface CarParts {
   style: CarStyle; van: boolean;
   /** half its width, height and length */
@@ -62,7 +63,7 @@ export const bar = (k: Kit, c: number, a: number[], b: number[], w: number) => {
 };
 
 interface Shape { low: [number, number][]; cab: [number, number][]; belt: number; roof: number; cabHalf: number }
-type Small = Exclude<CarStyle, BigStyle | 'monster'>;
+type Small = Exclude<CarStyle, BigStyle | RaceStyle | 'monster'>;
 const SHAPES: Record<Small, Shape> = {
   bug: { low: [[-2.1, 0.4], [2.1, 0.4], [2.18, 0.72], [1.95, 1.0], [1.5, 1.12], [0.9, 1.16], [-1.2, 1.18], [-1.75, 1.08], [-2.1, 0.8]], cab: [[-1.45, 1.12], [-1.1, 1.62], [-0.65, 1.82], [0.1, 1.82], [0.55, 1.62], [0.95, 1.12]], belt: 1.14, roof: 1.84, cabHalf: 0.74 },
   sedan: { low: [[-2.2, 0.38], [2.15, 0.38], [2.24, 0.7], [2.1, 0.92], [0.95, 1.06], [-1.35, 1.1], [-2.1, 1.05], [-2.25, 0.75]], cab: [[-1.55, 1.04], [-1.05, 1.68], [0.2, 1.7], [0.98, 1.04]], belt: 1.08, roof: 1.72, cabHalf: 0.76 },
@@ -190,12 +191,13 @@ export function siren(g: THREE.Group, y: number, z: number, wide = 1, twin: [num
   if (!domes[key]) twin.forEach((c, i) => { const k = new Kit(), s = i ? -1 : 1; k.box(0.5, 0.17, 0.24, c, s * 0.3, 0, 0).cyl(0.12, 0.12, 0.17, c, s * 0.55, 0, 0, {}, 14).box(0.03, 0.18, 0.26, 0xffffff, s * 0.3, 0, 0); domes![key + i] = k.geo(); });
   return [0, 1].map((i) => { const m = new THREE.Mesh(domes![key + i], lampM); m.position.set(0, y, z); m.scale.x = wide; g.add(m); return m; });
 }
-const NAMES: Record<CarStyle, string> = { bug: 'car', sedan: 'car', sports: 'sports car', jeep: 'jeep', pickup: 'pickup truck', van: 'van', minivan: 'minivan', police: 'police car', monster: 'monster truck', fire: 'fire truck', ambulance: 'ambulance', truck: 'dump truck', bus: 'monster bus' };
+const NAMES: Record<Exclude<CarStyle, RaceStyle>, string> = { bug: 'car', sedan: 'car', sports: 'sports car', jeep: 'jeep', pickup: 'pickup truck', van: 'van', minivan: 'minivan', police: 'police car', monster: 'monster truck', fire: 'fire truck', ambulance: 'ambulance', truck: 'dump truck', bus: 'monster bus' };
 /** the paint of a police car */
 const NAVY = new THREE.MeshPhysicalMaterial({ color: 0x2747b8, vertexColors: true, roughness: 0.45, metalness: 0.1, clearcoat: 0.4, clearcoatRoughness: 0.5 });
 
 /** Build a car of this kind. The parts are on `userData.car`. */
 export function makeStyle(style: CarStyle, acc = 0, paint: THREE.Material = paints[acc % paints.length]): THREE.Group {
+  if (isRace(style)) return raceCar(style);
   if (style === 'fire' || style === 'ambulance' || style === 'truck' || style === 'bus') { const g = bigCar(style); (g.userData.car as CarParts).name = NAMES[style]; return g; }
   const g = new THREE.Group(), up = style === 'monster' ? LIFT : 0, form: Small = style === 'monster' ? 'pickup' : style, G = build(form, acc % 3), wh = wheels(), r = up ? 2.3 : 1;
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };

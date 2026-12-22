@@ -30,7 +30,7 @@ export class SkiHill {
   get riding() { return this.chair >= 0 || !!this.sleigh.on; }
   readonly sleigh: Sleighs; readonly crowd: SkiCrowd;
   /** the child's chair, and the wait for the next free one */
-  private chair = -1; private calling = false; private near = false;
+  private chair = -1; private calling = false; private near = false; private shown = true;
   private t = 0; private back: Gear | null = null;
   /** the race against the three monsters at the top: counting down, on, and where the child is on the run */
   private duel = { on: false, count: 0, u: 0, t: 0, place: 0 }; private over = 0; private won = 0;
@@ -179,7 +179,7 @@ export class SkiHill {
   update(dt: number, kid: THREE.Vector3) {
     this.t += dt; this.sleigh.update(dt, this.sleigh.on ? this.k.player.mesh.position : kid);
     this.air.rotation.y = Math.sin(this.t * 0.12) * 0.5; this.air.position.x = SKI_BASE.x - 22 + Math.sin(this.t * 0.4) * 0.8;
-    this.near = Math.hypot(kid.x + 535, kid.z + 420) < 420; if (!this.near) return;
+    this.near = Math.hypot(kid.x + 535, kid.z + 420) < 420; if (this.near !== this.shown) { this.shown = this.near; this.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh && !o.frustumCulled) o.visible = this.near; }); } if (!this.near) return; // from far away the skiers are specks
     for (let i = 0; i < CHAIRS; i++) {
       const k = (this.last + (i * 2) / CHAIRS) % 2, h = this.hook(k); this.q.setFromEuler(this.e.set(Math.sin(this.t * 1.3 + i) * 0.04, this.yaw + (k < 1 ? 0 : Math.PI), 0)); this.chairs.setMatrixAt(i, this.m4.compose(h, this.q, this.one));
     }

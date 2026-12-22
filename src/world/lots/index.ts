@@ -7,6 +7,8 @@ import { fireStation } from './fire';
 import { policeStation } from './police';
 import { hospital } from './hospital';
 import { Garage } from './garage';
+import { isRace } from '../isles/race/raceCars';
+import { ISLE_PIER } from '../isles/express';
 import { carShop, PLATE } from './shop';
 import { Jobs, type JobId, type Shot } from './jobs';
 import { buildLook, forget, type CarLook } from '../carLook';
@@ -28,7 +30,7 @@ export class Lots {
     for (const l of LOTS as { id: string; x: number; z: number; ry: number }[]) this.lots[l.id] = new Lot(RAPIER, world, T, NAMES[l.id], l.x, l.z, l.ry, this.riders);
     const job = (j: string) => { void this.jobs.start(j as JobId); }, F = fireStation(this.lots.fire, job), P = policeStation(this.lots.police, job), H = hospital(this.lots.hospital, job), S = carShop(this.lots.shop); this.slide = F.slide; this.plate = S.plate;
     const door = (id: string) => ({ name: NAMES[id], icon: { fire: '🚒', police: '🚓', hospital: '🏥' }[id]!, p: this.lots[id].w(0, 0, 17) });
-    this.garage = new Garage(this.lots.garage, (id) => { const L = T.learner(), j = L?.p.jobs ?? {}; if (id === 'fire' || id === 'police' || id === 'hospital') return door(id); return door((['fire', 'police', 'hospital'] as const).find((k) => !j[k]) ?? 'fire'); });
+    this.garage = new Garage(this.lots.garage, (id) => { const L = T.learner(), j = L?.p.jobs ?? {}; if (id === 'race') return { name: 'Race Island', icon: '🏁', p: new THREE.Vector3(ISLE_PIER.x + 1, ISLE_PIER.y, 458) }; if (id === 'fire' || id === 'police' || id === 'hospital') return door(id); return door((['fire', 'police', 'hospital'] as const).find((k) => !j[k]) ?? 'fire'); });
     this.jobs = new Jobs(scene, { fire: F, police: P, hospital: H, garage: this.garage, carFun }, this.lots.fire, this.lots.police, this.lots.hospital);
     for (const l of Object.values(this.lots)) l.finish(this.group);
     // the vehicles that live at the stations
@@ -53,7 +55,7 @@ export class Lots {
   }
 
   private async shop() {
-    const T = this.T, D = T.drive(), L = T.learner(); if (!D || !L || this.changing) return; const car = D.car, P = partsOf(car), old = (car.g.userData.look as CarLook | undefined) ?? { style: P.style, acc: 0 }, look: CarLook = { ...old }; if (!look.wings && car.wings) look.wings = 'wings';
+    const T = this.T, D = T.drive(), L = T.learner(); if (!D || !L || this.changing) return; const car = D.car, P = partsOf(car); if (isRace(P.style)) { T.ui.toast(`${P.name} is a race car. It is perfect already!`, 3); return; } const old = (car.g.userData.look as CarLook | undefined) ?? { style: P.style, acc: 0 }, look: CarLook = { ...old }; if (!look.wings && car.wings) look.wings = 'wings';
     T.getOut(); const at = this.lots.shop.w(PLATE.x, 0.08, PLATE.z); car.g.visible = false; car.g.position.y -= 40; T.settle(car);
     const make = (k: CarLook) => { const g = buildLook(k); g.position.copy(at); this.group.add(g); return g; };
     this.changing = { car: make(look), look, yaw: 0.6, to: 0.5, pop: 1 };

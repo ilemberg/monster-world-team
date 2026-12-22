@@ -82,6 +82,8 @@ export interface Profile {
   dragons?: string[]; dragon?: string;
   /** the robot suits from Robot Island (world/isles/suits.ts) */
   bots?: string[];
+  /** race cars won on Race Island, the one that stands in the garage, and the fastest lap in seconds (world/isles/race) */
+  racers?: string[]; racer?: string; bestLap?: number;
   /** books from the library that are in the backpack */
   books?: string[];
   /** how many jobs were done at each station (world/lots/jobs.ts) */
@@ -230,6 +232,14 @@ export class Learner {
     if (isNew) { this.p.intro[fam] = topic ? 0 : 2; if (topic) this.newTopics++; }
     const guided = this.p.intro[fam] > 0 || this.slow > 0;
     return { q: makeQuestion(this.track, id), isNew, guided, placement: false, scaffold: (this.p.items[id]?.box ?? 0) < 2 };
+  }
+
+  /** A question to answer while something is moving (the doors of a race): only what this child has met before or is past, and only if it is `ok` to read that fast. */
+  quickOne(ok: (q: Question) => boolean): Asked {
+    const items = this.p.items, all = ITEMS(this.track), met = all.filter((i) => items[i.id] ? items[i.id].last !== this.p.turn - 1 && (this.inGame[i.id] ?? 0) < 1 : i.step < this.levelOf(i.sub)), first = all.filter((i) => i.step === 1);
+    const old = (l: typeof all) => shuffle([...l]).sort((a, b) => Number((items[b.id]?.box ?? 3) < 3) - Number((items[a.id]?.box ?? 3) < 3)); let last: Question | null = null; // what is still being learned comes first
+    for (const i of [...old(met), ...shuffle([...first])]) { const q = makeQuestion(this.track, i.id); last = q; if (ok(q)) { this.inGame[i.id] = (this.inGame[i.id] ?? 0) + 1; return { q, isNew: false, guided: false, placement: false }; } }
+    return { q: last!, isNew: false, guided: false, placement: false };
   }
 
   /** Record an answer. Returns a flag when the child seems to be guessing. */
