@@ -49,6 +49,8 @@ export class Player {
   seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
   /** riding an animal: it carries the child faster and jumps higher; height = the saddle above the ground */
   mount: { speed: number; jump: number; height: number } | null = null;
+  /** a robot suit's power (world/isles/suits.ts): how much faster, how high a jump (0 = as always) and how much more for every jump right after landing, how big, how fast it flies */
+  power: { speed: number; jump: number; more: number; size: number; fly: number } | null = null; private hops = 0; private landT = 9;
   /** while seated on a ride that tips and rolls (the coaster): the whole child turns with it */
   orient: THREE.Quaternion | null = null;
   /** sea floor under the child while at the beach (null elsewhere); deep water means swimming */
@@ -240,13 +242,13 @@ export class Player {
     const amount = Math.min(1, wish.length());
     const slow = (1 - Math.min(0.55, this.wade * 0.7)) * (1 - 0.2 * this.steep); // water drags at your legs, steep hills are slow
     if (this.climb(dt, a, wish, amount)) return;
-    const speed = swim ? (a.run ? 7 : 5) * this.swimBoost * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : a.run ? RUN : WALK) * amount * slow;
+    const speed = swim ? (a.run ? 7 : 5) * this.swimBoost * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : (a.run ? RUN : WALK) * (this.power?.speed ?? 1)) * amount * slow;
     if (amount > 0.01) wish.normalize();
     const target = wish.multiplyScalar(speed);
     if (this.wheels && !swim) this.rollOn(dt, a, target, amount);
     else {
       const air = this.jetFlying, k = 1 - Math.exp(-(this.grounded ? ACCEL * (1 - 0.86 * this.slip) : air ? 2.2 : this.flung ? 0.15 : ACCEL * 0.5) * dt); // on ice the feet slide
-      if (air) target.multiplyScalar(((a.run ? 24 : 14) * amount) / Math.max(speed, 0.01));
+      if (air) target.multiplyScalar(((a.run ? 24 : 14) * (this.power?.fly ?? 1) * amount) / Math.max(speed, 0.01));
       this.vel.x += (target.x - this.vel.x) * k;
       this.vel.z += (target.z - this.vel.z) * k;
     }
@@ -266,12 +268,12 @@ export class Player {
       this.vel.y += (vy - this.vel.y) * Math.min(1, dt * (this.vel.y > 2 ? 1.5 : 4));
     } else if (this.jumpBuf > 0 && this.airTime < COYOTE) {
       // in deep water the jump is a big scramble, so the child can always climb out
-      this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates' || this.wheels.kind === 'hover')) this.did.push(this.wheels.kind === 'skates' ? 'Jump spin' : 'Kickflip'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
+      this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : this.power?.jump ? this.power.jump + this.power.more * (this.hops = this.landT < 0.4 ? Math.min(2, this.hops + 1) : 0) : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates' || this.wheels.kind === 'hover')) this.did.push(this.wheels.kind === 'skates' ? 'Jump spin' : 'Kickflip'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
     this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || (a.hold && this.vel.y < 3));
     if (this.floatV != null) this.vel.y += (this.floatV - this.vel.y) * Math.min(1, dt * 4);
     else if (this.jetFlying) {
-      const up = a.hold && !this.jetDrop, want = this.jetDrop ? -14 : up ? (feet > 150 ? 0 : 9) : -2.4;
+      const up = a.hold && !this.jetDrop, want = this.jetDrop ? -14 : up ? (feet > 150 ? 0 : 9 * (this.power?.fly ?? 1)) : -2.4;
       this.jetThrust += ((up ? 1 : 0.35) - this.jetThrust) * Math.min(1, dt * 8);
       this.vel.y += (want - this.vel.y) * Math.min(1, dt * (up ? 3.2 : 2.2));
       if (this.jetDrop) { this.ray.origin = { x: this.body.translation().x, y: feet, z: this.body.translation().z }; this.ray.dir = { x: 0, y: -1, z: 0 }; if (this.world.castRay(this.ray, 7, true, undefined, undefined, this.collider)) this.vel.y = Math.max(this.vel.y, -5); }
@@ -306,7 +308,7 @@ export class Player {
       if (this.grounded && !wasGrounded) { if (this.did.length) this.onTricks([...this.did]); this.did.length = 0; this.lifts = 0; }
     }
     this.landed = !wasGrounded && this.grounded && fallSpeed > 2 ? fallSpeed : 0;
-    if (this.landed) this.squash = Math.max(this.squash, Math.min(1, this.landed / 12));
+    if (this.landed) this.squash = Math.max(this.squash, Math.min(1, this.landed / 12)); this.landT = this.grounded ? (wasGrounded ? this.landT + dt : 0) : this.landT;
     if (this.grounded && this.vel.y < 0 && !swim) this.vel.y = -1;
     if (!this.grounded && mv.y > desired.y + 1e-4 && this.vel.y > 0) this.vel.y = 0; // bonked a ceiling
 
@@ -568,7 +570,7 @@ export class Player {
     // squash on landing and bumps, springing back
     this.squash = Math.max(0, this.squash - dt * 4);
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;
-    const ks = this.act?.scale ?? 1;
+    const ks = this.act?.scale ?? this.power?.size ?? 1;
     this.mesh.scale.set((1 + sq * 0.6) * ks, (1 - sq) * ks, (1 + sq * 0.6) * ks);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);

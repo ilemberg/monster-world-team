@@ -6,10 +6,10 @@ import * as THREE from 'three';
 export interface Place { name: string; icon: string; p: THREE.Vector3; /** where its picture sits on the map, if not right there */ at?: THREE.Vector3 }
 const spot = (pl: Place) => pl.at ?? pl.p;
 
-const W = 1600, H = 900;   // the cartoon's own size
+const W = 1900, H = 1069;   // the cartoon's own size
 const MINI = 150;          // css px across
 /** The city is drawn bigger than it is, and the empty land smaller, so every place has room. */
-const XS = [[-2080, 0], [-1400, 0.125], [-262, 0.365], [262, 0.75], [520, 0.885], [1100, 1]], ZS = [[-1000, 0], [-262, 0.2], [262, 0.7], [560, 0.84], [1400, 1]];
+const XS = [[-2080, 0], [-1400, 200], [-262, 584], [262, 1200], [520, 1416], [1560, 1900]].map(([v, p]) => [v, p / W]), ZS = [[-1000, 0], [-262, 180], [262, 630], [560, 756], [1400, 1069]].map(([v, p]) => [v, p / H]);
 const warp = (v: number, t: number[][]) => {
   if (v <= t[0][0]) return 0.015; if (v >= t[t.length - 1][0]) return 0.985;
   let i = 0; while (v > t[i + 1][0]) i++;
@@ -79,6 +79,7 @@ function cartoon(fine = 1) {
   // dragon land, in the clouds of the far corner
   blob([[1330, -60], [1660, -60], [1660, 210], [1560, 236], [1430, 214], [1340, 150], [1312, 60]], '#b9a3e6'); blob([[1400, 60], [1500, 40], [1570, 90], [1540, 160], [1440, 164], [1390, 120]], '#a5dcb4');
   { const puff = (a: number, b: number, s: number) => { x.fillStyle = '#fbf8ff'; for (const [p, q, r] of [[0, 0, 0.6], [-0.62, 0.14, 0.42], [0.62, 0.14, 0.42], [-0.26, -0.26, 0.4], [0.32, -0.2, 0.38]]) { x.beginPath(); x.arc(a + p * s, b + q * s, r * s, 0, 7); x.fill(); } }; for (const [a, b, s] of [[1330, 34, 40], [1326, 118, 36], [1376, 196, 38], [1462, 226, 40], [1560, 230, 38], [1418, 14, 34], [1572, 20, 40]]) puff(a, b, s); }
+  for (let i = 0; i < 22; i++) tree(1500 + (i * 137) % 390, 300 + (i * 83) % 350, 32 + (i % 3) * 9, ['#3fae4a', '#5cc05a', '#2f9a55'][i % 3]);
   // the city: streets and bright little houses, the plaza in the middle, the park below it
   const x0 = PX(-230), x1 = PX(230), z0 = PZ(-230), z1 = PZ(230); x.fillStyle = '#6d7390'; x.beginPath(); x.roundRect(x0, z0, x1 - x0, z1 - z0, 26); x.fill();
   const cols = ['#ffb3c7', '#ffd98a', '#a5d8ff', '#c9b6ff', '#a8e6cf', '#ffc09f'];
@@ -90,18 +91,20 @@ function cartoon(fine = 1) {
   x.strokeStyle = '#5cc4f5'; x.lineWidth = 22; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); for (const [a, b] of [[130, -262], [100, -190], [74, -120], [64, -60], [62, 0], [66, 60], [84, 120], [120, 180], [180, 240], [250, 300]]) x.lineTo(PX(a), PZ(b)); x.stroke();
   // the runway, the beach and the sea
   x.save(); x.translate(PX(400), PZ(-150)); x.fillStyle = '#7b8199'; x.beginPath(); x.roundRect(-34, -190, 68, 380, 14); x.fill(); x.fillStyle = '#fff'; for (let k = -4; k < 5; k++) x.fillRect(-4, k * 40 - 12, 8, 24); x.restore();
-  blob([[480, 740], [800, 684], [1200, 696], [1660, 684], [1660, 960], [480, 960]], '#ffe3a1');
-  blob([[-60, 850], [460, 850], [620, 760], [800, 728], [1200, 740], [1660, 728], [1660, 1000], [-60, 1000]], '#4bb8f0');
-  x.strokeStyle = '#ffffffaa'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = 120 + i * 175, b = (a < 560 ? 872 : 790) + (i % 3) * 32; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 14, b - 12, a + 28, b); x.quadraticCurveTo(a + 42, b + 12, a + 56, b); x.stroke(); }
+  blob([[480, 740], [800, 684], [1200, 696], [1660, 684], [1960, 690], [1960, 960], [480, 960]], '#ffe3a1');
+  blob([[-60, 850], [460, 850], [620, 760], [800, 728], [1200, 740], [1660, 728], [1960, 734], [1960, 1180], [-60, 1180]], '#4bb8f0');
+  x.strokeStyle = '#ffffffaa'; x.lineWidth = 4; x.lineCap = 'round'; for (let i = 0; i < 24; i++) { const a = 70 + (i * 211) % 1800, b = (a < 560 ? 880 : 785) + (i * 67) % (a < 560 ? 170 : 260); x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 14, b - 12, a + 28, b); x.quadraticCurveTo(a + 42, b + 12, a + 56, b); x.stroke(); }
   // the secret island with its volcano
   { const a = PX(640), b = PZ(990); x.fillStyle = '#ffe3a1'; x.beginPath(); x.ellipse(a, b + 14, 92, 46, 0, 0, 7); x.fill(); x.fillStyle = '#5fb85a'; x.beginPath(); x.ellipse(a, b + 9, 76, 34, 0, 0, 7); x.fill(); x.fillStyle = '#7a5a6a'; x.beginPath(); x.moveTo(a - 52, b + 16); x.lineTo(a - 14, b - 48); x.lineTo(a + 14, b - 48); x.lineTo(a + 52, b + 16); x.fill(); x.fillStyle = '#ff6a2a'; x.beginPath(); x.moveTo(a - 14, b - 48); x.lineTo(a + 14, b - 48); x.lineTo(a + 6, b - 18); x.lineTo(a, b - 30); x.lineTo(a - 7, b - 12); x.fill(); }
+  // Robot Island: a big gear with a robot's face
+  { const a = PX(70), b = PZ(1090); const cog = (r: number, sq: number, col: string, dy: number) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= 160; i++) { const t = (i / 160) * Math.PI * 2, q = r + r * 0.09 * Math.max(-1, Math.min(1, Math.sin(t * 10) * 2.4)); x.lineTo(a + Math.cos(t) * q, b + dy + Math.sin(t) * q * sq); } x.fill(); }; cog(92, 0.62, '#ffe3a1', 10); cog(84, 0.62, '#6f7c98', 5); cog(80, 0.62, '#a9b6cd', 0); x.fillStyle = '#e8762e'; x.beginPath(); x.ellipse(a, b, 34, 21, 0, 0, 7); x.fill(); }
   // Lily Lake and its river, out in the jungle
   x.strokeStyle = '#5cc4f5'; x.lineWidth = 12; x.beginPath(); for (const [a, b] of [[-770, 585], [-640, 492], [-535, 458], [-470, 440], [-386, 520], [-300, 620]]) x.lineTo(PX(a), PZ(b)); x.stroke(); x.fillStyle = '#5cc4f5'; for (const [a, b, r] of [[-470, 440, 34], [-300, 640, 22]]) { x.beginPath(); x.ellipse(PX(a), PZ(b), r, r * 0.7, 0, 0, 7); x.fill(); }
   return c;
 }
 
 /** The big map has two pages: the whole world, and the city drawn this many times bigger. */
-const ZOOM = 1.9, CITY_AT = [PX(0) / W, PZ(0) / H], CORNER = [CITY_AT[0] - 0.43 / ZOOM, CITY_AT[1] + 0.39 / ZOOM];
+const ZOOM = 2.256, CITY_AT = [PX(0) / W, PZ(0) / H], CORNER = [CITY_AT[0] - 0.43 / ZOOM, CITY_AT[1] + 0.39 / ZOOM];
 
 export class WorldMap {
   dest: { name: string; icon: string; p: THREE.Vector3 } | null = null;
@@ -137,14 +140,14 @@ export class WorldMap {
     const st = document.createElement('style');
     st.textContent = `
 #mw-map { position:fixed; inset:0; z-index:20; display:none; background:#23305aee; font-family:Fredoka,system-ui,sans-serif; }
-#mw-map .sheet { position:absolute; left:50%; top:50%; aspect-ratio:16/9; width:min(94vw, 160vh); transform:translate(-50%,-50%); border-radius:28px; box-shadow:0 0 0 8px #fffbef, 0 20px 50px #0008; }
+#mw-map .sheet { position:absolute; left:50%; top:50%; aspect-ratio:${W}/${H}; width:min(94vw, 160vh); transform:translate(-50%,-50%); border-radius:28px; box-shadow:0 0 0 8px #fffbef, 0 20px 50px #0008; }
 #mw-map .clip { position:absolute; inset:0; border-radius:28px; overflow:hidden; }
 #mw-map .land { --z:1; --w:1; position:absolute; inset:0; transform-origin:0 0; transition:transform .45s ease-in-out; }
 #mw-map .land canvas, #mw-map .land > svg { position:absolute; inset:0; width:100%; height:100%; }
-#mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:calc(6.4% * var(--w) / var(--z)); aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 calc(5px / var(--z)) 0 #0003; font-size:calc(min(3.6vw, 6.1vh) * var(--w) / var(--z)); line-height:1; cursor:pointer; transition:scale .12s; }
+#mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:calc(5.6% * var(--w) / var(--z)); aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 calc(5px / var(--z)) 0 #0003; font-size:calc(min(3.15vw, 5.35vh) * var(--w) / var(--z)); line-height:1; cursor:pointer; transition:scale .12s; }
 #mw-map .pl:hover, #mw-map .pl.sel { scale:1.22; z-index:3; box-shadow:0 0 0 5px #ffc928, 0 6px 0 #0003; }
 #mw-map .pl.on { background:#ffc928; }
-#mw-map .pl.door { width:calc(9.6% / var(--z)); font-size:calc(min(5.6vw, 9.4vh) / var(--z)); }
+#mw-map .pl.door { width:calc(8.8% / var(--z)); font-size:calc(min(5.1vw, 8.6vh) / var(--z)); }
 #mw-map .pl span { display:none; position:absolute; left:50%; top:106%; transform:translateX(-50%); white-space:nowrap; font-weight:600; font-size:calc(20px / var(--z)); line-height:1.2; color:#fff; background:#23305a; border-radius:.6em; padding:.2em .6em; }
 #mw-map .pl:hover span, #mw-map .pl.sel span { display:block; }
 #mw-map .you { position:absolute; width:calc(4% / var(--z)); aspect-ratio:1; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
@@ -202,7 +205,7 @@ export class WorldMap {
   /** Turn to the city's page, or back to the whole world. */
   private page(town: boolean) {
     this.inTown = town; this.sel = -1; const z = town ? ZOOM : 1, st = this.land.style;
-    st.setProperty('--z', String(z)); st.setProperty('--w', town ? '0.84' : '1'); st.transform = town ? `translate(${(0.5 - CITY_AT[0] * z) * 100}%, ${(0.5 - CITY_AT[1] * z) * 100}%) scale(${z})` : 'none';
+    st.setProperty('--z', String(z)); st.setProperty('--w', town ? '0.96' : '1'); st.transform = town ? `translate(${(0.5 - CITY_AT[0] * z) * 100}%, ${(0.5 - CITY_AT[1] * z) * 100}%) scale(${z})` : 'none';
     for (const it of this.items) it.el.style.display = it.city === town ? 'block' : 'none';
     this.paint();
   }

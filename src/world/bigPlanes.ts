@@ -12,20 +12,20 @@ const radius = (prof: P2) => (z: number) => { for (let i = 1; i < prof.length; i
 const skin = (rAt: (z: number) => number, z0: number, z1: number, a0: number, a1: number, off: number) => { const n = 14, p: THREE.Vector2[] = []; for (let i = 0; i <= n; i++) { const z = z0 + ((z1 - z0) * i) / n; p.push(new THREE.Vector2(rAt(z) + off, z)); } return new THREE.LatheGeometry(p, 12, a0, a1 - a0).rotateX(PI / 2); };
 
 /** The pilot's place: a padded seat and a dashboard under a big clear bubble. */
-function cockpit(g: THREE.Group, k: Kit, y: number, z: number, r: number) {
+export function cockpit(g: THREE.Group, k: Kit, y: number, z: number, r: number) {
   k.add(new THREE.TorusGeometry(r, 0.1, 8, 30), STEEL, 0, y, z, { rx: PI / 2, sy: 1.3 }); k.add(new THREE.CircleGeometry(r, 28), INK, 0, y + 0.01, z, { rx: -PI / 2, sy: 1.3 });
   k.box(0.74, 0.75, 0.16, SEAT, 0, y + 0.36, z - 0.55, { rx: -0.12 });
   k.box(1.0, 0.34, 0.12, 0x3a3550, 0, y + 0.2, z + 0.72, { rx: -0.35 }); for (const [x, c] of [[-0.3, 0xffffff], [0, GOLD], [0.3, 0x9fe0ff]] as const) k.cyl(0.1, 0.1, 0.04, c, x, y + 0.25, z + 0.65, { rx: PI / 2 - 0.35 }, 14);
   const gl = new Kit(); gl.add(new THREE.SphereGeometry(r, 26, 12, 0, PI * 2, 0, PI / 2), 0xffffff, 0, y, z, { sz: 1.3, sy: 1.75 / r }); made(gl, g, glassM);
 }
 /** Flaps on the wings and the tail that tilt as it turns: [x, y, z, width, depth, sweep]. */
-function flaps(g: THREE.Group, ail: number[], elev: number[], rud: number[], c: number, trim: number) {
+export function flaps(g: THREE.Group, ail: number[], elev: number[], rud: number[], c: number, trim: number) {
   const make = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, ry = 0, rz = 0) => { const o = new THREE.Group(), i = new THREE.Group(); o.position.set(x, y, z); o.rotation.set(0, ry, rz); o.add(i); g.add(o); const q = new Kit(); q.box(w, h, d, col, 0, 0, -d / 2); made(q, i); return i; };
   const [ax, ay, az, aw, ad, sw, dih] = ail;
   return { ailL: make(ax, ay, az, aw, 0.14, ad, c, sw, dih), ailR: make(-ax, ay, az, aw, 0.14, ad, c, -sw, -dih), elev: make(0, elev[1], elev[2], elev[3], 0.12, elev[4], c), rud: make(0, rud[1], rud[2], 0.16, rud[3], rud[4], trim) };
 }
-const lights = (g: THREE.Group, x: number, y: number, z: number, r: number, tail: [number, number]) => { const li = new Kit(); li.ball(r, 0xff3b3b, x, y, z); li.ball(r, 0x3bff6e, -x, y, z); li.ball(r, 0xffffff, 0, tail[0], tail[1]); made(li, g, lightM); };
-const base = (g: THREE.Group, name: string, seat: THREE.Vector3, stats: PlaneStats, f: Plane['flaps'], flames: THREE.Object3D[], spin: THREE.Object3D[] = []): Plane => ({ g, prop: new THREE.Object3D(), spin, flames, stats, seat, home: new THREE.Vector3(), homeYaw: 0, flying: false, name, flaps: f });
+export const lights = (g: THREE.Group, x: number, y: number, z: number, r: number, tail: [number, number]) => { const li = new Kit(); li.ball(r, 0xff3b3b, x, y, z); li.ball(r, 0x3bff6e, -x, y, z); li.ball(r, 0xffffff, 0, tail[0], tail[1]); made(li, g, lightM); };
+export const base = (g: THREE.Group, name: string, seat: THREE.Vector3, stats: PlaneStats, f: Plane['flaps'], flames: THREE.Object3D[], spin: THREE.Object3D[] = []): Plane => ({ g, prop: new THREE.Object3D(), spin, flames, stats, seat, home: new THREE.Vector3(), homeYaw: 0, flying: false, name, flaps: f });
 /** Fan blades in an engine's mouth. */
 function fan(g: THREE.Group, x: number, y: number, z: number, r: number) { const f = new THREE.Group(); f.position.set(x, y, z); g.add(f); const q = new Kit(); for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2; q.box(r * 0.24, r * 0.76, 0.05, 0xc9d2de, Math.sin(a) * r * 0.55, Math.cos(a) * r * 0.55, 0, { rz: -a, ry: 0.5 }); } q.cone(r * 0.26, r * 0.5, 0xffffff, 0, 0, r * 0.18, { rx: PI / 2 }); made(q, f); return f; }
 

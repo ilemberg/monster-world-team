@@ -80,6 +80,8 @@ export interface Profile {
   garage?: { id: string; look: CarLook }[];
   /** the dragons who are friends, and the one ridden last (world/drake/dragons.ts) */
   dragons?: string[]; dragon?: string;
+  /** the robot suits from Robot Island (world/isles/suits.ts) */
+  bots?: string[];
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */

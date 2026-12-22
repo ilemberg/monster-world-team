@@ -16,6 +16,7 @@ import { Reef, seaLit } from './reef';
 import { Kit } from './kit';
 import { SeaLife } from './seaLife';
 import { islandAt } from './islandShape';
+import { isleAt } from './isles/shape';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -71,7 +72,7 @@ export function seaFloor(x: number, z: number): number | null {
   const i = Math.min(NX - 1, Math.floor(fx)), j = Math.min(NZ - 1, Math.floor(fz)), u = fx - i, v = fz - j;
   const a = g[j * (NX + 1) + i], b = g[j * (NX + 1) + i + 1], c = g[(j + 1) * (NX + 1) + i], d = g[(j + 1) * (NX + 1) + i + 1];
   const y = u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
-  const isl = islandAt(x, z); // the secret island rises out of the sea
+  const isl = islandAt(x, z) ?? isleAt(x, z); // the islands rise out of the sea
   return isl != null && isl > y ? isl : y;
 }
 /** Is there sea here (the floor under the surface)? */
@@ -228,7 +229,7 @@ export class Ocean {
       const x = rr(-100, 700), z = rr(SEA.z0 + 4, SEA.z0 + 30);
       if (Math.abs(x - 40) < 8 || riverD(x, z) < 22) continue;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, sandY(x, z) - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3().setScalar(rr(0.9, 1.3)));
-      if (Math.abs(x - PIER.x) < 6) continue;
+      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9) continue; // the piers
       palms.push(m); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.4).setTranslation(x, sandY(x, z) + 2, z)).handle);
     }
     const frondM = std(0x3fae4a, { side: THREE.DoubleSide, roughness: 0.7 });

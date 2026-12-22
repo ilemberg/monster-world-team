@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
 import { accessory, item, type Slot } from './outfit';
+import { BOTS, PAINT, botGeos, wearBot, type BotId } from './botSuit';
 // @ts-ignore preview code is plain JS
 import { makeKid } from '../world/v2/actors.js';
 // @ts-ignore preview code is plain JS
@@ -12,7 +13,7 @@ export type Wear = Partial<Record<Slot, string>>;
 export const BASE_LOOK = { shirt: 0x2f9bff, pants: 0x39457f, hair: 0x5a3a22, pack: 0xffc928 };
 const PI = Math.PI, INK = 0x23263a, GOLD = 0xe0a92e;
 /** a costume: its own colours and parts, over whatever else the child wears */
-interface Suit { arms?: number; hands?: number; shirt: number; pants: number; shoes: number; pack?: number; print?: string; legs?: string; hat?: string; hood?: string; back?: string; face?: string; glasses?: string }
+interface Suit { arms?: number; hands?: number; shirt: number; pants: number; shoes: number; pack?: number; print?: string; legs?: string; hat?: string; hood?: string; back?: string; face?: string; glasses?: string; /** a robot suit from Robot Island (botSuit.ts) */ bot?: BotId }
 const SUITS: Record<string, Suit> = {
   'suit-dino': { arms: 0x4fb84a, hands: 0x7ed05a, shirt: 0x4fb84a, pants: 0x4fb84a, shoes: 0x2f7f3a, pack: 0x7ed05a, print: 'belly', hood: 'dino', back: 'back-dino' },
   'suit-hero': { arms: 0x2456d6, hands: 0xd9263a, shirt: 0x2456d6, pants: 0xd9263a, shoes: 0xffc928, pack: 0xd9263a, print: 'print-bolt', face: 'face-hero', back: 'back-cape' },
@@ -25,10 +26,12 @@ const SUITS: Record<string, Suit> = {
   'suit-bee': { arms: 0x2a2440, shirt: 0xffc928, pants: 0x2a2440, shoes: 0x2a2440, pack: 0xffc928, print: 'bee', hood: 'bee', back: 'back-fairy' },
   // out in space (space.ts), not for sale
   space: { arms: 0xd4dae6, hands: 0xff8a3c, shirt: 0xd4dae6, pants: 0xc8d0de, shoes: 0xe2e6ee, pack: 0xff8a3c, print: 'panel', hood: 'helmet', back: 'none' },
+  // the robot suits: only from the robots themselves (world/isles/bots.ts)
+  ...Object.fromEntries(BOTS.map((id) => [`bot-${id}`, { arms: PAINT[id].d, hands: PAINT[id].d, shirt: PAINT[id].d, pants: PAINT[id].d, shoes: PAINT[id].d, pack: PAINT[id].c, print: 'print-none', hood: 'bot', back: 'none', bot: id } as Suit])),
   'suit-gold': { arms: 0xb8203a, shirt: 0xe0a92e, pants: 0xb8203a, shoes: 0xe0a92e, pack: 0xb8203a, print: 'royal', hat: 'crown', back: 'cape-gold' },
 };
 /** hats that cover the top of the head, so tall hair must stay down */
-const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner'], FULL = ['dino', 'shark', 'robot', 'ninja'], TOP = ['crown', 'party', 'halo', 'tophat'];
+const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner'], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot'], TOP = ['crown', 'party', 'halo', 'tophat'];
 
 // ---------- shirts ----------
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -176,15 +179,15 @@ export function dressKid(wear: Wear) {
   const hat = S ? S.hat ?? (S.hood && S.hood !== 'patch' ? undefined : wear.hat) : wear.hat, full = !!S?.hood && FULL.includes(S.hood), low = full || (!!hat && COVERS.includes(hat));
   const hairC = col('hair') ?? BASE_LOOK.hair, style = wear.style ?? 'style-swoop', hair = hairPiece(style, hairC, low), legs = S ? S.legs ?? 'legs-long' : wear.legs ?? 'legs-long';
   const shirt = S?.shirt ?? col('shirt') ?? BASE_LOOK.shirt, pants = S?.pants ?? col('pants') ?? BASE_LOOK.pants, map = shirtMap(S?.print ?? wear.print ?? 'print-stripes', shirt);
-  const kid = makeKid({ ...BASE_LOOK, shirt, pants, hair: hairC, skin: col('skin'), eyes: col('eyes'), hairTuft: style === 'style-spiky' && !low, shoes: S?.shoes ?? col('shoes') ?? 0xff5a4d, pack: S?.pack ?? col('pack') ?? BASE_LOOK.pack, shirtMap: map, bare: legs !== 'legs-long', cap: hair.cap && (!full || S?.hood === 'robot'), tufts: hair.tufts && !full && S?.hood !== 'tiara', tip: !low && !S?.hood && !(hat && TOP.includes(hat)), arms: S?.arms, hands: S?.hands });
+  const kid = makeKid({ ...BASE_LOOK, shirt, pants, hair: hairC, skin: col('skin'), eyes: col('eyes'), hairTuft: style === 'style-spiky' && !low, shoes: S?.shoes ?? col('shoes') ?? 0xff5a4d, pack: S?.pack ?? col('pack') ?? BASE_LOOK.pack, shirtMap: map, bare: legs !== 'legs-long', cap: hair.cap && (!full || S?.hood === 'robot' || S?.hood === 'bot'), tufts: hair.tufts && !full && S?.hood !== 'tiara', tip: !low && !S?.hood && !(hat && TOP.includes(hat)), arms: S?.arms, hands: S?.hands });
   if (hair.m && !full) kid.head.add(hair.m);
   const face = S?.face ?? wear.face, f = face && facePiece(face, hairC); if (f) kid.head.add(f);
   for (const id of [hat, S?.glasses ?? wear.glasses]) { const a = id && accessory(id); if (a) kid.head.add(a); }
-  if (S?.hood) kid.head.add(hoodPiece(S.hood));
+  if (S?.bot) { wearBot(kid, S.bot); kid.pack.visible = false; } else if (S?.hood) kid.head.add(hoodPiece(S.hood));
   const back = S?.back ?? wear.back, b = back && backPiece(back); if (b) (b.hips ? kid.inner : kid.torso).add(b.g); if (b && b.hips) b.g.position.y = 0.95;
   const sk = skirtPiece(legs, pants, S ? S.shoes : 0xffe14d); if (sk) kid.inner.add(sk);
   return kid;
 }
 const shared = new Set<unknown>(Object.values(SHARED));
 /** Hand back what an old child took on the graphics card (the shapes everybody shares stay). */
-export function undress(kid: { g: THREE.Object3D }) { kid.g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (!shared.has(m.geometry)) m.geometry.dispose(); const t = (m.material as THREE.MeshStandardMaterial).map; if (t && (t as any).isCanvasTexture) t.dispose(); }); }
+export function undress(kid: { g: THREE.Object3D }) { kid.g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (!shared.has(m.geometry) && !botGeos.has(m.geometry)) m.geometry.dispose(); const t = (m.material as THREE.MeshStandardMaterial).map; if (t && (t as any).isCanvasTexture) t.dispose(); }); }
