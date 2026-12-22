@@ -21,7 +21,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, L =
 export const PET_HATS: [string, string, string, number][] = [['party', 'Party hat', '🥳', 10], ['propeller', 'Spinny hat', '🚁', 15], ['cowboy', 'Cowboy hat', '🤠', 15], ['wizard', 'Wizard hat', '🧙', 20], ['pirate', 'Pirate hat', '🏴‍☠️', 20], ['crown', 'Gold crown', '👑', 40]];
 
 export function buildToyStore(RAPIER: R, world: World, env: THREE.Texture | null, T: ToyStoreTools): Room {
-  const H = new Hall(RAPIER, world, env, T, 'toystore', 'THE TOY BOX', W, D, HH), { k, root, lit } = H, sp = T.sp, kid = T.player, toys = T.toys(); H.room.powers = true; let busy = false, shot: { eye: THREE.Vector3; at: THREE.Vector3 } | null = null, off: (() => void) | null = null; H.room.shot = () => shot;
+  const H = new Hall(RAPIER, world, env, T, 'toystore', 'THE TOY BOX', W, D, HH), { k, root, lit } = H, sp = T.sp, kid = T.player, toys = T.toys(); H.room.powers = true; H.scene.add(toys.group); let busy = false, shot: { eye: THREE.Vector3; at: THREE.Vector3 } | null = null, off: (() => void) | null = null; H.room.shot = () => shot;
   H.shell({ wall: 0xffd977, panel: 0x4db8e8, trim: WHITE, dark: 0x2c62b0 }); H.floor(-W / 2, -D / 2, W / 2, D / 2, 0.004, '#f7e7c8', '#f0d9b0', '#dcbd8a', 2);
   H.gallery({ slab: 0xf2b84a, trim: WHITE, post: RED, rail: BLUE, step: 0xffc85a, carpet: GRN, a: '#f7dca6', b: '#f0cf90', line: '#d8b06a' });
   const at = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z), part = (parent: THREE.Object3D, q: Kit, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.Mesh(q.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, ...o })); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
