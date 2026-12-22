@@ -3,6 +3,7 @@
 // From that come the floor, the roof and the walls (which follow the edge as one smooth ribbon),
 // and what is solid. All places here are local to the cave.
 import * as THREE from 'three';
+import { railDist, railTop } from './rails';
 
 export interface Cell { name: string; x: number; z: number; r: number; /** floor */ y: number; /** how high the roof is above it */ c: number; rock: number; glow: number }
 export const CELLS: Cell[] = [
@@ -55,6 +56,7 @@ export function cave(x: number, z: number, out: Spot = S): Spot {
     const dx = s.bx - s.ax, dz = s.bz - s.az, t = THREE.MathUtils.clamp(((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz), 0, 1), e0 = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t), e = e0 - s.w; if (e0 < road) road = e0; if (e > 24) continue; if (e < d) d = e;
     const w = Math.exp(-Math.max(-7, e) * 0.7) * 0.8, u = s.ta + (s.tb - s.ta) * t; sw += w; y += (s.ya + (s.yb - s.ya) * t) * w; c += (s.a.c * (1 - u) + s.b.c * u) * 0.52 * w; W[CELLS.indexOf(s.a)] += w * (1 - u); W[CELLS.indexOf(s.b)] += w * u;
   }
+  if (d > -6 && d < 8) d = Math.min(d, Math.max(railDist(x, z) - 4.2, -3.2)); // room beside the rails
   if (!sw) { out.d = d; out.y = -4; out.c = 12; out.path = 0; return out; }
   out.path = THREE.MathUtils.smoothstep(2.6 - road, 0, 1.4);
   d += noise(x * 0.16, z * 0.16) * 1.3 + noise(x * 0.42, z * 0.42, 3) * 0.5;
@@ -63,7 +65,7 @@ export function cave(x: number, z: number, out: Spot = S): Spot {
   out.d = d; out.y = y; out.c = c; return out;
 }
 /** the roof: a dome that comes down at the edges */
-const domed = (s: Spot, x: number, z: number) => s.y + s.c * (0.56 + 0.44 * THREE.MathUtils.smoothstep(-s.d, 0, 9)) + noise(x * 0.2, z * 0.2, 21) * 1.3 + noise(x * 0.55, z * 0.55, 23) * 0.5;
+const domed = (s: Spot, x: number, z: number) => Math.max(railTop(x, z), s.y + s.c * (0.56 + 0.44 * THREE.MathUtils.smoothstep(-s.d, 0, 9)) + noise(x * 0.2, z * 0.2, 21) * 1.3 + noise(x * 0.55, z * 0.55, 23) * 0.5 + 6 * THREE.MathUtils.smoothstep(9 - Math.hypot(x, z - 10), 0, 6)); // room above the balcony
 export const floorAt = (x: number, z: number) => cave(x, z).y;
 export const roofAt = (x: number, z: number) => domed(cave(x, z), x, z);
 /** colours mixed from the chambers near by (call after `cave`) */

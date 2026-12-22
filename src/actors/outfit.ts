@@ -52,6 +52,7 @@ export const CATALOG: ShopItem[] = [
   { id: 'beanie', slot: 'hat', name: 'Beanie', price: 12, icon: '🧶' }, { id: 'cowboy', slot: 'hat', name: 'Cowboy hat', price: 30, icon: '🤠' },
   { id: 'pirate', slot: 'hat', name: 'Pirate hat', price: 35, icon: '🏴‍☠️' }, { id: 'flowers', slot: 'hat', name: 'Flower crown', price: 25, icon: '🌸' },
   { id: 'headphones', slot: 'hat', name: 'Headphones', price: 30, icon: '🎧' }, { id: 'horns', slot: 'hat', name: 'Monster horns', price: 40, icon: '😈' },
+  { id: 'miner', slot: 'hat', name: 'Miner helmet', price: 50, icon: '⛑️' },
   { id: 'halo', slot: 'hat', name: 'Glowing halo', price: 45, icon: '😇' }, { id: 'astro', slot: 'hat', name: 'Space helmet', price: 80, icon: '🧑‍🚀' },
   { id: 'round', slot: 'glasses', name: 'Round glasses', price: 15, icon: '👓' }, { id: 'hearts', slot: 'glasses', name: 'Heart glasses', price: 25, icon: '💖' },
   { id: 'goggles', slot: 'glasses', name: 'Swim goggles', price: 18, icon: '🥽' },
@@ -154,6 +155,15 @@ export function accessory(id: string): THREE.Object3D | null {
       const cap = add(new THREE.SphereGeometry(0.49, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), bm, 0, 0.1, 0); cap.rotation.x = -0.25;
       add(new THREE.TorusGeometry(0.44, 0.07, 8, 28), M(0xffffff, { roughness: 0.9 }), 0, 0.14, 0.05).rotation.x = Math.PI / 2 - 0.25;
       add(new THREE.SphereGeometry(0.11, 12, 10), M(0xff5d73, { roughness: 1 }), 0, 0.6, -0.12);
+      break;
+    }
+    case 'miner': {
+      const ym = M(0xffc21a, { roughness: 0.4 });
+      add(new THREE.SphereGeometry(0.52, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), ym, 0, 0.12, 0).rotation.x = -0.18;
+      const brim = add(new THREE.CylinderGeometry(0.6, 0.62, 0.05, 30), ym, 0, 0.14, 0.05); brim.rotation.x = -0.18; brim.scale.z = 1.12;
+      add(new THREE.BoxGeometry(0.1, 0.06, 0.9), M(0xe09a10), 0, 0.62, -0.06).rotation.x = -0.18;
+      add(new THREE.CylinderGeometry(0.15, 0.17, 0.14, 18), M(0x4a4a5a), 0, 0.42, 0.44).rotation.x = Math.PI / 2 - 0.2;
+      add(new THREE.CircleGeometry(0.13, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0b0).multiplyScalar(1.7), toneMapped: false }), 0, 0.435, 0.52).rotation.x = -0.2;
       break;
     }
     case 'cowboy': {

@@ -34,6 +34,18 @@ export function glowMat(k = 1, beat = 0.25, o: THREE.MeshStandardMaterialParamet
     #endif`); sh.fragmentShader = 'varying float vPh;\nuniform float uT;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= vColor.rgb * (1.0 - ${beat.toFixed(2)} + ${beat.toFixed(2)} * sin(uT * 1.3 + vPh));`); };
   m.customProgramCacheKey = () => `under-glow${beat}`; return m;
 }
+// ---------- nothing stands between the camera and the child ----------
+const see = { uMe: { value: new THREE.Vector3() }, uSee: { value: 0 } };
+/** things made of this fade out in a circle around the child when they are in the way */
+export function clearView<T extends THREE.Material>(m: T): T {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (sh, r) => {
+    was.call(m, sh, r); Object.assign(sh.uniforms, see);
+    sh.vertexShader = 'varying vec3 vSee;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vSee = mvPosition.xyz;`);
+    sh.fragmentShader = 'varying vec3 vSee; uniform vec3 uMe; uniform float uSee;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (uSee > 0.5) { vec3 sm = (viewMatrix * vec4(uMe, 1.0)).xyz; float sl = length(sm), st = dot(vSee, sm / sl); if (st < sl - 1.0) { float sd = length(vSee - sm / sl * st) / max(0.35, st / sl); if (sd < 1.7 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.9, 1.7, sd)) discard; } }`);
+  }; m.customProgramCacheKey = () => key + ':see'; return m;
+}
 let noiseT: THREE.DataTexture | null = null;
 /** rock: r = bumps, g = cracks, b = where the glowing veins run. Repeats without a seam. */
 function rockTex() {
@@ -72,7 +84,7 @@ export class Under {
   /** once a frame, with the child's place in the cave; and once a physics step */
   readonly steps: ((dt: number, t: number, me: THREE.Vector3) => void)[] = []; readonly ticks: ((p: Player, me: THREE.Vector3) => void)[] = [];
   readonly me = V(); t = 0; private zones = new Map<string, Zone>(); readonly body; private lamps: Lamp[] = []; private pool: { l: THREE.PointLight; on: Lamp | null; k: number }[] = [];
-  readonly head = new THREE.PointLight(0xffd2a0, 16, 17, 1.6); private hemi = new THREE.HemisphereLight(0x9fb0ff, 0x4a3560, 1.15); private sun = new THREE.DirectionalLight(0xc2d2ff, 1.05);
+  readonly head = new THREE.PointLight(0xffd2a0, 26, 19, 1.6); private hemi = new THREE.HemisphereLight(0x9fb0ff, 0x4a3560, 1.15); private sun = new THREE.DirectionalLight(0xc2d2ff, 1.05);
   /** the film the camera shows now, or none */ film: (() => Shot) | null = null; skipFilm: () => void = () => {};
   /** riding: where the camera looks */ view: Room['view'] | null = null;
   /** how brightly the lantern tree shines, 0 to 1 */ lit = 0; private litNow = 0; private hanging = new THREE.Group();
@@ -111,17 +123,17 @@ export class Under {
   burst(p: THREE.Vector3, n = 24, c?: number[], v = 3, s = 0.1, g = -3) { this.T.sp.burst(p.clone().add(O), n, c, v, s, g); }
   tell(face: string, text: string, voice?: VoiceStyle, secs = Math.min(8, 2.6 + text.length / 17)) { this.T.ui.toast(`${face} ${text}`, secs); void say(text, voice ?? { pitch: 1.1, rate: 1 }); }
   finish() {
-    const still = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), glow = glowMat(0.9, 0.18);
+    const still = clearView(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })), glow = clearView(glowMat(0.9, 0.18));
     for (const z of this.zones.values()) for (const [k, m] of [[z.k, still], [z.lit, glow]] as [Kit, THREE.Material][]) if ((k as unknown as { parts: unknown[] }).parts.length) { const o = this.mesh(this.root, k, m); if (m === glow) o.castShadow = false; }
     return this.room;
   }
   private update(dt: number) {
     this.t += dt; uni.uT.value = this.t; const me = this.place(this.T.player), cam = this.T.cam.camera.position; this.litNow += (this.lit - this.litNow) * Math.min(1, dt * 0.8); uni.uLit.value = this.litNow; const L = this.litNow;
     this.hemi.intensity = 1.05 + L * 0.75; this.sun.intensity = 0.95 + L * 0.7; this.sun.position.set(O.x + me.x + 9, O.y + me.y + 38, O.z + me.z + 12); this.sun.target.position.set(O.x + me.x, O.y + me.y, O.z + me.z);
-    this.head.position.set(O.x + me.x, O.y + me.y + 2.6, O.z + me.z); this.hanging.visible = cam.y - O.y < me.y + 9;
+    this.head.position.set(O.x + me.x, O.y + me.y + 4.4, O.z + me.z); see.uMe.value.set(O.x + me.x, O.y + me.y + 1, O.z + me.z); see.uSee.value = this.film || this.view ? 0 : 1; this.hanging.visible = cam.y - O.y < me.y + 9;
     for (const f of this.steps) f(dt, this.t, me);
     // the four lamps go to the four nearest glowing things; a lamp fades out before it moves
-    const near = this.lamps.map((l) => ({ l, d: (l.p.x - me.x) ** 2 + (l.p.z - me.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.l), free = near.filter((l) => !this.pool.some((q) => q.on === l));
+    const near = this.lamps.filter((l) => l.k > 0.02).map((l) => ({ l, d: (l.p.x - me.x) ** 2 + (l.p.z - me.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.l), free = near.filter((l) => !this.pool.some((q) => q.on === l));
     for (const q of this.pool) { const stay = q.on && near.includes(q.on); q.k += ((stay ? 1 : 0) - q.k) * Math.min(1, dt * 4); if (!stay && q.k < 0.04 && free.length) { q.on = free.shift()!; q.k = 0; } if (q.on) { q.l.position.copy(q.on.p).add(O); q.l.color.copy(q.on.c); q.l.intensity = q.k * q.on.k * 60 * (0.9 + 0.1 * Math.sin(this.t * 2.1 + q.on.p.x)); } }
   }
 }

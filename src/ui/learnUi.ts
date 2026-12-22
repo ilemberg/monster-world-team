@@ -588,8 +588,10 @@ export class LearnUi {
     });
   }
 
-  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > 38); this.toastEl.style.opacity = '1'; this.toastT = secs; }
-  update(dt: number) { this.holding(dt); if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.style.opacity = '0'; } }
+  /** how far down the words in the middle reach, 0 when there are none: prompts stay below them */
+  toastEnd = 0;
+  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > 38); this.toastEl.style.opacity = '1'; this.toastT = secs; this.toastEnd = this.toastEl.offsetTop + this.toastEl.offsetHeight; }
+  update(dt: number) { this.holding(dt); if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) { this.toastEl.style.opacity = '0'; this.toastEnd = 0; } } }
 
   // ---------- the dressing room: closet and shops ----------
   /** Change the look: the child stands on a stage on the left (dressing.ts), everything it can wear is on

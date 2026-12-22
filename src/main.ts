@@ -60,6 +60,8 @@ import { Culler, TINY, SMALL } from './engine/cull';
 import { Quality } from './engine/quality';
 import { Home } from './world/home';
 import { Cabin } from './world/cabin';
+import { UnderGate } from './world/under/gate';
+import { buildUnder } from './world/under/cave';
 import { Extras } from './world/extras';
 import { Stalls } from './world/stalls';
 import { Trouble } from './world/trouble';
@@ -149,7 +151,7 @@ async function main() {
     const p = player.position;
     if (!duel.active && !learnUi.open && tootT <= 0 && Math.hypot(at.x - p.x, at.z - p.z) < 11) { tootT = 3.5; speak(TOOTS[(Math.random() * TOOTS.length) | 0], monsterVoice(w.m.seed, w.m.size)); }
   };
-  const cabin = new Cabin(scene, RAPIER, world);
+  const cabin = new Cabin(scene, RAPIER, world), underGate = new UnderGate(scene, RAPIER, world);
   const windows = buildWindows(scene, city.S.buildings, renderer, RAPIER, world);
   const start = new THREE.Vector3(0, 0.5, 16);
   const player = new Player(RAPIER, world, scene, start);
@@ -220,6 +222,7 @@ async function main() {
   /** the special buildings' own rooms, by kind (SPECIAL in v2/city.js) */
   const OWN: Record<string, () => Room> = {
     nature: () => buildNature(RAPIER, world, scene.environment as THREE.Texture, hallTools), wonders: () => buildWonders(RAPIER, world, scene.environment as THREE.Texture, hallTools),
+    under: () => buildUnder(RAPIER, world, scene.environment as THREE.Texture, hallTools),
   };
   const sky = new SkyWalk(scene, RAPIER, world, {
     sp: sparkles, fx, player, cam, ui: learnUi, nightMats: city.S.nightMats, startle: (at, r) => crowd.startle(at, r), look: (yaw) => { if (canLook()) binoc.open(yaw); },
@@ -331,7 +334,7 @@ async function main() {
   }
 
   // ---------- going in and out of buildings ----------
-  const buildings: any[] = city.S.buildings, doors: any[] = [...buildings, cabin.b];
+  const buildings: any[] = city.S.buildings, doors: any[] = [...buildings, cabin.b, underGate.b];
   let door: ReturnType<typeof doorAnim> | null = null;
   function enter(b: any) {
     if (busy || room) return;
@@ -364,7 +367,8 @@ async function main() {
   function leave() {
     if (room?.exit) { room.exit(); return; }
     if (busy || !room) return;
-    const s = room.spawn, p = player.position, near = Math.hypot(p.x - s.x, p.z - s.z - 1.3) < 3.2 && s.z > ROOM_ORIGIN.z;
+    if ((room as { getOff?: () => boolean }).getOff?.()) return; // on a ride inside: just get off
+    const s = room.spawn, p = player.position, near = Math.hypot(p.x - s.x, p.z - s.z - 1.3) < 3.2 && Math.abs(p.y - s.y) < 2 && s.z > ROOM_ORIGIN.z;
     play(
       doIt(() => { if (room!.held) { room!.throwHeld(player); } player.seat = null; }),
       // by the door the child walks out; from anywhere else the screen just fades and they are outside
@@ -473,7 +477,7 @@ async function main() {
     if ((outBtn.style.display === 'block') !== show) outBtn.style.display = show ? 'block' : 'none';
     if (busy || drive || flight || boat || ride || onTrain || jetRide || onRide() || player.seat || learnUi.open || duel.active || care.active) { jam.t = 0; return; }
     const p = player.position, amt = Math.hypot(a.moveX, a.moveY);
-    if (room && Math.abs(p.x - ROOM_ORIGIN.x) < 1.1 && p.z - room.spawn.z > 1.35 && room.spawn.z > ROOM_ORIGIN.z && amt > 0.3 && player.vel.z > 0.5) { leave(); return; }
+    if (room && Math.abs(p.x - ROOM_ORIGIN.x) < 1.1 && p.z - room.spawn.z > 1.35 && Math.abs(p.y - room.spawn.y) < 2 && room.spawn.z > ROOM_ORIGIN.z && amt > 0.3 && player.vel.z > 0.5) { leave(); return; }
     if (amt < 0.4 || Math.hypot(p.x - jam.p.x, p.y - jam.p.y, p.z - jam.p.z) > 0.4) { jam.t = 0; jam.p.copy(p); return; }
     jam.t += dt; if (jam.t > 1.2) { jam.t = 0; player.unstick(); }
   }
@@ -1003,6 +1007,7 @@ async function main() {
     out.push({ text: 'There is a GIANT SLIDE that goes round and round a whole skyscraper!', how: 'Press E by the purple elevator to ride up to the very top. Then slide down into the balls!', at: () => sky.door });
     out.push({ text: 'Did you know you can walk over the streets, from roof to roof?', how: 'Press E by the bubble next to the fountain square. It floats you up to the sky walk!', at: () => sky.bubble });
     out.push({ text: 'In the Natural History Museum the dinosaur bones can DANCE!', how: 'It is by the square: look for the T. rex in the wall. Press E at things to make them move, and ask the professor for a treasure hunt!', at: () => doorOf('nature') });
+    out.push({ text: 'There is a whole world UNDER the city! A stone giant is asleep down there!', how: 'Go to the giant mushroom in the park and press E at its door. Digby the mole shows you around.', at: () => new THREE.Vector3(underGate.b.door[0] + 1.5, 0, underGate.b.door[1]) });
     out.push({ text: 'The Museum of Monster Wonders has a mirror that makes you TINY!', how: 'Look for the rainbow gate with the big eye, east of the square. Press E at everything!', at: () => doorOf('wonders') });
     const tr = extras.nextTreasure(p);
     if (tr && Math.hypot(tr.x - p.x, tr.z - p.z) < 260) out.push({ text: 'Psst! I know where a treasure is hidden!', how: 'Follow the arrow, look for the twinkles, and press E to open it.', at: () => tr });
@@ -1237,6 +1242,7 @@ async function main() {
     { name: 'Giant slide', icon: '🛝', p: sky.door.clone().add(V(0, 2)), at: V(-66, -66) },
     { name: 'Natural history museum', icon: '🦕', p: doorOf('nature'), at: V(-66, -10) },
     { name: 'Museum of wonders', icon: '🔮', p: doorOf('wonders'), at: V(110, -10) },
+    { name: 'Underground', icon: '🍄', p: V(underGate.b.door[0] + 2.2, underGate.b.door[1]), at: V(-28, 100) },
     { name: 'Party desert', icon: '🎉', p: desert.gate.clone(), at: V(PARTY.x, PARTY.z) },
     { name: 'Shop', icon: '🛍️', p: V(shopB.door[0] + shopB.nx * 2, shopB.door[1] + shopB.nz * 2) },
     { name: 'Train', icon: '🚝', p: parkStop.lift.clone(), at: V(-26, 146) },
@@ -1307,6 +1313,7 @@ async function main() {
   for (const g of ski.actors) culler.actor(g, 130); for (const g of ski.sleigh.actors) culler.actor(g, 240); for (const g of snowballs.actors) culler.actor(g, 100);
   culler.zone(ski.group, ski.box, 260); culler.zone(park.group, park.box, 320);
   sky.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k)); for (const l of fronts.lights) night.put('bulb', l.x, l.y, l.z, l.c);
+  underGate.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k));
   park.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k), (a, b, sag, every) => night.string(a, b, sag, every));
   for (const v of villages.list) for (const f of v.folk) culler.actor(f.m.g, 110);
   for (const c of cars.cars) culler.actor(c.g, 130);
@@ -1394,7 +1401,7 @@ async function main() {
     acc += dt;
     while (acc >= STEP) {
       const pp = player.position;
-      player.waterY = room || drive ? null : home.waterAt(pp.x, pp.z, pp.y) ?? ocean.mega.waterAt(pp.x, pp.z, pp.y) ?? wildDip(pp) ?? (pp.y > 5 || wildWater(pp.x, pp.z) != null ? null : waterAt(pp.x, pp.z)) ?? (oceanAt(pp.x, pp.z) ? OCEAN_Y : null);
+      player.waterY = room ? (room as { waterAt?: (x: number, z: number) => number | null }).waterAt?.(pp.x, pp.z) ?? null : drive ? null : home.waterAt(pp.x, pp.z, pp.y) ?? ocean.mega.waterAt(pp.x, pp.z, pp.y) ?? wildDip(pp) ?? (pp.y > 5 || wildWater(pp.x, pp.z) != null ? null : waterAt(pp.x, pp.z)) ?? (oceanAt(pp.x, pp.z) ? OCEAN_Y : null);
       player.seaFloorY = room || drive || boat || ocean.mega.waterAt(pp.x, pp.z, pp.y) != null ? null : wildDip(pp) != null ? heightAt(pp.x, pp.z) : seaFloor(pp.x, pp.z);
       const wasWading = player.wade;
       if (ride) { const to = trip ?? (worldMap.dest ? stopNear(worldMap.dest.p) : null); if (to && train.at !== to) train.express(to); if (trip && train.at === trip) trip = null; }
@@ -1459,7 +1466,7 @@ async function main() {
       if (mission.partying || mission2?.partying) for (const w of crowd.all) if (!w.silly && !w.duel) w.silly = { kind: 'dance', t: 0, dur: 2.4 };
     }
     home.update(dt, !room && Math.hypot(focus.x + 66, focus.z - 66) < 420);
-    cabin.update(dt);
+    cabin.update(dt); underGate.update(dt);
     extras.update(dt, focus, !room && !learnUi.open && !busy && !drive && !flight);
     {
       const riding = !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || !!room;
@@ -1506,7 +1513,7 @@ async function main() {
       room.steer?.(actions.moveX, actions.moveY); room.push = actions.turbo || actions.hold;
       const film = room.shot?.() ?? null;
       if (film) cam.film(film);
-      else if (room.view) { const v = room.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
+      else if (room.view) { const v = room.view() as { p: THREE.Vector3; h: number; v: number; far: number; q?: THREE.Quaternion; fast?: number }; if (v.q) cam.ride(dt, v.p, v.q, v.fast ?? 0); else cam.update(dt, v.p, v.h, v.v, v.far, true); }
       else cam.update(dt, player.position, player.facing, room.exit || room.big ? Math.hypot(player.vel.x, player.vel.z) : 0, room.exit ? 1.5 : 0);
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
@@ -1559,7 +1566,7 @@ async function main() {
 
   function drawUi() {
     usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
-    hud.prompt(usable && !usable.quiet ? usable.p : null, usable && !usable.quiet ? usable.verb() : '', camera);
+    hud.prompt(usable && !usable.quiet ? usable.p : null, usable && !usable.quiet ? usable.verb() : '', camera, learnUi.toastEnd);
     hud.how(drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : player.jetFlying ? 'jet' : rides.on ? rides.on : boat ? (ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? 'animal' : player.swimming ? (player.diving ? 'dive' : 'swim') : null);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },

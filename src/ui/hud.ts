@@ -107,13 +107,14 @@ export class Hud {
   escUsed = false;
 
   /** Show the label over a world point, or hide it with null. */
-  prompt(at: THREE.Vector3 | null, verb = '', camera?: THREE.Camera) {
+  prompt(at: THREE.Vector3 | null, verb = '', camera?: THREE.Camera, below = 0) {
     if (!at || !camera) { this.use.style.display = 'none'; this.lastKey = ''; return; }
     const v = this.v.copy(at).project(camera);
     if (v.z > 1) { this.use.style.display = 'none'; return; }
     this.use.style.display = 'flex';
-    this.use.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
-    this.use.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+    // below the words in the middle, and never under the little map
+    const y = Math.max((-v.y * 0.5 + 0.5) * innerHeight, below ? below + 46 : 0), side = 60 + verb.length * 9 + 90; this.use.style.top = `${y}px`;
+    this.use.style.left = `${Math.min((v.x * 0.5 + 0.5) * innerWidth, innerWidth - side - (y < 250 ? 190 : 0))}px`;
     const pad = this.input.usingPad;
     const key = verb + '|' + pad;
     if (key !== this.lastKey) {

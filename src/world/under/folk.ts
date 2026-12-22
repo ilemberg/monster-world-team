@@ -7,23 +7,15 @@ import { makeMonster, poseMonster } from '../v2/actors.js';
 import { Kit } from '../kit';
 import { Flock, bakeMonster } from '../../actors/bake';
 import { monsterVoice } from '../../audio/voice';
-import { Layout, RideTrack } from '../park/track';
+import { RideTrack } from '../park/track';
 import { cart } from '../park/coasters';
 import { cell, cave, floorAt, noise } from './shape';
-import { O, TAU, V, dice, glowMat, turnTo, type Under } from './base';
+import { O, TAU, V, clearView, dice, glowMat, turnTo, type Under } from './base';
 import { helmet, moley, type Goal } from './lamps';
+import { layout } from './rails';
 
 const LOOK = [{ color: 0x8a6a5a, shape: 'pear', eyes: 2, top: 'ears', teeth: 'grin' }, { color: 0x6a6a8a, shape: 'round', eyes: 2, top: 'ears', teeth: 'fang' }, { color: 0xa8805a, shape: 'squat', eyes: 2, top: 'ears', teeth: 'grin' }];
 const dress = (m: any) => { helmet(m); moley(m); };
-
-function layout() {
-  const l = new Layout();
-  l.mark('home').go([68, -2.2, -27.4], [62, -2.2, -27.8]).mark('lift').go([55, -0.4, -32], [48.6, 2.8, -41], [43, 4.2, -47.6], [35, 5.2, -50.2], [26, 8, -49.5]).mark('up').go([13, 13, -41], [-5, 15.5, -39]).mark('top').go([-20, 11.5, -49], [-23, 5, -66], [-12, 2.2, -83], [6, 3.6, -86.5], [20, 7.5, -77], [23.5, 9, -62], [14, 8.4, -47], [-3, 7.2, -43])
-    .go([-18, 5.6, -49.5], [-29, 4.4, -53.8], [-40, 4.8, -50.4]).mark('push').go([-49, 6, -46.6], [-57, 8.6, -44.5], [-65, 10.4, -40], [-68, 9.8, -36]).mark('push1').go([-64, 7, -28.6], [-55, 4.6, -30], [-50.5, 3.6, -38], [-54, 4, -48], [-62, 4.6, -57], [-67, 4.4, -66], [-66.5, 3.6, -78], [-61, 2.2, -89], [-56, 0.6, -98])
-    .go([-60, -1.6, -106], [-64, -3.5, -115], [-59, -4.0, -125], [-49, -3.9, -128.4], [-39, -2.6, -124.5], [-29, 0.4, -122.6]).mark('pull').go([-18, 2.6, -129.2], [-8, 5, -125], [4, 7.4, -119.5], [16, 6.4, -122.4], [24, 4.4, -128.6]).mark('pull1').go([33, 3, -126.4], [42, 2.2, -120], [51, 3.6, -124], [62, 5.2, -127], [74, 4.6, -121], [79.5, 3, -110], [75.4, 1.6, -99], [69.8, 1.4, -89])
-    .go([70.6, 1.8, -78], [71.6, 1.6, -67], [73.4, 0.8, -58]).mark('brake').go([79.4, -0.6, -51.5], [82, -1.6, -43], [79.4, -2.2, -34], [74, -2.2, -28.6]);
-  return l;
-}
 
 export function folk(U: Under, goals: Goal[]) {
   const C = cell('village'), { k, lit } = U.zone('village'), T = U.T, R = dice(555), W = (x: number, z: number) => V(x, floorAt(x, z), z);
@@ -71,7 +63,8 @@ export function folk(U: Under, goals: Goal[]) {
   const lay = layout(), shapeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), riders = LOOK.map((l, i) => bakeMonster({ ...l, size: 0.6, seed: 700 + i }, { cheer: 1, emo: 'laugh' }, dress));
   const cars = [0, 1, 2, 3].map((i) => { const g = new THREE.Group(), body = cart(i) as unknown; g.add(body instanceof THREE.Object3D ? body : new THREE.Object3D()); if (i) for (const s of i === 2 ? [-1, 1] : [0]) { const m = new THREE.Mesh(riders[(i + (s > 0 ? 1 : 0)) % 3], shapeM); m.position.set(s * 0.45, 0.35, 0); m.castShadow = true; g.add(m); } return g; });
   const near = (x: number, z: number) => { const s = cave(x, z); return s.path < 0.02 && s.d < -1; };
-  const track = new RideTrack(U.root, { lay, look: { rail: 0x9aa3bd, spine: 0x8a5a33, post: 0x7a5238, tie: 0x6b4526 }, ground: floorAt, every: 8, clear: near, pulls: [['home', 'lift', 6], ['lift', 'up', 10, 5], ['up', 'top', 9, 5], ['push', 'push1', 14, 6], ['pull', 'pull1', 12, 6]], cars, gap: 3.1, seat: V(0, 1.12, 0.35), drag: 0.0012, low: 9, top: 24 });
+  const had = U.root.children.length, track = new RideTrack(U.root, { lay, look: { rail: 0x9aa3bd, spine: 0x8a5a33, post: 0x7a5238, tie: 0x6b4526 }, ground: floorAt, every: 8, clear: near, pulls: [['home', 'lift', 6], ['lift', 'up', 10, 5], ['up', 'top', 9, 5], ['push', 'push1', 14, 6], ['pull', 'pull1', 12, 6]], cars, gap: 3.1, seat: V(0, 1.12, 0.35), drag: 0.0012, low: 9, top: 24 });
+  for (const c of U.root.children.slice(had)) c.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !cars.some((g) => g === c)) clearView(m); }); // its posts never hide the child
   const plat = floorAt(65, -31); k.box(11, 0.7, 2.6, 0x8a6240, 65.4, -2.62, -30.4).box(11, 0.36, 0.7, 0x9a7048, 65.4, plat + 0.12, -32); U.solid(65.4, -2.62, -30.4, 5.5, 0.35, 1.3); U.solid(65.4, plat + 0.1, -32, 5.5, 0.2, 0.35); for (const x of [60.4, 70.4]) { k.cyl(0.1, 0.13, 3, 0x6a4a30, x, -0.8, -31.4, {}, 8); lit.ball(0.24, 0xffc860, x, 0.8, -31.4); } for (let i = 0; i < 9; i++) k.box(0.06, 0.02, 2.5, 0x6a4a30, 61 + i * 1.1, -2.26, -30.4);
   // the golden wheels: lost in three caves
   const wheel = (() => { const w = new Kit().add(new THREE.TorusGeometry(0.42, 0.09, 8, 24), 0xffc020, 0, 0, 0).cyl(0.12, 0.12, 0.2, 0xff8a2a, 0, 0, 0, { rx: Math.PI / 2 }); for (let i = 0; i < 6; i++) w.box(0.06, 0.72, 0.06, 0xffd860, 0, 0, 0, { rz: (i / 6) * Math.PI }); return w.geo(); })(), wm = glowMat(0.35, 0.3, { metalness: 0.5, roughness: 0.25 });
@@ -83,15 +76,16 @@ export function folk(U: Under, goals: Goal[]) {
   const ride = () => { if (on) return; on = true; const P = T.player; (U.room as { flying?: boolean }).flying = true; P.setSolid(false); P.seat = { x: O.x + track.seat.x, y: O.y + track.seat.y, z: O.z + track.seat.z, facing: track.facing, legsOut: true }; track.kid = true; track.start(); T.ui.toast('⛏️ Hold on tight!', 2.5); };
   const off = () => { if (!on) return; on = false; track.kid = false; U.view = null; (U.room as { flying?: boolean }).flying = false; const P = T.player; P.seat = null; P.orient = null; P.act = null; P.setSolid(true); P.teleport(O.x + 65.4, O.y - 2.2, O.z - 30.6, Math.PI); T.cam.snap(P.position, 0); if (U.find('ride')) { T.pay(10); U.tell('🎉', 'What a ride! Here are 10 coins from the king!', KV); } };
   track.onHome = off;
-  U.ticks.push((P) => { track.step(1 / 60, fixed()); if (on) { P.seat = { x: O.x + track.seat.x, y: O.y + track.seat.y, z: O.z + track.seat.z, facing: track.facing, legsOut: true }; P.orient = track.q; P.act = { emo: track.speed > 13 ? 'laugh' : 'wow', cheer: track.speed > 14 ? 1 : 0 }; } });
+  U.ticks.push((P, me) => { track.step(1 / 60, fixed() && Math.hypot(me.x - 65.4, me.z + 30.4) > 9); // it waits while the child is on the platform
+     if (on) { P.seat = { x: O.x + track.seat.x, y: O.y + track.seat.y, z: O.z + track.seat.z, facing: track.facing, legsOut: true }; P.orient = track.q; P.act = { emo: track.speed > 13 ? 'laugh' : 'wow', cheer: track.speed > 14 ? 1 : 0 }; } });
   U.steps.push((dt) => { glad = Math.max(0, glad - dt); if (on) { const p = V(); U.view = () => ({ p: p.copy(track.seat).add(O), h: track.facing, v: track.speed, far: 0, q: track.q, fast: THREE.MathUtils.clamp((track.speed - 9) / 26, 0, 1) }); } });
   U.use(V(66, -0.6, -29.6), 3, () => (!fixed() || on ? '' : track.home ? 'Ride the king\'s cart' : 'Call the cart'), () => { if (track.home) ride(); else track.call(); });
-  U.use(V(KP.x, KP.y + 2.9, KP.z), 3, () => (on ? '' : !fixed() && wheels.every((w) => w.got) ? 'Give the king his wheels' : 'Talk to King Moldwin'), () => {
+  U.use(V(KP.x, KP.y + 2.5, KP.z), 3.2, () => (on ? '' : !fixed() && wheels.every((w) => w.got) ? 'Give the king his wheels' : 'Talk to King Moldwin'), () => {
     const n = wheels.filter((w) => w.got).length;
     if (!fixed() && n === 3) { U.find('cart'); jack.visible = false; glad = 5; T.pay(15); U.burst(V(66, -1, -27.6), 60, [0xffc020, 0xffffff, 0xff8a3c], 5, 0.12, -2); U.tell('👑', 'My wheels! My cart rolls again! Take 15 coins, and ride it whenever you like!', KV); }
     else if (fixed()) { glad = 2; U.tell('👑', ['The cart is ready! It goes through every cave!', 'Best cart in the whole Underground, thanks to you!'][(told = !told) ? 0 : 1], KV); }
     else U.tell('👑', n ? `You have ${n} of my 3 golden wheels. Keep looking!` : 'Oh no! My cart lost its three golden wheels. One in the mushroom hall, one in the lake, one by the worm. Can you find them?', KV);
   });
   goals.push({ icon: '🛞', text: 'Fix the king\'s cart', hint: 'Find three golden wheels for King Moldwin. Then you can ride his cart!', at: () => (fixed() ? null : wheels.find((w) => !w.got)?.m.position ?? KP) });
-  return { track, ride, off, wheels };
+  return { track, ride, off, wheels, get on() { return on; } };
 }
