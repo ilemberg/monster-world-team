@@ -48,7 +48,7 @@ export function buildWindows(scene: THREE.Scene, buildings: any[], renderer: THR
   const snapCam = new THREE.PerspectiveCamera(60, SNAP_W / SNAP_H, 0.1, 60);
   buildings.forEach((b, i) => {
     const len = b.nx ? b.z1 - b.z0 : b.x1 - b.x0;
-    if (len < 7.5) return;
+    if (len < 7.5 || b.own) return;
     const ww = Math.min(3.4, len / 2 - 2.0), hh = 2.1, off = 1.45 + ww / 2;
     const tx = Math.cos(b.ry), tz = -Math.sin(b.ry);
     const w: Win = { b, i, mats: [], rt: null, panes: [] };

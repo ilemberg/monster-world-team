@@ -70,6 +70,10 @@ import { ISLE, LANDING, shoreFrom, isle } from './world/islandShape';
 import { SkiHill } from './world/skiHill';
 import { Park } from './world/park/park';
 import { SkyWalk } from './world/skyWalk';
+import { buildFronts } from './world/fronts';
+import type { HallTools } from './world/halls/hall';
+import { buildNature } from './world/halls/nature';
+import { buildWonders } from './world/halls/wonders';
 import { FUN, FUN_GATE, inFun } from './world/terrain';
 import { SLEIGH_TOWN } from './world/sleigh';
 import { Snowballs } from './world/snowball';
@@ -205,6 +209,13 @@ async function main() {
     solid: (x, y, z, hx, hy, hz, ry = 0) => { staticBox(RAPIER, world, x, y, z, hx, hy, hz, ry); }, round: (x, y, z, r, hh) => { world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z)); },
   }, { nightMats: city.S.nightMats, title: (t) => hud.title(t) });
   // the walkways over the plaza and the giant slide
+  // grand fronts for the special buildings, and what is inside them
+  const fronts = buildFronts(scene, city.S, city.S.buildings, RAPIER, world);
+  const hallTools: HallTools = { ui: learnUi, sp: sparkles, cam, player, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), nextSong: () => music.skip() };
+  /** the special buildings' own rooms, by kind (SPECIAL in v2/city.js) */
+  const OWN: Record<string, () => Room> = {
+    nature: () => buildNature(RAPIER, world, scene.environment as THREE.Texture, hallTools), wonders: () => buildWonders(RAPIER, world, scene.environment as THREE.Texture, hallTools),
+  };
   const sky = new SkyWalk(scene, RAPIER, world, {
     sp: sparkles, fx, player, cam, ui: learnUi, nightMats: city.S.nightMats, startle: (at, r) => crowd.startle(at, r), look: (yaw) => { if (canLook()) binoc.open(yaw); },
     elevator: (to, facing, name) => { if (!busy) play(fade(true), doIt(() => { player.teleport(to.x, to.y, to.z, facing); player.home.set(0, 3, 16); cam.snap(to, facing + Math.PI); hud.title(name); }), fade(false)); },
@@ -325,7 +336,7 @@ async function main() {
       fade(true),
       doIt(() => {
         const i = b === cabin.b ? 950 : buildings.indexOf(b);
-        room = b === towerB ? buildHall(RAPIER, world, scene.environment as THREE.Texture, towerTools) : buildRoom(RAPIER, world, b, i, scene.environment as THREE.Texture);
+        room = b.own ? OWN[b.own.kind]() : b === towerB ? buildHall(RAPIER, world, scene.environment as THREE.Texture, towerTools) : buildRoom(RAPIER, world, b, i, scene.environment as THREE.Texture);
         roomDoor = b;
         room.onExit = () => leave();
         room.scene.add(player.mesh);
@@ -335,7 +346,7 @@ async function main() {
         player.home.set(s.x, s.y + 1, s.z);
         city.show(room.scene);
         door!.remove(); door = null;
-        cam.setIndoor(true); cam.snap(s, 0);
+        cam.setIndoor(!room.big); cam.snap(s, 0);
         hud.title(b.name);
       }),
       fade(false),
@@ -983,6 +994,8 @@ async function main() {
     out.push({ text: 'There is a FUN PARK past the mountains! Roller coasters, bumper cars and a giant wheel!', how: 'Take the sky train to Fun Park. Pick it on the map and the train goes straight there. All the rides are free!', at: () => (p.x < -1300 ? FUN_GATE : st!.lift) });
     out.push({ text: 'There is a GIANT SLIDE that goes round and round a whole skyscraper!', how: 'Press E by the purple elevator to ride up to the very top. Then slide down into the balls!', at: () => sky.door });
     out.push({ text: 'Did you know you can walk over the streets, from roof to roof?', how: 'Press E by the bubble next to the fountain square. It floats you up to the sky walk!', at: () => sky.bubble });
+    out.push({ text: 'In the Natural History Museum the dinosaur bones can DANCE!', how: 'It is by the square: look for the T. rex in the wall. Press E at things to make them move, and ask the professor for a treasure hunt!', at: () => doorOf('nature') });
+    out.push({ text: 'The Museum of Monster Wonders has a mirror that makes you TINY!', how: 'Look for the rainbow gate with the big eye, east of the square. Press E at everything!', at: () => doorOf('wonders') });
     const tr = extras.nextTreasure(p);
     if (tr && Math.hypot(tr.x - p.x, tr.z - p.z) < 260) out.push({ text: 'Psst! I know where a treasure is hidden!', how: 'Follow the arrow, look for the twinkles, and press E to open it.', at: () => tr });
     out.push({ text: 'Let\'s go skiing! The flying sleigh takes us right to the top!', how: 'Press E by the red sleigh next to the fountain. Then point downhill and go!', at: () => SLEIGH_TOWN });
@@ -1205,6 +1218,7 @@ async function main() {
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
   const homeDoor = V(homeB.door[0] + homeB.nx * 2, homeB.door[1] + homeB.nz * 2);
   const shopB = buildings.find((b) => b.name === 'MUNCH MART') ?? buildings[0], parkStop = train.stations.find((st) => st.name === 'Park') ?? train.stations[0], funStop = train.stations.find((st) => st.name === 'Fun Park')!;
+  const doorOf = (kind: string) => { const b = buildings.find((q) => q.own?.kind === kind); return V(b.door[0] + b.nx * 2, b.door[1] + b.nz * 2); };
   // just the big places; two at one address get their pictures side by side
   const mapPlaces: Place[] = [
     { name: 'Fountain', icon: '⛲', p: V(0, 8), at: V(0, 0) },
@@ -1213,6 +1227,8 @@ async function main() {
     // from this side of the mountains the way there is the sky train, straight to the park
     { name: 'Fun Park', icon: '🎡', get p() { const q = player.position; if (q.x < -1300) return V(FUN_GATE.x - 14, FUN_GATE.z); let b = train.stations[0]; for (const t of train.stations) if (t.lift.distanceTo(q) < b.lift.distanceTo(q)) b = t; return b.lift.clone(); }, at: V(FUN.x, FUN.z) },
     { name: 'Giant slide', icon: '🛝', p: sky.door.clone().add(V(0, 2)), at: V(-66, -66) },
+    { name: 'Natural history museum', icon: '🦕', p: doorOf('nature'), at: V(-66, -10) },
+    { name: 'Museum of wonders', icon: '🔮', p: doorOf('wonders'), at: V(110, -10) },
     { name: 'Party desert', icon: '🎉', p: desert.gate.clone(), at: V(PARTY.x, PARTY.z) },
     { name: 'Shop', icon: '🛍️', p: V(shopB.door[0] + shopB.nx * 2, shopB.door[1] + shopB.nz * 2) },
     { name: 'Train', icon: '🚝', p: parkStop.lift.clone(), at: V(-26, 146) },
@@ -1276,7 +1292,7 @@ async function main() {
   for (const g of rides.actors) culler.actor(g, 130);
   for (const g of ski.actors) culler.actor(g, 130); for (const g of ski.sleigh.actors) culler.actor(g, 240); for (const g of snowballs.actors) culler.actor(g, 100);
   culler.zone(ski.group, ski.box, 260); culler.zone(park.group, park.box, 320);
-  sky.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k));
+  sky.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k)); for (const l of fronts.lights) night.put('bulb', l.x, l.y, l.z, l.c);
   park.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k), (a, b, sag, every) => night.string(a, b, sag, every));
   for (const v of villages.list) for (const f of v.folk) culler.actor(f.m.g, 110);
   for (const c of cars.cars) culler.actor(c.g, 130);
@@ -1440,7 +1456,7 @@ async function main() {
     helis.update(dt, camera.position); travel.update(dt, camera.position, focus);
     rides.update(dt, !player.sky && !room && !busy && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !onRide() && !player.seat && !desert.playing, focus);
     fun.update(dt, player.position, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped);
-    park.night = city.S.skyK?.night ?? 0; park.update(dt, room ? FAR : focus); sky.update(dt, room ? FAR : focus, !room && !drive && !flight && !onRide()); ski.update(dt, focus); snowballs.update(dt, !room);
+    park.night = city.S.skyK?.night ?? 0; park.update(dt, room ? FAR : focus); sky.update(dt, room ? FAR : focus, !room && !drive && !flight && !onRide()); if (!room) fronts.update(dt, cam.camera.position); ski.update(dt, focus); snowballs.update(dt, !room);
     villages.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped); jumped = false;
     island.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide() && !player.seat);
     onlyByBoat();
@@ -1477,7 +1493,7 @@ async function main() {
       const film = room.shot?.() ?? null;
       if (film) cam.film(film);
       else if (room.view) { const v = room.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
-      else cam.update(dt, player.position, player.facing, room.exit ? Math.hypot(player.vel.x, player.vel.z) : 0, room.exit ? 1.5 : 0);
+      else cam.update(dt, player.position, player.facing, room.exit || room.big ? Math.hypot(player.vel.x, player.vel.z) : 0, room.exit ? 1.5 : 0);
       city.update(dt, new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]));
     } else {
       cam.rush = flight?.plane && !flight.landing && actions.turbo && !busy || boat && actions.turbo || rides.on && player.boosting || drive?.turbo ? 1 : 0;

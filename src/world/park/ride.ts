@@ -31,13 +31,16 @@ const LOOKS: Record<string, unknown>[] = [
   { color: 0xff7a59, shape: 'round', eyes: 1, top: 'horns', teeth: 'grin' }, { color: 0x58c86a, shape: 'pear', eyes: 3, top: 'stalks', teeth: 'fang' }, { color: 0xb388ff, shape: 'egg', eyes: 2, top: 'ears', teeth: 'grin' },
   { color: 0x4db8ff, shape: 'bean', eyes: 2, top: 'spikes', teeth: 'fang' }, { color: 0xffc44d, shape: 'drop', eyes: 1, top: 'antenna', teeth: 'grin' }, { color: 0xff8fc7, shape: 'squat', eyes: 2, top: 'floppy', teeth: 'grin' },
 ];
+/** baked once, shared by the park and the big halls */
+let shapes: THREE.BufferGeometry[][] | null = null;
 /** All the monsters in the park as a few shapes: every ride says each frame where its riders are. */
 export class Riders {
   private wild: THREE.InstancedMesh[] = []; private calm: THREE.InstancedMesh[] = []; private n: number[] = [];
   private m = new THREE.Matrix4(); private s = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion();
   constructor(parent: THREE.Object3D, max = 26) {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }); shine({ material: mat } as unknown as THREE.Object3D, 0.3); const make = (g: THREE.BufferGeometry) => { const o = new THREE.InstancedMesh(g, mat, max); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.count = 0; o.userData.noCollide = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(o); return o; };
-    LOOKS.forEach((l, i) => { this.wild.push(make(bakeMonster({ ...l, size: 0.62, seed: 300 + i }, { cheer: 1, emo: 'laugh' }))); this.calm.push(make(bakeMonster({ ...l, size: 0.8, seed: 300 + i }, { emo: 'happy', waveR: i % 2 ? 0.8 : 0 }))); });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }); shine({ material: mat } as unknown as THREE.Object3D, 0.3); const make = (g: THREE.BufferGeometry) => { const o = new THREE.InstancedMesh(g, mat, max); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.count = 0; o.userData.noCollide = o.userData.keep = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(o); return o; };
+    shapes ??= LOOKS.map((l, i) => [bakeMonster({ ...l, size: 0.62, seed: 300 + i }, { cheer: 1, emo: 'laugh' }), bakeMonster({ ...l, size: 0.8, seed: 300 + i }, { emo: 'happy', waveR: i % 2 ? 0.8 : 0 })]);
+    for (const [w, c] of shapes) { this.wild.push(make(w)); this.calm.push(make(c)); }
   }
   begin() { this.n = new Array(LOOKS.length * 2).fill(0); }
   /** a rider with its arms up, sitting at `p` turned like `q` */

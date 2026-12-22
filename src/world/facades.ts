@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // @ts-ignore preview code is plain JS
-import { roofKind } from './v2/city.js';
+import { roofKind, special } from './v2/city.js';
 
 interface F { x0: number; z0: number; x1: number; z1: number; w: number; d: number; H: number; gf: number; fh: number; floors: number; nS: number; nF: number; style: 'deco' | 'brick' | 'eye' | 'glass' | 'stucco'; color: number; win: number[]; street: boolean; shop: boolean }
 
@@ -89,11 +89,12 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
     const base = new THREE.Color(f.color), trim = base.clone().lerp(white, 0.62), dark = base.clone().multiplyScalar(0.62), acc = new THREE.Color(ACC[(R() * 6) | 0]);
     const put = (k: string, x: number, y: number, z: number, ry: number, c: THREE.Color = white, sx = 1, sy = 1, sz = 1) => { (blk!.put[k] ??= []).push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(Y, ry), new THREE.Vector3(sx, sy, sz)), c }); };
     const clear = !!roofKind(cx, cz); // the child walks on this roof
+    const own = special(cx, cz), ownDoor = own && buildings.find((b) => b.own === own); // this front is drawn by fronts.ts
     const lived = f.style === 'brick' || f.style === 'stucco' || f.style === 'deco';
     const escape = f.style === 'brick' && f.H > 9 && f.H < 45 ? (R() * 4) | 0 : -1;
     FACE.forEach(([fx, fz, ry], side) => {
       const len = fx ? f.d : f.w, half = fx ? f.w / 2 : f.d / 2, n = fx ? f.nS : f.nF, tx = Math.cos(ry), tz = -Math.sin(ry), bay = len / n;
-      const on = (k: string, u: number, y: number, c?: THREE.Color, sx = 1, sy = 1, sz = 1, out = 0) => put(k, cx + fx * (half + out) + tx * u, y, cz + fz * (half + out) + tz * u, ry, c, sx, sy, sz);
+      const on = (k: string, u: number, y: number, c?: THREE.Color, sx = 1, sy = 1, sz = 1, out = 0) => (own && y < own.h && ownDoor.face === side && k !== 'pipe' ? undefined : put(k, cx + fx * (half + out) + tx * u, y, cz + fz * (half + out) + tz * u, ry, c, sx, sy, sz));
       const ww = (f.win[2] - f.win[0]) * bay, wh = (f.win[3] - f.win[1]) * f.fh, mid = (1 - (f.win[1] + f.win[3]) / 2) * f.fh;
       const midBay = Math.floor(n / 2), balconies = lived && f.style !== 'brick' && R() < 0.75;
       for (let k = 0; k < f.floors; k++) for (let i = 0; i < n; i++) {

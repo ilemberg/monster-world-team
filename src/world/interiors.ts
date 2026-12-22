@@ -130,6 +130,8 @@ export interface Room {
   step(player: Player): void;
   camera(dt: number, p: THREE.Vector3, cam: THREE.PerspectiveCamera, snap?: boolean): void;
   dispose(): void;
+  /** a very big room (a museum): the street camera follows the child, and looks in through the walls */
+  big?: boolean;
   /** a place with its own way home (space): leaving goes through here */
   exit?: () => void;
   /** the child is strapped in: nothing to press but the controls */

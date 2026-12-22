@@ -79,6 +79,9 @@ function facadeTile(style, color) {
 // GAME: roofs the child walks about on. 'bare' takes everything off, 'deck' only the tanks and boxes (horns and eyes stay).
 export const ROOFS = [[-66, 66, 'bare'], [-66, -66, 'bare'], [-66, -22.5, 'bare'], [-58.1, 22.5, 'bare'], [-30.5, -30.5, 'deck'], [30.5, -30.5, 'deck'], [30.5, 30.5, 'deck'], [-30.5, 30.5, 'deck']];
 export const roofKind = (x, z) => ROOFS.find(r => Math.abs(x - r[0]) < 0.9 && Math.abs(z - r[1]) < 0.9)?.[2] ?? null;
+// GAME: buildings with a front of their own (src/world/fronts.ts draws it, up to height h): no shop sign or awning there.
+export const SPECIAL = [{ x: -66, z: -22.5, h: 14.5, kind: 'nature', name: 'NATURAL HISTORY MUSEUM' }, { x: 110, z: -22.5, h: 14.5, kind: 'wonders', name: 'MUSEUM OF MONSTER WONDERS' }];
+export const special = (x, z) => SPECIAL.find(r => Math.abs(x - r.x) < 0.9 && Math.abs(z - r.z) < 0.9) ?? null;
 export function buildCity(scene, S, R) {
   const rr = (a, b) => lerp(a, b, R()), pick = a => a[(R() * a.length) | 0];
   const city = new THREE.Group(); scene.add(city); S.city = city;
@@ -211,6 +214,7 @@ export function buildCity(scene, S, R) {
     }
     if (roof) for (const c of g.children.slice(n0, roof === 'bare' ? undefined : n1)) g.remove(c);
     // street-level detail on the faces that people see
+    const own = special(g.position.x, g.position.z), n2 = g.children.length;
     const doorSigns = {}, bb = o.bb || [x0, z0, x1, z1], onEdge = f => (f === 0 ? x1 >= bb[2] - 0.1 : f === 1 ? x0 <= bb[0] + 0.1 : f === 2 ? z1 >= bb[3] - 0.1 : z0 <= bb[1] + 0.1);
     for (const f of (o.detail || [])) {
       if (!onEdge(f)) continue;
@@ -222,18 +226,19 @@ export function buildCity(scene, S, R) {
       if (style === 'deco' || style === 'stucco') for (let k = 1; k <= Math.min(floors - 1, 7); k++) { const b = mesh(box(len * 0.86, 0.22, 1.3), trim, null); onFace(f, 0, gf + k * fh + 0.1, 0.6, b); const rl = mesh(box(len * 0.86, 0.08, 0.08), dark, null); onFace(f, 0, gf + k * fh + 1.1, 1.2, rl); for (const u of [-0.43, -0.215, 0, 0.215, 0.43]) { const ps = mesh(box(0.08, 1.0, 0.08), dark, null); onFace(f, u, gf + k * fh + 0.6, 1.2, ps); } }
       if (H > 14 && R() < 0.8) { const vs = sign(SIGNS[signN % SIGNS.length], 1.5, Math.min(8, H - gf - 2), true); onFace(f, 0.5, gf + 1.2 + Math.min(8, H - gf - 2) / 2, 0.85, vs); vs.rotation.y += PI / 2; const bk = vs.clone(); bk.rotation.y += PI; g.add(bk); }
     }
+    if (own) for (const c of g.children.slice(n2)) g.remove(c);
     // GAME: one street door per building, so the child can walk in
     if (!o.noDoor) {
       const edge = [0, 1, 2, 3].filter(onEdge), df = (o.detail || []).find(f => edge.includes(f)) ?? [2, 3, 0, 1].find(f => edge.includes(f)) ?? 2;
       const nb = S.buildings.length, signed = (o.detail || []).includes(df) && onEdge(df);
-      const name = signed ? doorSigns[df] : 'MONSTER FLATS';
+      const name = own ? own.name : signed ? doorSigns[df] : 'MONSTER FLATS';
       const fr = mesh(box(2.1, 3.0, 0.2), dark, null); onFace(df, 0, 1.5, -0.25 + 0.1, fr);
       const dm = DOORM[nb % DOORM.length], dp = mesh(rbox(1.6, 2.7, 0.14, 0.06), dm, null); onFace(df, 0, 1.38, -0.25 + 0.17, dp);
       const kn = mesh(G.sph, knobM, null); kn.scale.setScalar(0.08); onFace(df, 0.5 / faceLen(df) * 1.0, 1.25, -0.25 + 0.27, kn);
       const ph = mesh(new THREE.CircleGeometry(0.3, 20), doorGlass, null); onFace(df, 0, 2.15, -0.25 + 0.245, ph);
       const step = mesh(box(2.4, 0.12, 0.8), trim, null); onFace(df, 0, 0.06, 0.15, step);
       const [fx, fz, ry] = FACE[df], half = fx ? w / 2 : d / 2;
-      S.buildings.push({ panelM: dm, x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
+      S.buildings.push({ own, panelM: dm, x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
     }
     if (o.billboard && !roof) { const bb = sign(SIGNS[signN % SIGNS.length], Math.min(w * 0.8, 12), 4); bb.position.set(0, H + 4.2, 0); bb.rotation.y = o.billboard; g.add(bb); const fr = mesh(box(Math.min(w * 0.8, 12) + 0.5, 4.5, 0.3), dark, g, 0, H + 4.2, 0); fr.rotation.y = o.billboard; fr.position.x -= Math.sin(o.billboard) * 0.2; fr.position.z -= Math.cos(o.billboard) * 0.2; for (const s of [-1, 1]) mesh(box(0.25, 2.4, 0.25), dark, g, Math.cos(o.billboard) * s * 3, H + 1.4, -Math.sin(o.billboard) * s * 3); }
     return { g, H };
