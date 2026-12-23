@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { FollowCam } from '../engine/camera';
 import type { Actions } from '../engine/input';
 import type { Learner } from '../learn/engine';
-import { say, monsterVoice } from '../audio/voice';
+import { say, monsterVoice, stopVoice } from '../audio/voice';
 
 /** Something to look at: what kind it is (a key of FACTS), its own name if it has one, where it is and how big. */
 export interface Sight { kind: string; name?: string; p: THREE.Vector3; r: number }
@@ -83,7 +83,7 @@ export class Binoculars {
   /** which way it looks and how far the view reaches, so far-away animals are drawn */
   dir(out = new THREE.Vector3()) { return out.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)); }
   open(yaw: number) { if (this.on) return; this.on = true; this.yaw = yaw; this.pitch = 0.02; this.fov = 15; this.fov0 = this.cam.camera.fov; this.el.style.display = 'block'; this.key = this.told = ''; this.dwell = 0; this.show(); }
-  close() { if (!this.on) return; this.on = false; this.el.style.display = 'none'; this.card.classList.remove('on'); this.cam.camera.fov = this.fov0; this.cam.camera.updateProjectionMatrix(); this.cam.yaw = this.yaw + Math.PI; window.speechSynthesis?.cancel(); }
+  close() { if (!this.on) return; this.on = false; this.el.style.display = 'none'; this.card.classList.remove('on'); this.cam.camera.fov = this.fov0; this.cam.camera.updateProjectionMatrix(); this.cam.yaw = this.yaw + Math.PI; stopVoice(); }
   private show() { const n = this.k.learner()?.p.spotted?.length ?? 0; this.count.textContent = `🔭 ${n} of ${Object.keys(FACTS).length} found`; }
 
   /** `eye`: the child's eyes. The stick, the keys and the mouse all turn it, the wheel (L1, R1) zooms. */

@@ -11,7 +11,7 @@ export const RAIN = [0xff5a6e, 0xff9a3c, 0xffe04a, 0x57d06a, 0x3fb4ff, 0x9b6bff,
 // ================= Wavy the sea serpent =================
 export const SERPENT = { rings: 92, long: 66 };
 export function serpent() {
-  const b = new Beast('wavy'), G = 0x22b8a6, D = 0x12857f, h = new Skin(); b.voice = { pitch: 0.42, rate: 0.82 }; b.turn = 1.1; b.gape = 0.3;
+  const b = new Beast('wavy'), G = 0x22b8a6, D = 0x12857f, h = new Skin(); b.voice = { pitch: 0.42, rate: 0.82, who: 'he' }; b.turn = 1.1; b.gape = 0.3;
   h.s(1, G, 0, 0.3, 0.2, { sx: 2.25, sy: 1.95, sz: 2.3 }, 34).s(1, G, 0, -0.15, 2.6, { sx: 1.75, sy: 1.15, sz: 2.1 }, 32).s(1, 0x4fd6c2, 0, 0.35, 3.6, { sx: 1.35, sy: 0.75, sz: 1.15 });
   for (const s of [-1, 1]) { h.s(0.17, INK, s * 0.5, 0.72, 4.45, {}, 12).s(0.78, G, s * 1.15, 1.75, 0.95).s(0.46, PINK, s * 1.55, 0.05, 2.2, { sz: 1.2, sx: 0.5 }, 16); // cheeks and brows
     // big ears like fins
@@ -27,7 +27,7 @@ export function serpent() {
 /** the shell's height over the water, by the way from its middle */
 export const shellAt = (d: number) => (d > 16 ? -9 : d < 4 ? 3.5 - d * d * 0.02 : 3.18 - (d - 4) * 0.2 - Math.max(0, d - 4) ** 2 * 0.0198);
 export function turtle() {
-  const b = new Beast('grandma'), G = 0x86cf8a, D = 0x5cae72, h = new Skin(); b.voice = { pitch: 0.75, rate: 0.78 }; b.turn = 0.9; b.gape = 0.26;
+  const b = new Beast('grandma'), G = 0x86cf8a, D = 0x5cae72, h = new Skin(); b.voice = { pitch: 0.75, rate: 0.78, who: 'granny' }; b.turn = 0.9; b.gape = 0.26;
   h.s(1, G, 0, 0, 0, { sx: 2.5, sy: 2.25, sz: 2.55 }, 34).s(1, G, 0, -0.55, 1.5, { sx: 1.95, sy: 1.35, sz: 1.7 }, 30).s(0.14, INK, -0.4, 0.05, 3.05, {}, 10).s(0.14, INK, 0.4, 0.05, 3.05, {}, 10).eyes(1.02, 0.75, 1.75, 0.72, 0.24, 0.55);
   // glasses, a grey bun with a flower, wrinkles
   for (const s of [-1, 1]) h.add(new THREE.TorusGeometry(0.93, 0.1, 10, 34), 0xd9a441, s * 1.06, 0.72, 2.3, { ry: s * 0.2 }).add(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 8), 0xd9a441, s * 2.12, 0.8, 1.2, { rx: L, rz: s * 0.12 }).s(0.42, PINK, s * 1.75, -0.45, 1.75, { sx: 0.5 }, 16).box(0.7, 0.09, 0.1, D, s * 1.0, 1.95, 1.62, { rz: s * -0.12, rx: -0.5 });
@@ -73,7 +73,7 @@ export function octopus() {
 // ================= Jilly the jellyfish, who floats over the sea =================
 export const STRING = { n: 14, rings: 20 };
 export function jelly() {
-  const b = new Beast('jilly'), h = new Skin(); b.voice = { pitch: 1.55, rate: 0.9 }; b.turn = 0.6; b.gape = 0.3;
+  const b = new Beast('jilly'), h = new Skin(); b.voice = { pitch: 1.55, rate: 0.9, who: 'fairy' }; b.turn = 0.6; b.gape = 0.3;
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, transparent: true, opacity: 0.72, emissive: 0xffffff, emissiveIntensity: 0.32, side: THREE.DoubleSide, depthWrite: false }); glass.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb; { float rim = 1.0 - abs(dot(normalize(vViewPosition), normal)); totalEmissiveRadiance += vColor.rgb * rim * rim * 0.9; }'); }; glass.customProgramCacheKey = () => 'jilly-glass';
   // the bell, with a wavy rim
   const R = 30, S = 80, pos: number[] = [], col: number[] = [], I: number[] = [], c = new THREE.Color(), c2 = new THREE.Color(); for (let i = 0; i <= R; i++) for (let j = 0; j <= S; j++) { const u = i / R, a = (j / S) * TAU, th = u * 1.86, w = Math.max(0, u - 0.72) / 0.28, r = Math.sin(th) * 10 * (1 + w * 0.07 * Math.sin(a * 16)), y = Math.cos(th) * 7.6 + w * Math.cos(a * 16) * 0.35; pos.push(Math.cos(a) * r, y, Math.sin(a) * r); c.set(0xff8ae0).lerp(c2.set(0x8f7bff), u); if (Math.cos(a * 8) > 0.86 && u > 0.12) c.lerp(c2.set(0xfff0ff), 0.55); if (u > 0.94) c.set(0xfff2a8); col.push(c.r, c.g, c.b); if (i < R && j < S) { const v = i * (S + 1) + j, q = v + S + 1; I.push(v, v + 1, q, q, v + 1, q + 1); } }

@@ -99,7 +99,7 @@ export class Flight {
   }
   /** nearly empty: a word; empty: Zip comes and fills the tank */
   private fuel(dt: number) {
-    const { k } = this, robot = monsterVoice(71, 0.5); if (this.gas > 0.4) this.low = 0; if (this.gas < 0.22 && this.low === 0) { this.low = 1; k.T.ui.toast('⛽ Catch some stars! They fill the tank!', 3.4); say('Beep! The tank is nearly empty. Catch some stars!', robot); }
+    const { k } = this, robot = { who: 'robot' }; if (this.gas > 0.4) this.low = 0; if (this.gas < 0.22 && this.low === 0) { this.low = 1; k.T.ui.toast('⛽ Catch some stars! They fill the tank!', 3.4); say('Beep! The tank is nearly empty. Catch some stars!', robot); }
     if (this.gas <= 0 && !this.towT) { this.towT = 0.001; k.T.ui.toast('🛸 Zip is on the way!', 3); say('Putt. Putt. Sputter. Out of gas!', robot); }
     if (!this.towT) return; const was = this.towT; this.towT += dt; const t = this.towT, u = Math.min(1, t / 3), out = Math.max(0, t - 6.5), side = V(-Math.cos(this.yaw), 0.25, Math.sin(this.yaw)); this.tow.visible = true; this.tow.position.copy(this.pos).addScaledVector(side, 13 + (1 - u) * (1 - u) * 160 + out * out * 40).addScaledVector(UP, 2 + out * out * 14 + Math.sin(t * 3) * 0.6); this.tow.rotation.set(0, this.yaw, Math.sin(t * 2) * 0.12);
     if (was < 3 && t >= 3) say('Beep beep! Zip the space tow truck! Somebody is thirsty!', monsterVoice(53, 1.4)); if (t > 3.4 && t < 6) { this.gas = Math.min(1, this.gas + dt * 0.4); if (R() < dt * 30) k.T.sp.burst(k.W(this.pos.clone().addScaledVector(side, 6)), 2, [0xffe14d, 0x7bff9b], 3, 0.3, 0); } if (was < 6 && t >= 6) say('All full! Have fun!', monsterVoice(53, 1.4)); if (t > 10) { this.towT = 0; this.tow.visible = false; }

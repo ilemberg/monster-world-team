@@ -35,6 +35,8 @@ const STEEL = 0x8b96ab, DARK = 0x39425c, ORANGE = 0xe8762e, TEAL = 0x2fb8b0, GOL
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 /** Who lives here: what they are called, what they say, what their suit can do. */
+/** the robots talk like robots, the big one like a big one */
+export const botVoice = (id: BotId) => ({ ...monsterVoice(id.length * 9 + 5, WHO[id].voice), who: id === 'giant' ? 'bigbot' : 'robot' });
 export const WHO: Record<BotId, { name: string; suit: string; icon: string; color: string; voice: number; hello: string; thanks: string; how: string; chat: string[] }> = {
   jet: { name: 'Jetta', suit: 'Jet suit', icon: '🚀', color: '#c02a36', voice: 0.9, hello: 'Bzzt! I am Jetta. I fly with rockets! But my battery is empty. Will you charge me?', thanks: 'Whoosh! Full power! Here is a jet suit for you!', how: 'jetsuit', chat: ['The clouds taste like metal. Yum!', 'I once raced a bird. The bird cheated!', 'Whoosh! Left turn! Right turn!'] },
   spring: { name: 'Boing', suit: 'Spring suit', icon: '🌀', color: '#b87a00', voice: 1.3, hello: 'Boing! I am... Boing. I can jump over houses! But I am out of boing. Will you charge me?', thanks: 'BOING! That is better! Here is a spring suit for you!', how: 'springsuit', chat: ['Boing. Boing. Boing. Hi!', 'I bumped my head on the moon. Twice!', 'Jump again the moment you land, and you go even higher!'] },
@@ -244,7 +246,7 @@ export class RobotIsle {
     return b;
   }
   private card(r: Resident, text: string, buttons: string[]) { const W = WHO[r.id]; return this.k.ui.story(W.icon, `<span class="news" style="background:${W.color}">${W.name.toUpperCase()}</span><p style="font-size:24px;font-weight:600;line-height:1.4;margin:12px 0 4px">${text}</p>`, buttons.map((q) => ({ text: q })), text); }
-  private chat(r: Resident) { r.talk = 2.4; r.glad = 1.5; const l = pick(WHO[r.id].chat); say(l, monsterVoice(r.id.length * 9 + 5, WHO[r.id].voice)); this.k.ui.toast(`${WHO[r.id].name}: ${l}`, 3); }
+  private chat(r: Resident) { r.talk = 2.4; r.glad = 1.5; const l = pick(WHO[r.id].chat); say(l, botVoice(r.id)); this.k.ui.toast(`${WHO[r.id].name}: ${l}`, 3); }
   private async meet(r: Resident) {
     const W = WHO[r.id]; this.busy = true; r.talk = 4;
     try {
@@ -255,7 +257,7 @@ export class RobotIsle {
     } finally { this.busy = false; }
   }
   /** up on the giant's hand */
-  private lift() { const G = this.giant; G.on = true; G.want = 1; G.glad = 2; this.k.player.setSolid(false); this.k.title('Going up!'); say('HOLD ON, LITTLE FRIEND! UP WE GO!', monsterVoice(99, 2.6)); }
+  private lift() { const G = this.giant; G.on = true; G.want = 1; G.glad = 2; this.k.player.setSolid(false); this.k.title('Going up!'); say('HOLD ON, LITTLE FRIEND! UP WE GO!', botVoice('giant')); }
   /** Esc: down at once */
   bail() { if (this.giant.on) this.giant.want = 0; }
   get held() { return this.giant.on; }

@@ -15,7 +15,7 @@ import { DINO, KING, LAGOON, NEST, RING, VOLC, coast, river } from './plan';
 
 const PI = Math.PI, TAU = PI * 2, X0 = DINO.x, Z0 = DINO.z, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)], wait = (s: number) => new Promise<void>((r) => setTimeout(r, s * 1000));
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), turn = (d: number) => ((((d + PI) % TAU) + TAU) % TAU) - PI;
-const VOICE: VoiceStyle = { pitch: 0.1, rate: 0.8 }, BED: [number, number] = [KING.x, KING.z + 1];
+const VOICE: VoiceStyle = { pitch: 0.1, rate: 0.8, who: 'rex' }, BED: [number, number] = [KING.x, KING.z + 1];
 const MEAN = ['This is MY island! Go away!', 'I am the King! You are as small as a flea!', 'Get off my grass! ROAR!', 'Nobody walks on my path but ME!', 'I do not like visitors! I do not like anybody!', 'My arms are NOT small! Who said that?'];
 /** what he says to the child who cured his tooth */
 const HELLO = ['Oh! It is my tooth friend! Look, my new gold tooth! Shiny, eh?', 'You! I brush two times every day now. The toothbrush is a palm tree.', 'Hello, small dentist! Nobody else may walk here. But you may.', 'Do not tell anybody that I cried. I am still the KING!'];

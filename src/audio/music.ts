@@ -4,6 +4,7 @@
 // M turns music off and on, remembered on this PC.
 // tracks.json also has each song's tempo and where its first beat falls, so the party dances in time.
 const KEY = 'mw.music';
+import { voiceLoud } from './voice';
 const CITY_VOL = 0.2, GAME_VOL = 0.09, PARTY_VOL = 0.55;
 /** "i-want-you-to-stay.ogg" -> "I Want You To Stay" */
 export const songName = (f: string) => f.replace(/\.ogg$/, '').replace(/dont/, "don't").split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
@@ -80,7 +81,8 @@ export class Music {
     if (this.on) { this.started = true; this.next(); } else this.el.pause();
   }
 
-  private get want() { return Math.min(1, (this.quiet ? GAME_VOL : CITY_VOL + (PARTY_VOL - CITY_VOL) * this.party) * (this.story?.vol ?? 1)); }
+  /** the music steps back while somebody speaks */
+  private get want() { return Math.min(1, (this.quiet ? GAME_VOL : CITY_VOL + (PARTY_VOL - CITY_VOL) * this.party) * (this.story?.vol ?? 1) * (voiceLoud() ? 0.5 : 1)); }
   /** Each frame. In a game: switch to the game tracks if there are any, and play quieter. The volume glides. */
   setQuiet(q: boolean, dt = 1 / 60) {
     if (q !== this.quiet) { this.quiet = q; if (this.on && this.started && this.lists.games.length) this.next(); }

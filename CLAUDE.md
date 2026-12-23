@@ -6,7 +6,7 @@ The plan lives in the "Monster world game plan" doc: https://claude.ai/artifact/
 ## How we work
 - Built step by step with ilya; assumptions change often. Change only what is asked.
 - No optional ideas: scope something in or out, never "maybe".
-- Music: ilya's own ilzworld tracks (he asked 2026-12-21), in `public/music` as Opus files listed in `tracks.json`, shuffled, quieter in games, M toggles (`src/audio/music.ts`). No sound effects yet. Chrome's built-in voice is allowed for the reading track.
+- Music: ilya's own ilzworld tracks (he asked 2026-12-21), in `public/music` as Opus files listed in `tracks.json`, shuffled, quieter in games, M toggles (`src/audio/music.ts`). No sound effects yet. Voices: see "Voices" below (ilya, 2026-12-23: natural voices for everybody).
 - Target: Chrome on a powerful PC, 60 fps at 1080p. Keyboard + mouse, or a PS4 / PS5 / Xbox pad with no setup (`src/engine/input.ts` lists the buttons: ✕ jump and choose, □ use, ○ back or get out, △ hint, R2/L2 pedals); unknown pads get the setup screen (G).
 - Camera follows on its own, and the player can also turn it (mouse drag / right stick) and zoom (wheel / L1 R1); ilya asked for this 2026-12-21.
 
@@ -125,6 +125,8 @@ Round 13 on (2026-12-22):
 - The map is a picture of the real land made once (`tools/map/README.md`); make it again when a place is added or the land changes.
 
 Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup.
+
+- Voices (`src/audio/voice.ts`, ilya, 2026-12-23): made on the child's own PC by the open voice model Kokoro in a worker (`speech/worker.ts`, processor only, never the graphics card; model in `public/voice`, 92 MB, fetched once and kept by the browser). Nothing to record: `say(text, style)` works for any new line, a line said before starts at once. `style`: `monsterVoice(seed, size)` = the same voice every time for that monster; `{ pitch, rate }` = picks a voice of that size; `{ who: 'granny' }` = a voice of its own from `CAST` in `speech/cast.ts` (narrator, kid, boo, pet, granny, queen, fairy, king, giant, rex, grumbo, oldman, santa, captain, sporty, robot, bigbot; `who: 'she'` / `'he'` picks a woman's or a man's voice of that size). Give a named character a fitting `who`. No style = the narrator, for questions and books; `monsterVoice(71, ...)` is the child itself. Never use `speechSynthesis` directly; stop with `stopVoice()`, ask with `isSpeaking()`. Pronunciation is in `speech/text.ts`: write lines as they are said, put a new monster noise in `NOISE` if it comes out wrong. Reading words, questions and books were said in advance (`public/voice/pack-*`): run `tools/voice/pack.mjs` again when many of them change (missing ones are simply made in the game). Several cores need the two headers in `vercel.json` / `vite.config.ts`: everything loaded from another site must allow it (CORS). Tests are silent unless the address has `?voice=1`.
 
 ## Layout
 - `src/engine` rendering, input, physics, camera

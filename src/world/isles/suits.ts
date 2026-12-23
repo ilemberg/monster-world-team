@@ -11,7 +11,7 @@ import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Walker } from '../../actors/crowd';
 import { Breath } from '../drake/breath';
-import { WHO } from './robotIsle';
+import { WHO, botVoice } from './robotIsle';
 import { say, monsterVoice } from '../../audio/voice';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -40,7 +40,7 @@ export class Suits {
   wear(id: BotId | null) {
     if (id === this.on) return; this.calm(); // a board under the feet stays there
     this.on = id; this.k.dress(); const p = this.k.player.position; this.k.sp.burst(this.a.copy(p).setY(p.y + 1), 60, id ? [PAINT[id].c, PAINT[id].l, 0xffffff] : [0xffffff, 0xffe14d], 5, 0.12, -2);
-    if (id) { this.k.title(WHO[id].suit + '!'); say(pick(['Beep! Suit on!', 'Robot power!', 'Ready! Beep boop!']), monsterVoice(id.length * 9 + 5, WHO[id].voice)); }
+    if (id) { this.k.title(WHO[id].suit + '!'); say(pick(['Beep! Suit on!', 'Robot power!', 'Ready! Beep boop!']), botVoice(id)); }
   }
   /** from the backpack */
   async choose() {
