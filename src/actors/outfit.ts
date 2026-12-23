@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { HEROES } from './heroes';
 import { GOODS, goodHat } from './goods';
+import { RANKS, rankHat } from './ranks';
 
 export type Slot = 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
 /** price 0 = free for everyone from the start */
@@ -76,6 +77,7 @@ export const CATALOG: ShopItem[] = [
   { id: 'suit-dino', slot: 'suit', name: 'Dinosaur', price: 50, icon: '🦖' }, { id: 'suit-hero', slot: 'suit', name: 'Superhero', price: 50, icon: '🦸' }, { id: 'suit-royal', slot: 'suit', name: 'Princess', price: 50, icon: '👸' }, { id: 'suit-ninja', slot: 'suit', name: 'Ninja', price: 55, icon: '🥷' }, { id: 'suit-shark', slot: 'suit', name: 'Shark', price: 60, icon: '🦈' },
   { id: 'suit-robot', slot: 'suit', name: 'Robot', price: 70, icon: '🤖' }, { id: 'suit-astro', slot: 'suit', name: 'Astronaut', price: 80, icon: '🧑‍🚀' }, { id: 'suit-pirate', slot: 'suit', name: 'Pirate', price: 55, icon: '🏴‍☠️' }, { id: 'suit-bee', slot: 'suit', name: 'Bumblebee', price: 55, icon: '🐝' }, { id: 'suit-gold', slot: 'suit', name: 'King of gold', price: 150, icon: '🤴' },
   ...GOODS,
+  ...RANKS,
   { id: 'suit-cave', slot: 'suit', name: 'Cave kid', price: 60, icon: '🍖', shop: 'cave' }, { id: 'suit-rex', slot: 'suit', name: 'King T. rex', price: 150, icon: '👑', shop: 'dino' }, { id: 'suit-yeti', slot: 'suit', name: 'Yeti', price: 120, icon: '❄️', shop: 'cave' },
   // HERO HQ
   ...HEROES.map((h): ShopItem => ({ id: `hero-${h.id}`, slot: 'suit', name: h.name, price: h.price, icon: h.icon, shop: 'hero' })),
@@ -265,7 +267,7 @@ export function accessory(id: string): THREE.Object3D | null {
       add(new THREE.BoxGeometry(0.12, 0.025, 0.025), fm, 0, 0.06, 0.45);
       break;
     }
-    default: return goodHat(id);
+    default: return goodHat(id) ?? rankHat(id);
   }
   return g;
 }
