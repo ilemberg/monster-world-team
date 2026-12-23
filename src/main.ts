@@ -248,7 +248,7 @@ async function main() {
     if (!duel.active && !learnUi.open && tootT <= 0 && Math.hypot(at.x - p.x, at.z - p.z) < 11) { tootT = 3.5; speak(TOOTS[(Math.random() * TOOTS.length) | 0], monsterVoice(w.m.seed, w.m.size)); }
   };
   const cabin = new Cabin(scene, RAPIER, world), underGate = new UnderGate(scene, RAPIER, world);
-  const windows = buildWindows(scene, city.S.buildings, renderer, RAPIER, world);
+  const windows = buildWindows(scene, city.S.buildings, renderer);
   const start = new THREE.Vector3(0, 0.5, 16);
   const player = new Player(RAPIER, world, scene, start);
   const cam = new FollowCam(camera, start);
@@ -2217,7 +2217,7 @@ async function main() {
     const eye = binoc.on ? cam.camera.position.clone().addScaledVector(binoc.dir(), 75) : cam.camera.position;
     facades.update(eye); Flock.eye.copy(eye);
     culler.update(eye); wild.show(eye);
-    windows.update(cam.camera.position, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
+    windows.update(city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt); filmMode(!!base.fly || !!race?.phase || !!room?.shot?.());
   }
 
@@ -2264,9 +2264,9 @@ async function main() {
   }
   /** Before the first picture: everything the graphics card will ever need, so the game never has to wait for it (engine/warm.ts). */
   async function getReady() {
-    simulate(1 / 60); const env = scene.environment as THREE.Texture | null, all = !(window as any).__noLoop || /[?&]warm/.test(location.search);
+    simulate(1 / 60); const all = !(window as any).__noLoop || /[?&]warm/.test(location.search);
     photographer(renderer); if (all) {
-      photograph(); await step('rooms'); for (const k of windows.photos(env)) { await step('rooms', k); await new Promise((r) => setTimeout(r, 0)); }
+      photograph(); await windows.load;
       // things that are only there now and then: rain, turbo flames, the rocket's fire, faded train pillars
       const p = player.position, undo = [weather.warm(), deco.warm(scene), year.air.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p)], faint = seeThrough.faint(), cloth = wardrobe(); scene.add(faint, cloth);
       await step('programs'); await buildPrograms(renderer, scene, camera, (k) => void step('programs', k));
@@ -2285,7 +2285,7 @@ async function main() {
   // the submarine is where the child left it
   { const q = worldMap.areas.find((a) => a.id === 'deep')!.places.find((o) => o.name === 'Submarine')!, dock = q.p, at = new THREE.Vector3(); Object.defineProperty(q, 'p', { get: () => { const s = deepRoom()?.sub.pos; return s ? at.copy(s).setY(deepFloor(s.x, s.z)).add(ROOM_ORIGIN) : dock; } }); }
   (window as any).game = {
-    night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
+    windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, dressKid, CATALOG, get awards() { return awards; }, tales,  horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
