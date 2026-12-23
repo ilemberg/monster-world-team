@@ -31,7 +31,7 @@ import { RIVER } from './v2/geo.js';
 type World = InstanceType<R['World']>;
 export const OCEAN_Y = -1.25;
 /** The sea floor mesh covers this; the water reaches further out to the horizon. */
-export const SEA = { x0: -228, x1: 1600, z0: 390, z1: 1400 };
+export const SEA = { x0: -228, x1: 1920, z0: 390, z1: 1644 };
 const CELL = 6;
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o });
 
@@ -58,7 +58,7 @@ function floorShape(x: number, z: number) {
   // the river's channel into the sea
   if (z < 480) { const rd = riverD(x, z); if (rd < 16) y = Math.min(y, -2.85 + 1.4 * ss(8, 16, rd)); }
   // the coast bends inland at both ends so the sea floor meets the land
-  const side = Math.max(ss(-110, -228, x), ss(1450, SEA.x1, x));
+  const side = Math.max(ss(-110, -228, x), ss(1770, SEA.x1, x));
   return y + (-0.27 - y) * side;
 }
 let grid: Float32Array | null = null;

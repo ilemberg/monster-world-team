@@ -19,6 +19,7 @@ import { ISLE } from './islandShape';
 import { ROBO, LIBR } from './isles/shape';
 import { RACE } from './isles/race/plan';
 import { DINO } from './isles/dino/plan';
+import { GIANT } from './isles/giant/plan';
 import { ZOO } from './zoo/site';
 import { BASE } from './spaceBase';
 import { GREEN } from './drake/shape';
@@ -55,12 +56,14 @@ export const SPOTS: Spot[] = [
   { x: LIBR.x + 11, z: LIBR.z + 63, yaw: P, go: ['dock', 'bike', 'bike'] },
   { x: RACE.x - 14, z: RACE.z - 194, yaw: 0, go: ['moto', 'moto', 'quad'] },
   { x: DINO.x - 11, z: DINO.z + 103, yaw: P, go: ['quad', 'quad'] }, { x: DINO.x + 12, z: DINO.z + 103, yaw: P, go: [jeep({ pattern: 'zebra', top: 'spikes', horn: 'roar' }), jeep({ paint: 'yellow', pattern: 'scales', horn: 'roar' })] },
+  { x: GIANT.x - 7, z: GIANT.z - 96, yaw: 0, go: ['quad', 'quad'] }, { x: GIANT.x + 14, z: GIANT.z - 95, yaw: 0, go: [jeep({ paint: 'mint', pattern: 'dots' }), 'ebike'] }, { x: GIANT.x + 80, z: GIANT.z + 20, yaw: 1.4, go: ['dock'] },
   { x: ISLE.x - 9, z: ISLE.z - 141, yaw: 0, go: ['quad', jeep({ paint: 'red', pattern: 'flames' }), 'quad'], gone: 'volcano' },
 ];
 /** a speedboat and a jet ski beside each island's pier: [boat x, z, which way] [ski x, z], colours */
 export const WATER: { boat: [number, number, number]; ski: [number, number]; c: [number, number]; gone?: 'volcano' }[] = [
   { boat: [76.2, 957, P], ski: [75.4, 967], c: [0x2b3350, 0x7af2ff] }, { boat: [1015.8, 693, 0], ski: [1015, 683], c: [0xa8323a, 0xffe9b0] },
   { boat: [1221.2, 834, P], ski: [1220.4, 844], c: [0x23242e, 0xffd23f] }, { boat: [1390.8, 700, 0], ski: [1390, 689], c: [0x1f6f78, 0xffd98a] },
+  { boat: [570.2, 1296, P], ski: [569.6, 1286], c: [0x5a3fa8, 0xffe27a] },
   { boat: [624.8, 817, P], ski: [624.2, 826], c: [0xff5ca8, 0xffc928], gone: 'volcano' },
 ];
 

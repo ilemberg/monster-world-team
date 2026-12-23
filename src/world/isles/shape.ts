@@ -1,8 +1,9 @@
 // The shapes of the islands out at sea: Robot Island (a giant gear), Library Island,
-// Race Island and Dinosaur Island. Only the ground's plan lives here and nothing else is needed for it, so the sea floor and the "how high
+// Race Island, Dinosaur Island and Giants' Island. Only the ground's plan lives here and nothing else is needed for it, so the sea floor and the "how high
 // is the ground?" question can both use it. (The volcano island has its own file, islandShape.ts.)
 import { RACE, groundAt } from './race/plan';
 import { DINO, dinoGround } from './dino/plan';
+import { GIANT, giantGround } from './giant/plan';
 const SEA_Y = -1.25;
 const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -55,6 +56,9 @@ export const raceIsle = new IsleShape(RACE.x, RACE.z, 262, 3.5, groundAt);
 /** Dinosaur Island's plan is in dino/plan.ts */
 export const dinoIsle = new IsleShape(DINO.x, DINO.z, DINO.reach, 2.6, dinoGround);
 
-export const ISLES = [roboIsle, libraryIsle, raceIsle, dinoIsle];
+/** Giants' Island's plan is in giant/plan.ts */
+export const giantIsle = new IsleShape(GIANT.x, GIANT.z, GIANT.reach, 2.6, giantGround);
+
+export const ISLES = [roboIsle, libraryIsle, raceIsle, dinoIsle, giantIsle];
 /** Ground of any of these islands at (x, z), or null away from them. */
 export function isleAt(x: number, z: number): number | null { for (const s of ISLES) { const y = s.at(x, z); if (y != null) return y; } return null; }
