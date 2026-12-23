@@ -92,6 +92,10 @@ export class Flock {
   set(i: number, x: number, y: number, z: number, pitch: number, yaw: number, roll: number, size = 1, squash = 0) {
     this.q.setFromEuler(this.e.set(pitch, yaw, roll)); this.m.compose(this.p.set(x, y, z), this.q, this.s.set(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5))); if (this.all) this.m.toArray(this.all, i * 16); else this.mesh.setMatrixAt(i, this.m);
   }
+  /** the same, with a turn that is known already */
+  put(i: number, p: THREE.Vector3, q: THREE.Quaternion, size = 1) { this.m.compose(p, q, this.s.setScalar(size)); if (this.all) this.m.toArray(this.all, i * 16); else this.mesh.setMatrixAt(i, this.m); }
+  /** take it out of the world, with its shapes */
+  free() { for (const m of [this.mesh, this.far]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); } }
   /** the places are set: `count` of them (all of them when left out) */
   done(count = this.n) {
     const o = this.mesh, f = this.far, A = this.all; if (f && A) { let a = 0, b = 0; const e = Flock.eye; for (let i = 0; i < count; i++) { const k = i * 16, w = (A[k + 12] - e.x) ** 2 + (A[k + 13] - e.y) ** 2 + (A[k + 14] - e.z) ** 2 > this.from, to = (w ? f : o).instanceMatrix.array, at = (w ? b++ : a++) * 16; for (let q = 0; q < 16; q++) to[at + q] = A[k + q]; } o.count = a; f.count = b; o.visible = a > 0; f.visible = b > 0; f.instanceMatrix.needsUpdate = true; }

@@ -154,7 +154,7 @@ export class Player {
   }
 
   /** what the child wears now */
-  private wear: Wear = {};
+  private wear: Wear = {}; get clothes() { return this.wear; }
   /** A space suit over the clothes, with a glass helmet; face and hair stay. `restyle` takes it off. */
   suit() { this.restyle({ ...this.wear, suit: 'space' }); }
   /** Dress the child: skin, hair, face, clothes, hats, capes, costumes (look.ts). */

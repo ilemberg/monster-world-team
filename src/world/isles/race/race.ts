@@ -12,11 +12,14 @@ import { say } from '../../../audio/voice';
 import { bigText } from '../../../fx/rocket';
 import { AT, at, bedAt, frame, HALF, LAP, S as LEFT, START, T, wrap, zoneAt, type Zone } from './plan';
 import { DOORS, PADS } from './road';
-import { Gates, gateQuestion, type GateQ } from './gates';
+import { arches, Gates, gateQuestion, type GateQ } from './gates';
 import { RACERS } from './raceCars';
 import type { RaceIsle } from './raceIsle';
 
 export interface RaceTools extends IsleTools { fade: (swap: () => void) => Promise<void>; stop: () => void; /** a race car was won */ onWin: (id: string) => void }
+/** A race that belongs to a mission: one round, its own signs over the road, its own drivers. At the very end the others run out of battery, so the child always gets there first. */
+export interface RaceStory { /** the metres where a sign stands */ doors: number[]; ask(n: number): { prompt: string; picture?: string; answers: GateQ['answers']; right: number; say: string; /** so long is there to read it */ secs: number }; answered(n: number, ok: boolean): void; /** the other cars, every frame: draw who drives them */ riders(l: { i: number; p: THREE.Vector3; q: THREE.Quaternion; boost: boolean; spin: number }[]): void; low(): void; /** the place, or 0 when the child got out */ over(place: number): void }
+type Open = Omit<GateQ, 'a'> & { a?: GateQ['a']; secs?: number };
 export interface RaceHands { x: number; y: number; turbo: boolean; lookX: number; lookY: number; zoom: number; act: boolean }
 interface Runner { i: number; g: THREE.Group; me: boolean; s: number; x: number; v: number; vx: number; h: number; vy: number; fly: boolean; boost: number; spin: number; goo: number; lane: number; laneT: number; skill: number; yaw: number; pitch: number; roll: number; squash: number; turn: number; roller: number; nextBoost: number; flame: THREE.Mesh }
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp;
@@ -39,7 +42,7 @@ const COINS: [number, number][] = [[282, 3], [286, 3], [290, 3], [416, -3], [420
 
 export class Race {
   phase: null | 'grid' | 'run' | 'end' | 'podium' = null; /** alone, for fun */ free = false; readonly cars: Runner[] = []; private me!: Runner; private t = 0; private clock = 0; private lapT = 0; private lap = 0; turbo = 0; got = 0; private place = 6; private slow = 1; private pressed = false; private early = false; private busy = false; private podiumI = -1; private others: number[] = [];
-  readonly ui = new RaceUi(); private gates: Gates; private q: GateQ | null = null; private qAt = 0; private qT = 0; private qStart = 0; private doorN = 0; private right = 0;
+  readonly ui = new RaceUi(); private gates: Gates; private q: Open | null = null; private story: RaceStory | null = null; private rounds = LAPS; private arch: THREE.Group | null = null; private low = false; private qAt = 0; private qT = 0; private qStart = 0; private doorN = 0; private right = 0;
   private ims = new Map<Kind | 'coin' | 'bolt', THREE.InstancedMesh>(); private gone: number[] = THINGS.map(() => 0); private boltGone: number[] = BOLTS.map(() => 0); private coinGone: number[] = COINS.map(() => 0);
   private f = frame(); private fe = frame(); private fa = frame(); private m = new THREE.Matrix4(); private qq = new THREE.Quaternion(); private one = V(1, 1, 1); private a = V(); private b = V();
   private film = { eye: V(), at: V(), up: V(0, 1, 0), fov: 58, shake: 0 }; private lookA = 0; private lookB = 0; private lookT = 9; private back = 1; private fov = 58; private camX = 0;
@@ -83,19 +86,19 @@ export class Race {
     if (this.held || !this.k.learner()) return; const R = RACERS[i]; this.busy = true; const mine = this.k.learner()!.p.racers?.includes(R.id);
     const n = await this.k.ui.story(R.icon, `<b>${R.name}</b><br>${R.say}${mine ? '' : `<br><small>Win a race and ${R.name} is yours!</small>`}`, [{ text: 'Race!', face: '🏁', color: '#7af07a' }, { text: 'Just drive', face: '🌈', color: '#8fd8ff' }, { text: 'Bye!', face: '👋' }], R.say); this.busy = false; if (n === 0 || n === 1) await this.start(i, n === 1);
   }
-  async start(i: number, free = false) {
+  async start(i: number, free = false, story: RaceStory | null = null) {
     if (this.busy) return; this.busy = true; this.k.stop();
     await this.k.fade(() => {
-      const L = this.k.learner(); L?.startGame(); this.isle.home(); this.free = free; this.phase = 'grid'; this.t = 0; this.clock = this.lapT = this.lap = this.got = this.right = this.doorN = 0; this.turbo = free ? 3 : 1; this.slow = 1; this.q = null; this.place = free ? 0 : 4; this.gates.clear(); this.gone.fill(0); this.boltGone.fill(0); this.coinGone.fill(0); this.pressed = true; this.early = false; this.lookA = this.lookB = 0; this.lookT = 9; this.back = 1; this.camX = 0;
+      const L = this.k.learner(); L?.startGame(); this.isle.home(); this.free = free; this.story = story; this.rounds = story ? 1 : LAPS; this.low = false; if (story) { this.arch = new THREE.Group(); this.isle.group.add(this.arch); arches(this.arch, story.doors.filter((d) => !DOORS.includes(d))); } this.phase = 'grid'; this.t = 0; this.clock = this.lapT = this.lap = this.got = this.right = this.doorN = 0; this.turbo = free ? 3 : 1; this.slow = 1; this.q = null; this.place = free ? 0 : 4; this.gates.clear(); this.gone.fill(0); this.boltGone.fill(0); this.coinGone.fill(0); this.pressed = true; this.early = false; this.lookA = this.lookB = 0; this.lookT = 9; this.back = 1; this.camX = 0;
       this.isle.out = true; this.cars.length = 0; const spots = [[-7, 3], [-7, -3], [-15, -3], [-15, 3], [-23, 3], [-23, -3]]; let k = 0; const order = RACERS.map((_r, n) => n).filter((n) => n !== i); for (const n of free ? [i] : [order[0], order[1], order[2], i, order[3], order[4]]) { const [s, x] = free ? [-7, 0] : spots[k++]; this.cars.push({ i: n, g: this.isle.cars[n], me: n === i, s, x, v: 0, vx: 0, h: 0, vy: 0, fly: false, boost: 0, spin: 0, goo: 0, lane: x, laneT: 1 + Math.random(), skill: 0.93 + Math.random() * 0.07, yaw: 0, pitch: 0, roll: 0, squash: 0, turn: 0, roller: 0, nextBoost: 5 + Math.random() * 8, flame: this.flames[n] }); this.isle.group.add(this.isle.cars[n]); }
       this.me = this.cars.find((c) => c.me)!; const P = this.k.player; P.setSolid(false); this.pose(0); this.seat(); this.shoot(0, null); this.k.cam.snap(P.position, 0); if (free) this.k.title('Race Island');
     }); this.busy = false;
   }
   /** Out of the car: back to the pits, beside the car. */
-  private async leave() {
-    if (this.busy) return; this.busy = true; await this.k.fade(() => { const i = this.me?.i ?? 0; this.stopAll(); const t = this.isle.worlds.turns[i].position; this.k.player.teleport(t.x, t.y + 0.1, t.z + 5.2, PI); this.k.cam.snap(this.k.player.position, 0); }); this.busy = false;
+  private async leave(place = 0) {
+    if (this.busy) return; this.busy = true; const story = this.story; await this.k.fade(() => { const i = this.me?.i ?? 0; this.stopAll(); const t = this.isle.worlds.turns[i].position; this.k.player.teleport(t.x, t.y + 0.1, t.z + 5.2, PI); this.k.cam.snap(this.k.player.position, 0); }); this.busy = false; story?.over(place);
   }
-  private stopAll() { if (this.got) { this.k.pay(this.got); this.got = 0; } this.phase = null; this.isle.home(); for (const f of this.flames) f.visible = false; this.cars.length = 0; this.podiumI = -1; this.ui.hide(); this.gates.clear(); this.q = null; bigText(''); for (const im of this.ims.values()) im.visible = false; for (const l of this.isle.worlds.start) l.color.setHex(0x2a1a1e); const P = this.k.player; P.seat = null; P.orient = null; P.act = null; P.setSolid(true);  }
+  private stopAll() { if (this.got) { this.k.pay(this.got); this.got = 0; } this.phase = null; this.story = null; if (this.arch) { this.arch.removeFromParent(); this.arch.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); this.arch = null; } this.isle.home(); for (const f of this.flames) f.visible = false; this.cars.length = 0; this.podiumI = -1; this.ui.hide(); this.gates.clear(); this.q = null; bigText(''); for (const im of this.ims.values()) im.visible = false; for (const l of this.isle.worlds.start) l.color.setHex(0x2a1a1e); const P = this.k.player; P.seat = null; P.orient = null; P.act = null; P.setSolid(true);  }
   /** Esc, or E when driving alone */ bail() { if (!this.phase || this.phase === 'podium' || this.busy) return; void this.leave(); }
 
   // ---------- every frame ----------
@@ -108,7 +111,7 @@ export class Race {
     if (!this.phase) return; const press = H.turbo && !this.pressed; this.pressed = H.turbo; if (press && this.phase === 'run') this.fire();
     if (this.free && this.turbo < 3 && this.t % 9 < dt) this.turbo++;
     this.pose(dt); this.seat(); this.drawThings(wrap(START + this.me.s)); this.gates.update(dt); this.shoot(dt, H);
-    if (this.phase === 'run') this.ui.show(this.free ? 0 : this.place, Math.max(0, this.me.s / LAP), this.free ? 0 : LAPS, this.turbo);
+    if (this.phase === 'run') this.ui.show(this.free ? 0 : this.place, Math.max(0, this.me.s / LAP), this.free ? 0 : this.rounds, this.turbo);
   }
   private countdown(H: RaceHands) {
     const lamps = this.isle.worlds.start, t = this.t; if (this.free) { if (t > 1.1) { lamps.forEach((l) => l.color.setHex(0x3dff6a)); this.go(false); } return; }
@@ -124,7 +127,7 @@ export class Race {
     if (r.me && run) { want = (H.y > 0.3 ? 46 : H.y < -0.3 ? 14 : 41) * R.go; steer = -H.x; } else { // the others look ahead: another lane now and then, round what lies on the road, over the arrows
       r.laneT -= dt; if (r.laneT < 0) { r.laneT = 1.4 + Math.random() * 2.2; r.lane = (Math.random() - 0.5) * 8; const p = PADS.find(([s]) => { const d = gap(s, m); return d > 20 && d < 90; }); if (p && Math.random() < 0.6) r.lane = p[1]; }
       if (r.me) { r.lane = 0; want = 24; } else { for (let j = 0; j < THINGS.length; j++) { const d = gap(THINGS[j][0], m); if (d > 2 && d < 30 && THINGS[j][1] !== 'bubble' && this.gone[j] < this.t) { const x = this.spot(j).x; if (Math.abs(x - r.lane) < 2.4) r.lane = x > 0 ? x - 3.6 : x + 3.6; } } for (const o of this.cars) if (o !== r) { const d = o.s - r.s; if (d > 0 && d < 9 && Math.abs(o.x - r.lane) < 2.1 && o.v < r.v + 1) r.lane = o.x > 0 ? o.x - 3.2 : o.x + 3.2; }
-        const ahead = r.s - this.me.s, last = this.me.s > LAP * (LAPS - 0.45) ? 0.965 : 1; want = 42.5 * R.go * r.skill * last * (1 - clamp(ahead / 170, -0.17, 0.2)); r.nextBoost -= dt; if (r.nextBoost < 0) { r.nextBoost = 9 + Math.random() * 9; if (ahead < 25) r.boost = 1.3; } }
+        const ahead = r.s - this.me.s, last = this.me.s > LAP * (this.rounds - 0.45) ? 0.965 : 1; want = 42.5 * R.go * r.skill * last * (1 - clamp(ahead / 170, -0.17, 0.2)); r.nextBoost -= dt; if (r.nextBoost < 0) { r.nextBoost = 9 + Math.random() * 9; if (ahead < 25) r.boost = 1.3; } if (this.story && r.s > LAP * 0.84 && ahead > -9) { want = Math.min(want * 0.6, this.me.v * 0.72); r.boost = 0; if (!this.low) { this.low = true; this.story.low(); } } }
       steer = clamp((clamp(r.lane, -WALL + 0.5, WALL - 0.5) - r.x) * 0.55, -1, 1);
     }
     if (r.boost > 0) { r.boost -= dt; want = Math.max(want, 63 * (0.5 + R.go / 2)); } if (r.goo > 0) { r.goo -= dt; want *= 0.62; } want = Math.min(want, FAST[i] * (r.boost > 0 ? 1.16 : 1)); if (loop && want < 38) want = 38; if (r.spin > 0) { r.spin = Math.max(0, r.spin - dt * 1.15); if (!loop) want *= 0.66; }
@@ -160,25 +163,26 @@ export class Race {
   private bump(dt: number) { for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j], d = a.s - b.s, x = a.x - b.x; if (Math.abs(d) > 4.4 || Math.abs(x) > 2.15 || Math.abs(a.h - b.h) > 1.4) continue; const s = x === 0 ? 1 : Math.sign(x), k = (2.15 - Math.abs(x)) * Math.min(1, dt * 14); a.x += s * k * 0.5; b.x -= s * k * 0.5; if (Math.abs(d) > 2.4) { const back = d < 0 ? a : b, front = back === a ? b : a; if (back.v > front.v && !(back.me && back.boost > 0)) back.v += (front.v - back.v) * Math.min(1, dt * 6); } if ((a.me || b.me) && Math.random() < dt * 9) this.k.sp.burst(a.g.position.clone().lerp(b.g.position, 0.5).add(V(0, 0.8, 0)), 4, [0xffe27a, 0xffffff], 4, 0.08, -4); } }
   private laps() {
     const me = this.me; if (!this.free) { const p = 1 + this.cars.filter((c) => c !== me && c.s > me.s).length; if (this.phase === 'run') this.place = p; }
-    const m = wrap(START + me.s), n = Math.floor(me.s / LAP); if (n > this.lap && this.phase === 'run') { const L = this.k.learner(), secs = this.clock - this.lapT; this.lapT = this.clock; this.lap = n; this.isle.cheer = 1; this.coinGone.fill(0); this.doorN = 0; if (L && (!L.p.bestLap || secs < L.p.bestLap)) { L.p.bestLap = secs; L.save(); this.isle.scoreboard(secs); this.newBest = true; } if (!this.free && n >= LAPS) { this.finish(); return; } if (!this.free) this.k.ui.toast('🏁 Last lap!', 1.8); }
+    const m = wrap(START + me.s), n = Math.floor(me.s / LAP); if (n > this.lap && this.phase === 'run') { const L = this.k.learner(), secs = this.clock - this.lapT; this.lapT = this.clock; this.lap = n; this.isle.cheer = 1; this.coinGone.fill(0); this.doorN = 0; if (L && (!L.p.bestLap || secs < L.p.bestLap)) { L.p.bestLap = secs; L.save(); this.isle.scoreboard(secs); this.newBest = true; } if (!this.free && n >= this.rounds) { this.finish(); return; } if (!this.free) this.k.ui.toast('🏁 Last lap!', 1.8); }
     if (m > 236 && m < 244) this.isle.worlds.leap(); if (m > AT.crater0 - 30 && m < AT.crater1) this.isle.cheer = Math.max(this.isle.cheer, 0.9);
   }
   private newBest = false;
 
   // ---------- the question gates ----------
   private gate(dt: number) {
-    if (this.free || this.phase !== 'run') return; const m = wrap(START + this.me.s); if (!this.q) { const D = DOORS[this.doorN], L = this.k.learner(); if (D == null || !L) return; const d = gap(D, m); if (d < -20) { this.doorN++; return; } if (d < 150 && d > 60) { this.q = gateQuestion(L); this.qAt = D; this.qT = 0; this.qStart = performance.now(); this.gates.shut(D, this.q.answers); this.ui.ask(this.q.a.q.prompt, this.q.a.q.picture, this.q.answers); if (L.track === 'reading') void say(this.q.say); } return; }
+    if (this.free || this.phase !== 'run') return; const m = wrap(START + this.me.s); if (!this.q) { const D = (this.story?.doors ?? DOORS)[this.doorN], L = this.k.learner(); if (D == null || !L) return; const d = gap(D, m); if (d < -20) { this.doorN++; return; } if (d < 150 && d > 60) { const own = this.story?.ask(this.doorN), g = own ? null : gateQuestion(L); this.q = own ?? g; if (!this.q) return; this.qAt = D; this.qT = 0; this.qStart = performance.now(); this.gates.shut(D, this.q.answers); this.ui.ask(own?.prompt ?? g!.a.q.prompt, own ? own.picture : g!.a.q.picture, this.q.answers); if (own || L.track === 'reading') void say(this.q.say); } return; }
     this.qT += dt; const d = gap(this.qAt, m), lane = Gates.lane(this.me.x); this.ui.aim(lane, clamp(d / 150, 0, 1)); if (d > 0) return;
-    const q = this.q, L = this.k.learner()!, ok = lane === q.right, at0 = this.gates.door(lane, V()); this.q = null; this.doorN++; this.gates.burst(lane); L.answer(q.a, ok, false, performance.now() - this.qStart); this.ui.reveal(q.right, ok ? 0.8 : 2.6);
-    if (ok) { this.right++; this.got += 2; this.me.boost = 3; this.me.goo = 0; this.isle.cheer = 1; this.k.sp.burst(at0, 90, undefined, 11, 0.17, -3); this.k.ui.toast('⭐ Right! TURBO!', 1.4); void say(q.a.q.praise ?? 'Yes!', { pitch: 1.3 }); }
-    else { this.me.goo = 1.7; this.k.sp.burst(at0, 60, [0x6fd02f, 0x9bf05f, 0x4fa01f], 8, 0.2, -6); this.kick(0.1, 0.3); const a = q.answers[q.right]; this.k.ui.toast(`Goo! It was ${a.pic ?? ''} ${a.label}`, 2.6); if (L.track === 'reading') void say(`It was ${a.label}`); }
+    const q = this.q, L = this.k.learner()!, ok = lane === q.right, at0 = this.gates.door(lane, V()); this.q = null; this.doorN++; this.gates.burst(lane); if (q.a) L.answer(q.a, ok, false, performance.now() - this.qStart); this.story?.answered(this.doorN - 1, ok); this.ui.reveal(q.right, ok ? 0.8 : 2.6);
+    if (ok) { this.right++; this.got += 2; this.me.boost = 3; this.me.goo = 0; this.isle.cheer = 1; this.k.sp.burst(at0, 90, undefined, 11, 0.17, -3); this.k.ui.toast('⭐ Right! TURBO!', 1.4); if (q.a) void say(q.a.q.praise ?? 'Yes!', { pitch: 1.3 }); }
+    else { this.me.goo = 1.7; this.k.sp.burst(at0, 60, [0x6fd02f, 0x9bf05f, 0x4fa01f], 8, 0.2, -6); this.kick(0.1, 0.3); const a = q.answers[q.right]; this.k.ui.toast(`Goo! It was ${a.pic ?? ''} ${a.label}`, 2.6); if (q.a && L.track === 'reading') void say(`It was ${a.label}`); }
   }
   /** while a question is up the race runs slowly, so there is time to read; turbo means: I know it, go! */
-  private slowTo(H: RaceHands) { const d = gap(this.qAt, wrap(START + this.me.s)), left = Math.max(0.6, (this.k.learner()?.track === 'reading' ? 10.5 : 8.5) - this.qT); return H.turbo && this.qT > 1 ? 1 : clamp(d / Math.max(20, this.me.v) / left, 0.12, 1); }
+  private slowTo(H: RaceHands) { const d = gap(this.qAt, wrap(START + this.me.s)), left = Math.max(0.6, (this.q?.secs ?? (this.k.learner()?.track === 'reading' ? 10.5 : 8.5)) - this.qT); return H.turbo && this.qT > 1 ? 1 : clamp(d / Math.max(20, this.me.v) / left, this.q?.secs ? 0.07 : 0.12, 1); }
 
   // ---------- the end ----------
   private finish() { this.phase = 'end'; this.t = 0; this.q = null; this.gates.clear(); this.ui.hide(); this.others = this.cars.filter((c) => !c.me).sort((a, b) => b.s - a.s).map((c) => c.i); bigText(place(this.place) + '!'); void say(this.place === 1 ? 'You won! You are number one!' : this.place < 4 ? 'What a race! You are on the podium!' : 'What a race! Well done!', { pitch: 1.25 }); this.k.sp.burst(this.me.g.position.clone().add(V(0, 2, 0)), 120, undefined, 12, 0.2, -4); this.isle.cheer = 1; }
   private async toPodium() {
+    if (this.story) { await this.leave(this.place); return; }
     this.busy = true; const p = this.place, i = this.me.i, L = this.k.learner()!, P = this.k.player, won = p === 1 && !(L.p.racers ??= []).includes(RACERS[i].id), W = this.isle.worlds.podium, best = this.newBest ? L.p.bestLap : 0; this.newBest = false; const total = this.got + PRIZE[p]; this.got = total; if (won) { L.p.racers!.push(RACERS[i].id); L.p.racer = RACERS[i].id; L.save(); this.k.onWin(RACERS[i].id); }
     await this.k.fade(() => { bigText(''); this.isle.home(); for (const f of this.flames) f.visible = false; this.phase = 'podium'; this.t = 0; this.podiumI = p; P.seat = null; P.orient = null; P.setSolid(true); const s = [[-7, 0], [0, 1.5], [-3.1, 1.0], [3.1, 0.65]][p] ?? [-7, 0]; P.teleport(W.x + s[0], W.y + s[1] + 0.06, W.z, 0); P.act = { cheer: 1, emo: 'laugh' }; for (const im of this.ims.values()) im.visible = false; });
     await new Promise((r) => setTimeout(r, 1500)); const mm = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, R = RACERS[i];
@@ -189,6 +193,7 @@ export class Race {
   /** the monsters who drive, and the winners on the podium */
   private people(r: Riders) {
     if (this.phase === 'podium') { const W = this.isle.worlds.podium, on: number[] = []; let k = 0; for (let n = 1; n <= 3; n++) on.push(n === this.podiumI ? -1 : this.others[k++]); on.forEach((i, n) => { if (i < 0) return; const [x, y] = [[0, 1.5], [-3.1, 1.0], [3.1, 0.65]][n]; r.stand(i, this.a.set(W.x + x, W.y + y + Math.abs(Math.sin(this.t * 5 + i)) * 0.3, W.z), 0, Math.sin(this.t * 3 + i) * 0.1, 0, 1.25, true); }); return; }
+    if (this.story) { this.story.riders(this.cars.filter((c) => !c.me).map((c) => { const [x, y, z] = (c.g.userData.car as CarParts).sit; return { i: c.i, p: V(x, y, z).applyQuaternion(c.g.quaternion).add(c.g.position), q: c.g.quaternion, boost: c.boost > 0, spin: c.spin }; })); return; }
     for (const c of this.cars) if (!c.me) { const [x, y, z] = (c.g.userData.car as CarParts).sit; r.ride(c.i, this.a.set(x, y - 0.42, z).applyQuaternion(c.g.quaternion).add(c.g.position), c.g.quaternion, 0.92); }
   }
 

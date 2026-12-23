@@ -29,17 +29,21 @@ export function gateQuestion(L: Learner): GateQ {
   const answers = mixUp([good, ...bad]); return { a, right: answers.indexOf(good), answers, say: q.say ?? flat(q.prompt) };
 }
 
+/** the arches over the road that hold the three doors, at these metres of the track */
+export function arches(g: THREE.Object3D, metres: number[]) {
+  const f = frame(), m = new THREE.Matrix4(); for (const s of metres) {
+    const k = new Kit(), n = new Kit(); // four posts with candy stripes, three round tops, a monster's face over the middle
+    for (const x of [6.7, 2.18, -2.18, -6.7]) { for (let i = 0; i < 6; i++) k.cyl(0.24, 0.24, 0.62, i % 2 ? 0x2b2550 : 0xc9c2b4, x, 0.3 + i * 0.62, 0, {}, 14); k.ball(0.36, 0xe8b33a, x, 4.0, 0); }
+    LANES.forEach((x, i) => { k.add(new THREE.TorusGeometry(2.14, 0.22, 10, 30, PI), HEX[i], x, 3.7, 0); n.add(new THREE.TorusGeometry(2.14, 0.07, 6, 30, PI), HEX[i], x, 3.7, 0.24).add(new THREE.TorusGeometry(2.14, 0.07, 6, 30, PI), HEX[i], x, 3.7, -0.24); });
+    k.ball(1.05, 0x6a3fb0, 0, 6.6, 0, { sy: 0.86 }); for (const e of [-1, 1]) { k.ball(0.33, 0xf3efe0, e * 0.4, 6.85, -0.8).ball(0.16, 0x15151c, e * 0.38, 6.85, -1.09).cone(0.16, 0.6, 0xe8b33a, e * 0.55, 7.55, 0, { rz: -e * 0.35 }, 10); } k.box(0.95, 0.12, 0.1, 0x2a0d3a, 0, 6.28, -0.92); for (let i = 0; i < 4; i++) k.cone(0.09, 0.2, 0xf3efe0, -0.33 + i * 0.22, 6.2, -0.96, { rx: PI }, 6);
+    at(s, f); m.makeBasis(f.s, f.u, f.t).setPosition(f.p); for (const [q, o] of [[k, null], [n, raceGlow]] as const) { const me = o ? new THREE.Mesh(q.geo(), o) : q.mesh(g, { roughness: 0.6 }); me.position.set(0, 0, 0); me.quaternion.identity(); me.applyMatrix4(m); if (o) g.add(me); me.castShadow = !o; }
+  }
+}
+
 export class Gates {
   private doors: THREE.Mesh[] = []; private tex: THREE.CanvasTexture[] = []; private pop = 0; private open = -1; private at = 0;
   constructor(private g: THREE.Group) {
-    const f = frame(), m = new THREE.Matrix4();
-    for (const s of DOORS) {
-      const k = new Kit(), n = new Kit(); // four posts with candy stripes, three round tops, a monster's face over the middle
-      for (const x of [6.7, 2.18, -2.18, -6.7]) { for (let i = 0; i < 6; i++) k.cyl(0.24, 0.24, 0.62, i % 2 ? 0x2b2550 : 0xc9c2b4, x, 0.3 + i * 0.62, 0, {}, 14); k.ball(0.36, 0xe8b33a, x, 4.0, 0); }
-      LANES.forEach((x, i) => { k.add(new THREE.TorusGeometry(2.14, 0.22, 10, 30, PI), HEX[i], x, 3.7, 0); n.add(new THREE.TorusGeometry(2.14, 0.07, 6, 30, PI), HEX[i], x, 3.7, 0.24).add(new THREE.TorusGeometry(2.14, 0.07, 6, 30, PI), HEX[i], x, 3.7, -0.24); });
-      k.ball(1.05, 0x6a3fb0, 0, 6.6, 0, { sy: 0.86 }); for (const e of [-1, 1]) { k.ball(0.33, 0xf3efe0, e * 0.4, 6.85, -0.8).ball(0.16, 0x15151c, e * 0.38, 6.85, -1.09).cone(0.16, 0.6, 0xe8b33a, e * 0.55, 7.55, 0, { rz: -e * 0.35 }, 10); } k.box(0.95, 0.12, 0.1, 0x2a0d3a, 0, 6.28, -0.92); for (let i = 0; i < 4; i++) k.cone(0.09, 0.2, 0xf3efe0, -0.33 + i * 0.22, 6.2, -0.96, { rx: PI }, 6);
-      at(s, f); m.makeBasis(f.s, f.u, f.t).setPosition(f.p); for (const [q, o] of [[k, null], [n, raceGlow]] as const) { const me = o ? new THREE.Mesh(q.geo(), o) : q.mesh(g, { roughness: 0.6 }); me.position.set(0, 0, 0); me.quaternion.identity(); me.applyMatrix4(m); if (o) g.add(me); me.castShadow = !o; }
-    }
+    arches(g, DOORS);
     LANES.forEach((_x, i) => {
       const c = document.createElement('canvas'); c.width = 256; c.height = 320; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.tex.push(t); const sh = new THREE.Shape(); sh.moveTo(-1.94, 0); sh.lineTo(-1.94, 3.7); sh.absarc(0, 3.7, 1.94, PI, 0, true); sh.lineTo(1.94, 0); sh.closePath();
       const geo = new THREE.ShapeGeometry(sh, 16), p = geo.attributes.position, uv = geo.attributes.uv; for (let j = 0; j < p.count; j++) uv.setXY(j, 0.5 - p.getX(j) / 3.9, p.getY(j) / 5.7); // seen from the front, which is the back of the shape
