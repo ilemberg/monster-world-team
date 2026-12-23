@@ -23,8 +23,9 @@ export interface TrackLook { rail: number; spine: number; post: number; tie: num
 export interface TrackSpec {
   lay: Layout; look: TrackLook; ground: (x: number, z: number) => number;
   /** names of loops, and of rolls with how many turns: both have a second mark, name + '1' */ loops?: string[]; rolls?: [string, number][];
+  /** from mark to mark there is no track at all: the train flies */ gaps?: [string, string][];
   /** the chain or motor: from mark a to mark b the train is taken to this speed (m/s), gaining `acc` a second */ pulls: [string, string, number, number?][];
-  /** how far apart the posts stand, and where none may */ every?: number; clear?: (x: number, z: number) => boolean;
+  /** how far apart the posts stand, how tall they get at most, and where none may */ every?: number; tall?: number; clear?: (x: number, z: number) => boolean;
   /** each car: the front one first */ cars: THREE.Object3D[]; gap: number; seat: THREE.Vector3; top?: number; low?: number; drag?: number; rest?: number;
 }
 export interface Frame { p: THREE.Vector3; T: THREE.Vector3; U: THREE.Vector3; S: THREE.Vector3 }
@@ -38,6 +39,7 @@ export class RideTrack {
   private M = new THREE.Matrix4(); private qa = new THREE.Quaternion();
   /** the child sits in the front car */ kid = false; onHome: () => void = () => {};
   readonly at: (name: string) => number;
+  /** 0..1: the child holds the button, so the motor gives a bit extra where it shoots the train off */ boost = 0;
 
   constructor(parent: THREE.Object3D, private o: TrackSpec) {
     parent.add(this.group); const { pts, marks } = o.lay, curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), true, 'centripetal'); curve.arcLengthDivisions = 5000;
@@ -63,20 +65,23 @@ export class RideTrack {
     }
     for (let i = 0; i < L; i++) { let roll = 0; for (const [a, b, n] of rolls) { const w = (i - a) / (b - a); if (w > 0 && w < 1) roll = w * w * (3 - 2 * w) * Math.PI * 2 * n; } this.U.push(base[i].clone().applyAxisAngle(this.T[i], roll)); }
   }
-  /** Pull an outline along the whole track. `shut` joins its last point to its first. */
-  sweep(shape: [number, number][], shut: boolean, step = 1, from = 0, to = this.n) {
+  /** Pull an outline along the whole track. `shut` joins its last point to its first; `size` makes it wider and narrower on the way (0..1), round the height `cy`. */
+  sweep(shape: [number, number][], shut: boolean, step = 1, from = 0, to = this.n, size?: (u: number) => number, cy = 0) {
     const N = Math.floor((to - from) / step), m = shape.length, pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    for (let k = 0; k <= N; k++) { const f = this.frame(from + k * step); shape.forEach(([x, y], j) => { pos.push(f.p.x + f.S.x * x + f.U.x * y, f.p.y + f.S.y * x + f.U.y * y, f.p.z + f.S.z * x + f.U.z * y); uv.push(j / (m - 1), k * step); }); }
+    for (let k = 0; k <= N; k++) { const f = this.frame(from + k * step), w = size?.(k / N) ?? 1; shape.forEach(([x0, y0], j) => { const x = x0 * w, y = cy + (y0 - cy) * w; pos.push(f.p.x + f.S.x * x + f.U.x * y, f.p.y + f.S.y * x + f.U.y * y, f.p.z + f.S.z * x + f.U.z * y); uv.push(j / (m - 1), k * step); }); }
     for (let k = 0; k < N; k++) for (let j = 0; j < (shut ? m : m - 1); j++) { const a = k * m + j, b = k * m + (j + 1) % m; idx.push(a, b, a + m, b, b + m, a + m); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
   private put(g: THREE.BufferGeometry, m: THREE.Material) { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; this.group.add(o); return o; }
+  /** the stretches that have rails */
+  private pieces() { const out: [number, number][] = []; let a = 0; for (const [p, q] of (this.o.gaps ?? []).map((g) => [this.at(g[0]), this.at(g[1])])) { out.push([a, p]); a = q; } out.push([a, this.n]); return out; }
+  /** no track here: the train is in the air */ gone(i: number) { return (this.o.gaps ?? []).some((g) => i > this.at(g[0]) && i < this.at(g[1])); }
   private rails() {
     const { look } = this.o, ring = (x: number, y: number, r: number, n: number) => Array.from({ length: n }, (_, j) => [x + Math.cos((j / n) * 6.2832) * r, y + Math.sin((j / n) * 6.2832) * r] as [number, number]);
     const M = (c: number, r = 0.4, m = 0.3) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, side: THREE.DoubleSide });
-    this.put(mergeGeometries([this.sweep(ring(-0.62, 0, 0.09, 6), true), this.sweep(ring(0.62, 0, 0.09, 6), true)])!, M(look.rail)); this.neon.push(this.put(this.sweep(ring(0, -0.55, 0.24, 6), true, 2), M(look.spine)).material as THREE.MeshStandardMaterial, (this.group.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial); for (const m of this.neon) m.emissive.copy(m.color);
+    const cut = this.pieces(); this.put(mergeGeometries(cut.flatMap(([a, b]) => [this.sweep(ring(-0.62, 0, 0.09, 6), true, 1, a, b), this.sweep(ring(0.62, 0, 0.09, 6), true, 1, a, b)]))!, M(look.rail)); this.neon.push(this.put(mergeGeometries(cut.map(([a, b]) => this.sweep(ring(0, -0.55, 0.24, 6), true, 2, a, b)))!, M(look.spine)).material as THREE.MeshStandardMaterial, (this.group.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial); for (const m of this.neon) m.emissive.copy(m.color);
     const N = Math.floor(this.n / 2), tie = new THREE.InstancedMesh(new THREE.BoxGeometry(1.35, 0.1, 0.22), M(look.tie, 0.7, 0), N), m = this.M;
-    for (let k = 0; k < N; k++) { const f = this.frame(k * 2); tie.setMatrixAt(k, m.makeBasis(f.S, f.U, f.T).setPosition(f.p.x - f.U.x * 0.1, f.p.y - f.U.y * 0.1, f.p.z - f.U.z * 0.1)); } tie.castShadow = true; tie.frustumCulled = false; this.group.add(tie);
+    let n = 0; for (let k = 0; k < N; k++) { if (this.gone(k * 2)) continue; const f = this.frame(k * 2); tie.setMatrixAt(n++, m.makeBasis(f.S, f.U, f.T).setPosition(f.p.x - f.U.x * 0.1, f.p.y - f.U.y * 0.1, f.p.z - f.U.z * 0.1)); } tie.count = n; tie.castShadow = true; tie.frustumCulled = false; this.group.add(tie);
   }
   /** the water in the channel; its picture runs along */ water: THREE.Texture | null = null;
   private flume() {
@@ -90,7 +95,7 @@ export class RideTrack {
   private posts() {
     const { ground, clear, every = 16, look } = this.o, list: { x: number; z: number; a: number; b: number }[] = [], m = this.M; let last = -99;
     for (let i = 0; i < this.n; i++) {
-      const p = this.P[i], gy = ground(p.x, p.z); if (i - last < every || p.y - gy < 2.2 || Math.abs(this.T[i].y) > 0.8 || this.U[i].y < 0.5 || clear && !clear(p.x, p.z)) continue;
+      const p = this.P[i], gy = ground(p.x, p.z); if (i - last < every || this.gone(i) || p.y - gy < 2.2 || p.y - gy > (this.o.tall ?? 1e9) || Math.abs(this.T[i].y) > 0.8 || this.U[i].y < 0.5 || clear && !clear(p.x, p.z)) continue;
       if (this.P.some((q, j) => j % 2 === 0 && q.y < p.y - 3 && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 9)) continue; // it would stand on the track below
       list.push({ x: p.x, z: p.z, a: gy - 0.4, b: p.y - 0.6 }); last = i;
     }
@@ -106,19 +111,29 @@ export class RideTrack {
       if (!k) { this.q.copy(c.quaternion); this.seat.copy(this.o.seat).applyQuaternion(this.q).add(c.position); this.facing = Math.atan2(T.x, T.z); }
     });
   }
+  /** a place `back` metres behind the front car, over the track */
+  behind(back: number) { const s = ((this.s - back) % this.n + this.n) % this.n, i = Math.floor(s), f = s - i, a = this.frame(i), b = this.frame(i + 1); return a.p.clone().lerp(b.p, f).addScaledVector(a.U.clone().lerp(b.U, f), this.o.seat.y + 0.42 * back); }
   get height() { return this.P[Math.floor(this.s) % this.n].y; }
   /** sitting in the station with the doors open */ get home() { return !this.running && this.s < 0.5; }
   start() { this.running = true; this.speed = 0; this.fired.clear(); this.wait = 0; }
   /** the child is waiting: the train comes round the last bend at once */
   call() { if (!this.running) { this.wait = Math.max(this.wait, 1.5); return; } if (this.n - this.s > 45) { this.s = this.n - 45; this.speed = 11; } }
   private wait = 3;
+  /** the motor that has hold of the train at metre s */
+  private pull(s: number) { return this.pulls.find((p) => s >= p.a && s < p.b); }
+  /** the motor shoots it off right now: time for fire */ get burning() { const p = this.running ? this.pull(this.s) : undefined; return !!p && p.v > 28 && this.speed < p.v * (1 + 0.14 * this.boost) + 4; }
+  private faster(s: number, v: number, dt: number, boost: number) {
+    const o = this.o, pull = this.pull(s), left = this.n - s;
+    if (pull) { const want = pull.v * (pull.v > 28 ? 1 + 0.14 * boost : 1); v += THREE.MathUtils.clamp(want - v, -pull.acc * dt * 1.6, pull.acc * dt); }
+    else v = THREE.MathUtils.clamp(v - (9.81 * this.T[Math.floor(s) % this.n].y * 0.92 + v * v * (o.drag ?? 0.0016) + 0.12) * dt, o.low ?? 8, o.top ?? 60);
+    return Math.min(v, Math.sqrt(2 * 7 * left) + 0.6);
+  }
+  /** when the train gets to each metre, in seconds from the start */
+  times() { const out: number[] = []; let s = 0, v = 0, t = 0; const dt = 1 / 60; while (out.length < this.n) { while (out.length <= s && out.length < this.n) out.push(t); if (s >= this.n - 0.05 || t > 400) break; v = this.faster(s, v, dt, 0); s += v * dt; t += dt; } while (out.length < this.n) out.push(t); return out; }
   /** `idle`: the monsters go for rides by themselves */
   step(dt: number, idle: boolean) {
     if (!this.running) { if (idle && !this.kid && (this.wait -= dt) < 0) this.start(); return; }
-    const o = this.o, i = Math.floor(this.s) % this.n, left = this.n - this.s, pull = this.pulls.find((p) => this.s >= p.a && this.s < p.b);
-    if (pull) this.speed += THREE.MathUtils.clamp(pull.v - this.speed, -pull.acc * dt * 1.6, pull.acc * dt);
-    else this.speed = THREE.MathUtils.clamp(this.speed - (9.81 * this.T[i].y * 0.92 + this.speed * this.speed * (o.drag ?? 0.0016) + 0.12) * dt, o.low ?? 8, o.top ?? 60);
-    this.speed = Math.min(this.speed, Math.sqrt(2 * 7 * left) + 0.6); this.s += this.speed * dt;
+    this.speed = this.faster(this.s, this.speed, dt, this.boost); this.s += this.speed * dt;
     for (const e of this.events) if (this.s >= e.i && !this.fired.has(e.i)) { this.fired.add(e.i); e.f(); }
     if (this.s >= this.n - 0.05) { this.s = 0; this.running = false; this.speed = 0; this.wait = this.rest; this.place(); this.onHome(); return; }
     this.place();

@@ -40,7 +40,7 @@ export class Weather {
   private piles!: THREE.InstancedMesh; private pileAt = ''; private pileS: THREE.Vector4[] = [];
   private boltIn = 3; private flash = 0; private boomIn = -1;
   private bolts: THREE.Mesh[] = [];
-  private flakes: THREE.Points; private flakeS: number[][] = [];
+  readonly flakes: THREE.Points; private flakeS: number[][] = [];
   /** a clap of thunder (main shakes the camera and makes the monsters jump) */
   onThunder: (() => void) | null = null;
   /** a rainbow after the rain (main shows it) */

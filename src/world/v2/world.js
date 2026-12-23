@@ -50,11 +50,11 @@ export function buildWorld(scene) {
   // ---------- sky ----------
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: { value: 0 }, uCov: { value: 0.5 }, uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, tN: { value: T.noise }, uAurora: { value: 0 } },
+    uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: { value: 0 }, uCov: { value: 0.5 }, uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, tN: { value: T.noise }, uAurora: { value: 0 }, uHigh: { value: 0 } },
     vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top,bottom,uSunDir,uSunCol,uLit,uDark; uniform float uNight,uTime,uCov,uAurora; uniform sampler2D tN; varying vec3 vP;
+    fragmentShader: `uniform vec3 top,bottom,uSunDir,uSunCol,uLit,uDark; uniform float uNight,uTime,uCov,uAurora,uHigh; uniform sampler2D tN; varying vec3 vP;
     float cn(vec2 u){ return texture2D(tN,u).r*0.58+texture2D(tN,u*2.3+0.31).r*0.28+texture2D(tN,u*5.3+0.7).r*0.14; }
-    void main(){ vec3 d=normalize(vP); float h=max(d.y,0.0); vec3 c=mix(bottom,top,pow(h,0.55));
+    void main(){ vec3 d=normalize(vP); float h=max(d.y,0.0); vec3 c=mix(bottom,top,pow(h,mix(0.55,0.3,uHigh)));
       float sd=max(dot(d,uSunDir),0.0); c+=uSunCol*(pow(sd,6.0)*0.16+pow(sd,60.0)*0.35+smoothstep(0.9993,0.9997,sd)*5.0)*(1.0-uNight);
       vec2 uv=d.xz/(d.y+0.16)*0.16+uTime*vec2(0.0035,0.001); float n=cn(uv); float cl=smoothstep(uCov,uCov+0.2,n)*smoothstep(0.02,0.16,d.y);
       float n2=cn(uv+normalize(uSunDir.xz+0.001)*0.035); float sh=clamp((n-n2)*4.0+0.62,0.0,1.0);

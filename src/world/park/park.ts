@@ -10,6 +10,9 @@ import { Wheel, Carousel, Swings, Ship, Drop, Cups } from './spins';
 import { Bumper } from './bumper';
 import { Games } from './games';
 import { buildCoasters, PEAK, peakAt, type TrackRide } from './coasters';
+import { High, Wind } from './high';
+import { Gags } from './gags';
+import { bigText, whiteOut } from '../../fx/rocket';
 import { LINKS, NODES, PLAZA, WAYS, onWay, taken } from './ways';
 import { say, monsterVoice } from '../../audio/voice';
 // @ts-ignore preview code is plain JS
@@ -17,6 +20,7 @@ import { makeMonster, poseMonster } from '../v2/actors.js';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, hash = (i: number, k = 1) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 type Glow = (kind: 'post' | 'bulb' | 'stud' | 'crystal' | 'torch' | 'shroom', x: number, y: number, z: number, c: number, s?: number) => void;
+const NOQ = new THREE.Quaternion();
 const FOOD: { id: string; name: string; verb: string; price: number; c: number; x: number }[] = [
   { id: 'candy', name: 'COTTON CANDY', verb: 'Buy cotton candy', price: 1, c: 0xff8fc7, x: -1625 }, { id: 'ice', name: 'ICE CREAM', verb: 'Buy ice cream', price: 1, c: 0x5ce1e6, x: -1685 }, { id: 'popcorn', name: 'POPCORN', verb: 'Buy popcorn', price: 1, c: 0xff5d73, x: -1715 },
 ];
@@ -24,14 +28,14 @@ const FOOD: { id: string; name: string; verb: string; price: number; c: number; 
 export class Park {
   /** what is seen from far away (wheel, coasters, tower, mountain), what is not, and the monsters */
   readonly tall = new THREE.Group(); readonly group = new THREE.Group(); readonly mob = new THREE.Group();
-  readonly box = new THREE.Box3(V(-2060, -5, -600), V(-1455, 175, -60)); readonly games: Games; readonly rides: ParkRide[] = []; readonly tracks: ReturnType<typeof buildCoasters>; private bumper: Bumper; private drop: Drop; private cups: Cups; private riders: Riders;
+  readonly box = new THREE.Box3(V(-2060, -5, -600), V(-1455, 175, -60)); /** the clouds and the edge of space over SKY SCREAMER */ readonly high: High; private wind: Wind; private gags: Gags; readonly games: Games; readonly rides: ParkRide[] = []; readonly tracks: ReturnType<typeof buildCoasters>; private bumper: Bumper; private drop: Drop; private cups: Cups; private riders: Riders;
   ride: ParkRide | null = null; private phase: 'wait' | 'in' | 'on' | 'out' = 'wait'; private u = 0; private from = V(0, 0, 0); private seatO: Seat = { p: V(0, 0, 0), h: 0, q: null }; private near = 1e9; private t = 0; hands: Hands = { x: 0, y: 0, push: false }; night = 0;
   private walkers: { a: number; b: number; u: number; v: number; off: number; look: number; size: number; wait: number }[] = []; private links: number[][] = NODES.map(() => []); private balloons: THREE.InstancedMesh; private hosts: { m: any; x: number; z: number; h: number; hi: number; line: string }[] = [];
   private uses = new Map<ParkRide, Usable>(); private off: Usable; private treat: THREE.Group | null = null; private treatT = 0; private foodU: Usable[] = []; private boom = 0; private said = 0;
   constructor(scene: THREE.Object3D, private k: ParkTools, private o: { nightMats: [THREE.MeshStandardMaterial, number][]; title: (t: string) => void }) {
     scene.add(this.tall, this.group, this.mob); this.group.name = 'park'; this.tall.name = 'park-tall'; this.mob.name = 'park-mob';
     const glow = (m: THREE.MeshStandardMaterial, v: number) => { o.nightMats.push([m, v]); }; glow(bulbs.m, 2.6);
-    this.mountain(); this.tracks = buildCoasters(this.tall, k, glow); this.caves(this.tracks.miner, glow);
+    this.mountain(); this.tracks = buildCoasters(this.tall, k, glow); this.caves(this.tracks.miner, glow); this.high = new High(this.tall, this.tracks.screamer.track, glow); this.high.onWhite = whiteOut; this.wind = new Wind(this.mob); this.gags = new Gags(this.mob, this.tracks.lizard, this.tracks.miner, k, glow);
     const wheel = new Wheel(this.tall, k, -1880, -290); this.drop = new Drop(this.tall, k, -1800, -360); this.cups = new Cups(this.group, k, -1715, -225); this.bumper = new Bumper(this.group, k, -1720, -365, glow);
     this.rides = [wheel, new Carousel(this.group, k, PLAZA.x, PLAZA.z), new Swings(this.tall, k, -1800, -400), new Ship(this.group, k, -1800, -225), this.drop, this.cups, this.bumper, this.tracks.screamer, this.tracks.lizard, this.tracks.miner, this.tracks.logs];
     for (const r of this.rides) this.uses.set(r, { p: r.at.clone().add(V(0, 2.4, 0)), reach: r === wheel ? 4 : 5, verb: () => r.verb, use: () => this.board(r) });
@@ -41,7 +45,7 @@ export class Park {
     const bk = new Kit(); bk.ball(0.34, 0xffffff, 0, 2.9, 0, { sy: 1.2 }).cone(0.07, 0.12, 0xffffff, 0, 2.45, 0).cyl(0.012, 0.012, 1.5, 0xffffff, 0, 1.7, 0, {}, 4); this.balloons = new THREE.InstancedMesh(bk.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }), 14); this.balloons.frustumCulled = false; this.balloons.castShadow = true; const c = new THREE.Color(); for (let i = 0; i < 14; i++) this.balloons.setColorAt(i, c.set([0xff5ca8, 0xffc928, 0x3d8bff, 0x5cffb0, 0xb388ff, 0xff8a3c, 0x5ce1e6][i % 7])); this.mob.add(this.balloons);
     ([[-1608, -297.5, { color: 0xff8a3c, shape: 'pear', eyes: 2, top: 'horns', acc: 'bowtie', teeth: 'grin', size: 1.15 }, 'Welcome to the Fun Park! All the rides are free!'], [-1608, -282.5, { color: 0x5ce1e6, shape: 'round', eyes: 1, top: 'antenna', acc: 'cap', teeth: 'grin', size: 1.05 }, 'Try the Sky Screamer, if you dare!']] as const).forEach(([x, z, spec, line]) => { const m = makeMonster(spec); m.g.position.set(x, PAVE, z); m.g.rotation.y = Math.PI / 2; this.mob.add(m.g); this.hosts.push({ m, x, z, h: Math.PI / 2, hi: 0, line }); });
   }
-  /** everything the child rides has its own way of moving, so the weather must not lie on it */ get moving() { return [this.mob]; }
+  /** everything the child rides has its own way of moving, so the weather must not lie on it */ get moving() { return [this.mob, this.high.far, this.high.near]; }
 
   // ---------- building ----------
   private ground() {
@@ -110,9 +114,12 @@ export class Park {
   private caves(ride: TrackRide, glow: (m: THREE.MeshStandardMaterial, v: number) => void) {
     const t = ride.track, from = t.at('top'), to = t.at('brake'), deep = (i: number) => { const p = t.P[i]; return peakAt(p.x, p.z) - p.y; }; let a = -1, b = -1; for (let i = from; i < to; i++) if (deep(i) > 1.5) { if (a < 0) a = i; b = i; } if (a < 0) return;
     [a, b].forEach((i, k) => { const f = t.frame(i); this.pu.uHole.value[k].copy(f.p).addScaledVector(f.U, 1.1); this.pu.uWay.value[k].copy(f.T); this.portals.push({ p: f.p, t: f.T }); });
-    const n = 14, ring = Array.from({ length: n }, (_, j) => { const g = (j / n) * TAU, r = 3.3 + Math.sin(j * 5) * 0.18; return [Math.cos(g) * r, 1.1 + Math.sin(g) * r] as [number, number]; }), tube = new THREE.Mesh(t.sweep(ring, true, 2, a - 3, b + 3), new THREE.MeshStandardMaterial({ color: 0x4a3566, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x2a1648, emissiveIntensity: 0.5 })); this.tall.add(tube);
-    const c = new Kit(true); for (let i = a + 2; i < b; i += 3) { t.on(c, i); const g = i * 1.7, sx = Math.cos(g) * 2.9, sy = 1.1 + Math.sin(g) * 2.9; c.add(new THREE.ConeGeometry(0.28, 1.3, 5), [0x5ce1e6, 0xff6bd6, 0xffe14d, 0x7bff9c][i % 4], sx, sy, 0, { rz: g + Math.PI / 2 }).add(new THREE.ConeGeometry(0.16, 0.8, 5), [0xff6bd6, 0x7bff9c, 0x5ce1e6, 0xffe14d][i % 4], sx * 0.98, sy, 0.4, { rz: g + Math.PI / 2 + 0.4 }); }
-    const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }); cm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.9;'); }; cm.customProgramCacheKey = () => 'park-crystal'; const cg = new THREE.Mesh(c.geo(), cm); this.tall.add(cg); void glow;
+    const wide = (u: number) => 1 + 0.75 * THREE.MathUtils.smoothstep(Math.min(u, 1 - u), 0.06, 0.26), n = 14, ring = Array.from({ length: n }, (_, j) => { const g = (j / n) * TAU, r = 3.3 + Math.sin(j * 5) * 0.18; return [Math.cos(g) * r, 1.1 + Math.sin(g) * r] as [number, number]; }), tube = new THREE.Mesh(t.sweep(ring, true, 2, a - 3, b + 3, wide, 1.1), new THREE.MeshStandardMaterial({ color: 0x4a3566, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x2a1648, emissiveIntensity: 0.5 })); tube.material.userData.water = true; this.tall.add(tube); // no snow in here
+    const c = new Kit(true), eyes = new Kit(true), GEM = [0x5ce1e6, 0xff6bd6, 0xffe14d, 0x7bff9c, 0xb388ff]; for (let i = a + 2, q = 0; i < b; i += 2.5, q++) { t.on(c, i); const w = wide((i - a + 3) / (b - a + 6)), g = q * 1.7, sx = Math.cos(g) * 2.95 * w, sy = 1.1 + Math.sin(g) * 2.95 * w, z = w > 1.4 ? 1.5 : 1; c.add(new THREE.ConeGeometry(0.28 * z, 1.3 * z, 5), GEM[q % 5], sx, sy, 0, { rz: g + Math.PI / 2 }).add(new THREE.ConeGeometry(0.16 * z, 0.8 * z, 5), GEM[(q + 1) % 5], sx * 0.98, sy, 0.4, { rz: g + Math.PI / 2 + 0.4 }).add(new THREE.ConeGeometry(0.2 * z, 1.0 * z, 5), GEM[(q + 2) % 5], sx * 0.98, sy, -0.5, { rz: g + Math.PI / 2 - 0.35 });
+      if (w > 1.6 && q % 7 === 3) for (const s of [-1, 1]) { const y = 0.2, X = s * 3.5; c.add(new THREE.OctahedronGeometry(1.15), GEM[(q + (s > 0 ? 1 : 0)) % 5], X, y, 0, { sy: 1.5, rz: s * -0.3 }).add(new THREE.OctahedronGeometry(0.65), GEM[(q + 3) % 5], X + s * 0.7, y - 0.5, 1.2, { sy: 1.4, rz: s * -0.5 }); }
+      if (w > 1.5 && q % 4 === 1) { t.on(eyes, i + 1); const g2 = 1.0 + (q % 3) * 0.6, ex = Math.cos(g2) * 4.6, ey = 1.1 + Math.sin(g2) * 4.6; for (const s of [-1, 1]) eyes.add(new THREE.SphereGeometry(0.36, 10, 8), 0xffffff, ex + s * 0.42, ey, -0.2).add(new THREE.SphereGeometry(0.17, 8, 6), 0x1b1b2f, ex + s * 0.42, ey, -0.5); } }
+    { const e = new THREE.Mesh(eyes.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: 0x555555 })); this.tall.add(e); }
+    const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }); cm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.9;'); }; cm.customProgramCacheKey = () => 'park-crystal'; cm.userData.water = true; const cg = new THREE.Mesh(c.geo(), cm); this.tall.add(cg); void glow;
     // each hole is a stone monster's mouth
     const k = new Kit(); [a, b].forEach((i, s) => { t.on(k, i, 1.1); if (s) k.at.multiply(new THREE.Matrix4().makeRotationY(Math.PI)); const z = -0.9; for (let q = 0; q < 16; q++) { const g = (q / 16) * TAU; k.add(new THREE.IcosahedronGeometry(1.05 + hash(q, s) * 0.35, 1), q % 2 ? 0x8d6f9e : 0x7a5f8a, Math.cos(g) * 4, Math.sin(g) * 4, z, { sz: 1.2 }); } for (const e of [-1, 1]) k.ball(1.15, 0xffffff, e * 1.7, 5.2, z - 0.3).ball(0.55, 0x1b1b2f, e * 1.6, 5.1, z - 1.2).box(2.2, 0.5, 0.7, 0x5b4468, e * 1.75, 6.5, z - 0.5, { rz: e * 0.3 }); for (let q = -2; q <= 2; q++) k.cone(0.5, 1.4, 0xfffaf0, q * 1.15, 3.1 - Math.abs(q) * 0.45, z - 0.5, { rx: Math.PI }, 7); }); k.mesh(this.tall, { roughness: 0.85 });
   }
@@ -122,17 +129,36 @@ export class Park {
     const { sp, fx, player, cam } = this.k, T = this.tracks, at = () => player.mesh.position.clone().add(V(0, 1.2, 0));
     // where the logs land there is a pool, and a wall of water
     const s = T.logs.track.frame(T.logs.track.at('splash') + 6).p, k = new Kit(); k.box(13, 0.7, 26, 0x9ad8f0, s.x, LAND + 0.15, s.z + 6).box(12, 0.72, 25, 0x5b7fb0, s.x, LAND + 0.1, s.z + 6); k.mesh(this.tall); const w = new THREE.Mesh(new THREE.PlaneGeometry(12, 25).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3fb4ea, roughness: 0.08, metalness: 0.1 })); (w.material as THREE.Material).userData.water = true; w.position.set(s.x, LAND + 0.55, s.z + 6); w.receiveShadow = true; this.tall.add(w);
+    this.jaws(T.screamer, w.material as THREE.Material);
     T.logs.onMoment = (m) => { if (m === 'plop') { fx.splash(at(), at().y - 0.6, 1.4); sp.burst(at(), 26, [0x9fe6ff, 0xffffff], 5, 0.1, -9); } if (m === 'splash') { this.boom = 1.1; cam.kick(0.35, 0.5); } };
-    T.screamer.onMoment = (m) => { if (m === 'top') sp.firework(at().add(V(-14, 12, -6))); if (m === 'loop' || m === 'roll') sp.burst(at(), 60, undefined, 6, 0.14, -1); if (m === 'low') cam.kick(0.2, 0.5); };
-    T.lizard.onMoment = (m) => { if (m === 'go') { sp.burst(at(), 60, [0xffe14d, 0xff8a3c, 0xff3d6e], 7, 0.16, 1); cam.kick(0.2, 0.4); } else sp.burst(at(), 40, [0x9be15d, 0xffe14d, 0x5cffb0], 5, 0.12, -1); };
-    T.miner.onMoment = (m) => { if (m !== 'top') sp.burst(at(), 50, [0x5ce1e6, 0xff6bd6, 0xffe14d], 5, 0.12, -1); };
+    T.screamer.onMoment = (m) => {
+      if (m === '3' || m === '2' || m === '1') { bigText(m); return; } const V2 = (i: number) => monsterVoice(i, 1);
+      if (m === 'go') { bigText('GO!'); setTimeout(() => bigText(''), 700); cam.kick(0.25, 0.9); sp.burst(at(), 60, [0xffe14d, 0xff8a3c, 0xff3d6e], 7, 0.16, 1); } if (m === 'sky') say('Waaaah! We are going to SPACE!', V2(3));
+      if (m === 'top') { say('Hello up there! Welcome to space!', V2(8)); for (const [x, y, z] of [[-26, 16, -20], [-34, 26, 12]]) sp.firework(at().add(V(x, y, z))); } if (m === 'edge') say('Uh oh. Do not look down!', V2(5)); if (m === 'drop') { cam.kick(0.12, 0.6); say('Wheeeeee!', V2(3)); }
+      if (m === 'loop' || m === 'roll') sp.burst(at(), 60, undefined, 6, 0.14, -1); if (m === 'low') { cam.kick(0.3, 0.6); this.spray = 1.5; }
+    };
+    for (const r of [T.screamer, T.lizard, T.miner]) if (r.stars) r.stars.onGot = (whole) => { if (whole) sp.burst(at(), 40, [0xffe14d, 0xffc21a, 0xffffff], 5, 0.16, 0); };
     this.drop.onFall = () => { if (this.ride === this.drop) { sp.burst(at(), 60, undefined, 6, 0.14, 2); cam.kick(0.15, 0.5); } };
     this.bumper.onBump = (p, hard, mine) => { if (this.near > 60) return; sp.burst(p, mine ? 26 : 8, [0xffe14d, 0xffffff, 0xff8a3c], 2 + hard * 0.5, 0.09, -3); if (mine) cam.kick(Math.min(0.3, hard * 0.04), 0.3); };
   }
 
+  private spray = 0;
+  /** where SKY SCREAMER comes down: it shoots through a long pool and into a giant monster's mouth */
+  private jaws(r: TrackRide, wet: THREE.Material) {
+    const t = r.track, a = t.frame(t.at('low')).p, b = t.frame(t.at('dry')).p, L = Math.abs(b.x - a.x) + 26, x = (a.x + b.x) / 2 - 6, k = new Kit(); k.box(L + 2, 1.9, 13, 0x9ad8f0, x, LAND + 0.75, a.z).box(L, 1.92, 12, 0x5b7fb0, x, LAND + 0.7, a.z);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(L, 12).rotateX(-Math.PI / 2), wet); w.position.set(x, LAND + 1.76, a.z); w.receiveShadow = true; this.tall.add(w);
+    const c = 0xff5ca8, d = 0xe0408c, m = b.x + 12, z = a.z; k.origin(m, LAND, z, -Math.PI / 2); // it looks at the train that comes down
+    for (let i = 0; i < 13; i++) { const g = -0.35 + (i / 12) * (Math.PI + 0.7), rx = 8.6, X = Math.cos(g) * rx, Y = 4.6 + Math.sin(g) * 8.2; k.add(new THREE.IcosahedronGeometry(3.5, 2), i % 2 ? c : d, X, Y, -1.4, { sz: 1.5 }); if (i > 1 && i < 11) k.cone(0.95, i % 2 ? 3 : 2.3, 0xfffaf0, Math.cos(g) * 5.7, 4.6 + Math.sin(g) * 5.3, 2.6, { rz: g + Math.PI / 2 }, 8); }
+    for (const s of [-1, 1]) { k.ball(3.5, 0xffffff, s * 5, 16.4, 1.4).ball(1.6, 0x1b1b2f, s * 4.6, 16.2, 4.3).ball(0.5, 0xffffff, s * 4.6 + 0.7, 17.1, 5.5).cone(1.7, 7, 0xffc928, s * 9.6, 18.6, -1, { rz: -s * 0.5 }).ball(2.6, c, s * 13.4, 1.6, 3, { sz: 1.3 }); for (let q = 0; q < 3; q++) k.cone(0.55, 1.5, 0xfffaf0, s * 13.4 + (q - 1) * 1.4, 0.9, 6.5, { rx: Math.PI / 2 }, 7); this.k.solid(m, 3, z + s * 11, 4, 5, 3); }
+    k.box(7, 0.5, 15, 0xff7f92, 0, 1.1, 8, { rx: 0.05 }).box(0.3, 0.1, 14, 0xe0607a, 0, 1.46, 8, { rx: 0.05 }); k.at.identity(); shine(k.mesh(this.tall, { roughness: 0.5 }), 0.5);
+    // down its throat: rings of light
+    const i0 = t.at('dry') + 9, n = 12, ring = Array.from({ length: n }, (_, j) => { const g = (j / n) * TAU; return [Math.cos(g) * 5.2, 2.4 + Math.sin(g) * 5] as [number, number]; }); const throat = new THREE.Mesh(t.sweep(ring, true, 2, i0, i0 + 24), new THREE.MeshStandardMaterial({ color: 0xc23a72, roughness: 0.6, side: THREE.DoubleSide, emissive: 0x8a1f52, emissiveIntensity: 0.5 })); throat.material.userData.water = true; this.tall.add(throat);
+    const l = new Kit(true); for (let i = i0 + 2; i < i0 + 24; i += 4) { t.on(l, i, 2.4); for (let q = 0; q < 16; q++) { const g = (q / 16) * TAU; l.ball(0.3, [0xffe14d, 0x5ce1e6, 0x5cffb0][(q + i) % 3], Math.cos(g) * 4.7, Math.sin(g) * 4.5, 0); } } l.at.identity(); l.mesh(this.tall).material = bulbs.m;
+  }
+
   // ---------- riding ----------
   get riding() { return !!this.ride; }
-  /** which buttons to explain at the start */ get how() { return this.phase !== 'on' ? null : this.ride === this.bumper ? 'bumper' : this.ride === this.cups ? 'cups' : this.ride?.stop && this.ride !== this.drop ? 'parkride' : null; }
+  /** which buttons to explain at the start */ get how() { return this.phase !== 'on' ? null : this.ride === this.bumper ? 'bumper' : this.ride === this.cups ? 'cups' : (this.ride as TrackRide).stars ? 'coaster' : this.ride?.stop && this.ride !== this.drop ? 'parkride' : null; }
   get busy() { return !!this.ride || this.games.busy; }
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (this.near > 700) return null; if (this.ride) { if (this.phase !== 'on' || !this.ride.stop || this.ride === this.drop) return null; this.off.p.copy(this.k.player.mesh.position).add(V(0, 2.6, 0)); return { u: this.off, d: -5 }; }
@@ -141,7 +167,7 @@ export class Park {
   }
   private board(r: ParkRide) { if (this.busy) return; this.ride = r; this.phase = 'wait'; this.u = 0; const P = this.k.player; P.teleport(r.at.x, Math.max(PAVE, P.position.y), r.at.z, Math.atan2(r.at.x - r.out.x, r.at.z - r.out.z)); }
   /** Esc or ○: out at once, whatever is going on */
-  bail() { if (this.games.busy) { this.games.quit(); return; } if (!this.ride) return; if (this.phase === 'wait') { this.ride = null; this.k.player.act = null; } else this.toOut(); }
+  bail() { bigText(''); if (this.games.busy) { this.games.quit(); return; } if (!this.ride || this.phase === 'out') return; if (this.phase === 'wait') { this.ride = null; this.k.player.act = null; } else this.toOut(); }
   private toOut() { this.phase = 'out'; this.u = 0; const P = this.k.player; this.from.copy(P.mesh.position).add(V(0, 0.82, 0)); P.orient = null; if (this.from.distanceTo(this.ride!.out) > 14) this.from.copy(this.ride!.out).add(V(0, 3, 0)); }
   step(dt: number) {
     if (this.near > 700) return; const P = this.k.player, r = this.ride, on = this.phase === 'on';
@@ -152,15 +178,21 @@ export class Park {
       this.u = Math.min(1, this.u + dt / 0.65); const out = this.phase === 'out', o = this.seatO; if (!out) r.seat(o); const to = out ? r.out.clone().add(V(0, 0.95, 0)) : o.p, p = this.from.clone().lerp(to, this.u); p.y += Math.sin(this.u * Math.PI) * 1.3; const h = out ? Math.atan2(r.out.x - r.at.x, r.out.z - r.at.z) : o.h; P.seat = { x: p.x, y: p.y, z: p.z, facing: h };
       if (this.u >= 1) { if (out) { P.seat = null; P.orient = null; P.act = null; P.setSolid(true); P.teleport(r.out.x, PAVE + 0.05, r.out.z, h); this.k.cam.snap(P.position, h + Math.PI); const b = r === this.bumper ? this.bumper.bumps : 0; this.ride = null; if (b) this.k.ui.toast(`💥 ${b} bumps!`, 2.6); } else { r.begin(); this.phase = 'on'; } } return;
     }
-    r.seat(this.seatO); const o = this.seatO; P.seat = { x: o.p.x, y: o.p.y, z: o.p.z, facing: o.h }; P.orient = o.q; const v = r.view(), wild = r === this.drop || (v.fast ?? 0) > 0.12 || r === this.cups && this.cups.dizzy > 0.5; P.act = { emo: wild ? 'laugh' : 'happy', cheer: wild ? 1 : 0 };
-    if (r.done) this.toOut();
+    r.seat(this.seatO); const o = this.seatO; P.seat = { x: o.p.x, y: o.p.y, z: o.p.z, facing: o.h }; P.orient = o.q; const v = r.view(), wild = r === this.drop || (v.fast ?? 0) > 0.12 || r === this.cups && this.cups.dizzy > 0.5; P.act = { emo: wild ? 'laugh' : 'happy', cheer: wild || (r as TrackRide).up > 0.4 ? 1 : 0 };
+    if (r.done) { this.starry(r as TrackRide); this.toOut(); }
+  }
+  /** the end of a coaster ride: how many stars, one coin for ten, and the best ride so far */
+  private starry(r: TrackRide) {
+    const L = this.k.learner(), n = r.stars?.got ?? 0; if (!L || !r.stars) return; const all = r.stars.list.length, id = `ride-${r.name.toLowerCase().replace(/ /g, '-')}`, best = L.p.scores?.[id] ?? 0, top = n > best && n > 0; if (top) { (L.p.scores ??= {})[id] = n; L.save(); }
+    const pay = Math.floor(n / 10); if (pay) { L.addCoins(pay); this.k.onCoins(); } if (n) this.k.ui.toast(`⭐ ${n} of ${all} stars!${top && best ? ' Your best ride!' : ''}${pay ? `  +${pay} 🪙` : ''}`, 3.6); if (n > all * 0.6) this.k.sp.rain(r.out.clone().add(V(0, 1, 0)), 80, 5);
   }
   view(): View & { on: boolean } { const r = this.ride!; if (this.phase === 'on') return { ...r.view(), on: true }; const P = this.k.player; return { p: P.mesh.position, h: P.facing, v: 0, far: 1.5, on: false }; }
 
   // ---------- once a frame ----------
   update(dt: number, focus: THREE.Vector3) {
     this.near = Math.hypot(Math.max(0, Math.abs(focus.x - FUN.x) - 170), Math.max(0, Math.abs(focus.z - FUN.z) - 170)); const show = this.near < 420; this.mob.visible = show; this.tall.visible = this.near < 900; this.group.visible = this.near < 520; this.t += dt; bulbs.u.uT.value = this.t; dusk.uDusk.value = this.night; if (this.near > 700) return;
-    const r = this.riders; r.begin(); if (show) { for (const q of this.rides) q.draw(dt, r); this.stroll(dt, focus, r); } r.end(); this.games.update(dt, focus);
+    const r = this.riders, up = this.high.k > 0.35; r.eye = this.k.cam.camera.position; r.begin(); if (show) { for (const q of this.rides) if (!up || q === this.ride) q.draw(dt, r); if (!up) this.stroll(dt, focus, r); } const kid = this.k.player.mesh.position, tr = this.phase === 'on' && this.ride && 'track' in this.ride ? (this.ride as TrackRide).track : null; this.high.update(dt, this.k.cam.camera.position, kid, this.night, r, this.ride === this.tracks.screamer && this.phase === 'on'); this.wind.update(dt, !!tr, kid, tr?.q ?? NOQ, tr?.speed ?? 0); r.end(); this.gags.update(dt, this.k.cam.camera.position, show && !up); this.games.update(dt, focus);
+    if (this.spray > 0) { this.spray -= dt; const p = kid; for (const s of [-1, 1]) for (let q = 0; q < 2; q++) this.k.sp.burst(V(p.x + 6 + q * 7, LAND + 1.6, p.z + s * 2.4), 7, [0x9fe6ff, 0xffffff, 0x5cc4f5], 9, 0.26, -10); if (this.spray > 1.1) this.k.fx.splash(V(p.x + 8, LAND + 1.8, p.z), LAND + 1.8, 2.4); }
     if (this.boom > 0) { const was = this.boom; this.boom -= dt; if (Math.floor(was * 8) !== Math.floor(this.boom * 8)) { const p = this.k.player.mesh.position; for (const s of [-1, 1]) { const q = V(p.x + s * 2.6, LAND + 0.5, p.z + 1.5); this.k.fx.splash(q, q.y, 2.6); this.k.sp.burst(q, 34, [0x9fe6ff, 0xffffff, 0x5cc4f5], 9, 0.16, -12); this.k.sp.burst(q, 22, [0xcfefff, 0xe8f8ff], 8, 0.42, -11); } } }
     for (const h of this.hosts) { const d = Math.hypot(h.x - focus.x, h.z - focus.z); if (d > 90) continue; h.hi -= dt; if (d < 8 && h.hi < 0 && !this.busy && this.said <= 0) { h.hi = 90; this.said = 5; say(h.line, monsterVoice(h.x, 1)); } h.m.g.rotation.y = h.h + (d < 14 ? THREE.MathUtils.clamp(Math.atan2(Math.sin(Math.atan2(focus.x - h.x, focus.z - h.z) - h.h), Math.cos(Math.atan2(focus.x - h.x, focus.z - h.z) - h.h)), -0.7, 0.7) : 0); poseMonster(h.m, this.t + h.x, { emo: 'happy', waveR: d < 18 ? 0.5 + 0.5 * Math.sin(this.t * 5) : 0, hop: Math.abs(Math.sin(this.t * 2.4 + h.x)) * 0.08 }); } this.said -= dt;
     if (this.treat) { this.treatT -= dt; const e = (this.k.player.kid as any).elbows?.[1]; if (this.treatT <= 0) { this.treat.removeFromParent(); this.treat = null; } else if (e) { if (this.treat.parent !== e) e.add(this.treat); this.treat.position.set(0, -0.3, 0.06); this.treat.rotation.set(Math.PI / 2 - 0.3, 0, 0); this.treat.scale.setScalar(0.55 + 0.45 * Math.ceil(this.treatT / 6) / 4); this.treat.visible = !this.ride && !this.k.player.holding; } }

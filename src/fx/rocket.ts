@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const time = { value: 0 };
 const VERT = 'varying vec2 vU; varying vec3 vN; varying vec3 vV; uniform float power; uniform float t; void main(){ vU = uv; vec3 p = position; float d = -p.z; p.xy *= 1.0 + 0.10 * sin(d * 2.6 - t * 38.0) * min(1.0, d); p.z *= power * (0.92 + 0.08 * sin(t * 71.0)); vec4 m = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }';
-const FRAG = `varying vec2 vU; varying vec3 vN; varying vec3 vV; uniform float t; uniform float core; uniform float power;
+const FRAG = `varying vec2 vU; varying vec3 vN; varying vec3 vV; uniform float t; uniform float core; uniform float power; uniform float day;
 float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
 void main(){
@@ -13,14 +13,14 @@ void main(){
   float s = n(vec2(vU.x * 14.0, k * 7.0 - t * 15.0)) * 0.6 + n(vec2(vU.x * 30.0, k * 16.0 - t * 27.0)) * 0.4;
   float f = smoothstep(1.02, 0.35, k + (s - 0.5) * 0.75) * smoothstep(0.02, 0.62, a) * min(1.0, power * 3.0);
   vec3 c = mix(vec3(1.0, 0.16, 0.03), vec3(1.0, 0.62, 0.12), smoothstep(0.9, 0.25, k + (s - 0.5) * 0.5)); c = mix(c, vec3(1.0, 0.95, 0.75), smoothstep(0.42, 0.0, k) * 0.9);
-  c = mix(c, vec3(0.75, 0.92, 1.0), core); gl_FragColor = vec4(c * (0.62 + core * 0.75), f * mix(0.9, 1.0, core)); }`;
+  c = mix(c, mix(vec3(0.75, 0.92, 1.0), vec3(1.0, 0.8, 0.25), day), core); gl_FragColor = vec4(c * (0.62 + core * 0.75 + day * mix(0.45, -0.15, core)), f * mix(0.9, 1.0 - day * 0.35, core)); }`;
 export interface Fire { g: THREE.Group; /** 0 off .. 1 full, more is longer */ set(power: number): void }
-/** Fire that shoots backwards (-z) from the origin: `r` wide, `len` long at full power. */
-export function makeFire(r: number, len: number): Fire {
+/** Fire that shoots backwards (-z) from the origin: `r` wide, `len` long at full power. `day`: it keeps its colour in front of a bright sky or snow. */
+export function makeFire(r: number, len: number, day = false): Fire {
   const g = new THREE.Group(), mats: THREE.ShaderMaterial[] = [];
   for (const core of [0, 1]) {
     const pts: THREE.Vector2[] = [], R = core ? r * 0.55 : r, L = core ? len * 0.5 : len; for (let i = 0; i <= 14; i++) { const k = i / 14; pts.push(new THREE.Vector2(Math.max(0.001, R * (k < 0.18 ? 0.8 + k * 1.9 : 1.14 * Math.pow(Math.max(0, 1 - (k - 0.18) / 0.82), 0.62))), k * L)); }
-    const m = new THREE.ShaderMaterial({ uniforms: { t: time, power: { value: 0 }, core: { value: core } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); mats.push(m);
+    const m = new THREE.ShaderMaterial({ uniforms: { t: time, power: { value: 0 }, core: { value: core }, day: { value: day ? 1 : 0 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: day ? THREE.NormalBlending : THREE.AdditiveBlending, side: THREE.DoubleSide }); mats.push(m);
     const mesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 26).rotateX(-Math.PI / 2), m); mesh.frustumCulled = false; mesh.renderOrder = 4 + core; g.add(mesh);
   }
   g.visible = false; return { g, set(p) { g.visible = p > 0.01; for (const m of mats) m.uniforms.power.value = p; } };
