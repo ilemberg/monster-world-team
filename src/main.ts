@@ -79,6 +79,7 @@ import { filmMode } from './fx/rocket';
 import { buildFacades } from './world/facades';
 import { SpaceBase, BASE } from './world/spaceBase';
 import { buildSpace } from './world/space';
+import { NO_HANDS, type Hands } from './world/space/round';
 import { askOne, quick } from './learn/quick';
 import { Mission2, BABIES2, STEP2 } from './world/mission2';
 import { buildHall, buildOffice, type TowerTools } from './world/tower';
@@ -604,7 +605,7 @@ async function main() {
     if (spaceNext) return spaceNext;
     const space = spaceNext = buildSpace(RAPIER, world, scene.environment as THREE.Texture, {
       ui: learnUi, sp: sparkles, cam, player, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), fade: (on) => hud.setFade(on), suit: (on) => { if (on) player.suit(); else dress(); },
-      best: (id, n) => { const L = learner; if (!L) return false; const o = (L.p.scores ??= {}); if (n <= (o[id] ?? 0)) return false; o[id] = n; L.save(); return true; }, lend: (k, c) => rides.lend(k, c, 'moon buggy'), usingPad: () => input.usingPad, home: () => { rides.stop(); player.seat = null; space.dispose(); room = null; scene.add(player.mesh); sparkles.moveTo(scene); city.show(null); cam.setIndoor(false); hud.setFade(false); player.home.set(0, 3, 16); base.land(); if (learner?.p.space?.trips === 1) { roomHooks.pay!(20); learnUi.toast('🚀 Your first trip to space! 🪙 +20', 4); } },
+      best: (id, n) => { const L = learner; if (!L) return false; const o = (L.p.scores ??= {}); if (n <= (o[id] ?? 0)) return false; o[id] = n; L.save(); return true; }, has: (id) => !!learner?.p.found?.includes('space:' + id), find: (id) => { const L = learner; if (!L || L.p.found?.includes('space:' + id)) return false; (L.p.found ??= []).push('space:' + id); L.save(); return true; }, lend: (k, c) => rides.lend(k, c, 'moon buggy'), usingPad: () => input.usingPad, home: () => { rides.stop(); player.seat = null; space.dispose(); room = null; scene.add(player.mesh); sparkles.moveTo(scene); city.show(null); cam.setIndoor(false); hud.setFade(false); player.home.set(0, 3, 16); base.land(); if (learner?.p.space?.trips === 1) { roomHooks.pay!(20); learnUi.toast('🚀 Your first trip to space! 🪙 +20', 4); } },
     });
     city.prepare(space.scene); return space;
   }
@@ -1481,7 +1482,7 @@ async function main() {
     if (home.ride || sky.ride || lots!.busy) return null;
     if (park.busy) { const q = park.best(p)?.u; return q?.verb() ? q : null; }
     if (fun.busy) return null;
-    if (island.busy || base.busy || room?.flying) return null;
+    if (island.busy || base.busy || room?.flying && !(room as { riding?: unknown }).riding) return null;
     if (ski.riding) return null;
     if (seaside?.held) return seaside.best(player.position)?.u ?? null;
     if (villages.riding) return villages.best(player.mesh.position)!.u;
@@ -2031,6 +2032,7 @@ async function main() {
     } else if (actions.scope && canLook()) binoc.open(player.facing);
     actions = { ...actions, scope: false };
     learnUi.update(dt);
+    { const q = room as { hands?: (h: Hands) => void } | null; q?.hands?.(busy || learnUi.open ? { ...NO_HANDS } : { x: actions.moveX, y: actions.moveY, run: actions.run, tap: actions.jump, hold: actions.hold, turbo: actions.turbo || actions.boost, fire: actions.fire || actions.help && input.usingPad, look: -actions.lookX, zoom: actions.zoom }); }
     cam.turn(actions.lookX, actions.lookY, actions.zoom);
     actions = { ...actions, lookX: 0, lookY: 0, zoom: 0 };
     if (!busy && !learnUi.open) court!.press(actions);
@@ -2163,7 +2165,7 @@ async function main() {
     tales!.stage.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open; tales!.update(dt, !room); saga!.stage.hidden = tales!.stage.hidden; saga!.update(dt, !room, !!tales!.stage.on);
     fests.update(dt, !room, duel.active || learnUi.open || !!busy); if (!room) wheel.update(dt);
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
-    awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !tales!.busy && !saga!.busy && !race?.phase && !seaside!.S.hold && !base.fly && !(room as { mode?: string } | null)?.mode?.match(/up|out|back/), room ? null : player.position);
+    awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !tales!.busy && !saga!.busy && !race?.phase && !seaside!.S.hold && !base.fly && !(room?.name === 'SPACE' && (room as unknown as { mode: string }).mode !== 'moon'), room ? null : player.position);
     fishing.update(dt, player.position, !!room); market.update(dt, player.position, !!room);
     if (!room) { wild.update(dt, focus); ocean.mega.kid = busy || boat || flight || player.seat ? null : player; ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < OCEAN_Y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); sea.update(dt, !busy && !giants.talking && !duel.active && !care.active && !boat && !flight && !drive && !mounted && !onTrain && !jetRide && !player.sky && !tales!.stage.on && !player.seat, actions.fire && !learnUi.open && !toys!.live && !magic.on, camera); giants.update(dt, focus, true); } else { giants.update(dt, FAR, false); sea.update(dt, false, false, camera); }
     {

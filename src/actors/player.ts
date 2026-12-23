@@ -84,7 +84,7 @@ export class Player {
   /** standing by something the action button is for (a door, a car): grab the wall only after a good long push */
   noGrab = false;
   /** the slope of what the child stands or climbs on: which way it leans, smoothed */
-  readonly ground = new THREE.Vector3(0, 1, 0);
+  readonly ground = new THREE.Vector3(0, 1, 0); private readonly up1 = new THREE.Vector3(0, 1, 0);
   /** which wall to hold on to once a hop round a corner ends */
   private after: THREE.Vector3 | null = null;
   /** there is snow under the feet (set by the game): a snowboard and skis slide on it */
@@ -646,6 +646,7 @@ export class Player {
     this.mesh.scale.set((1 + sq * 0.6 + fl * 0.75) * ks, (1 - sq) * (1 - fl * 0.88) * ks, (1 + sq * 0.6 + fl * 0.75) * ks);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);
+    if (this.orient && this.carry) this.mesh.quaternion.copy(this.orient).multiply(new THREE.Quaternion().setFromAxisAngle(this.up1, this.act?.spin ?? 0)); // on a little planet: feet to the ground, wherever that is
     if (this.orient && this.seat) { this.mesh.quaternion.copy(this.orient); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orient); this.mesh.position.set(this.seat.x - up.x * 0.82, this.seat.y - up.y * 0.82, this.seat.z - up.z * 0.82); }
     const hs = Math.hypot(this.vel.x, this.vel.z) / ((this.power?.size ?? 1) > 2.6 ? this.power!.size * 0.36 : 1); // long legs take slow steps
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
