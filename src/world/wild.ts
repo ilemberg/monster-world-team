@@ -39,7 +39,8 @@ export interface Critter {
   /** saddle height above the ground; how fast and high it goes when ridden */
   saddle: number; rideSpeed: number; rideJump: number; rideable: boolean; flyer: boolean;
   ridden: boolean; flying: boolean; flap: number; bank: number; moveSpeed: number;
-  /** an animal that moves its legs in its own way (the horses, the dinosaurs) */ own?: (dt: number, airborne: boolean) => void;
+  /** an animal from somewhere else that moves its own body (dinosaurs, the horses) */
+  own?: (dt: number, airborne: boolean) => void;
 }
 type PlantKind = 'snapper' | 'peekaboo' | 'candy' | 'shroomy';
 interface PlantMon { kind: PlantKind; g: THREE.Group; parts: Record<string, THREE.Object3D>; pos: THREE.Vector3; t: number; act: number; cool: number; seed: number; home: THREE.Vector3; facing: number }

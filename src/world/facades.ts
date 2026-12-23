@@ -11,6 +11,7 @@ import { roofKind, special } from './v2/city.js';
 interface F { x0: number; z0: number; x1: number; z1: number; w: number; d: number; H: number; gf: number; fh: number; floors: number; nS: number; nF: number; style: 'deco' | 'brick' | 'eye' | 'glass' | 'stucco'; color: number; win: number[]; street: boolean; shop: boolean }
 
 const NEAR = 85;             // small parts show within this many metres
+const FAR = 650;             // what stands on the roofs shows within this many
 const FACE: [number, number, number][] = [[1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2], [0, 1, 0], [0, -1, Math.PI]];
 
 /** a part of a kit: white takes the building's trim colour, anything else keeps its own */
@@ -143,7 +144,7 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
   }
 
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
-  const near: { x: number; z: number; g: THREE.Group }[] = [];
+  const near: { x: number; z: number; g: THREE.Group; big: THREE.Group }[] = [];
   const all = new THREE.Group(); all.name = 'facades'; scene.add(all);
   for (const b of blocks.values()) {
     const small = new THREE.Group(), big = new THREE.Group(); all.add(small, big);
@@ -153,9 +154,9 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
       im.castShadow = !!K[k].shadow && k !== 'pilaster'; im.receiveShadow = true; im.matrixAutoUpdate = false; im.computeBoundingSphere();
       (K[k].near ? small : big).add(im);
     }
-    near.push({ x: b.x, z: b.z, g: small });
+    near.push({ x: b.x, z: b.z, g: small, big });
   }
-  /** Small parts only near the camera; from high up they would be specks anyway. */
-  const update = (cam: THREE.Vector3) => { const up = Math.max(0, cam.y - 40); for (const n of near) n.g.visible = Math.hypot(n.x - cam.x, n.z - cam.z, up) < NEAR; };
+  /** Small parts only near the camera; from high up they would be specks anyway. The roofs' things go too when the city is a picture on the horizon. */
+  const update = (cam: THREE.Vector3) => { const up = Math.max(0, cam.y - 40); for (const n of near) { const d = Math.hypot(n.x - cam.x, n.z - cam.z, up); n.g.visible = d < NEAR; n.big.visible = d < FAR; } };
   return { update, near };
 }

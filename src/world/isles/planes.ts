@@ -8,7 +8,7 @@ import { base, cockpit, flaps, lights } from '../bigPlanes';
 // @ts-ignore preview code is plain JS
 import { rbox } from '../v2/core.js';
 
-export type IsleId = 'robot' | 'library' | 'race';
+export type IsleId = 'robot' | 'library' | 'race' | 'dino';
 export interface IslePlane extends Plane { /** its propellers, turned by the engine */ props: THREE.Object3D[]; /** eyes that blink, wings that flap: called every frame */ live(t: number, v: number): void; onFloats: boolean }
 const PI = Math.PI;
 
@@ -81,6 +81,24 @@ export function makeBookPlane(onFloats = false): IslePlane {
   const props = [gearProp(g, 0, Y, 3.95, 1.15, G)], f = flaps(g, [3.4, Y + 0.4, -1.6, 2.4, 0.4, 0, 0.02], [0, Y + 0.2, -4.0, 3.4, 0.4], [0, Y + 0.7, -4.2, 0.01, 0.01], C, P);
   const p = base(g, 'Page Turner', new THREE.Vector3(0, Y + 0.84, 0.25), { cruise: 32, turbo: 80, accel: 14, lift: 24, turn: 1.5, cam: 11, tall: 5, out: 3.6, nose: 4.4, tail: 4.4, wide: 1.8, tip: [6, Y + 0.6, 0.2] }, f, [-1, 1].map((s) => flame(g, s * 1.6, Y + 0.1, -1.4, 0.3, 3.2)), props);
   return Object.assign(p, { props, onFloats, live(t: number, v: number) { const go = Math.min(1, v / 14), a = 0.06 + Math.sin(t * (1.4 + go * 3.2)) * (0.03 + go * 0.13); for (const w of wings) { w.o.rotation.z = w.s * a; w.pg.forEach((m, i) => { const u = (t * (0.25 + go * 0.7) + i / 3) % 1; m.rotation.z = w.s * (go > 0.05 ? Math.sin(u * PI) ** 2 * 0.5 : Math.max(0, Math.sin(t * 0.8 + i * 2)) * 0.08); }); } } });
+}
+/** Captain Flap: a plane that thinks it is a pterodactyl. It beats its wings, blinks and has a wooden saddle for a cockpit. */
+export function makeFlapPlane(onFloats = false): IslePlane {
+  const g = new THREE.Group(), k = new Kit(), L = new Kit(), Y = onFloats ? 2.25 : 1.8, C = 0x2fa89a, B = 0xf0d9a8, M = 0xff8a4a, D = 0x1f6f78, BONE = 0xefe6cf;
+  k.add(tube([[-4.4, 0.08], [-3.6, 0.3], [-2.2, 0.72], [-0.6, 1.02], [0.9, 1.05], [2.0, 0.78], [2.7, 0.6]], 28), C, 0, Y, 0).add(tube([[-2.6, 0.5], [-0.6, 0.93], [0.9, 0.96], [2.0, 0.7]], 24), B, 0, Y - 0.14, 0); for (let i = 0; i < 6; i++) k.add(new THREE.TorusGeometry(0.98 - Math.abs(i - 3.4) * 0.09, 0.07, 6, 20, PI), i % 2 ? M : D, 0, Y + 0.03, 1.2 - i * 0.62);
+  // ---- the head: a long beak, a bone crest, a happy face
+  k.add(new THREE.SphereGeometry(0.82, 26, 18), C, 0, Y + 0.34, 3.05, { sz: 1.12 }).cone(0.52, 2.5, 0xffc24a, 0, Y + 0.3, 4.85, { rx: PI / 2, sz: 0.62 }, 18).cone(0.42, 2.0, 0xe89a2f, 0, Y - 0.02, 4.55, { rx: PI / 2 + 0.08, sz: 0.5 }, 18).cone(0.42, 2.2, M, 0, Y + 1.3, 2.05, { rx: -1.0, sx: 0.32 }, 14);
+  for (const s of [-1, 1]) k.ball(0.32, 0xf0ece2, s * 0.5, Y + 0.72, 3.42).ball(0.17, INK, s * 0.56, Y + 0.76, 3.66).ball(0.06, 0xffffff, s * 0.53, Y + 0.84, 3.79).ball(0.12, 0xff9ab0, s * 0.68, Y + 0.3, 3.55, { sz: 0.6 });
+  // ---- tail fins, legs with claws or floats of bone
+  for (const s of [-1, 1]) k.add(plate(mir([[0.2, -2.9], [2.2, -3.4], [2.5, -4.3], [1.6, -4.0], [0.9, -4.4], [0.2, -4.0]], s), 0.12), M, 0, Y + 0.16, 0); k.add(plate([[0, -2.9], [1.5, -3.6], [1.7, -4.5], [0.8, -4.2], [0, -4.2]], 0.12), D, 0, Y + 0.2, 0, { rz: PI / 2 });
+  if (!onFloats) { for (const s of [-1, 1]) { rod(k, C, [s * 0.5, Y - 0.7, 0.5], [s * 1.1, 0.45, 0.7], 0.14); wheel(k, s * 1.15, 0.42, 0.7, 0.42, 0.28); } rod(k, C, [0, Y - 0.3, -3.2], [0, 0.4, -3.4], 0.08); wheel(k, 0, 0.27, -3.4, 0.25, 0.16); } else floats(k, BONE, 0x9c6a42, 1.7, 4.0, 0.1, Y - 0.6);
+  cockpit(g, k, Y + 0.82, 0.3, 0.76); made(k, g); lights(g, 5.6, Y + 0.6, 0.2, 0.1, [Y + 1.9, -4.2]);
+  // ---- wings of skin between long finger bones, in two parts that beat
+  const skin = new THREE.MeshStandardMaterial({ color: M, side: THREE.DoubleSide, roughness: 0.7 }), sheet = (s: number, p: [number, number][]) => { const h = new THREE.Shape(p.map(([x, z]) => new THREE.Vector2(x * s, -z))), q = new THREE.ShapeGeometry(h, 6).rotateX(-PI / 2); const m = new THREE.Mesh(q, skin); m.castShadow = true; return m; };
+  const wings = [-1, 1].map((s) => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(s * 0.7, Y + 0.4, 0.7); b.position.set(s * 2.7, 0, 0); g.add(a); a.add(b); a.add(sheet(s, [[0, 0.5], [2.75, 0.45], [2.75, -1.6], [1.6, -1.35], [0, -2.1]])); b.add(sheet(s, [[-0.05, 0.45], [3.6, -0.7], [2.2, -0.95], [1.3, -1.9], [0.7, -1.35], [-0.05, -1.6]])); const q = new Kit(), r = new Kit(); q.cyl(0.13, 0.17, 2.8, C, s * 1.38, 0.02, 0.5, { rz: PI / 2 }, 12).ball(0.2, C, s * 2.7, 0.02, 0.48); r.cyl(0.05, 0.13, 3.75, C, s * 1.8, 0.02, -0.1, { rz: PI / 2, ry: s * 0.31 }, 10); for (const e of [-0.1, 0.1, 0.3]) r.cone(0.05, 0.34, BONE, s * e, 0.02, 0.72, { rx: PI / 2 }, 6); rod(r, D, [0, 0, 0.4], [s * 1.3, 0, -1.8], 0.04); made(q, a); made(r, b); return { a, b, s }; });
+  for (const s of [-1, 1]) L.ball(0.1, s > 0 ? 0x5cffb0 : 0xff5d6d, s * 0.5, Y - 0.6, 2.7); made(L, g, lightM);
+  const f = flaps(g, [2.0, Y + 0.3, -1.7, 1.0, 0.3, 0, 0], [0, Y + 0.2, -4.3, 2.6, 0.35], [0, Y + 0.7, -4.4, 0.01, 0.01], D, M), p = base(g, 'Captain Flap', new THREE.Vector3(0, Y + 0.92, 0.15), { cruise: 33, turbo: 86, accel: 15, lift: 22, turn: 1.65, cam: 11, tall: 5, out: 3.4, nose: 5.6, tail: 4.6, wide: 1.8, tip: [6, Y + 0.5, 0.2] }, f, [-1, 1].map((s) => flame(g, s * 1.2, Y - 0.1, -1.6, 0.28, 3.2)), []);
+  return Object.assign(p, { props: [], onFloats, live(t: number, v: number) { const go = Math.min(1, v / 14), w = t * (1.3 + go * 4.4); for (const q of wings) { q.a.rotation.z = q.s * (0.12 + Math.sin(w) * (0.05 + go * 0.26)); q.b.rotation.z = q.s * (-0.1 + Math.sin(w - 0.7) * (0.06 + go * 0.3)); } } });
 }
 /** The Paper Plane: folded out of one page. The child lies on it like on a kite. */
 export function makePaperPlane(): IslePlane {
