@@ -27,12 +27,35 @@ export function buildLife(scene, S, R, C) {
   ];
   const plan = [[0, 0], [0, 170], [0, 330], [1, 30], [1, 220], [2, 60], [2, 240], [3, 110], [4, 20], [4, 240], [5, 90], [6, 40], [7, 130], [8, 60], [8, 280], [9, 200]];
   L.cars = plan.map(([r, s0], i) => ({ g: makeCar(i, true), path: routes[r], s0, sp: 9.5 + (i % 4) * 1.1 }));
+  // GAME: more streets with traffic, and more cars; they drive wherever the child is (L.gather)
+  for (const [k, vertical] of [[88, 0], [132, 0], [-176, 0], [-176, 1], [176, 1]]) routes.push(makePath(vertical ? line(k - 2, -222, k - 2, 222) : line(-222, k + 2, 222, k + 2)), makePath(vertical ? line(k + 2, 222, k + 2, -222) : line(222, k - 2, -222, k - 2)));
+  for (let i = 0; i < 14; i++) { const p = routes[10 + (i % 10)]; L.cars.push({ g: makeCar(i + 21, true), path: p, s0: p.total * ((i * 0.37) % 1), sp: 9.2 + (i % 5) * 0.9 }); }
+  for (const p of routes) { p.marks = []; for (let s = 6; s < p.total - 40; s += 7) { const q = p.at(s); p.marks.push([q[0], q[1], Math.sin(q[2]), Math.cos(q[2]), s]); } }
+  /** Cars far from the child turn up on a street near it, on their way to it. */
+  L.gather = (k) => {
+    if (Math.max(Math.abs(k.x), Math.abs(k.z)) > 340) return; let moved = 0; L.turn = (L.turn || 0) + 3;
+    for (let q = 0; q < L.cars.length && moved < (k.fresh ? 99 : 1); q++) {
+      const c = L.cars[(L.turn + q) % L.cars.length]; if (c.taken || c.s === undefined || Math.hypot(c.g.position.x - k.x, c.g.position.z - k.z) < 142) continue;
+      for (let n = 0; n < (k.fresh ? 24 : 8); n++) {
+        const p = routes[(Math.random() * routes.length) | 0], m = p.marks[(Math.random() * p.marks.length) | 0], dx = k.x - m[0], dz = k.z - m[1], d = Math.hypot(dx, dz);
+        if (d > 138 || d < (k.fresh ? 24 : 60) || (!k.fresh && (d < 120 && !k.unseen(m[0], 1, m[1]) || (dx * m[2] + dz * m[3]) / d < 0.15))) continue;
+        if (L.cars.some((o) => o !== c && Math.abs(o.g.position.x - m[0]) + Math.abs(o.g.position.z - m[1]) < 15) || (L.blockers || []).some((o) => Math.abs(o.x - m[0]) + Math.abs(o.z - m[1]) < 12)) continue;
+        c.path = p; c.s = m[4]; c.go = 1; c.side = 0; c.goPrev = undefined; const at = p.at(c.s); c.g.position.set(at[0], roadY(at[0], at[1]), at[1]); c.g.rotation.y = at[2]; moved++; break;
+      }
+    }
+  };
   L.hero = makeCar(4); L.heroS = -1; L.heroAt = s => { const p = routes[0].at(s); return [p[0], roadY(p[0], p[1]), p[1], p[2]]; };
   L.carPose = (i, wt) => { const c = L.cars[i], p = c.path.at(c.s0 + c.sp * wt); return [p[0], roadY(p[0], p[1]), p[1], p[2]]; };
   // parked along the quieter streets
   let pk = 0; L.parked = [];
   for (const x of [-44, 44]) for (let z = -200; z <= 200; z += 14.6) { if (Math.abs(((z + 220) % 44) - 22) > 13 || Math.abs(z) < 30 || R() < 0.5) continue; for (const s of [-1, 1]) { if (R() < 0.5) continue; const g = makeCar(pk++ + 2); g.position.set(x + s * 2.95, roadY(x, z), z); g.rotation.y = s > 0 ? PI : 0; L.parked.push(g); } }
   for (let x = -200; x <= 200; x += 14.6) { if (Math.abs(((x + 220) % 44) - 22) > 13 || Math.abs(x) < 14 || R() < 0.5 || Math.abs(x - 64) < 30) continue; const g = makeCar(pk++ + 5); if (inDriveway(x, 44 + 4.3)) continue; g.position.set(x, roadY(x, 44), 44 + 2.95); g.rotation.y = PI / 2; L.parked.push(g); }
+
+  // GAME: and more to take, along every quiet street (their own dice, so nothing else in the town moves)
+  { const D = rng(77), room = (x, z, q) => D() < q && !inDriveway(x, z) && Math.abs(x - 66) > 26 && !L.parked.some((g) => Math.abs(g.position.x - x) + Math.abs(g.position.z - z) < 7.5), put = (x, z, ry) => { const g = makeCar(pk++ + 3); g.position.set(x, roadY(x, z), z); g.rotation.y = ry; L.parked.push(g); }, mid = (a) => Math.abs(((a + 220) % 44) - 22) < 13.5;
+    for (const x of [-44, 44]) for (let z = -205; z <= 205; z += 7.3) for (const s of [-1, 1]) if (mid(z) && Math.abs(z) > 24 && room(x + s * 2.95, z, 0.4)) put(x + s * 2.95, z, s > 0 ? PI : 0);
+    for (let x = -205; x <= 205; x += 7.3) for (const s of [-1, 1]) if (mid(x) && Math.abs(x) > 14 && room(x, 44 + s * 2.95, 0.38)) put(x, 44 + s * 2.95, s > 0 ? PI / 2 : -PI / 2);
+    for (let z = -160; z <= 90; z += 7.3) for (const s of [-1, 1]) if (mid(z) && Math.abs(z) > 24 && room(132 + s * 2.95, z, 0.34)) put(132 + s * 2.95, z, s > 0 ? PI : 0); }
 
   // ---------- airship: a flying fish monster ----------
   { const g = new THREE.Group(); scene.add(g); L.blimp = g;
@@ -110,11 +133,15 @@ export function buildLife(scene, S, R, C) {
       if (pl && near(pl, L.playerR || 0)) block = true;
       if (!block && L.blockers) for (const q of L.blockers) if (near(q, 1.2)) { block = true; break; }
       c.waiting = block ? (c.waiting || 0) + dtw : 0;
-      if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path !== c.path) continue; const gap = o.s - c.s; if (gap > 0 && gap < 4.1 + c.g.userData.car.half.z + o.g.userData.car.half.z && o.go < 0.6) { block = true; break; } }
+      // GAME: behind a slower car on the same street: keep a gap, go as fast as it goes
+      let most = 1; if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path !== c.path) continue; const gap = o.s - c.s - c.g.userData.car.half.z - o.g.userData.car.half.z; if (o.s <= c.s || gap > 12) continue; if (gap < 1.8 && o.go < 0.6) { block = true; break; } most = Math.min(most, Math.max(0.1, (o.sp * o.go * (gap < 4 ? 0.8 : 1) + Math.max(0, gap - 5)) / c.sp)); }
+      // GAME: a car crossing right in front goes first; whoever has waited longest goes when both are stuck
+      if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path === c.path) continue; const dx = o.g.position.x - c.g.position.x, dz = o.g.position.z - c.g.position.z; if (dx * dx + dz * dz > 150) continue; const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx), turn = Math.abs(Math.sin(o.g.rotation.y - ry)); if (turn > 0.3 && along > 0.5 && along < 5.4 + c.g.userData.car.half.z + o.g.userData.car.half.z * turn && lat < 4.6 + o.go * 2.5 && (c.stuck || 0) < 2.4) { block = true; c.stuck = (c.stuck || 0) + dtw * (o.go < 0.3 ? 1 : 0.4); break; } }
+      if (!block) c.stuck = Math.max(0, (c.stuck || 0) - dtw * 0.8);
       // GAME: a siren is near: slow down and pull over to the right
       const aside = L.siren && Math.hypot(L.siren.x - c.g.position.x, L.siren.z - c.g.position.z) < 36 ? 1 : 0; c.side = (c.side || 0) + (aside - (c.side || 0)) * Math.min(1, dtw * 1.8);
-      c.go += ((block ? 0 : aside ? 0.18 : 1) - c.go) * Math.min(1, dtw * (block ? 6 : 1.2));
-      c.s += c.sp * dtw * c.go;
+      c.go += ((block ? 0 : aside ? 0.18 : most) - c.go) * Math.min(1, dtw * (block ? 6 : most < c.go ? 4 : 1.2));
+      c.s = (c.s + c.sp * dtw * c.go) % c.path.total;
       const p = c.path.at(c.s), sd = c.side * 1.15; c.g.position.set(p[0] - Math.cos(p[2]) * sd, roadY(p[0], p[1]), p[1] + Math.sin(p[2]) * sd); c.g.rotation.y = p[2] - (aside - c.side) * 0.18 * c.go;
       c.g.rotation.x = -(c.goPrev !== undefined ? (c.go - c.goPrev) / Math.max(dtw, 1e-3) : 0) * 0.012; c.goPrev = c.go;
     }

@@ -55,6 +55,15 @@ export function bakeObject(root: THREE.Object3D): THREE.BufferGeometry {
   const out = mergeGeometries(parts)!; parts.forEach((p) => p.dispose()); return out;
 }
 
+const standM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+/** The whole monster as one shape, hanging in its own body, for when it is far away: it hops, leans and tips over
+ *  with the body, but costs one draw call instead of twenty. The culler swaps the two (`actor` with `stand`). */
+export function standIn(m: any): THREE.Mesh {
+  poseMonster(m, 0.4, { emo: 'happy' }); m.g.updateMatrixWorld(true);
+  const inner = m.inner as THREE.Object3D, geo = bakeObject(inner).applyMatrix4(new THREE.Matrix4().copy(inner.matrixWorld).invert());
+  const s = new THREE.Mesh(geo, standM); s.castShadow = s.receiveShadow = true; s.userData.noCollide = true; inner.add(s); return s;
+}
+
 /** A monster in one pose. `dress` can put things on it first (skis, a flag). */
 export function bakeMonster(spec: Record<string, unknown>, pose: Record<string, unknown> = {}, dress?: (m: any) => void): THREE.BufferGeometry {
   const m = makeMonster(spec); dress?.(m); poseMonster(m, 0.4, pose);

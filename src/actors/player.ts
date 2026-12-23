@@ -41,7 +41,7 @@ export class Player {
   /** set on the step the child lands: downward speed at impact */
   landed = 0;
   private push = new THREE.Vector3();
-  private squash = 0;
+  /** squeezed flat for a moment (1 = most) */ squash = 0;
   private stuck = 0;
   /** the way the stick points in the world (x, z) */ private aimDir = new THREE.Vector2(0, 1);
   private jumpBuf = 0;
