@@ -67,6 +67,8 @@ export const HOW: Record<string, [string, string]> = {
   scooter: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   hover: ['It floats over water too! Shift for TURBO, V puts it away', 'It floats over water too! R2 for TURBO, d-pad down puts it away'],
   moto: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  quad: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  sled: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   jetsuit: ['Hold Space to fly up, let go to float down, Shift to go FASTER', 'Hold ✕ to fly up, let go to float down, R2 to go FASTER'],
   springsuit: ['Space for a GIANT jump. Jump again when you land: even higher!', '✕ for a GIANT jump. Jump again when you land: even higher!'],
   rollsuit: ['Hold Shift for TURBO, Space to jump, Space again in the air for flips', 'Hold R2 for TURBO, ✕ to jump, ✕ again in the air for flips'],
