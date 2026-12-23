@@ -85,7 +85,7 @@ export class RideTrack {
     const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d')!; x.fillStyle = '#39b7ea'; x.fillRect(0, 0, 64, 256); x.strokeStyle = '#d8f6ffcc'; x.lineCap = 'round';
     for (let i = 0; i < 34; i++) { x.lineWidth = 1 + (i % 3); const a = (i * 37) % 64, b = (i * 71) % 256; for (const o of [-256, 0, 256]) { x.beginPath(); x.moveTo(a, b + o); x.quadraticCurveTo(a + 5, b + 14 + o, a, b + 26 + (i % 4) * 8 + o); x.stroke(); } }
     const t = this.water = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 0.14); t.colorSpace = THREE.SRGBColorSpace;
-    const wm = new THREE.MeshStandardMaterial({ map: t, emissive: 0x2f9fe0, emissiveMap: t, emissiveIntensity: 0, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide }); this.neon.push(wm); this.put(this.sweep([[-1.22, 0.22], [1.22, 0.22]], false), wm).castShadow = false;
+    const wm = new THREE.MeshStandardMaterial({ map: t, emissive: 0x2f9fe0, emissiveMap: t, emissiveIntensity: 0, roughness: 0.34, metalness: 0, side: THREE.DoubleSide }); wm.userData.water = true; this.neon.push(wm); this.put(this.sweep([[-1.22, 0.22], [1.22, 0.22]], false), wm).castShadow = false;
   }
   private posts() {
     const { ground, clear, every = 16, look } = this.o, list: { x: number; z: number; a: number; b: number }[] = [], m = this.M; let last = -99;

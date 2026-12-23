@@ -78,7 +78,7 @@ export function weatherAll(scene: THREE.Object3D, skip: Set<THREE.Object3D>) {
 function patch(m: THREE.Material, dry: boolean) {
   const s = m as THREE.MeshStandardMaterial;
   if (!s.isMeshStandardMaterial || s.transparent || done.has(m)) return;
-  done.add(m);
+  done.add(m); if (m.userData.water) dry = true; // snow melts on water, and rain does not make it wetter
   const was = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     was.call(m, sh, r);

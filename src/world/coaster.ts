@@ -148,7 +148,7 @@ export class Coaster {
     // the pond: the cars skim over it
     let low = pt('splash'); for (let i = low - 40; i < low + 60; i++) if (this.P[i].y < this.P[low].y) low = i;
     const p = this.P[low], gy = heightAt(p.x, p.z); this.pond.set(p.x, gy + 0.5, p.z);
-    const water = new THREE.Mesh(new THREE.CircleGeometry(15, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x35b8e8, roughness: 0.12, metalness: 0.1 })); water.position.copy(this.pond); this.group.add(water);
+    const water = new THREE.Mesh(new THREE.CircleGeometry(15, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x35b8e8, roughness: 0.12, metalness: 0.1 })); water.material.userData.water = true; water.position.copy(this.pond); this.group.add(water);
     k.origin(p.x, gy, p.z); for (let i = 0; i < 34; i++) { const a = (i / 34) * 6.283; k.ball(1.5, [0xb9b4d8, 0x9d98c4, 0xd6d2ea][i % 3], Math.cos(a) * 15.2, 0.2, Math.sin(a) * 15.2, { sy: 0.7, ry: a }); }
     // the monster: you ride in through its mouth and out at the back of its head
     { const i0 = pt('mouth') + 12, SK = 0x7ed957, DK = 0x4fae3a; put(i0);
