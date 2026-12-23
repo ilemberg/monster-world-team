@@ -1918,7 +1918,7 @@ async function main() {
       const held = park.busy || !!race?.phase || fishing.on || !!robots?.held || !!sky.ride || !!seaside?.held;
       actions = { ...actions, back: false, pause: actions.pause || up || held, action: actions.action || (!up && inside && !held) };
       // off the bike, the scooter or the board first, then out of the room
-      if (!up && !inside && !held && rides.on) rides.stop(); else if (!up && inRoom) leave();
+      if (!up && !inside && !held && rides.on) rides.stop(); else if (!up && inRoom) { leave(); actions = { ...actions, action: false }; }
     }
     if (learnUi.escUsed || hud.escUsed) { learnUi.escUsed = hud.escUsed = false; actions = { ...actions, pause: false }; }
     if ((actions.pause || actions.back) && park.busy && !learnUi.open) { park.bail(); actions = { ...actions, pause: false, back: false, action: false }; }
