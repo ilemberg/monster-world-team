@@ -241,11 +241,13 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     /** water meshes hidden while the mirror picture is taken (add the sea's) */
     waters,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
-    show(other: THREE.Scene | null) {
+    show(other: THREE.Scene | null, made = false) {
       renderPass.scene = other ?? scene; ao.scene = other ?? scene; const n = ++turn; ready = true;
-      if (!other || ((window as any).__noLoop && !/[?&]warm/.test(location.search))) return;
+      if (!other || made || ((window as any).__noLoop && !/[?&]warm/.test(location.search))) return;
       ready = false; void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, Infinity)).catch((e) => console.error('ERR room', e)).then(() => { if (n === turn) ready = true; });
     },
+    /** Get a scene ready while the game goes on: `show(it, true)` then changes to it at once. */
+    prepare(other: THREE.Scene) { if ((window as any).__noLoop && !/[?&]warm/.test(location.search)) return; other.updateMatrixWorld(true); void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, 12e6)).catch((e) => console.error('ERR prepare', e)); },
     /** false while a room's programs are being built: keep the screen black until then */
     get ready() { return ready; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },

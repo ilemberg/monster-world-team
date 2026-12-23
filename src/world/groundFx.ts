@@ -15,9 +15,11 @@ export const DRY = { x0: -260, x1: 320, z0: -1160, z1: -330 };
 /** Coloured light from glowing things near the child at night: 10 of them, each x y z reach + r g b, and one ball that holds them all (see nightGlow.ts). */
 export const LAMPS = 10;
 export const glow = { k: { value: 0 }, at: { value: new Float32Array(LAMPS * 8) }, all: { value: new THREE.Vector4(0, 0, 0, 1) } };
+/** The light of a rocket's fire on everything around it: x y z, and how strong (0 = off, costs nothing). */
+export const blaze = { value: new THREE.Vector4(0, 0, 0, 0) };
 export const isDry = (x: number, z: number) => x > DRY.x0 && x < DRY.x1 && z > DRY.z0 && z < DRY.z1;
 
-const HEAD = `uniform float uPlant; uniform vec3 uSeason; uniform float uWinter; uniform float uWet; uniform float uSnow; uniform float uGlowK; uniform vec4 uGlow[${LAMPS * 2}]; uniform vec4 uGlowAll;
+const HEAD = `uniform float uPlant; uniform vec3 uSeason; uniform float uWinter; uniform float uWet; uniform float uSnow; uniform float uGlowK; uniform vec4 uGlow[${LAMPS * 2}]; uniform vec4 uGlowAll; uniform vec4 uBlaze;
 float gfxHash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float gfxNoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(gfxHash(i),gfxHash(i+vec2(1,0)),f.x),mix(gfxHash(i+vec2(0,1)),gfxHash(i+vec2(1,1)),f.x),f.y); }
 `;
@@ -62,7 +64,8 @@ if (uGlowK > 0.01 && distance(lP, uGlowAll.xyz) < uGlowAll.w) {
   vec3 lN = normal * mat3(viewMatrix), lS = vec3(0.0);
   for (int i = 0; i < ${LAMPS}; i++) { vec4 a = uGlow[i * 2]; vec3 d = a.xyz - lP; float q = dot(d, d) / (a.w * a.w); if (q < 1.0) { float f = 1.0 - q; lS += uGlow[i * 2 + 1].rgb * f * f * (0.45 + 0.55 * max(0.0, dot(lN, d) * inversesqrt(dot(d, d) + 0.01))); } }
   reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.8 + 0.06) * lS * uGlowK;
-}`;
+}
+if (uBlaze.w > 0.01) { vec3 bD = uBlaze.xyz - lP; float bQ = dot(bD, bD); reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.85 + 0.04) * vec3(1.0, 0.46, 0.15) * uBlaze.w * (0.2 + 0.8 * max(0.0, dot(normal * mat3(viewMatrix), bD) * inversesqrt(bQ + 0.01))) / (1.0 + bQ / 420.0); }`;
 const NONE = { value: 0 }, PLANT = [NONE, { value: 1 }, { value: 2 }];
 const done = new WeakSet<THREE.Material>();
 /** Let the weather lie on everything in the scene, except on what hangs under `skip` (monsters, cars, the child): that only gets the night glow. */
@@ -82,7 +85,7 @@ function patch(m: THREE.Material, dry: boolean) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     was.call(m, sh, r);
-    sh.uniforms.uWet = dry ? NONE : sky.wet; sh.uniforms.uSnow = dry ? NONE : sky.snow; sh.uniforms.uPlant = PLANT[m.userData.plant ?? 0]; sh.uniforms.uSeason = year.season; sh.uniforms.uWinter = dry ? NONE : year.winter; sh.uniforms.uGlowK = glow.k; sh.uniforms.uGlow = glow.at; sh.uniforms.uGlowAll = glow.all;
+    sh.uniforms.uWet = dry ? NONE : sky.wet; sh.uniforms.uSnow = dry ? NONE : sky.snow; sh.uniforms.uPlant = PLANT[m.userData.plant ?? 0]; sh.uniforms.uSeason = year.season; sh.uniforms.uWinter = dry ? NONE : year.winter; sh.uniforms.uGlowK = glow.k; sh.uniforms.uGlow = glow.at; sh.uniforms.uGlowAll = glow.all; sh.uniforms.uBlaze = blaze;
     sh.fragmentShader = HEAD + sh.fragmentShader.replace('#include <normal_fragment_maps>', BODY)
       // the sun shines on wet ground, but never as a blinding white patch
       .replace('#include <lights_fragment_end>', LIGHTS);
