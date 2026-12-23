@@ -165,6 +165,7 @@ export class Player {
   teleport(x: number, y: number, z: number, facing?: number) {
     this.body.setTranslation({ x, y: y + 0.75, z }, true);
     this.body.setNextKinematicTranslation({ x, y: y + 0.75, z });
+    if (this.firm.length && Math.hypot(this.firm[0].x - x, this.firm[0].z - z) > 80) this.firm.length = 0; // another place altogether
     this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.climbing = null; this.after = null; this.flung = false; this.floatV = null; this.roll = 0; this.sky = null; this.stunt = null; this.grinding = null; this.did.length = 0;
     if (facing !== undefined) this.facing = facing;
   }
@@ -181,7 +182,28 @@ export class Player {
       const a = (i / 12) * Math.PI * 2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
       if (!bad(x, t.y + up, z)) { this.teleport(x, t.y - 0.75 + up, z); return true; }
     }
-    this.teleport(this.home.x, this.home.y, this.home.z); return true;
+    this.goBack(); return true;
+  }
+
+  /** the last places where the child stood on firm ground, newest first */
+  private firm: THREE.Vector3[] = []; private firmT = 0;
+  /** told when a fall out of the world was caught */ onCaught: () => void = () => {};
+  private keepFirm(dt: number) {
+    this.firmT -= dt; if (this.firmT > 0 || !this.grounded || this.swimming || this.wade > 0.3 || this.overWater || this.ground.y < 0.75) return;
+    const p = this.position, l = this.firm[0]; if (l && l.distanceToSquared(p) < 2.2) return;
+    this.firmT = 0.35; this.firm.unshift(p); if (this.firm.length > 8) this.firm.length = 8;
+  }
+  /** Fell out of the world or jammed for good: back to where the child stood a moment ago, never all the way to the start. */
+  goBack() {
+    const t = this.body.translation(), list = this.firm.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) < 160), to = [...list.slice(1), ...list.slice(0, 1)].find((p) => {
+      this.ray.origin = { x: p.x, y: p.y + 0.6, z: p.z }; this.ray.dir = { x: 0, y: -1, z: 0 }; return !!this.world.castRay(this.ray, 2.2, true, this.RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, this.collider);
+    });
+    this.firm.length = 0; if (to) this.teleport(to.x, to.y + 0.1, to.z, Math.atan2(to.x - t.x, to.z - t.z)); else {
+      // nowhere to go back to: up onto the ground right here, or (in a room) to its door
+      this.ray.origin = { x: t.x, y: 260, z: t.z }; this.ray.dir = { x: 0, y: -1, z: 0 }; const h = Math.hypot(this.home.x - t.x, this.home.z - t.z) > 60 ? this.world.castRay(this.ray, 285, true, this.RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, this.collider) : null;
+      if (h) this.teleport(t.x, 260.1 - h.timeOfImpact, t.z); else this.teleport(this.home.x, this.home.y, this.home.z);
+    }
+    this.onCaught();
   }
 
   /** Launch upward, as off a bed or a trampoline. */
@@ -230,6 +252,7 @@ export class Player {
       this.vel.set(0, 0, 0); this.facing = st.facing; this.grounded = true; this.landed = 0;
       return;
     }
+    if (this.body.translation().y < -30) { this.goBack(); return; } // safety net: never fall out of the world
     if (this.sky) { this.skyStep(dt, a, camYaw); return; }
     if (this.grinding) { if (this.wheels && !this.mount) { this.grindStep(dt, a); return; } this.grinding = null; }
     const feet = this.position.y;
@@ -322,8 +345,7 @@ export class Player {
       this.stuck = progress < 0.6 ? this.stuck + dt : 0;
       if (this.stuck > 0.15) { this.vel.y = (this.waterY ?? 0) < 0 ? 12.5 : 8; this.grounded = false; this.stuck = 0; } // river banks are tall
     }
-    // safety net: never fall out of the world
-    if (t.y < -30) { this.body.setNextKinematicTranslation({ x: this.home.x, y: this.home.y, z: this.home.z }); this.vel.set(0, 0, 0); }
+    this.keepFirm(dt);
 
     // feel the slope underfoot, so the body leans into a hill or a rock instead of standing bolt upright on it
     {
