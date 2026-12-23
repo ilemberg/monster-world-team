@@ -60,6 +60,8 @@ export class Player {
   swimming = false;
   /** faster in the water (riding the turtle) */
   swimBoost = 1;
+  /** something under the child carries it higher over the water (a big fish) */
+  lifted = 0;
   /** how deep the child swims while diving */
   private diveY = -99;
   /** swimming down along the sea floor; Space swims back up */
@@ -289,7 +291,7 @@ export class Player {
       if (a.jump) { if (!this.diving) this.vel.y = 3.5; this.jumpBuf = 0; }
       // under water: hold Space to swim up, let go to sink softly back down to the sea floor
       if (this.diving) { const lo = this.seaFloorY! + 1.1, hi = this.waterY! - 1.7; if (this.diveY === -99) this.diveY = lo; if (a.hold && this.diveY < feet - 1.5) this.diveY = feet; this.diveY += (a.hold ? 4.5 : this.diveY > lo + 6 ? -1.6 : -0.7) * dt; if (a.hold && this.diveY > hi + 0.3) { this.diving = false; this.diveY = -99; } else this.diveY = Math.max(lo, Math.min(hi + 0.4, this.diveY)); } else this.diveY = -99;
-      const want = this.diving ? this.diveY : this.waterY! - 1.1;
+      const want = this.diving ? this.diveY : this.waterY! - 1.1 + this.lifted;
       const vy = Math.max(-5, Math.min(5, (want - feet) * 2.5));
       this.vel.y += (vy - this.vel.y) * Math.min(1, dt * (this.vel.y > 2 ? 1.5 : 4));
     } else if (this.jumpBuf > 0 && this.airTime < COYOTE) {
