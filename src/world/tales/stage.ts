@@ -206,6 +206,14 @@ export class Stage {
     if (this.on) this.end(); this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
     try { await play(this); won = tok === this.tok; } catch (e) { if (e !== STOP) console.error(e); } if (tok === this.tok) this.end(); return won;
   }
+  /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
+  scene() {
+    this.things = []; this.each = []; this.quizNow = this.spotNow = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    for (const a of [...this.actors]) if (a.stage === this && a.side == null && a.chain == null) { a.goHome(); this.actors.delete(a); } this.k.player.act = null;
+  }
+  /** nothing to do right now: no picture, no way */ quiet() { this.goal = null; this.k.map.clear(); this.paint(); }
+  /** somebody of this story was needed in another one and went home */ get robbed() { return [...this.actors].some((a) => a.stage !== this); }
+  /** the child wants to go on with it later */ onLater: () => void = () => {};
   /** it is over, or the child has had enough */
   end() {
     if (!this.on) return; this.tok++; this.on = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
@@ -213,7 +221,7 @@ export class Stage {
   }
   /** What is to be done, and a way to stop. */
   async menu() {
-    const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.k.ui.toast('👋 Come back any time!', 2.2); }
+    const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }
   }
   private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (!on || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }
