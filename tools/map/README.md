@@ -22,3 +22,8 @@ Every part of the world (`src/world/areas.ts`) has a picture of its own in `publ
 `node tools/map/windows.mjs` with the preview running goes into one building of every kind and writes
 `public/windows.webp` and `src/world/windowTiles.ts` (which picture is which room). Make them again when a
 room in `src/world/inside/` changes how it looks, or when a building gets a new name.
+
+## The pictures behind the magic rings
+
+`node tools/map/portals.mjs <folder> <name>=<eye x,y,z>,<looks at x,y,z>,<field of view>` with the preview running
+makes the square pictures of `public/portals` (`LANDS` in `src/world/missions/portal.ts`).

@@ -32,7 +32,7 @@ export interface Mission { /** what the town TV shows and tells */ tv: [string, 
 const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05 };
 
 export class Saga {
-  /** the Hopper has to wait: this part of a mission is in a place one cannot leave */ noHop = false;
+  /** the child is in a story place outside the world: no weather, no small map, and the Hopper has to wait */ away = false;
   /** a mission is in a place with a sky of its own: it changes the haze and the sky after everybody else did */ veil: ((fog: THREE.FogExp2, sky: Record<string, { value: any }>, stars: { opacity: number }, eye: THREE.Vector3) => void) | null = null;
   readonly stage: Stage; private rest = false; private wait = 5; /** a new baby moved in */ onBaby: (id: string) => void = () => {}; /** a mission is done */ onWin: (m: MissionInfo) => void = () => {}; private now: MissionInfo | null = null; private again = false;
   constructor(readonly k: StageTools, readonly cast: Cast, readonly T: SagaTools, readonly parade: Parade) {

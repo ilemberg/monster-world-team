@@ -1684,10 +1684,11 @@ async function main() {
   const canHop = (pl: Place) => hasHopper() && (pl.p.x < 3000 || !!room && Math.hypot(pl.p.x - player.position.x, pl.p.z - player.position.z) < 900);
   let hopNext: Place | null = null, hopWait = 0;
   function hop(pl: Place) {
-    const why = saga?.noHop ? 'First we have to finish this!' : (room as { exit?: unknown } | null)?.exit && pl.p.x < 3000 ? 'I can not hop out of here. Go back up first!' : flight || jetRide || player.sky || player.jetFlying ? 'Land first, then we hop!' : onTrain ? 'Get off the train first, then we hop!' : base.fly || busy || seaside?.held || onRide() || duel.active || fests.on || lots!.jobs.cur ? 'First we have to finish this!' : null;
+    const why = saga?.away ? 'First we have to finish this!' : (room as { exit?: unknown } | null)?.exit && pl.p.x < 3000 ? 'I can not hop out of here. Go back up first!' : flight || jetRide || player.sky || player.jetFlying ? 'Land first, then we hop!' : onTrain ? 'Get off the train first, then we hop!' : base.fly || seaside?.held || onRide() || duel.active || fests.on || lots!.jobs.cur ? 'First we have to finish this!' : null;
     if (why) { learnUi.toast(`🌀 Hic: ${why}`, 2.6); void speak(why, HIC); return; }
-    // out of the car, off the boat or the horse first: the hop comes right after
-    if (drive || boat || mounted || rest || player.seat) { hopNext = pl; hopWait = 5; if (drive) getOut(); else if (boat) getOutOfBoat(); else if (mounted) getOffAnimal(); else restUp.use(); return; }
+    if (busy) { hopNext = pl; hopWait = 9; return; } // walking through a door: the hop comes right after
+    // out of the car, off the boat or the horse first, too
+    if (drive || boat || mounted || rest || player.seat) { hopNext = pl; hopWait = 9; if (drive) getOut(); else if (boat) getOutOfBoat(); else if (mounted) getOffAnimal(); else restUp.use(); return; }
     const from = player.position.clone(), q = pl.p.clone(), inside = q.x > 3000, wet = !inside && !!oceanAt(q.x, q.z), to = new THREE.Vector3(); let t = 0;
     let turn: number | null = null;
     /** a spot with room for the child, as near to the place as it gets (or `off` metres from whoever stands there) */
@@ -1708,7 +1709,7 @@ async function main() {
       }),
       // the ground out there needs a moment before it holds the child
       { begin: () => {}, tick: (dt) => { t += dt; player.vel.set(0, 0, 0); if (t > 0.24) { floor(); player.teleport(to.x, to.y, to.z, turn ?? player.facing); if (turn != null) cam.snap(to, turn + Math.PI); return true; } return false; } },
-      doIt(() => { rings(to); player.bounce(4); hud.title(`${pl.icon} ${pl.name}`); }),
+      doIt(() => { rings(to); player.bounce(4); if (!learner || learner.p.found?.includes(`place:${pl.name}`)) hud.title(`${pl.icon} ${pl.name}`); }),
       fade(false),
     );
   }
@@ -2026,6 +2027,7 @@ async function main() {
       actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, back: false, rain: false, tool: 0, lookX: 0, lookY: 0, zoom: 0 };
     }
     actions = { ...actions, map: false };
+    if (hopNext) { hopWait -= dt; const how = stageTools.how(); if (!busy && !drive && !boat && !mounted && !player.seat && (how === 'foot' || how === 'swim')) { const pl = hopNext; hopNext = null; hop(pl); } else if (hopWait <= 0) hopNext = null; }
     if (actions.rain) { weather.toggle(); actions = { ...actions, rain: false }; }
     // ○ or Esc puts the binoculars away and does nothing else
     if (binoc.on && (actions.back || actions.pause)) actions = { ...actions, back: false, pause: false, scope: true };
@@ -2289,7 +2291,7 @@ async function main() {
     ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !onRide() && !learnUi.open && !!learner, ghostIdeas);
     deco.update(dt, drive ? drive.position : player.position, city.S.skyK?.night ?? 0, !room, drive ? 0 : Math.hypot(player.vel.x, player.vel.z));
     year.update(dt, drive ? drive.position : player.position, drive ? (drive.flying ? 0 : Math.abs(drive.speed)) : player.grounded ? Math.hypot(player.vel.x, player.vel.z) : 0, camera.position, { out: !room && !sheltered && !lots!.under(camera.position) && !race!.covered && park.high.k < 0.2, night: city.S.skyK?.night ?? 0, landed: player.landed > 2, dry: isDry(player.position.x, player.position.z) || player.position.y < -4 || inDrake(player.position.x, player.position.z) || player.position.z > 470 });
-    weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || lots!.under(camera.position) || seaside!.inside || race!.covered || sheltered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
+    weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || !!saga?.away || lots!.under(camera.position) || seaside!.inside || race!.covered || sheltered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
     if (!room) drakes!.land.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, camera.position, city.S.skyK?.night ?? 0);
     if (!room) park.high.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, city.S.starMat, city.S.skyK?.night ?? 0, [city.S.rain, weather.flakes]);
     if (!room) saga?.veil?.(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, city.S.starMat, camera.position);
@@ -2300,7 +2302,7 @@ async function main() {
     { const door = room ? new THREE.Vector3(roomDoor.door[0], roomDoor.y ?? 0, roomDoor.door[1]) : null, kid = drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.position, at = door ?? (jetRide ? focus : kid), f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
       const here = (room ? worldMap.areas.find((a) => a.room === room!.name && Math.abs(kid.x - a.x) < a.w * 0.6 && Math.abs(kid.z - a.z) < a.w * 0.5) : worldMap.areas.find((a) => !a.room && a.has(at))) ?? null;
       const by: By = deepRoom()?.inSub() ? 'air' : room ? (here && !player.carry && !player.seat && !player.script ? 'foot' : 'in') : drive ? (drive.flying ? 'air' : 'car') : flight && !flight.ground || player.sky || rides.jet || player.jetFlying ? 'air' : boat || player.swimming ? 'boat' : ride || onTrain || flight || jetRide || busy || onRide() || giants.talking || base.busy || island.busy || player.seat || player.carry ? 'ride' : 'foot';
-      worldMap.hideMini = !!base.fly || !!race?.phase || binoc.on || !!room?.exit || duel.active || learnUi.open || care.active;
+      worldMap.hideMini = !!base.fly || !!saga?.away || !!race?.phase || binoc.on || !!room?.exit || duel.active || learnUi.open || care.active;
       guide.only = !!tales?.stage.on || !!lots?.jobs.cur; guide.update(dt, room && here ? kid : at, by, room && here ? room.scene : scene, room ? !!here : !base.fly && !race?.phase && !binoc.on && !duel.active, !!room);
       worldMap.update(dt, at, f, room && here ? kid : null, here); }
     chute.update(dt);
