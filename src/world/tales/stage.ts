@@ -48,7 +48,7 @@ export class Actor {
   readonly at = V(); yaw = 0; home: THREE.Vector3 | null = null; homeYaw = 0; /** how it is when nobody needs it */ idle: Pose = {}; /** 1 = here, 0 = not (it pops up and away) */ show = 0; up = 0; pose: Pose = {}; mood: string | null = null; moodT = 0; talkT = 0;
   /** where it looks when it stands: at the child when close, a direction, or a spot */ look: 'kid' | number | THREE.Vector3 = 'kid'; path: THREE.Vector3[] = []; speed = 3.6; private went: (() => void) | null = null;
   /** walks along beside the child (metres to the side), or in a row behind (0 is the first) */ side: number | null = null; chain: number | null = null;
-  /** height over the ground; `fly`: `at.y` is what counts */ lift = 0; fly = false; walkT = 0; far = false; /** its own size, and what it is now */ base = 1; scale = 1; spin = 0; /** nobody can see it when it stands about: only the star and its footprints */ shy = false; marks: THREE.Object3D | null = null; /** what the child bumps into */ body: any = null; /** swims: it is at the top of the sea */ wet = false; /** the story it is in right now */ stage: Stage | null = null; /** draw it from this far */ range = 150;
+  /** height over the ground; `fly`: `at.y` is what counts */ lift = 0; fly = false; walkT = 0; far = false; /** its own size, and what it is now */ base = 1; scale = 1; spin = 0; /** how it is turned, when it does not stand on the ground (feet in the middle) */ turn: THREE.Quaternion | null = null; /** nobody can see it when it stands about: only the star and its footprints */ shy = false; marks: THREE.Object3D | null = null; /** what the child bumps into */ body: any = null; /** swims: it is at the top of the sea */ wet = false; /** the story it is in right now */ stage: Stage | null = null; /** draw it from this far */ range = 150;
   constructor(readonly id: string, public name: string, readonly face: string, readonly rig: Rig, public voice: VoiceStyle) {}
   get g() { return this.rig.g; } get tall() { return this.rig.top * this.scale; }
   put(x: number, z: number, yaw?: number, y?: number) { this.at.set(x, y ?? 0, z); this.fly = y != null; if (yaw != null) this.look = yaw; this.yaw = yaw ?? this.yaw; this.path = []; this.side = this.chain = null; return this; }
@@ -56,7 +56,7 @@ export class Actor {
   there() { const w = this.went; this.went = null; w?.(); }
   feel(mood: string | null, secs = 3) { this.mood = mood; this.moodT = secs; return this; }
   /** where it goes when nobody needs it */
-  goHome() { this.stage = null; this.pose = { ...this.idle }; this.mood = null; this.side = this.chain = null; this.path = []; this.went = null; this.lift = 0; this.fly = false; this.scale = this.base; this.spin = 0; this.look = this.home ? 'kid' : 0; if (this.home) { this.fly = this.home.y !== 0; this.at.copy(this.home); this.yaw = this.homeYaw; this.show = 1; } else this.show = 0; }
+  goHome() { this.stage = null; this.pose = { ...this.idle }; this.mood = null; this.side = this.chain = null; this.path = []; this.went = null; this.lift = 0; this.fly = false; this.scale = this.base; this.spin = 0; this.turn = null; this.look = this.home ? 'kid' : 0; if (this.home) { this.fly = this.home.y !== 0; this.at.copy(this.home); this.yaw = this.homeYaw; this.show = 1; } else this.show = 0; }
 }
 const STEP_LEN = 0.35, SEA_TOP = -1.25;
 export class Cast {
@@ -93,7 +93,7 @@ export class Cast {
       if (a.marks) a.marks.visible = !a.stage && far < 90; if (!a.g.visible && !(a.shy && !a.stage && far < a.range)) continue;
       if (!with_ && !a.fly) a.at.y = a.wet ? SEA_TOP + Math.sin(this.t * 1.3 + a.rig.seed) * 0.12 : k.ground(a.at.x, a.at.z);
       if (face == null) face = typeof a.look === 'number' ? a.look : a.look === 'kid' ? (far < 18 ? Math.atan2(p.x - a.at.x, p.z - a.at.z) : with_ ? a.yaw : a.homeYaw) : Math.atan2(a.look.x - a.at.x, a.look.z - a.at.z);
-      a.spin ? (a.yaw += a.spin * dt) : (a.yaw += Math.atan2(Math.sin(face - a.yaw), Math.cos(face - a.yaw)) * Math.min(1, dt * 8)); a.g.position.set(a.at.x, a.at.y + a.lift, a.at.z); a.g.rotation.set(0, a.yaw, 0); a.g.scale.setScalar(Math.max(0.01, a.up * a.scale));
+      a.spin ? (a.yaw += a.spin * dt) : (a.yaw += Math.atan2(Math.sin(face - a.yaw), Math.cos(face - a.yaw)) * Math.min(1, dt * 8)); a.g.position.set(a.at.x, a.at.y + a.lift, a.at.z); if (a.turn) a.g.quaternion.copy(a.turn); else a.g.rotation.set(0, a.yaw, 0); a.g.scale.setScalar(Math.max(0.01, a.up * a.scale));
       if (go) a.walkT += dt * go * 1.7; if (far > 80 && !go) continue;
       a.rig.pose(this.t + a.rig.seed, { emo: a.mood ?? (a.stage || far < 18 ? 'happy' : undefined), talk: a.talkT > 0 ? 0.5 + 0.5 * Math.sin(this.t * 13) : 0, step: go ? a.walkT : 0, walk: go, hop: go ? Math.abs(Math.sin(a.walkT)) * 0.2 : 0, waveR: !a.stage && !go && far < 16 && this.star(a) ? 0.5 + 0.5 * Math.sin(this.t * 6) : 0, lookAt: far < 18 && !go ? [p.x, p.y + 1.3, p.z] : undefined, ...a.pose });
       if (stars < 24 && (a.up === 1 || a.shy) && !a.stage && this.star(a)) this.stars.setMatrixAt(stars++, this.m4.makeRotationY(this.t * 1.8).setPosition(a.at.x, a.at.y + a.tall + 1.15 + Math.sin(this.t * 2.4) * 0.12, a.at.z));

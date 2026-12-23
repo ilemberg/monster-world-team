@@ -21,6 +21,7 @@ import { SOFT } from '../engine/thin';
 import { updateMatrices } from '../engine/cull';
 import { buildPrograms, sendAll } from '../engine/warm';
 import { step } from '../ui/loading';
+import { Paper } from '../fx/paper';
 
 type Sky = { top: number; bot: number; sun: number; si: number; hemi: number; night: number; el: number; az: number; cov: number };
 const DAY: Sky = { top: 0x2a78f0, bot: 0xb5dcfb, sun: 0xffedd2, si: 4.0, hemi: 0.95, night: 0, el: 0.5, az: 0.75, cov: 0.5 };
@@ -62,13 +63,14 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 12 });
   ao.enabled = new URLSearchParams(location.search).get('q') === 'best'; // it draws the whole city a second time, so only when asked for (or Q)
   composer.addPass(ao);
+  const paper = new Paper(); paper.into(composer);
   composer.addPass(new ShaderPass({
     uniforms: { tDiffuse: { value: null } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); vec3 k=c.rgb; if(!(k.r>=0.0)) k.r=0.0; if(!(k.g>=0.0)) k.g=0.0; if(!(k.b>=0.0)) k.b=0.0; gl_FragColor=vec4(min(k,vec3(7.0)),1.0); }',
   }));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.34, 0.6, 1.1);
-  composer.addPass(bloom);
+  composer.addPass(bloom); paper.bloom = bloom;
   composer.addPass(new ShaderPass({
     uniforms: { tDiffuse: { value: null }, vig: { value: 0.55 }, sat: { value: 1.1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
@@ -172,7 +174,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     const other = renderPass.scene !== scene;
     if (!other) { scene.matrixWorldAutoUpdate = false; updateMatrices(scene); }
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = other || frameN++ % 2 === 0; // shadows every other frame, the frames the mirror rests, so every frame costs the same
-    reflect(); composerRender(dt);
+    paper.frame(renderPass.camera as THREE.PerspectiveCamera); reflect(); composerRender(dt);
   };
 
   // ---------- sky light probe, rebuilt only when the sky changes ----------
@@ -261,6 +263,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     tint,
     /** water meshes hidden while the mirror picture is taken (add the sea's) */
     waters,
+    /** the world as a colouring book (mission 12) */ paper,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
     show(other: THREE.Scene | null, made = false) {
       renderPass.scene = other ?? scene; ao.scene = other ?? scene; const n = ++turn; ready = true;

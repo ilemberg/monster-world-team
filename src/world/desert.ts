@@ -50,6 +50,7 @@ export class Desert {
   /** the instrument the child has borrowed */
   playing: Member | null = null;
   dancing = false;
+  /** a mission: nobody laughs and nobody dances here any more */ sad = false;
   private band: Member[] = [];
   private dancers: { m: any; p: THREE.Vector3; ph: number; k: number }[] = [];
   private dj: any; private seller: any;
@@ -58,7 +59,7 @@ export class Desert {
   private ball: THREE.Mesh; private cactus: { g: THREE.Group; ph: number }[] = [];
   private bulbs: THREE.Mesh[] = []; private screen: THREE.ShaderMaterial;
   private works: Fireworks; private workT = 2;
-  private uB = { value: 0 }; private uP = { value: 0 };
+  private uB = { value: 0 }; private uP = { value: 0 }; private uS = { value: 0 };
   private t = 0; private beatN = -1; private noteT = 0; private cheerT = 6; private hiT = 0; private danceT = 0;
   private goods = new THREE.Group(); private balloons = new THREE.Group(); private sticks: THREE.Group[] = []; private stickM: THREE.MeshBasicMaterial;
   private uDance: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Dance', use: () => this.dance(true) };
@@ -100,12 +101,12 @@ export class Desert {
       K.box(21.5, 0.5, 10.4, 0xff4fa3, x, GY + 9.2, z); for (let q = 0; q < 12; q++) K.cone(0.7, 1.1, q % 2 ? 0xffc928 : 0x35d6ff, x - 9.9 + q * 1.8, GY + 8.5, z + 5.1, { rx: Math.PI }, 4); for (let q = 0; q < 16; q++) glow.ball(0.2, NEON[q % 6], x - 10 + q * 1.333, GY + 9.55, z + 5.25);
       K.box(17.5, 7, 0.3, dark, x, GY + STAGE_H + 3.6, z - 4.3); solid(8.7, 3.6, 0.2, x, GY + STAGE_H + 3.6, z - 4.3);
       for (const s of [-1, 1]) for (let q = 0; q < 3; q++) { const y = GY + 1.05 + q * 2.05; K.box(2.3, 2, 1.8, dark, x + s * 12.4, y, z + 2.5); this.speakerAt.push([x + s * 12.4, y - 0.25, z + 3.42, 0.72, 0], [x + s * 12.4, y + 0.65, z + 3.42, 0.28, 0]); } for (const s of [-1, 1]) solid(1.2, 3.1, 0.95, x + s * 12.4, GY + 3.1, z + 2.5); }
-    this.screen = new THREE.ShaderMaterial({ uniforms: { uB: this.uB, uP: this.uP }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform float uB,uP; varying vec2 vU; vec3 pal(float t){ return 0.55+0.45*cos(6.283*(t+vec3(0.0,0.33,0.67))); }
+    this.screen = new THREE.ShaderMaterial({ uniforms: { uB: this.uB, uP: this.uP, uS: this.uS }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform float uB,uP,uS; varying vec2 vU; vec3 pal(float t){ return 0.55+0.45*cos(6.283*(t+vec3(0.0,0.33,0.67))); }
       void main(){ vec2 p=vec2((vU.x-0.5)*2.45,vU.y-0.5); vec3 c=vec3(0.03,0.01,0.08);
         float i=floor(vU.x*28.0), h=0.12+0.75*abs(sin(i*1.7+uB*1.57)*sin(i*0.9-uB*0.8))*(0.45+0.55*uP); vec2 g=fract(vec2(vU.x*28.0,vU.y*16.0)); float cell=step(0.12,g.x)*step(0.16,g.y); c+=pal(i/28.0+uB*0.05)*cell*step(vU.y,h*0.62)*0.75;
         float r=length(p-vec2(0.0,0.12)), a=atan(p.y-0.12,p.x); float ring=smoothstep(0.03,0.0,abs(r-0.24-0.05*uP)); c+=pal(a/6.283+uB*0.1)*ring*1.2;
-        vec2 e1=p-vec2(-0.09,0.17), e2=p-vec2(0.09,0.17); float eye=smoothstep(0.045,0.035,min(length(e1),length(e2))); float m=smoothstep(0.02,0.008,abs(length(p-vec2(0.0,0.11))-0.12))*step(p.y,0.08); c+=vec3(1.0,0.95,0.5)*(eye+m);
+        vec2 e1=p-vec2(-0.09,0.17), e2=p-vec2(0.09,0.17); float eye=smoothstep(0.045,0.035,min(length(e1),length(e2))); float m=smoothstep(0.02,0.008,abs(length(p-vec2(0.0,mix(0.11,-0.08,uS)))-0.12))*mix(step(p.y,0.08),step(-0.03,p.y),uS); c+=vec3(1.0,0.95,0.5)*(eye+m);
         gl_FragColor=vec4(c,1.0); }` });
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(16.8, 6.4), this.screen); scr.position.set(STAGE.x, GY + STAGE_H + 3.6, STAGE.z - 4.12); this.group.add(scr);
     // the DJ's booth, facing the floor
@@ -306,9 +307,9 @@ export class Desert {
     this.beams.visible = vis; for (const c of this.crowd) c.visible = d < 210; for (const m of [this.dj, this.seller, ...this.dancers.map((x) => x.m), ...this.band.map((x) => x.m)]) m.g.visible = d < 130;
     if (this.playing && (inRoom || d > 90)) this.giveBack(); if (this.dancing && (d > 60 || moving)) this.dance(false);
     if (!show) return;
-    const b = this.uB.value = this.k.music.beat(this.t), pulse = this.uP.value = Math.exp(-(b % 1) * 3.2), n = Math.floor(b), tick = n !== this.beatN; this.beatN = n;
+    this.uS.value = this.sad ? 1 : 0; const joy = this.sad ? 'sad' : 'laugh', b = this.uB.value = this.sad ? 0 : this.k.music.beat(this.t), pulse = this.uP.value = this.sad ? 0.1 : Math.exp(-(b % 1) * 3.2), n = Math.floor(b), tick = n !== this.beatN; this.beatN = n;
     // fireworks, more of them at night
-    this.workT -= dt; if (this.workT <= 0) { this.workT = (night > 0.4 ? 1.6 : 3.2) * (0.6 + Math.random()); const a = Math.random() * 6.28; this.works.launch(new THREE.Vector3(C.x + Math.cos(a) * 45, GY, C.z - 45 + Math.sin(a) * 28), 40 + Math.random() * 26); }
+    this.workT -= dt; if (this.workT <= 0 && !this.sad) { this.workT = (night > 0.4 ? 1.6 : 3.2) * (0.6 + Math.random()); const a = Math.random() * 6.28; this.works.launch(new THREE.Vector3(C.x + Math.cos(a) * 45, GY, C.z - 45 + Math.sin(a) * 28), 40 + Math.random() * 26); }
     if (!vis) return;
     if (tick && d < 260) { for (let i = 0; i < FLOOR * FLOOR; i++) { const x = i % FLOOR, z = Math.floor(i / FLOOR), mode = (n >> 4) % 4, r = Math.hypot(x - 5.5, z - 5.5) | 0; const on = mode === 0 ? (x + z + n) % 2 === 0 : mode === 1 ? (r + 100 - n % 100) % 3 === 0 : mode === 2 ? (x + n) % 4 < 2 : ((x * 7 + z * 13 + n * 5) % 5) < 2; this.tiles.setColorAt(i, this.c.set(NEON[(mode === 1 ? r + n : mode === 2 ? z + n : x * 3 + z * 5 + n) % 6]).multiplyScalar(on ? 1.15 : 0.22)); } this.tiles.instanceColor!.needsUpdate = true; }
     this.speakerAt.forEach(([x, y, z, r, ry], i) => this.speakers.setMatrixAt(i, this.m4.compose(this.v.set(x, y, z), this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), this.s.set(r * (1 + pulse * 0.1), r * (1 + pulse * 0.1), r * (1 + pulse))))); this.speakers.instanceMatrix.needsUpdate = true;
@@ -318,20 +319,20 @@ export class Desert {
     if (d > 130) return;
     // the DJ, the seller, the dancers and the band
     const hop = Math.abs(Math.sin(b * Math.PI)), look = (g: THREE.Object3D, r = 14): [number, number, number] | undefined => Math.hypot(g.position.x - at.x, g.position.z - at.z) < r ? [at.x, at.y + 1.3, at.z] : undefined;
-    poseMonster(this.dj, this.t, { emo: 'laugh', waveL: (n >> 2) % 4 === 3 ? 1 : 0, hop: hop * 0.12, tilt: Math.sin(b * Math.PI / 2) * 0.1, lookAt: look(this.dj.g) }); if ((n >> 2) % 4 !== 3) this.dj.arms[0].rotation.x = -1.1 + Math.sin(b * Math.PI) * 0.15; this.dj.arms[1].rotation.x = -1.1 - Math.sin(b * Math.PI * 2) * 0.15;
+    poseMonster(this.dj, this.t, { emo: joy, waveL: (n >> 2) % 4 === 3 ? 1 : 0, hop: hop * 0.12, tilt: Math.sin(b * Math.PI / 2) * 0.1, lookAt: look(this.dj.g) }); if ((n >> 2) % 4 !== 3) this.dj.arms[0].rotation.x = -1.1 + Math.sin(b * Math.PI) * 0.15; this.dj.arms[1].rotation.x = -1.1 - Math.sin(b * Math.PI * 2) * 0.15;
     poseMonster(this.seller, this.t, { emo: 'happy', waveR: look(this.seller.g) ? 0.6 : 0, hop: hop * 0.08, lookAt: look(this.seller.g) });
     for (const q of this.dancers) {
       const mv = this.dancing ? this.move(b) : ((n >> 3) + q.k) % 4, near = Math.hypot(q.p.x - at.x, q.p.z - at.z); let x = q.p.x, z = q.p.z; if (near < 1.5) { x += (q.p.x - at.x) * 0.5; z += (q.p.z - at.z) * 0.5; } q.m.g.position.x += (x - q.m.g.position.x) * Math.min(1, dt * 6); q.m.g.position.z += (z - q.m.g.position.z) * Math.min(1, dt * 6);
       q.m.g.rotation.y = this.dancing ? Math.atan2(at.x - q.p.x, at.z - q.p.z) + (mv === 1 ? b * Math.PI : 0) : mv === 1 ? b * Math.PI + q.ph : q.ph + Math.sin(b * 0.4 + q.ph);
-      poseMonster(q.m, this.t, { emo: 'laugh', hop: hop * (mv === 2 ? 0.7 : 0.18), cheer: mv === 2 || mv === 3 ? 1 : 0, waveL: mv === 0 ? (n % 2 ? 1 : 0) : 0, waveR: mv === 0 ? (n % 2 ? 0 : 1) : 0, tilt: Math.sin(b * Math.PI / 2 * (mv === 3 ? 2 : 1)) * 0.22, twist: mv === 0 ? Math.sin(b * Math.PI) * 0.4 : 0 });
+      poseMonster(q.m, this.t, { emo: joy, hop: hop * (mv === 2 ? 0.7 : 0.18), cheer: !this.sad && (mv === 2 || mv === 3) ? 1 : 0, waveL: mv === 0 && !this.sad ? (n % 2 ? 1 : 0) : 0, waveR: mv === 0 && !this.sad ? (n % 2 ? 0 : 1) : 0, tilt: Math.sin(b * Math.PI / 2 * (mv === 3 ? 2 : 1)) * 0.22, twist: mv === 0 ? Math.sin(b * Math.PI) * 0.4 : 0 });
     }
     for (const m of this.band) {
       const away = this.playing === m; m.out += ((away ? 1 : 0) - m.out) * Math.min(1, dt * 4); m.g.position.lerpVectors(m.p, m.aside, m.out);
-      poseMonster(m.m, this.t + m.p.x, { emo: 'laugh', hop: hop * (away ? 0.35 : 0.1), cheer: away ? 1 : 0, tilt: Math.sin(b * Math.PI / 2 + m.p.x) * 0.12, lookAt: look(m.g, 9) }); if (away) continue;
+      poseMonster(m.m, this.t + m.p.x, { emo: joy, hop: hop * (away ? 0.35 : 0.1), cheer: away ? 1 : 0, tilt: Math.sin(b * Math.PI / 2 + m.p.x) * 0.12, lookAt: look(m.g, 9) }); if (away) continue;
       const A = m.m.arms, s2 = Math.sin(b * Math.PI * 2); if (m.kind === 'guitar' || m.kind === 'bass') { A[0].rotation.set(-0.9 + s2 * 0.3, 0, -0.1); A[1].rotation.set(-1.0, 0, 0.7 + Math.sin(b * 1.57) * 0.15); } else if (m.kind === 'trumpet') { A[0].rotation.set(-1.35, 0, 0.1); A[1].rotation.set(-1.35, 0, -0.1); } else for (let i = 0; i < 2; i++) A[i].rotation.set(-1.0 - Math.max(0, Math.sin(b * Math.PI * 2 + i * Math.PI)) * (m.kind === 'drums' ? 0.8 : 0.25), 0, (i ? 1 : -1) * 0.25);
     }
     // notes float up from the band (and from the child)
-    this.noteT -= dt; if (this.noteT <= 0 && d < 80) { this.noteT = 0.35; const m = pick(this.band), src = this.playing ? p.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)) : m.g.position.clone().add(new THREE.Vector3(0, 2.2, 0.6)); this.k.sp.burst(src, this.playing ? 4 : 2, NEON, 1.2, 0.13, 1.5); }
+    this.noteT -= dt; if (this.noteT <= 0 && d < 80 && !this.sad) { this.noteT = 0.35; const m = pick(this.band), src = this.playing ? p.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)) : m.g.position.clone().add(new THREE.Vector3(0, 2.2, 0.6)); this.k.sp.burst(src, this.playing ? 4 : 2, NEON, 1.2, 0.13, 1.5); }
     if (this.playing) { const c = p.carry; if (c && moving) this.giveBack(); this.cheerT -= dt; if (this.cheerT <= 0) { this.cheerT = 9; this.k.sp.rain(p.mesh.position.clone(), 60, 4); say(pick(['Woo hoo! Go go go!', 'You rock!', 'More! More!', 'Best band ever!']), monsterVoice((Math.random() * 40) | 0, 0.8)); } }
     // every now and then the whole floor gets a rain of confetti
     if (tick && n % 64 === 0 && n > 0) this.k.sp.rain(DANCE.clone(), 150, 9);
@@ -339,7 +340,7 @@ export class Desert {
       this.danceT += dt; const mv = this.move(b), a = this.act; p.act = a; a.hop = hop * (mv === 2 ? 0.75 : 0.16); a.cheer = mv === 2 || mv === 3 ? 1 : mv === 0 && n % 2 ? 0.7 : 0; a.spin = mv === 1 ? b * Math.PI : Math.sin(b * Math.PI / 2) * (mv === 3 ? 0.7 : 0.35);
       if (tick && n % 8 === 0) this.k.sp.burst(p.mesh.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 36, NEON, 4.5, 0.12, -2);
     }
-    this.hiT -= dt; if (free && d < 45 && this.hiT <= 0) { this.hiT = 45; say(pick(['Welcome to the party desert!', 'Yay! You came! Let\'s dance!', 'The party never stops here!']), monsterVoice(12, 0.9)); }
+    this.hiT -= dt; if (free && d < 45 && this.hiT <= 0 && !this.sad) { this.hiT = 45; say(pick(['Welcome to the party desert!', 'Yay! You came! Let\'s dance!', 'The party never stops here!']), monsterVoice(12, 0.9)); }
   }
   private move(b: number) { return Math.floor(b / 8) % 4; }
 }

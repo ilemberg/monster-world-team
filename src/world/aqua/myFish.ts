@@ -6,7 +6,7 @@ import { Maker } from '../fish/kinds';
 const INK = 0x15121f, WHITE = 0xffffff, PI = Math.PI, TAU = PI * 2;
 export const SHAPES: [string, string][] = [['Round', '🎈'], ['Long', '🥖'], ['Box', '📦'], ['Heart', '💜'], ['Star', '⭐'], ['Pancake', '🥞']];
 export const COLOURS: [string, string, number][] = [['Red', '🔴', 0xf0484f], ['Orange', '🟠', 0xff8a2a], ['Yellow', '🟡', 0xffcf2a], ['Green', '🟢', 0x4fc25a], ['Blue', '🔵', 0x3a8cf0], ['Purple', '🟣', 0x9a5cf0], ['Pink', '🌸', 0xff7ab8], ['Black', '⚫', 0x3a3850]];
-export const PATTERNS: [string, string][] = [['Stripes', '🦓'], ['Dots', '🐞'], ['Rainbow', '🌈'], ['Two colours', '🌗'], ['Checks', '🏁']];
+export const PATTERNS: [string, string][] = [['Stripes', '🦓'], ['Dots', '🐞'], ['Rainbow', '🌈'], ['Two colors', '🌗'], ['Checks', '🏁']];
 export const EXTRAS: [string, string][] = [['Top hat', '🎩'], ['Crown', '👑'], ['Unicorn horn', '🦄'], ['Glasses', '👓'], ['Propeller', '🚁'], ['Mustache', '🥸']];
 const FIRST = ['Captain', 'Sir', 'Super', 'Princess', 'Doctor', 'Mister', 'Baby', 'King', 'Lady', 'Professor'], LAST = ['Bloop', 'Bubbles', 'Wiggle', 'Splash', 'Noodle', 'Flop', 'Pickle', 'Zoom', 'Blub', 'Waffle', 'Snorkel', 'Fin'];
 export const newName = () => `${FIRST[(Math.random() * FIRST.length) | 0]} ${LAST[(Math.random() * LAST.length) | 0]}`;

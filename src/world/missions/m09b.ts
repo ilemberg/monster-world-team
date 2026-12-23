@@ -23,7 +23,7 @@ const face = async (S: Stage, G: Gran, yaw: number, secs = 1.4) => { const a = G
 async function steps(S: Stage, G: Gran, dist: number, step: number) {
   let left = dist, first = true, n = 5; const r = G.ride;
   for (;;) {
-    let was = true, wy = 0, go = false, shown = -1; const right = left / step; S.latNow = right; void say(left === dist ? `My step is ${step} metres long. It is ${left} metres. How many steps, dear?` : `Still ${left} metres, dear. How many steps?`, G.b.voice); G.b.talk = 3; r.how = 'stride'; r.far = 0;
+    let was = true, wy = 0, go = false, shown = -1; const right = left / step; S.latNow = right; void say(left === dist ? `My step is ${step} meters long. It is ${left} meters. How many steps, dear?` : `Still ${left} meters, dear. How many steps?`, G.b.voice); G.b.talk = 3; r.how = 'stride'; r.far = 0;
     r.play = (_dt, _x, y, push) => { const d = y > 0.5 ? 1 : y < -0.5 ? -1 : 0; if (d && !wy) n = Math.max(1, Math.min(12, n + d)); wy = d; S.fullNow = n; if (n !== shown) { shown = n; S.show(`🐢 One step is <b>${step} m</b>. It is <b>${left} m</b>${left < dist ? ' more' : ''}.<br>⬆️ <b style="font-size:1.35em">${n}</b> ⬇️ steps`); } if (push && !was) go = true; was = push; };
     await S.until(() => go); r.play = null; r.how = undefined; r.cheer = 0.6; r.far = 3; const m = Math.min(n, right); S.score(first && n === right);
     await stride(S, G, m * step, m, (k) => { void say(String(k * step + (dist - left))); S.show(`🐾 ${Array.from({ length: k }, () => step).join(' + ')} = <b>${k * step}</b> m`); });

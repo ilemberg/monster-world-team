@@ -115,7 +115,7 @@ export const M03: Mission = {
       S.every((dt) => { t += dt; const pw = Math.min(1, 0.28 + Math.max(0, t - 1.2) * 0.12); M.T.power(pw); M.T.dark(0.8 * (1 - pw)); if (t < 2) M.T.light(null); for (const q of l) { const u = (t - q.at) / 1.7; q.m.visible = u > 0 && u < 1; if (u > 0 && u < 1) { q.m.position.copy(hopTo(from, q.to, 16, u)); if (Math.random() < dt * 30) S.k.sp.burst(q.m.position.clone(), 1, [0xfff3b0, 0xffe14d, 0x8fd8ff], 0.8, 0.16, -0.5); } else if (u >= 1 && !q.hit) { q.hit = true; S.k.sp.burst(q.to.clone(), 16, [0xffe14d, 0xffffff, 0xff9ecb], 6, 0.2, -2); } } });
       for (let i = 0; i < 4; i++) void S.wait(1.4 + i * 2.1).then(() => { M.T.wave(0, 0); S.k.rocket(V(Math.sin(i * 2) * 26, 0, Math.cos(i * 2) * 26)); }, () => {});
       await S.film(9.5, (u) => { const e = Math.min(1, u / 6.5), s = e * e * (3 - 2 * e), a = 0.5 + u * 0.085, r = 11 + s * 62; return { eye: V(c.x + Math.sin(a) * r, 4 + s * 58, c.z + Math.cos(a) * r), at: V(0, 2 + s * 4, c.z * (1 - s)), fov: 58 }; }); M.T.power(1); kid.act = null; void k0; S.drop(J);
-      await S.tell(sn, 'The city shines again! And it needs somebody who loves the night. Blot, will you be our lamp keeper?', ['💡 Say yes, Blot!']); bl.pose = { cheer: 1 }; await S.say(bl, 'ME? Yes! Yes yes yes! Every evening I will say: LIGHTS ON! Good night is my favourite word!'); void TAU; void PIC;
+      await S.tell(sn, 'The city shines again! And it needs somebody who loves the night. Blot, will you be our lamp keeper?', ['💡 Say yes, Blot!']); bl.pose = { cheer: 1 }; await S.say(bl, 'ME? Yes! Yes yes yes! Every evening I will say: LIGHTS ON! Good night is my favorite word!'); void TAU; void PIC;
     },
   ],
 };

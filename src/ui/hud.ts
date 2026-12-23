@@ -14,6 +14,7 @@ const css = `
 #fade svg { width: 130px; opacity: 0; overflow: visible; } #fade.on svg { animation: fade-in .3s .7s forwards; }
 #fade .b { animation: fade-hop .5s ease-in-out infinite alternate; } #fade .l { animation: fade-step .5s ease-in-out infinite alternate; } #fade .r { animation-direction: alternate-reverse; }
 @keyframes fade-in { to { opacity: 1; } } @keyframes fade-hop { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-9px) rotate(5deg); } } @keyframes fade-step { from { transform: translate(-6px, 0); } to { transform: translate(6px, -4px); } }
+body.mw-white :is(#where, #mw-toast) { color: #23305a; text-shadow: 0 0 12px #fff, 0 0 5px #fff, 0 0 3px #fff; }
 #where { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 700 30px Fredoka, system-ui, sans-serif; color: #fff;
   text-shadow: 0 3px 0 #0006; pointer-events: none; opacity: 0; transition: opacity .4s; letter-spacing: 1px; }
 #how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; width: max-content; max-width: calc(100vw - 170px); box-sizing: border-box; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
@@ -76,6 +77,14 @@ export const HOW: Record<string, [string, string]> = {
   turn10: ['A and D to turn the cubes', 'Stick left and right to turn the cubes'],
   prog11: ['W step · A and D turn · S takes a card away · Space starts Two', 'Stick up = step, left and right = turn, down takes a card away · ✕ starts Two'],
   loop11: ['W step · A and D turn · S takes a card away · F how often · Space starts Two', 'Stick up = step, left and right = turn, down takes a card away · △ how often · ✕ starts Two'],
+  drum12: ['Space or E: say it!', '✕: say it!'],
+  fold12: ['W A S D: run with the paper', 'Stick: run with the paper'],
+  sail12: ['A and D steer the boat', 'Stick left and right steers the boat'],
+  draw12: ['W A S D move the big crayon', 'The stick moves the big crayon'], dots12: ['W A S D move the big crayon', 'The stick moves the big crayon'], walk12: ['Hold D to walk on your line', 'Stick to the right: walk on your line'],
+  down12: ['W A S D to fly', 'The stick flies'], swing12: ['A and D to swing', 'Stick left and right to swing'],
+  face12: ['A and D: another one · Space or E: this one!', 'Stick left or right: another one · ✕: this one!'], scrib12: ['W A S D to move · hold Space or E to draw', 'Stick to move · hold ✕ to draw'], paint12: ['A and D turn · W and S up and down', 'The stick flies'],
+  pick12: ['W A S D to walk · Space or E: this one!', 'Stick to walk · ✕: this one!'],
+  king12: ['W A S D to walk · Space or E: STOMP!', 'Stick to walk · ✕: STOMP!'],
   mach11: ['A and D pick a machine · W and S change it · Space starts', 'Stick left and right picks a machine, up and down changes it · ✕ starts'],
   word11: ['A and D pick a letter · W and S change it · Space starts', 'Stick left and right picks a letter, up and down changes it · ✕ starts'],
   says11: ['W jump · S duck · A and D step left and right', 'Stick up jump, down duck, left and right a step'],
@@ -231,9 +240,10 @@ export class Hud {
   /** Riding or swimming: say which buttons to press, once, as it starts. */
   how(kind: string | null) {
     if (kind === this.howKind) return;
-    this.howKind = kind; this.howT = kind ? 6 : 0;
-    if (kind) this.howEl.textContent = HOW[kind][this.input.usingPad ? 1 : 0];
-    this.howEl.style.opacity = kind ? '1' : '0';
+    const line = kind ? HOW[kind] : null; // a game without a line has nothing to press
+    this.howKind = kind; this.howT = line ? 6 : 0;
+    if (line) this.howEl.textContent = line[this.input.usingPad ? 1 : 0];
+    this.howEl.style.opacity = line ? '1' : '0';
   }
 
   private setOpen(on: boolean) {

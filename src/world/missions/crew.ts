@@ -11,6 +11,7 @@ import { booRig, eek, grumboRig, moan, moo, mote, woo } from './spooks';
 import { drip, flurry, nimba, rumble, sol, whoosh } from './weatherkids';
 import { at as house, PLATES } from './weatherhouse';
 import { copyRig, coppyRig } from './copykit';
+import { blankRig, dropRig } from './blank';
 import { bear, camel, crab, cub, dolphin, fox, giraffeRig, lizard, monkey, octopus, sheep, tortoise } from './animals';
 
 const PI = Math.PI, sin = Math.sin, abs = Math.abs;
@@ -82,9 +83,13 @@ export function pstRig(): Rig {
 
 /** What they say when the child meets them again. */
 export const LINES: Record<string, string[]> = {
+  blank: ['Hello! I can say eleven words now. Hello is still the best one.', 'You gave me this face. I look at it in every puddle!', 'Once I was an empty page. Now I am the first page of a very good story.', 'I do not take colors any more. I ask, and then I get some!', 'Splat wants to paint a picture of me. A picture of a picture!'],
+  red: ['HELLO! I am NOT shouting! This is my QUIET voice!', 'The King sends you a ROAR! He is a king again!', 'I hold hands now. Sometimes. ONE hand!'],
+  yellow: ['Hee hee! Do you know the one with the egg? It was a chicken!', 'I tickled Grumbo today. Ha ha! He laughed like a squeaky door!', 'Together with Red I make orange, and with Blue I make green. Hee hee, magic!'],
+  blue: ['Shhh... listen. Can you hear the sea? I can.', 'I am awake. Really. I only... close my eyes... a little...', 'Your paper boat still swims. I saw it, last night.'],
   two: ['Today I thought something. By myself! It was: I like cheese.', 'IF you come by, THEN I am happy. That is my own rule!', 'On Tuesday I was with Coppy. We painted a cow. It looks like a table.', 'Somebody said: give me five. So I counted to five. Was that right?'],
   coppy: ['I have a friend! No, two! No, wait... I am counting them on Tuesday.', 'Do you want a copy of yourself? No? Good. You are the right number: one!', 'I painted all of you. Your nose was the hardest part.', 'The copies write to me! One is a pirate dentist now. I am so proud!'],
-  blot: ['Hello, my hero! I am the lamp keeper now. Every evening I say: ON!', 'I am not afraid of the dark any more. Only a tiny bit. On Mondays.', 'Do you remember how you found me? You are really good at clocks and signs!', 'Good night is my favourite word. After pizza.'],
+  blot: ['Hello, my hero! I am the lamp keeper now. Every evening I say: ON!', 'I am not afraid of the dark any more. Only a tiny bit. On Mondays.', 'Do you remember how you found me? You are really good at clocks and signs!', 'Good night is my favorite word. After pizza.'],
   floss: ['My bravest helper! Did you brush your teeth? All of them?', 'The King comes every month now. He wants a sticker each time.', 'Two minutes, two times a day! That is all the magic there is.', 'I was IN a T. rex. Nobody at the dentist party believes me!'],
   baron: ['Psst! I sell carrots now. They are crunchy! Do not tell the bugs.', 'Once I lived in a castle with 28 windows. Now I have a bath tub. It is nicer!', 'I still eat candy. On Saturdays. And then I brush!', 'You again! Please, no foam today. I am already clean!'],
   fizz: ['My hopper is mended! Now it only hops things it should hop. Mostly.', 'Do you have the Hopper with you? One press, and you are far away!', 'A penguin needs snow, a camel needs sand, and I need a cup of tea.', 'I found my glasses! They were on my nose the whole time.'],
@@ -109,7 +114,7 @@ const FLOSS_HOME: [number, number, number] = [3.3, 45.6, PI], BARON_HOME: [numbe
 /** where they live once their mission is over: x, z and where they look */
 /** on the cloud of the Weather House (with the height, because the ground is far below) */
 const up = (u: number, v: number, y = 0): [number, number, number, number] => { const p = house(u, v, y); return [p.x, p.z, -PI / 4, p.y]; };
-export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number] | [number, number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME }, mixup: { fizz: [10.5, 15.8, PI] }, songs: { polka: [-7.4, 22.6, PI], shush: [1024, 621, 0.2], pst: [1025.6, 621.8, 0.2] }, weather: { sol: up(PLATES[0][0], PLATES[0][1], 0.26), flurry: up(PLATES[1][0], PLATES[1][1], 0.26), whoosh: up(PLATES[2][0], PLATES[2][1], 0.26), drip: up(PLATES[3][0], PLATES[3][1], 0.26), nimba: up(-3.6, 8.6), rumble: up(1.8, 9.6, 0.2) }, plug: { gurgle: [71, 408.5, -1.75] }, boo: { eek: [-1742, -257.5, 0.5], woo: [-1739, -258.6, 0.15], moo: [-1736, -257.6, -0.3], mote: [-1744.5, -231, -1.2], moan: [-1777, -313.5, 0.7] }, copy: { two: [3.5, 24, PI], coppy: [57.5, 1085, 1.2] } };
+export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number] | [number, number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME }, mixup: { fizz: [10.5, 15.8, PI] }, songs: { polka: [-7.4, 22.6, PI], shush: [1024, 621, 0.2], pst: [1025.6, 621.8, 0.2] }, weather: { sol: up(PLATES[0][0], PLATES[0][1], 0.26), flurry: up(PLATES[1][0], PLATES[1][1], 0.26), whoosh: up(PLATES[2][0], PLATES[2][1], 0.26), drip: up(PLATES[3][0], PLATES[3][1], 0.26), nimba: up(-3.6, 8.6), rumble: up(1.8, 9.6, 0.2) }, plug: { gurgle: [71, 408.5, -1.75] }, boo: { eek: [-1742, -257.5, 0.5], woo: [-1739, -258.6, 0.15], moo: [-1736, -257.6, -0.3], mote: [-1744.5, -231, -1.2], moan: [-1777, -313.5, 0.7] }, copy: { two: [3.5, 24, PI], coppy: [57.5, 1085, 1.2] }, nothing: { blank: [70.8, 146.8, PI * 0.4], red: [66.2, 142.6, PI * 0.4], yellow: [65.2, 145.6, PI * 0.4], blue: [66.6, 148.2, PI * 0.4] } };
 
 export function fillCrew(c: Cast) {
   c.add('snoop', 'Inspector Snoop', '🕵️', wear(monster({ color: 0xc9a06a, shape: 'pear', eyes: 1, iris: 0x2b7de9, eyeSize: 1.15, top: 'none', teeth: 'under', size: 1.0, brows: true }), (q, t) => {
@@ -136,6 +141,7 @@ export function fillCrew(c: Cast) {
   for (const [id, name, face, rig, base] of [['moan', 'Madam Moan', '👩‍🏫', moan(), 1], ['eek', 'Eek', '👻', eek(), 1], ['woo', 'Woo', '🎩', woo(), 1], ['moo', 'Moo', '🐮', moo(), 1], ['mote', 'Mote', '🕯️', mote(), 1]] as const) c.add(id, name, face, rig, undefined, { who: id }, base).range = 90;
   c.add('grumbo', 'Grumbo', '😈', grumboRig(), undefined, { who: 'grumbo' });
   c.add('two', 'Two', '🤖', copyRig(1), undefined, { who: 'two' }).range = 220; c.add('coppy', 'Coppy', '🖨️', coppyRig(), undefined, { who: 'coppy' }, 1.1).range = 120;
+  c.add('blank', 'Blank', '⬜', blankRig(), undefined, { who: 'blank' }).range = 260; for (const [i, id, name, face] of [[0, 'red', 'Red', '🔴'], [1, 'yellow', 'Yellow', '🟡'], [2, 'blue', 'Blue', '🔵']] as const) c.add(id, name, face, dropRig(i), undefined, { who: id }, 1.1).range = 160;
   c.add('hic', 'Hic', '🫨', hicRig(), undefined, { pitch: 1.85, rate: 1.1 });
   // the animals who woke up in the wrong places
   c.add('camel', 'Humphrey', '🐪', camel(), undefined, { pitch: 0.75, rate: 0.9 }); c.add('octo', 'Olga', '🐙', octopus(), undefined, { pitch: 1.4, rate: 1.05 }); c.add('jojo', 'Jojo', '🐒', monkey(), undefined, { pitch: 1.7, rate: 1.25 }); c.add('cubby', 'Leo', '🦁', cub(), undefined, { pitch: 1.5, rate: 1.1 }); c.add('woolina', 'Woolina', '🐑', sheep(), undefined, { pitch: 1.3, rate: 0.95 });

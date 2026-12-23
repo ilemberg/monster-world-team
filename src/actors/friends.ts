@@ -21,7 +21,7 @@ const HOME: Record<FriendName, [number, number]> = { Bonkers: [-20.5, 13], Grizz
 /** about as tall as the child, so they never block the view */
 const SIZE = 0.62;
 const FACE: Record<FriendName, string> = { Bonkers: '🤎', Grizzle: '💚' };
-const JOKES = ['Why did the monster eat a clock? It was very time consuming!', 'What do you call a sleepy monster? A snore-osaurus!', 'What is a monster\'s favourite dessert? I scream!', 'Why can\'t monsters play hide and seek? They always peek with their other eye!', 'What did one eye say to the other eye? Something between us smells!'];
+const JOKES = ['Why did the monster eat a clock? It was very time consuming!', 'What do you call a sleepy monster? A snore-osaurus!', 'What is a monster\'s favorite dessert? I scream!', 'Why can\'t monsters play hide and seek? They always peek with their other eye!', 'What did one eye say to the other eye? Something between us smells!'];
 
 export interface FriendTools {
   ui: LearnUi; sp: Sparkles; player: Player; learner: () => Learner | null; onCoins: () => void;

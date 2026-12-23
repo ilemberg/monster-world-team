@@ -49,7 +49,7 @@ export class Fests {
   private hostU: Usable = { p: V(), reach: 3.4, verb: () => (this.on ? '' : SCENES[this.now].verb), use: () => { void this.start(); } }; private thingU: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} };
   private extraU: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} };
   /** steps of the child on its own things, each frame (a ride on a balloon) */ riding: { u: Usable; step(dt: number): boolean; off(): void } | null = null;
-  readonly mat = decoMat();
+  readonly mat = decoMat(); /** a mission needs the square: everything of the holiday is put away */ hush = false;
   /** one more thing by the stage that always works (the menorah) */ extra: Usable | null = null; /** where the street's hydrants are */ readonly hydrants: { x: number; z: number }[]; /** the flying sleigh from deco.ts */ readonly sleigh: THREE.BufferGeometry;
 
   constructor(readonly k: FestTools, m: Month, o: { hydrants: { x: number; z: number }[]; sleigh: THREE.BufferGeometry }) {
@@ -128,14 +128,14 @@ export class Fests {
   set(m: Month) { if (m.fest === this.now && !this.next) return; if (this.on) this.end(); this.next = m.fest; }
 
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (Math.abs(p.x) > 90 || Math.abs(p.z) > 90 || this.next) return null; if (this.riding) return { u: this.riding.u, d: -2 };
+    if (Math.abs(p.x) > 90 || Math.abs(p.z) > 90 || this.next || this.hush) return null; if (this.riding) return { u: this.riding.u, d: -2 };
     if (this.extra) { const d = Math.hypot(this.extra.p.x - p.x, this.extra.p.z - p.z); if (d < this.extra.reach && this.extra.verb()) { this.extraU.p.set(this.extra.p.x, 3.6, this.extra.p.z); this.extraU.verb = this.extra.verb; this.extraU.use = this.extra.use; return { u: this.extraU, d: d - 2.4 }; } }
     if (!this.on) { const h = this.host.at, d = Math.hypot(h.x - p.x, h.z - p.z), d2 = Math.hypot(CENTRE.x - p.x, CENTRE.z - p.z) - 2.6, e = Math.min(d, d2); if (e > 3.4 || p.y > 3) return null; this.hostU.p.set(h.x, h.y + this.host.m.top * this.host.m.size + 1.0, h.z); this.hostU.reach = 9; return { u: this.hostU, d: e - 1.2 }; }
     let b: Thing | null = null, bd = 1e9; for (const t of this.things) if (t.verb && !t.done) { const d = Math.hypot(t.p.x - p.x, t.p.z - p.z); if (d < (t.reach ?? 3) && d < bd && Math.abs(t.p.y - p.y) < 6) { b = t; bd = d; } } if (!b) return null;
     const t = b; this.thingU.p.set(t.p.x, Math.max(t.p.y, p.y) + 2.7, t.p.z); this.thingU.verb = () => t.verb!; this.thingU.use = () => { t.done = true; void t.on(t); }; return { u: this.thingU, d: bd - 1.5 };
   }
   update(dt: number, out: boolean, quiet: boolean) {
-    this.t += dt; const p = this.kid, near = out && Math.abs(p.x) < 230 && Math.abs(p.z) < 230; this.group.visible = near; if (this.waits.length) for (const w of [...this.waits]) if (w.f()) { this.waits.splice(this.waits.indexOf(w), 1); w.r(); }
+    this.t += dt; const p = this.kid, near = out && Math.abs(p.x) < 230 && Math.abs(p.z) < 230; this.group.visible = near && !this.hush; if (this.waits.length) for (const w of [...this.waits]) if (w.f()) { this.waits.splice(this.waits.indexOf(w), 1); w.r(); }
     if (this.on) { this.far = !out || Math.hypot(p.x, p.z) > 105 ? this.far + dt : 0; if (this.far > 12) this.end(); }
     // the monsters in the street talk about the holiday
     this.wish -= dt; if (this.wish < 0 && out && !quiet) { const w = this.k.crowd.find((q) => !q.duel && q.pos.distanceToSquared(p) < 55); if (w) { this.wish = rand(26, 48); void say(pick(this.k.year.now.wishes), monsterVoice(w.m.seed, w.m.size)); } else this.wish = 1.5; }

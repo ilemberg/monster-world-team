@@ -23,6 +23,7 @@ export const CAST: Record<string, One> = {
   /** Gurgle, who lives in the drain of the sea */ gurgle: { mix: 'bm_lewis:1+am_fenrir:1', shift: 0.86, pace: 0.9 },
   /** the ghosts of mission 10: Madam Moan who teaches them, her pupils, and the smallest one */
   moan: { mix: 'bf_isabella:2+bf_emma:1', shift: 0.88, pace: 0.88, fx: 'ghost' }, eek: { mix: 'af_jessica:1+am_puck:1', shift: 1.48, pace: 1.06, fx: 'ghost' }, woo: { mix: 'af_aoede:2+af_heart:1', shift: 1.02, pace: 0.9, fx: 'ghost' }, moo: { mix: 'am_fenrir:1+am_puck:1', shift: 0.96, pace: 0.9, fx: 'ghost' }, mote: { mix: 'af_heart:1+af_jessica:1', shift: 1.36, pace: 0.9 },
+  /** mission 12: a page with nothing on it, and the three first colours */ blank: { mix: 'af_nicole:3+am_puck:1', shift: 1.02, pace: 0.86 }, red: { mix: 'am_fenrir:2+am_puck:1', shift: 1.5, pace: 1.18 }, yellow: { mix: 'af_bella:2+af_jessica:1', shift: 1.62, pace: 1.1 }, blue: { mix: 'af_nicole:1+am_puck:1', shift: 1.42, pace: 0.84 },
   /** mission 11: a robot copy of the child, and the shy copy machine */ two: { mix: 'af_bella:1+am_puck:1', shift: 1.3, fx: 'robot' }, coppy: { mix: 'af_nicole:1+am_puck:1', shift: 1.2, pace: 0.92, fx: 'robot' },
   captain: { mix: 'am_michael', shift: 0.98 }, sporty: { mix: 'am_puck:2+am_eric:1', shift: 1.02, pace: 1.06 }, robot: { mix: 'am_echo:1+af_kore:1', shift: 1.08, fx: 'robot' }, bigbot: { mix: 'am_onyx', shift: 0.8, fx: 'robot', pace: 0.95 },
 };

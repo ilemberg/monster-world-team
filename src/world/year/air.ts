@@ -48,7 +48,7 @@ export class Air {
   private cells = new Map<string, { x: number; y: number; z: number; ry: number; s: number; h: number }[]>(); private piles = new Map<string, { p: THREE.Vector3; ry: number; s: number; down: number } | null>();
   private near: { p: THREE.Vector3; ry: number; s: number; down: number }[] = [];
   private cx = 1e9; private cz = 1e9; private todo: [number, number][] = []; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private p = new THREE.Vector3(); private c = new THREE.Color();
-  private month!: Month; private next: Month | null = null; /** the child jumped into a pile */ onPile: ((p: THREE.Vector3, kind: 'leaf' | 'petal') => void) | null = null;
+  private month!: Month; private next: Month | null = null; /** no piles here for now: a story needs the room */ away: { x: number; z: number; r: number } | null = null; /** the child jumped into a pile */ onPile: ((p: THREE.Vector3, kind: 'leaf' | 'petal') => void) | null = null;
 
   constructor(scene: THREE.Scene, private groundAt: (x: number, z: number) => number | null, private free: (x: number, z: number) => boolean) {
     const g = new THREE.BufferGeometry(), a = new Float32Array(N * 4); for (let i = 0; i < a.length; i++) a[i] = Math.random(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('aR', new THREE.BufferAttribute(a, 4));
@@ -115,7 +115,7 @@ export class Air {
     if (!show || !this.month.litter.n) { if (im) im.visible = false; return; }
     this.lay(kid);
     if (im) { im.visible = true; let n = 0;
-      for (const h of this.near) {
+      for (const h of this.near) { if (this.away && Math.hypot(h.p.x - this.away.x, h.p.z - this.away.z) < this.away.r) continue;
         const d = Math.hypot(h.p.x - kid.x, h.p.z - kid.z); if (h.down <= 0 && d < 1.0 * h.s + 0.25 && Math.abs(h.p.y - kid.y) < 1 && (o.landed || speed > 5)) { h.down = 26; this.burst(h.p, this.month.air.pics.filter((v) => v !== PIC.bat), 85, 4.4, 2.2, this.month.litter.pile === 'petal' ? 0.17 : 0.26); this.onPile?.(h.p, this.month.litter.pile!); }
         if (h.down > 0) h.down -= dt; const f = h.down > 24 ? 1 - (26 - h.down) * 0.38 : h.down > 2 ? 0.24 : h.down > 0 ? 0.24 + (2 - h.down) * 0.38 : 1, g = this.g.uGrow.value * h.s, w = g * (1 + (1 - f) * 0.35); if (n < 34) im.setMatrixAt(n++, this.m.compose(h.p, this.q.setFromEuler(this.e.set(0, h.ry, 0)), this.s.set(w, g * f, w)));
       }

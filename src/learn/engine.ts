@@ -95,7 +95,7 @@ export interface Profile {
   /** the longest fish of each kind, in inches */
   fish?: Record<string, number>;
   /** fish waiting to be sold: which kind and how long */ bucket?: [string, number][]; /** how many fish were sold so far */ sold?: number;
-  /** the child's superhero name, from the name machine at HERO HQ */ hero?: string; /** the robot Two of mission 11, as the child made it: shirt|hat|name */ two?: string;
+  /** the child's superhero name, from the name machine at HERO HQ */ hero?: string; /** the robot Two of mission 11, as the child made it: shirt|hat|name */ two?: string; /** Blank of mission 12: the face the child drew (`BlankLook` in missions/blank.ts) */ blank?: { eyes: number; mouth: number; extra: number; color: number; name: string; lines?: number[][] };
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** the level and the badges the child was already told about (learn/awards.ts): 1 bronze, 2 silver, 3 gold, 4 rainbow */

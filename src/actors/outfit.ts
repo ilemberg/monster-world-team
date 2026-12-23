@@ -8,7 +8,7 @@ import { RANKS, rankHat } from './ranks';
 export type Slot = 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
 /** price 0 = free for everyone from the start */
 export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number; /** only sold in this one place (hero: HERO HQ, air: the airport shop, see goods.ts) */ shop?: string }
-export const SLOT_NAME: Record<Slot, string> = { suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair colour', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants colour', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
+export const SLOT_NAME: Record<Slot, string> = { suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair color', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants color', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
 export const SLOT_ICON: Record<Slot, string> = { suit: '🦖', hat: '🎩', glasses: '🕶️', style: '💇', hair: '🎨', face: '🎭', eyes: '👁️', skin: '✋', shirt: '👕', print: '⭐', legs: '🩳', pants: '👖', shoes: '👟', pack: '🎒', back: '🦋', food: '🍪' };
 /** the slots that are just a colour, and the ones that can be empty */
 export const COLOR_SLOTS: Slot[] = ['hair', 'eyes', 'skin', 'shirt', 'pants', 'shoes', 'pack'];
@@ -41,7 +41,7 @@ export const CATALOG: ShopItem[] = [
   { id: 'style-swoop', slot: 'style', name: 'Swoop', price: 0, icon: '〰️' }, { id: 'style-spiky', slot: 'style', name: 'Spiky', price: 0, icon: '⚡' },
   ...([['Brown', 0x6b4a2a], ['Blue', 0x2f7fd6], ['Green', 0x3c9a4a], ['Hazel', 0x9a7a3a]] as const).map(([n, c], i): ShopItem => ({ id: `eyes-${i}`, slot: 'eyes', name: `${n} eyes`, price: 0, icon: '👁️', color: c })),
   { id: 'shirt-blue', slot: 'shirt', name: 'Blue shirt', price: 0, icon: '👕', color: 0x2f9bff }, { id: 'shirt-white', slot: 'shirt', name: 'White shirt', price: 0, icon: '👕', color: 0xf4f4f4 },
-  { id: 'pants-navy', slot: 'pants', name: 'Navy pants', price: 0, icon: '👖', color: 0x39457f }, { id: 'pants-grey', slot: 'pants', name: 'Grey pants', price: 0, icon: '👖', color: 0x7a7f8a },
+  { id: 'pants-navy', slot: 'pants', name: 'Navy pants', price: 0, icon: '👖', color: 0x39457f }, { id: 'pants-grey', slot: 'pants', name: 'Gray pants', price: 0, icon: '👖', color: 0x7a7f8a },
   { id: 'shoes-red', slot: 'shoes', name: 'Red shoes', price: 0, icon: '👟', color: 0xff5a4d }, { id: 'pack-yellow', slot: 'pack', name: 'Yellow backpack', price: 0, icon: '🎒', color: 0xffc928 },
   // more to buy
   { id: 'pants-red', slot: 'pants', name: 'Red pants', price: 10, icon: '👖', color: 0xd9363e }, { id: 'pants-green', slot: 'pants', name: 'Green pants', price: 10, icon: '👖', color: 0x2f9e44 },
@@ -85,7 +85,7 @@ export const CATALOG: ShopItem[] = [
   ...([['2456d6', 'Blue mask', '🔵'], ['1c1c2a', 'Black mask', '⚫'], ['2f9e44', 'Green mask', '🟢'], ['e0a92e', 'Gold mask', '🟡'], ['ff5ca8', 'Pink mask', '🩷'], ['8a4cff', 'Purple mask', '🟣']] as const).map(([c, name, icon]): ShopItem => ({ id: `mask-${c}`, slot: 'face', name, price: 12, icon, shop: 'hero' })),
   ...colors('skin', '✋', '', [['green', 'Monster green', 0x7ec850, 20], ['blue', 'Monster blue', 0x5aa9e6, 20], ['purple', 'Monster purple', 0xa98be8, 20], ['pink', 'Monster pink', 0xff9ec4, 20], ['silver', 'Robot silver', 0xaab2c0, 40], ['gold', 'Gold', 0xe0a92e, 60]]),
   ...colors('hair', '💇', 'hair', [['white', 'White', 0xd8d4cc, 0], ['orange', 'Orange', 0xe87a2a, 0], ['darkbrown', 'Dark brown', 0x3a2416, 0], ['teal', 'Teal', 0x22b8a0, 20], ['red', 'Bright red', 0xe0303a, 20], ['silver', 'Silver', 0x9aa4b4, 20]]),
-  ...colors('eyes', '👁️', 'eyes', [['grey', 'Grey', 0x7a8896, 0], ['black', 'Black', 0x1e1a1a, 0], ['pink', 'Pink', 0xff5ca8, 15], ['ice', 'Ice blue', 0x7fe0ff, 15], ['red', 'Red', 0xe0303a, 15], ['lime', 'Lime', 0x9be15d, 15]]),
+  ...colors('eyes', '👁️', 'eyes', [['grey', 'Gray', 0x7a8896, 0], ['black', 'Black', 0x1e1a1a, 0], ['pink', 'Pink', 0xff5ca8, 15], ['ice', 'Ice blue', 0x7fe0ff, 15], ['red', 'Red', 0xe0303a, 15], ['lime', 'Lime', 0x9be15d, 15]]),
   ...colors('shirt', '👕', 'shirt', [['teal', 'Teal', 0x1fb8a8, 0], ['yellow', 'Yellow', 0xffd23f, 0], ['navy', 'Navy', 0x2a3a78, 10], ['lime', 'Lime', 0x9be15d, 10], ['brown', 'Brown', 0x8a5a32, 10], ['sky', 'Sky blue', 0x8fd8ff, 10], ['silver', 'Silver', 0xaab2c0, 25]]),
   ...colors('pants', '👖', 'pants', [['black', 'Black', 0x2a2a33, 0], ['brown', 'Brown', 0x7a5236, 0], ['blue', 'Blue', 0x3d8bff, 10], ['pink', 'Pink', 0xff7ac8, 10], ['yellow', 'Yellow', 0xffd23f, 10], ['teal', 'Teal', 0x1fb8a8, 10], ['white', 'White', 0xd8d4cc, 10], ['orange', 'Orange', 0xff8a1f, 10]]),
   ...colors('shoes', '👟', 'shoes', [['white', 'White', 0xd8d4cc, 0], ['purple', 'Purple', 0x9b5cff, 10], ['orange', 'Orange', 0xff8a1f, 10], ['yellow', 'Yellow', 0xffd23f, 10], ['silver', 'Silver', 0xaab2c0, 25]]),

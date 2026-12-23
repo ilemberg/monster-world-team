@@ -11,7 +11,7 @@ import { SPANS, onSpan, arch, BOX, RUN, G1 } from './plan';
 import { say, monsterVoice } from '../../../audio/voice';
 
 const X = WORKSHOP.x, Z = WORKSHOP.z, FACE = WORKSHOP.yaw, NAMES = ['Bolty', 'Beepo', 'Rusty Ray', 'Zappy', 'Clonk', 'Tin Tin Bob', 'Wobble', 'Sparky', 'Gizmo Joe', 'Doctor Clank', 'Nuts', 'Captain Beep', 'Pickle 3000', 'Toast', 'Screwy', 'Mister Buzz'];
-const JOKES = ['What does a robot eat? Micro chips! Beep beep!', 'Why was the robot tired? It had a hard drive! Ha ha!', 'I love you more than oil. And I really love oil!', 'I counted all the clouds. There are too many. I will start again.', 'Knock knock! Who is there? Beep! Beep who? Beep beep!', 'My foot squeaks when I am happy. Squeak squeak squeak!', 'What is a robot\'s favourite music? Heavy metal!', 'You built me. So you are my boss. What is next, boss?'];
+const JOKES = ['What does a robot eat? Micro chips! Beep beep!', 'Why was the robot tired? It had a hard drive! Ha ha!', 'I love you more than oil. And I really love oil!', 'I counted all the clouds. There are too many. I will start again.', 'Knock knock! Who is there? Beep! Beep who? Beep beep!', 'My foot squeaks when I am happy. Squeak squeak squeak!', 'What is a robot\'s favorite music? Heavy metal!', 'You built me. So you are my boss. What is next, boss?'];
 /** how high somebody walks here: the gears and the bridges */
 export const standAt = (x: number, z: number) => { let y = Math.max(isleAt(x, z) ?? -9, -9); for (const s of SPANS) { const o = onSpan(s, x, z); if (o) y = Math.max(y, Y + arch(s, o.t)); } return y; };
 /** on one of the gears or on a bridge */

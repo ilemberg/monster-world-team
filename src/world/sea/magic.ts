@@ -112,7 +112,7 @@ export class SeaMagic {
 
   // ---------- the paint ----------
   private paint(dt: number) {
-    if (this.ringT >= 0) { const r0 = this.ringT * 22, r1 = (this.ringT += dt) * 22, p = this.ringAt; this.near(p, 16, (w, d) => { if (d >= r0 - 0.4 && d < r1 + 0.4) { this.dye(w); this.silly(w, 'dance', 4); this.line(w, ['I am a rainbow!', 'Look at my colours!', 'Was I purple before?', 'Paint me again! Hee hee!']); } });
+    if (this.ringT >= 0) { const r0 = this.ringT * 22, r1 = (this.ringT += dt) * 22, p = this.ringAt; this.near(p, 16, (w, d) => { if (d >= r0 - 0.4 && d < r1 + 0.4) { this.dye(w); this.silly(w, 'dance', 4); this.line(w, ['I am a rainbow!', 'Look at my colors!', 'Was I purple before?', 'Paint me again! Hee hee!']); } });
       for (let i = 0; i < 3 && r1 > 1.4; i++) { const a = rand(0, TAU), r = rand(r0, r1), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, y = this.k.below(x, p.y + 2, z), w = this.k.water(x, z); if (w != null && w > y || y > p.y + 1.5 || y < p.y - 2.5) continue; if (this.splats.length >= SPLATS) this.splats.shift(); this.splats.push({ p: V(x, y + 0.03, z), r: rand(0.6, 1.5), t: 0, a: rand(0, TAU), c: pick(RAIN) }); this.k.sp.burst(V(x, y + 0.2, z), 6, [this.splats[this.splats.length - 1].c], 3, 0.13, -8); }
       if (r1 > 16) this.ringT = -1; }
     for (const [w, d] of this.painted) { d.t += dt; if (d.t > 22 || w.duel) { for (const q of d.m) { q.m.emissive.setHex(q.e); q.m.emissiveIntensity = q.i; } this.painted.delete(w); continue; } const k = Math.min(1, d.t * 4) * Math.min(1, 22 - d.t); d.m.forEach((q, i) => { q.m.emissive.setHSL((this.t * 0.22 + i * 0.13) % 1, 1, 0.5); q.m.emissiveIntensity = 0.62 * k; }); }

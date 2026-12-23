@@ -10,7 +10,7 @@ export const TALES: TaleInfo[] = [
   { id: 'troll', name: 'The bridge troll', icon: '🌉', hint: 'Who is grumbling at the river bridge?' },
   { id: 'hide', name: 'Invisible Ivy', icon: '👣', hint: 'There are footprints on the beach, but nobody is there!' },
   { id: 'pizza', name: 'The giant pizza', icon: '🍕', hint: 'A cook is making a very big pizza south of the city.' },
-  { id: 'paint', name: 'Mix it, Splat!', icon: '🎨', hint: 'The skate park has lost its colours.' },
+  { id: 'paint', name: 'Mix it, Splat!', icon: '🎨', hint: 'The skate park has lost its colors.' },
   { id: 'drums', name: 'The drum master', icon: '🥁', hint: 'Follow the music to the party desert.' },
   { id: 'granny', name: 'Race Granny Zoom', icon: '👵', hint: 'A very fast granny waits north of the park.' },
   { id: 'whale', name: 'The baby whale', icon: '🐋', hint: 'Somebody little is crying at the dock.' },

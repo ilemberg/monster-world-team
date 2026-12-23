@@ -151,7 +151,7 @@ export function mathQuestion(item: string): Question {
     if (rest === 'times') {
       const d = [3, 4, 5, 6, 8][ri(0, 4)], n = ri(1, d - 1), w = ri(2, 5);
       return { item, step: 7, kind: 'number', prompt: `${w} × ${n}/${d} = ?/${d}`, answer: String(w * n),
-        hint: `${Array.from({ length: w }, () => bar(n, d)).join('')}<p>${w} bars, each with ${n} of ${d} pieces. Count all the coloured pieces.</p>`,
+        hint: `${Array.from({ length: w }, () => bar(n, d)).join('')}<p>${w} bars, each with ${n} of ${d} pieces. Count all the colored pieces.</p>`,
         example: `<p>${w} × ${n}/${d} = ${Array.from({ length: w }, () => `${n}/${d}`).join(' + ')} = <b>${w * n}/${d}</b></p>` };
     }
     const d = [2, 3, 4, 5][ri(0, 3)], k = ri(2, 3), D = d * k, a = ri(1, d - 1), b = ri(1, D - 1), add = rest === 'adddiff';
@@ -279,7 +279,7 @@ export function readingQuestion(item: string): Question {
     const u = digUnits[x];
     return { item, step: 5, kind: 'choice', prompt: x, say: 'Read the word. Pick its picture.', answer: x,
       choices: opts.map((w) => ({ label: w, pic: digPic[w] ?? cvcPic[w] ?? '❓', say: '', hideLabel: true } as any)),
-      hint: `<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join(' ')}</p><p>The coloured letters make one sound together.</p>`,
+      hint: `<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join(' ')}</p><p>The colored letters make one sound together.</p>`,
       example: `<p class="word">${x}</p>${big(digPic[x])}<p>${u.join('… ')}… ${x}!</p>`,
       praise: `${u.join('... ')}... ${x}!`,
       why: (g) => (g && g !== x ? `That picture is ${g}. This word is ${x}: ${u.join('… ')}.` : '') };
@@ -295,7 +295,7 @@ export function readingQuestion(item: string): Question {
     const opts = shuffle([x, ...pickOther(TRICK.map((t) => t[0]), [x], 2)]);
     return { item, step: 6, kind: 'choice', prompt: '', say: `${x}. Find the word ${x}.`, answer: x,
       choices: opts.map((w) => ({ label: w, say: w })),
-      hint: `<p class="word">${hl(x, odd)}</p><p>A tricky word: the coloured part doesn't sound the way it looks. Remember its shape.</p>`,
+      hint: `<p class="word">${hl(x, odd)}</p><p>A tricky word: the colored part doesn't sound the way it looks. Remember its shape.</p>`,
       example: `<p class="word">${hl(x, odd)}</p><p>This says <b>${x}</b>.</p>`,
       praise: `${x}. Yes, ${x}!`,
       why: (g) => (g && g !== x ? `That word says ${g}. ${x} looks like this: ${x.split('').join(' ')}.` : '') };

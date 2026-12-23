@@ -36,7 +36,7 @@ export function giant(U: Under, goals: Goal[]) {
   const blink = (i: number, k = 1) => { const s = stones[i]; s.on = 1 * k; s.hop = 1; ring.p.set(s.x, s.y + 1.8, s.z + 0.8); ring.c.set(s.col); ring.k = 1.7; U.burst(V(s.x, s.y + 1.6, s.z), 14, [s.col, 0xffffff], 2.6, 0.09, -0.5); T.ui.toast(`${['🔴', '🟡', '🟢', '🔵', '🟣'][i]} ${s.name}`, 0.75); sayName(s.name); }; const sayName = (n: string) => say(n, { pitch: 1.3, rate: 1.1 });
   type Mode = 'sleep' | 'show' | 'play' | 'wake' | 'awake'; let mode: Mode = U.has('giant') ? 'awake' : 'sleep', song: number[] = [], round = 0, at = 0, mt = 0, next = 0, talked = 0, chestT = 0, given = U.has('giant'); const base = U.easy ? 2 : 3;
   const show = () => { mode = 'show'; mt = 0; next = 0; at = 0; const p = T.player.position.clone(), eye = V(O.x + C.x, O.y + C.y + 5.4, O.z + F.z + 25); U.film = () => ({ eye, at: V(O.x + C.x, O.y + C.y + 3.6 + round * 0.5, O.z + F.z + 5), fov: 58 }); U.skipFilm = () => {}; void p; };
-  const start = () => { round = 0; song = Array.from({ length: base + 2 }, (_, i) => { void i; return (Math.random() * 5) | 0; }).map((v, i, a) => (i && v === a[i - 1] ? (v + 1 + ((Math.random() * 3) | 0)) % 5 : v)); for (let i = 1; i < song.length; i++) if (song[i] === song[i - 1]) song[i] = (song[i] + 1) % 5; U.tell('🎵', 'Look and listen! The crystals sing a song of colours.'); show(); mt = -2.2; };
+  const start = () => { round = 0; song = Array.from({ length: base + 2 }, (_, i) => { void i; return (Math.random() * 5) | 0; }).map((v, i, a) => (i && v === a[i - 1] ? (v + 1 + ((Math.random() * 3) | 0)) % 5 : v)); for (let i = 1; i < song.length; i++) if (song[i] === song[i - 1]) song[i] = (song[i] + 1) % 5; U.tell('🎵', 'Look and listen! The crystals sing a song of colors.'); show(); mt = -2.2; };
   const wake = () => {
     mode = 'wake'; mt = 0; U.film = () => { const k = ease(Math.min(1, mt / 7)); return { eye: V(O.x + C.x + 6 - k * 5, O.y + C.y + 3 + k * 2.4, O.z + F.z + 24 - k * 7), at: V(O.x + C.x, O.y + C.y + 6.4 - k * 1.6, O.z + F.z), fov: 60, shake: mt < 3.4 ? 0.14 : 0 }; }; U.skipFilm = () => { mt = Math.max(mt, 8.4); };
     U.tell('🌋', 'Rumble... rumble...', VOICE, 2.4);
@@ -44,7 +44,7 @@ export function giant(U: Under, goals: Goal[]) {
   const touch = (i: number) => {
     if (mode !== 'play') return; blink(i); if (song[at] !== i) { mode = 'show'; mt = -2.4; at = 0; next = 0; const n = stones[song[0]].name; setTimeout(() => { U.tell('🎵', `Oops! The song starts with ${n}. Watch again!`); show(); mt = -2; }, 900); return; }
     at++; if (at < base + round) return; round++; mode = 'show'; mt = -99; U.burst(V(C.x, C.y + 8, F.z + 4), 60, COLS.map((c) => c[1]), 6, 0.14, -2);
-    if (round < 3) { const r = round; setTimeout(() => { U.tell('🎵', r === 1 ? 'Yes! Look, the giant smiles in its sleep. Now one more colour!' : 'It opens one eye! One last song!'); show(); mt = -2.6; }, 900); } else setTimeout(wake, 900);
+    if (round < 3) { const r = round; setTimeout(() => { U.tell('🎵', r === 1 ? 'Yes! Look, the giant smiles in its sleep. Now one more color!' : 'It opens one eye! One last song!'); show(); mt = -2.6; }, 900); } else setTimeout(wake, 900);
   };
   U.use(V(C.x, C.y + 2.6, F.z + 13.2), 5, () => (mode === 'sleep' ? 'Wake up the giant' : ''), start);
   stones.forEach((s, i) => U.use(V(s.x, s.y + 2.7, s.z), 1.9, () => (mode === 'play' ? `Touch the ${s.name} crystal` : ''), () => touch(i)));
