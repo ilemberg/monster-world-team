@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Kit, signTex } from './kit';
 import { makeHopper } from './bigPlanes';
 import { lightM, eye, flame, type Plane } from './planeModel';
-import type { Boat } from './ocean';
+import { floats, type Boat } from './ocean';
 import type { Particles } from '../fx/particles';
 import type { R } from '../engine/physics';
 import { monsterVoice, say } from '../audio/voice';
@@ -117,7 +117,7 @@ export class Travel {
     q.g.position.set(p.x, p.y + (air ? Math.sin(this.t * 0.9 + q.dwell + q.leg) * 0.25 : 0), p.z); q.g.rotation.set(-Math.asin(Math.max(-1, Math.min(1, d.y))), yaw, q.bank, 'YXZ');
   }
   private setFerry(dt: number, eye: number) {
-    const f = this.ferry, L = f.legs[0], p = L.pos(f.s, this.p), d = L.dir(f.s, this.d), t = this.t; f.g.position.set(p.x, this.sea + 0.12 + Math.sin(t * 1.4) * 0.07, p.z); f.g.rotation.set(Math.sin(t * 1.1) * 0.02, Math.atan2(d.x, d.z), Math.sin(t * 1.7) * 0.05, 'YXZ');
+    const f = this.ferry, L = f.legs[0], p = L.pos(f.s, this.p), d = L.dir(f.s, this.d), t = this.t; f.g.position.set(p.x, floats(p.x, p.z, this.sea, 0.7) + 0.12 + Math.sin(t * 1.4) * 0.07, p.z); f.g.rotation.set(Math.sin(t * 1.1) * 0.02, Math.atan2(d.x, d.z), Math.sin(t * 1.7) * 0.05, 'YXZ');
     if (dt && f.v > 3 && eye < 160 && Math.random() < dt * 14) { const s = f.back ? -1 : 1; this.k.fx.splash(new THREE.Vector3(p.x + d.x * 7 * s + d.z * (Math.random() - 0.5) * 3, this.sea, p.z + d.z * 7 * s - d.x * (Math.random() - 0.5) * 3), this.sea, 0.5); }
     this.smoke(eye);
   }

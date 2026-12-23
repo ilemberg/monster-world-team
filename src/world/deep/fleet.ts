@@ -5,7 +5,7 @@ import type { R } from '../../engine/physics';
 import { staticBox } from '../../engine/physics';
 import { thin } from '../../engine/thin';
 import { Kit } from '../kit';
-import type { Boat } from '../ocean';
+import { floats, tide, type Boat } from '../ocean';
 import type { Usable } from '../interiors';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
@@ -66,7 +66,7 @@ export class Fleet {
   }
   update(dt: number, focus: THREE.Vector3, indoors: boolean) {
     this.t += dt; if (indoors) return; deep.uT.value = this.t; deep.uKid.value.set(focus.x, focus.y + 0.5, focus.z); const far = Math.hypot(focus.x - 330, focus.z - 620) > 520; this.group.visible = !far; if (far) return; this.rings.visible = Math.hypot(focus.x - HOLE.x, focus.z - HOLE.z) < 130;
-    this.subs.forEach((s, i) => { if (s.driven) return; const [x, z, a] = BERTH[i]; s.beam.visible = false; if (Math.hypot(s.pos.x - x, s.pos.z - z) > 8 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > 150 && Math.hypot(x - focus.x, z - focus.z) > 60) { s.pos.set(x, this.top, z); s.yaw = a; } if (s.pos.y > this.top - 0.8 || s.pos.y > this.top - 3) s.pos.y += (this.top - s.pos.y) * Math.min(1, dt * 1.5); s.sync(dt, s.pos.y > this.top - 0.8 ? 0.07 : 0); });
+    this.subs.forEach((s, i) => { if (s.driven) return; const [x, z, a] = BERTH[i]; s.beam.visible = false; if (Math.hypot(s.pos.x - x, s.pos.z - z) > 8 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > 150 && Math.hypot(x - focus.x, z - focus.z) > 60) { s.pos.set(x, this.top, z); s.yaw = a; } if (s.pos.y > this.top - 0.8 || s.pos.y > this.top - 3) s.pos.y += (this.top - s.pos.y) * Math.min(1, dt * 1.5); s.sync(dt, s.pos.y > this.top - 0.8 ? 0.07 : 0); if (tide.y < this.top - 1) s.g.position.y = floats(s.pos.x, s.pos.z, this.top, 1.1); });
     const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = V(1, 1, 1); if (Math.hypot(focus.x - HOLE.x, focus.z - HOLE.z) < 420) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, x = HOLE.x + Math.sin(a) * (HOLE.r + 4), z = HOLE.z + Math.cos(a) * (HOLE.r + 4), y = this.top + 0.3 + Math.sin(this.t * 1.3 + i) * 0.1; q.setFromEuler(e.set(Math.sin(this.t + i) * 0.1, 0, Math.cos(this.t * 0.9 + i) * 0.1)); this.buoys[0].setMatrixAt(i, mt.compose(V(x, y, z), q, one)); this.buoys[1].setMatrixAt(i, mt.compose(V(0, 2.1, 0).applyQuaternion(q).add(V(x, y, z)), q, one)); } this.buoys.forEach((b) => { b.instanceMatrix.needsUpdate = true; }); }
   }
   /** back up from the deep: the sub sits in the hole again */

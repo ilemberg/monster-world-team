@@ -16,20 +16,30 @@ import { makeMonster, poseMonster } from './v2/actors.js';
 
 type World = InstanceType<R['World']>;
 type Floor = (x: number, z: number) => number | null;
+/** a circle on the sea floor where nothing grows */
+export interface Bare { x: number; z: number; r: number }
+export const inBare = (l: readonly Bare[], x: number, z: number) => l.some((q) => Math.hypot(x - q.x, z - q.z) < q.r);
 export const TOWN = { x: 78, z: 668 }, WRECK = { x: 10, z: 652 };
 let seed = 4711; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const rr = (a: number, b: number) => a + (b - a) * rnd(), pick = <T,>(a: T[]) => a[(rnd() * a.length) | 0];
 const REEF = [0xff5ca8, 0xff7a3d, 0xffc928, 0xa77bff, 0x36e0d0, 0xff5470, 0x8fe04a, 0x4aa8ff];
 
 const uT = { value: 0 };
+/** how high the water is that makes ripples of light on everything below it */
+const uTop = { value: -1.3 };
+/** where the child is: what grows between the child and the camera draws itself in (w = 1) */
+const uSee = { value: new THREE.Vector4(0, 0, 0, 0) };
 /** every school of fish knows these two: where the child swims (they dart aside) and where there is food (they all come); w = how strong */
 export const uKid = { value: new THREE.Vector4(0, -900, 0, 0) }, uFood = { value: new THREE.Vector4(0, -900, 0, 0) };
 /** Sun ripples on everything below the waves; `sway` bends tall soft things, `glow` lets them shine by themselves. */
 export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?: number; /** a fish that wags its tail */ wag?: number } = {}) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = uT; sh.uniforms.uBend = { value: o.sway ?? 0 }; sh.uniforms.uOwn = { value: o.glow ?? 0.12 }; sh.uniforms.uWag = { value: o.wag ?? 0 }; // numbers, not text: one program for all of them
-    sh.vertexShader = 'uniform float uT, uBend, uWag; varying vec3 vSea;\n' + sh.vertexShader
+    sh.uniforms.uT = uT; sh.uniforms.uSee = uSee; sh.uniforms.uTop = uTop; sh.uniforms.uBend = { value: o.sway ?? 0 }; sh.uniforms.uOwn = { value: o.glow ?? 0.12 }; sh.uniforms.uWag = { value: o.wag ?? 0 }; // numbers, not text: one program for all of them
+    sh.vertexShader = 'uniform float uT, uBend, uWag; uniform vec4 uSee; varying vec3 vSea;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        { vec3 ip = instanceMatrix[3].xyz, ca = cameraPosition; vec2 ab = uSee.xz - ca.xz; float iu = dot(ip.xz - ca.xz, ab) / max(0.01, dot(ab, ab)), id = length(ip.xz - ca.xz - ab * clamp(iu, 0.0, 1.0)), iy = mix(ca.y, uSee.y, clamp(iu, 0.0, 1.0)) - ip.y; transformed *= 1.0 - uSee.w * (1.0 - smoothstep(1.0, 2.1, id)) * step(iu, 0.94) * step(-0.08, iu) * (1.0 - smoothstep(5.0, 8.0, iy)); }
+        #endif
         ${o.sway ? `{ float h = max(0.0, position.y); vec3 at = vec3(0.0);
           #ifdef USE_INSTANCING
           at = instanceMatrix[3].xyz;
@@ -41,10 +51,10 @@ export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?:
         w = instanceMatrix * w;
         #endif
         vSea = (modelMatrix * w).xyz; }`);
-    sh.fragmentShader = `uniform float uT, uOwn; varying vec3 vSea;
+    sh.fragmentShader = `uniform float uT, uOwn, uTop; varying vec3 vSea;
       float seaRip(vec2 p){ float t = uT * 0.55; vec2 i = p; float c = 1.0; for (int n = 0; n < 3; n++) { float k = t * (1.0 - 3.2 / float(n + 1)); i = p + vec2(cos(k - i.x) + sin(k + i.y), sin(k - i.y) + cos(k + i.x)); c += 1.0 / length(vec2(p.x / (sin(i.x + k) * 200.0), p.y / (cos(i.y + k) * 200.0))); } c /= 3.0; c = 1.17 - pow(c, 1.4); return pow(abs(c), 8.0); }
       ` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      { float d = -1.3 - vSea.y; if (d > 0.0) { vec2 q = mod(vSea.xz * 0.9, 6.28318) - 250.0; float r = min(1.6, seaRip(q)); vec3 up = normalize(cross(dFdx(vSea), dFdy(vSea)));
+      { float d = uTop - vSea.y; if (d > 0.0) { vec2 q = mod(vSea.xz * 0.9, 6.28318) - 250.0; float r = min(1.6, seaRip(q)); vec3 up = normalize(cross(dFdx(vSea), dFdy(vSea)));
         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.75, 1.0, 0.95) * r * smoothstep(0.0, 1.0, d) * exp(-d * 0.05) * (0.25 + 0.75 * abs(up.y)) * 2.4 + diffuseColor.rgb * uOwn; } }`);
   };
   m.customProgramCacheKey = () => `sea|${o.sway ? 1 : 0}${o.wag ? 'w' : ''}`;
@@ -98,7 +108,12 @@ export class Reef {
   private clams: { p: THREE.Vector3; lid: THREE.Object3D; pearl: THREE.Object3D; open: number; full: number; u: Usable }[] = [];
   private folk: { m: any; tail: THREE.Object3D; ph: number; r: number; y: number; talk: number; u: Usable; name: string; seed: number }[] = [];
   private arms: THREE.Object3D[][] = []; private inky!: THREE.Group; private inkyU!: Usable; private inkyT = 0;
-  private t = 0; private cool = 0;
+  private t = 0; private cool = 0; private swims: THREE.Object3D[] = [];
+  /** the sea has sunk to this height; with `low` nothing swims here any more */
+  dry(y: number, low: boolean) { uTop.value = y - 0.05; for (const o of this.swims) o.visible = !low; this.turtle.g.visible = !low; for (const f of this.folk) f.m.g.visible = !low; this.away = low; } private away = false;
+  private plants: { im: THREE.InstancedMesh; m: THREE.Matrix4[] }[] = [];
+  /** nothing grows in these circles (a place of a mission); an empty list: everything as before */
+  bare(l: readonly Bare[]) { const no = new THREE.Matrix4().makeScale(0, 0, 0); for (const p of this.plants) { p.m.forEach((m, i) => p.im.setMatrixAt(i, inBare(l, m.elements[12], m.elements[14]) ? no : m)); p.im.instanceMatrix.needsUpdate = true; } }
   private beams: THREE.Mesh; private dome!: THREE.Mesh;
 
   constructor(parent: THREE.Object3D, RAPIER: R, world: World, private floor: Floor, private top: number, private sp: Sparkles) {
@@ -151,12 +166,12 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
     const list: Parameters<typeof swarm>[2] = [];
     for (let k = 0; k < 13; k++) { const x = k < 4 ? rr(30, 70) : rr(-60, 170), z = k < 4 ? rr(590, 640) : rr(580, 760), y = F(x, z); if (y > top - 4) continue; const c = new THREE.Vector3(x, rr(y + 2.5, Math.min(top - 1.5, y + 7)), z), col = pick(REEF), r = rr(3, 8), sp = rr(1.4, 2.6) * (rnd() < 0.5 ? -1 : 1), a = rnd() * 6; for (let i = 0; i < 26; i++) list.push({ c: c.clone().add(new THREE.Vector3(0, rr(-0.9, 0.9), 0)), r: r + rr(-0.9, 0.9), sp, ph: a + rr(0, 1.7), dy: 0.5, s: rr(0.7, 1.1), col }); }
     for (let i = 0; i < 130; i++) { const x = rr(0, 130), z = rr(600, 720), y = F(x, z); if (y > top - 3) continue; list.push({ c: new THREE.Vector3(x, y + rr(0.6, 2.6), z), r: rr(0.8, 2.4), sp: rr(0.4, 1.2) * (rnd() < 0.5 ? -1 : 1), ph: rnd() * 6, dy: 0.3, s: rr(0.8, 1.7), col: pick(REEF) }); }
-    swarm(g, fish, list, 0.35);
+    this.swims.push(swarm(g, fish, list, 0.35));
     // rays: wide flapping wings (the wag moves them sideways, the wings beat in the next shader line)
     {
       const wing: THREE.BufferGeometry = new THREE.SphereGeometry(1, 28, 10).scale(2.3, 0.16, 1.25); { const p = wing.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * (1 - Math.abs(p.getX(i)) / 3.4) - Math.abs(p.getX(i)) * 0.35 + 0.3); wing.computeVertexNormals(); }
       const ray = mergeGeometries([tint(wing, (x, y) => (y < -0.01 ? 0xe8f2ff : (Math.sin(x * 9) * Math.cos(x * 5) > 0.5 ? 0x8fd0ff : 0x3a5fae))), tint(new THREE.CylinderGeometry(0.03, 0.07, 2.4, 6).rotateX(Math.PI / 2).translate(0, 0, -1.9), () => 0x2b4788), ...[-1, 1].map((s) => tint(new THREE.SphereGeometry(0.13, 10, 8).translate(s * 0.38, 0.14, 1.1), (x, y, z) => (z > 1.17 ? 0x111122 : 0xffffff)))])!;
-      const im = swarm(g, ray, [0, 1, 2, 3].map((i) => ({ c: new THREE.Vector3([60, 95, 20, 130][i], top - 3 - (i % 2) * 1.6, [630, 680, 660, 640][i]), r: 16 + i * 4, sp: (i % 2 ? -1 : 1) * 2.6, ph: i * 2, dy: 0.7, s: 1 + (i % 3) * 0.25, col: [0xffffff, 0xffc0f0, 0xffffff, 0xc0ffe8][i] })), 0.02);
+      const im = this.swims[1] = swarm(g, ray, [0, 1, 2, 3].map((i) => ({ c: new THREE.Vector3([60, 95, 20, 130][i], top - 3 - (i % 2) * 1.6, [630, 680, 660, 640][i]), r: 16 + i * 4, sp: (i % 2 ? -1 : 1) * 2.6, ph: i * 2, dy: 0.7, s: 1 + (i % 3) * 0.25, col: [0xffffff, 0xffc0f0, 0xffffff, 0xc0ffe8][i] })), 0.02);
       const m = im.material as THREE.MeshStandardMaterial, was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.vertexShader = sh.vertexShader.replace('vec3 pq = position * aB.w;', 'vec3 pq = position * aB.w; pq.y += sin(uT * 2.2 + aB.y - abs(position.x) * 0.9) * position.x * position.x * 0.13 * aB.w;'); }; m.customProgramCacheKey = () => 'ray';
     }
     // ---------- only under water: light beams and drifting specks, all round the camera ----------
@@ -203,7 +218,7 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
       const L = lists[k]; if (!L.length) continue;
       const soft = k === 'weed' ? 0.12 : k === 'anem' ? 0.13 : k === 'fan' ? 0.03 : k === 'kelp' ? 0.7 : 0;
       const im = new THREE.InstancedMesh(geos[k], mat({ side: soft ? THREE.DoubleSide : THREE.FrontSide, roughness: 0.65 }, { sway: soft, glow: k === 'rock' ? 0.03 : k === 'weed' || k === 'kelp' ? 0.1 : 0.32 }), L.length);
-      L.forEach((o, i) => { im.setMatrixAt(i, o.m); im.setColorAt(i, c.set(o.c)); }); im.computeBoundingSphere(); this.group.add(im);
+      L.forEach((o, i) => { im.setMatrixAt(i, o.m); im.setColorAt(i, c.set(o.c)); }); im.computeBoundingSphere(); this.group.add(im); this.plants.push({ im, m: L.map((o) => o.m) });
     }
   }
 
@@ -279,7 +294,7 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
 
   private speak(text: string, s: number, size: number) { if (this.cool > 0) return; this.cool = 2.2; say(text, monsterVoice(s, size)); }
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (p.y > this.top || p.z < 560) return null;
+    if (this.away || p.y > this.top || p.z < 560) return null;
     let b: { u: Usable; d: number } | null = null; const see = (u: Usable, at: THREE.Vector3, off = 0) => { const d = Math.hypot(at.x - p.x, at.z - p.z) - off + Math.max(0, Math.abs(at.y - p.y) - 3); if (d < u.reach && (!b || d < b.d)) b = { u, d }; };
     for (const c of this.clams) if (!c.full) see(c.u, c.p);
     for (const f of this.folk) { f.u.p.copy(f.m.g.position).add(new THREE.Vector3(0, 2.1, 0)); see(f.u, f.m.g.position); }
@@ -296,6 +311,7 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
   }
   /** once a frame; under = the camera is below the waves */
   update(dt: number, focus: THREE.Vector3, cam: THREE.Vector3, under: boolean) {
+    uSee.value.set(focus.x, focus.y + 1, focus.z, 1);
     this.t += dt; this.cool -= dt; uT.value = this.t; this.wet.visible = under;
     // from up in the air nothing down here can be seen from far away
     this.group.visible = Math.hypot(focus.x - 60, focus.z - 660) < 340;

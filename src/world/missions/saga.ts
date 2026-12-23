@@ -20,7 +20,10 @@ import { M06 } from './m06';
 import { M07 } from './m07';
 import { M08 } from './m08';
 import { Dumpling } from './dumpling';
+import { M09 } from './m09';
 import { WeatherHouse } from './weatherhouse';
+import type { Ocean } from '../ocean';
+import type { SeaGiants } from '../sea/giants';
 import { GIANT } from '../isles/giant/plan';
 import type { GiantIsle } from '../isles/giant/giantIsle';
 import type { DinoIsle } from '../isles/dino/dinoIsle';
@@ -36,12 +39,12 @@ export interface Wheels { readonly g: THREE.Object3D; readonly p: THREE.Vector3;
 export interface SagaTools {
   /** three lines on the town TV */ tv(l: [string, string, string]): void; /** the first two missions are done */ ready(): boolean; /** nothing else is going on */ free(): boolean;
   /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a night darker than others (1) or like others (0) */ dark(k: number): void; /** a lamp the child has with them */ light(p: THREE.Vector3 | null): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
-  readonly music: Music; readonly carousel: Carousel; readonly giants: GiantIsle; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; readonly weather: Weather; readonly year: Year; readonly wheel: YearWheel; readonly drakes: Drakes; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
+  readonly music: Music; readonly carousel: Carousel; readonly giants: GiantIsle; /** the sea itself, which can run away */ readonly ocean: Ocean; /** the five giants who live in it */ readonly whales: SeaGiants; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; readonly weather: Weather; readonly year: Year; readonly wheel: YearWheel; readonly drakes: Drakes; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
   sky: { readonly top: THREE.Vector3; readonly end: THREE.Vector3; readonly door: THREE.Vector3; readonly ride: string | null; ahead(m: number): THREE.Vector3 };
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
 export interface Mission { /** what the town TV shows and tells */ tv: [string, string, string]; news: string; go: string; acts: Act[]; /** what is said when it is over */ win: string; /** for a child who stops in the middle, or a world left half changed: everything back to normal */ calm?(M: Saga): void }
-const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06, baby: M07, weather: M08 };
+const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06, baby: M07, weather: M08, plug: M09 };
 
 export class Saga {
   /** the child is in a story place outside the world: no weather, no small map, and the Hopper has to wait */ away = false;

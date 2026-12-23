@@ -4,7 +4,7 @@
 // drawn, so a sea full of fish costs four draw calls.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { swarm, tint, fishGeo, seaLit } from './reef';
+import { inBare, swarm, tint, fishGeo, seaLit, type Bare } from './reef';
 import { Kit } from './kit';
 import type { Particles } from '../fx/particles';
 
@@ -52,17 +52,19 @@ export class SeaLife {
       const y = ok ? fl! + 1.6 + h(3) * Math.max(0.2, deep - 3.4) : 0, col = COL[(h(4) * COL.length) | 0], r = 3 + h(5) * 5, sp = (1.3 + h(6) * 1.6) * (h(7) < 0.5 ? -1 : 1), big = 1.1 + h(8) * 1.7;
       for (let k = 0; k < PER; k++) { const u = hash(i * 31 + k, j * 17, 9), v = hash(i * 13, j * 29 + k, 10); if (ok) put(this.small, nS++, { c: new THREE.Vector3(X, Math.min(this.top - 0.7, y + (v - 0.5) * 2.2), Z), r: r + (u - 0.5) * 2.4, sp, ph: h(11) * 6 + u * 2.1, dy: 0.5, s: big * (0.8 + v * 0.4), col }, co); }
       if (ok && deep > 6 && h(12) < 0.3) put(this.big, nB++, { c: new THREE.Vector3(X, fl! + 2 + h(13) * (deep - 4.5), Z), r: 12 + h(14) * 12, sp: (2 + h(15) * 2) * (h(16) < 0.5 ? -1 : 1), ph: h(17) * 6, dy: 0.8, s: 0.8 + h(18) * 0.9, col: COL[(h(19) * COL.length) | 0] }, co);
-      for (let k = 0; k < PLANTS; k++) for (const [im, o] of [[this.coral, 40], [this.weed, 90]] as const) { const px = (i + hash(i + k * 7, j, o) - 0.5) * CELL, pz = (j + hash(i, j + k * 11, o + 1) - 0.5) * CELL, f = this.floor(px, pz), s = f != null && f < this.top - 2.5 ? (0.7 + hash(i, j, o + k) * 1.3) * (o === 90 ? Math.min(1, (this.top - f) / 9) : 1) : 0; if (!s) continue; const w = nP[o === 40 ? 0 : 1]++; im.setMatrixAt(w, m4.compose(p.set(px, (f ?? 0) - 0.1, pz), q.setFromEuler(e.set(0, k * 2.1, 0)), s3.setScalar(s))); im.setColorAt(w, o === 40 ? co.set(COL[(hash(i, j, o + 20 + k) * COL.length) | 0]) : co.set(0xffffff)); }
+      for (let k = 0; k < PLANTS; k++) for (const [im, o] of [[this.coral, 40], [this.weed, 90]] as const) { const px = (i + hash(i + k * 7, j, o) - 0.5) * CELL, pz = (j + hash(i, j + k * 11, o + 1) - 0.5) * CELL, f = this.floor(px, pz), s = f != null && f < this.top - 2.5 && !inBare(this.none, px, pz) ? (0.7 + hash(i, j, o + k) * 1.3) * (o === 90 ? Math.min(1, (this.top - f) / 9) : 1) : 0; if (!s) continue; const w = nP[o === 40 ? 0 : 1]++; im.setMatrixAt(w, m4.compose(p.set(px, (f ?? 0) - 0.1, pz), q.setFromEuler(e.set(0, k * 2.1, 0)), s3.setScalar(s))); im.setColorAt(w, o === 40 ? co.set(COL[(hash(i, j, o + 20 + k) * COL.length) | 0]) : co.set(0xffffff)); }
     }
     this.small.count = nS; this.big.count = nB; this.coral.count = nP[0]; this.weed.count = nP[1]; for (const im of [this.small, this.big, this.coral, this.weed]) im.visible = im.count > 0;
     for (const im of [this.small, this.big]) { im.geometry.attributes.aA.needsUpdate = true; im.geometry.attributes.aB.needsUpdate = true; im.instanceColor!.needsUpdate = true; }
     for (const im of [this.coral, this.weed]) { im.instanceMatrix.needsUpdate = true; im.instanceColor!.needsUpdate = true; }
   }
 
+  private none: readonly Bare[] = []; /** nothing grows in these circles */ bare(l: readonly Bare[]) { this.none = l; this.cx = 1e9; }
+  /** no water, no fish */ dry = false;
   /** `boat`: the boat's speed while the child drives one (dolphins come and play). */
   update(dt: number, at: THREE.Vector3, yaw: number, boat: number) {
     this.group.visible = at.z > 340 && at.z < 1500 && at.y < 60; if (!this.group.visible) return;
-    this.t += dt; this.fill(at.x, at.z);
+    this.t += dt; this.fill(at.x, at.z); this.small.visible = !this.dry && this.small.count > 0; this.big.visible = !this.dry && this.big.count > 0; if (this.dry) { for (const d of this.pod) d.g.visible = false; return; }
     const f = this.floor(at.x + Math.sin(yaw) * 8, at.z + Math.cos(yaw) * 8), deep = f != null && f < this.top - 4; this.podOn += ((boat > 5 && deep ? 1 : 0) - this.podOn) * Math.min(1, dt * 0.8); this.at.copy(at); this.yaw = yaw;
     for (const d of this.pod) {
       d.g.visible = this.podOn > 0.15; if (!d.g.visible) continue;

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { R } from '../../engine/physics';
 import { thin } from '../../engine/thin';
 import { Kit } from '../kit';
+import { floats } from '../ocean';
 import type { Usable } from '../interiors';
 import type { Player } from '../../actors/player';
 import type { FollowCam } from '../../engine/camera';
@@ -58,7 +59,7 @@ export class Express {
   private kid = V();
   /** left far away: it waits at its pier again, at the end nearest to the child */
   private back(f: Flight) { const d = (u: number) => { const o = f.curve.getPointAt(u, this.q); return Math.hypot(o.x - this.kid.x, o.z - this.kid.z); }, a = d(0), b = d(1); this.moor(f, a < b ? (a > 70 ? 'beach' : 'isle') : b > 70 ? 'isle' : 'beach'); f.plane.flying = true; }
-  private place(f: Flight) { f.curve.getPointAt(Math.max(0, Math.min(1, f.s / f.len)), this.p); this.p.y = Math.max(SEA, this.p.y); const g = f.plane.g; g.position.copy(this.p); g.rotation.set(-f.pitch, f.yaw, f.bank, 'YXZ'); if (this.p.y < SEA + 0.05) g.position.y += Math.sin(this.t * 1.4 + f.voice) * 0.05; }
+  private place(f: Flight) { f.curve.getPointAt(Math.max(0, Math.min(1, f.s / f.len)), this.p); { const f = floats(this.p.x, this.p.z, SEA, 0.5); this.p.y = f < SEA && this.p.y < SEA + 0.6 ? f : Math.max(SEA, this.p.y); } const g = f.plane.g; g.position.copy(this.p); g.rotation.set(-f.pitch, f.yaw, f.bank, 'YXZ'); if (this.p.y < SEA + 0.05) g.position.y += Math.sin(this.t * 1.4 + f.voice) * 0.05; }
   private seatAt(f: Flight, o: THREE.Vector3) { f.plane.g.updateMatrixWorld(true); return f.plane.g.localToWorld(o.copy(f.plane.seat)); }
 
   best(p: THREE.Vector3): { u: Usable; d: number } | null {

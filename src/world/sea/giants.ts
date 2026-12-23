@@ -8,8 +8,10 @@ import { Inky, type Trick } from './inky';
 import { MAGIC, type MagicId, type SeaMagic } from './magic';
 import { gateQuestion } from '../isles/race/gates';
 import { soapBubble } from '../reef';
+import { OCEAN_Y, tide } from '../ocean';
 import type { Film, Hold } from '../beach/house';
-import type { Beast } from '../zoo/rig';
+import { part, Skin, type Beast } from '../zoo/rig';
+import type { Tubes } from './tubes';
 import type { Usable } from '../interiors';
 import type { Player } from '../../actors/player';
 import type { Learner } from '../../learn/engine';
@@ -29,8 +31,17 @@ const TALK: Record<MagicId, Talk> = {
 interface One { id: MagicId; name: string; icon: string; b: Beast; g: THREE.Group; /** the middle of its face, in the world */ face: THREE.Vector3; /** where the face looks */ look: number; /** how far in front of the face the child is carried, and how far away the camera stands */ gap: number; r: number; hi: number; /** can the child talk to it from here? */ hears: (p: THREE.Vector3, diving: boolean) => boolean; update: (dt: number, t: number, p: THREE.Vector3, d: number) => void; at: THREE.Vector3 }
 export interface GiantTools { RAPIER: typeof import('@dimforge/rapier3d-compat').default; world: import('@dimforge/rapier3d-compat').World; player: Player; ui: LearnUi; sp: Sparkles; fx: Particles; learner: () => Learner | null; pay: (n: number) => void; floor: (x: number, z: number) => number | null; top: number; magic: SeaMagic; /** what holds the child by the sea */ S: { hold: Hold | null }; /** where the child's boat is, if there is one */ boat: () => THREE.Vector3 | null; title: (t: string) => void; kick: (amount: number, secs: number) => void }
 
+/** the giants as puppets of a mission: their bodies, and what lays the skin round them again */
+export interface Puppets {
+  wave: { b: Beast; g: THREE.Group; tube: Tubes; /** lays the skin round `tube.pts` (the head is `g`) */ skin(back: THREE.Vector3): void };
+  bubble: { b: Beast; g: THREE.Group; /** where her head is, seen from the middle of the shell */ head(x: number, y: number, z: number): void; flip: THREE.Object3D[]; belly: THREE.Object3D };
+  garden: { b: Beast; g: THREE.Group; /** the bell pumps and the strings hang; `grab` = the inner ones reach down this far and hold something */ hang(t: number, grab: number): void };
+  rainbow: { ink: Inky; /** Inky sits here now: `y` is the ground */ sit(x: number, y: number, z: number): void };
+}
 export class SeaGiants {
   readonly group = new THREE.Group(); readonly all: One[] = []; /** the one the child talks to */ talking: One | null = null; /** the right answer on the card (for tests) */ right = -1; /** one of them is close: the camera looks up at it */ close = false;
+  /** a mission moves these giants (every frame, instead of what they do by themselves) */ readonly play: Partial<Record<MagicId, (dt: number, t: number) => void>> = {}; readonly rigs = {} as Puppets;
+  /** the giant is itself again */ free(id?: MagicId) { if (!id) { for (const o of this.all) if (this.play[o.id]) this.free(o.id); return; } delete this.play[id]; this.back[id]?.(); } private back: Partial<Record<MagicId, () => void>> = {};
   private t = 0; private rest = 0; private bub: THREE.Mesh; private orb: THREE.Sprite; private fly = -1; private from = V(); private hold: { p: THREE.Vector3; from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null; private a = V(); private filmAt: Film = { eye: V(), at: V() }; private camT = 0;
   constructor(scene: THREE.Object3D, private k: GiantTools) {
     const G = this.group; G.name = 'seaGiants'; scene.add(G); this.all.push(this.wavy(), this.grandma(), this.inky(), this.jilly(), this.lumo()); for (const o of this.all) G.add(o.g);
@@ -44,13 +55,14 @@ export class SeaGiants {
   // ---------- the five ----------
   private wavy(): One {
     const { b, tube } = serpent(), g = b.g, T = this.k.top, k = 0.36; this.group.add(tube.mesh);
+    const skin = (back: THREE.Vector3) => { tube.skin(0, (u) => { const q = u * SERPENT.long; return q < 2 ? 1.5 : q < 10 ? 1.5 + (q - 2) * 0.075 : q < 38 ? 2.1 : Math.max(0.12, 2.1 * (1 - ((q - 38) / 28) ** 1.3)); }, back, (u, i, j) => (j === 0 && u > 0.03 && u < 0.95 ? (i % 4 === 1 ? 1.62 : i % 4 === 2 ? 1.3 : 1.02) : 1)); tube.done(); }; this.rigs.wave = { b, g, tube, skin }; this.back.wave = () => { g.rotation.set(0, g.rotation.y, 0); g.scale.setScalar(1); };
     // the way round: one point a metre on an oval between the dock and the reef
     const path: [number, number][] = []; { const at = (a: number): [number, number] => [85 + Math.cos(a) * 150, 702 + Math.sin(a) * 74]; let a = 0, p = at(0), left = 1; while (a < TAU) { a += 0.0005; const q = at(a), d = Math.hypot(q[0] - p[0], q[1] - p[1]); left -= d; if (left <= 0) { path.push(q); left += 1; } p = q; } } const n = path.length, P = (s: number) => { const u = ((s % n) + n) % n, i = Math.floor(u), f = u - i, a = path[i], c = path[(i + 1) % n]; return [a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f] as const; };
     let s = n * 0.7, v = 5, up = 0, side = 0, turn = 0; const one: One = { id: 'wave', name: 'Wavy', icon: '🐉', b, g, face: V(), look: 0, gap: 11, r: 5, hi: 0, at: V(85, T, 640), hears: (p) => Math.hypot(p.x - g.position.x, p.z - g.position.z) < 19, update: (dt, t, p, d) => {
       const calm = d < 48 || this.talking === one; v += ((calm ? (d < 24 || this.talking === one ? 0 : 2.4) : 5.5) - v) * Math.min(1, dt * 0.9); s += v * dt; up += ((calm ? (d < 27 && this.talking !== one ? 0.35 : 1) : 0) - up) * Math.min(1, dt * 0.9);
       const [hx, hz] = P(s), [ax, az] = P(s + 1), yaw = Math.atan2(ax - hx, az - hz), rx = Math.cos(yaw), rz = -Math.sin(yaw); const want = calm ? cl(near0(Math.atan2(p.x - g.position.x, p.z - g.position.z) - yaw), -1.5, 1.5) : 0; turn += (want - turn) * Math.min(1, dt * 1.4); side += (Math.sin(turn) * 3.4 - side) * Math.min(1, dt * 1.4);
       const L = SERPENT.long, R = tube.rings, H = 3.6 + 4.8 * up; for (let i = 0; i < R; i++) { const u = i / (R - 1), q = u * L, back = q < 14 ? q * 0.5 - 1.6 * ss(5, 0, q) : q - 7, [x, z] = P(s - back), arch = Math.sin((s - back) * k) * 4.3 * ss(8, 19, q) * (1 - 0.45 * ss(48, 66, q)) + Math.sin(t * 1.1 + q * 0.2) * 0.25, neck = H * ss(14, 1.5, q), sd = side * ss(11, 0, q); tube.pts[i].set(x + rx * sd, T - 0.3 + arch + neck, z + rz * sd); }
-      tube.skin(0, (u) => { const q = u * L; return q < 2 ? 1.5 : q < 10 ? 1.5 + (q - 2) * 0.075 : q < 38 ? 2.1 : Math.max(0.12, 2.1 * (1 - ((q - 38) / 28) ** 1.3)); }, this.a.set(0, 0.3, 1).normalize().set(Math.sin(yaw) * -1, 0.4, Math.cos(yaw) * -1), (u, i, j) => (j === 0 && u > 0.03 && u < 0.95 ? (i % 4 === 1 ? 1.62 : i % 4 === 2 ? 1.3 : 1.02) : 1)); tube.done();
+      skin(this.a.set(Math.sin(yaw) * -1, 0.4, Math.cos(yaw) * -1));
       const h = tube.pts[0]; g.position.set(h.x + Math.sin(yaw + turn * 0.7) * 0.9, h.y + 0.7, h.z + Math.cos(yaw + turn * 0.7) * 0.9); g.rotation.y = yaw + turn * 0.7; one.look = yaw + turn; one.face.copy(g.position).add(this.a.set(0, 0.8, 0)); one.at.copy(g.position).setY(T);
       // water where the back goes in and out
       if (d < 170 && Math.random() < dt * (3 + v * 2)) { const m = Math.round((s - 12) * k / PI) - Math.floor(Math.random() * 6), back = s - (m * PI) / k; if (back > 8 && back < L - 12) { const [x, z] = P(s - back); this.k.fx.splash(V(x, T, z), T, 0.5); } }
@@ -58,7 +70,9 @@ export class SeaGiants {
   }
   private grandma(): One {
     const { b, neck, flip, shell } = turtle(), g = b.g, T = this.k.top; g.position.set(250, T, 652); g.rotation.y = PI; g.add(neck.mesh); let up = 0, woke = false;
-    { g.updateMatrixWorld(true); const pos = shell.geometry.attributes.position, q = new Float32Array(pos.count * 3), v = V(); for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(shell.matrixWorld).toArray(q, i * 3); const { RAPIER, world } = this.k; world.createCollider(RAPIER.ColliderDesc.trimesh(q, new Uint32Array(shell.geometry.index!.array))!, world.createRigidBody(RAPIER.RigidBodyDesc.fixed())); }
+    { g.updateMatrixWorld(true); const pos = shell.geometry.attributes.position, q = new Float32Array(pos.count * 3), v = V(); for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(shell.matrixWorld).toArray(q, i * 3); const { RAPIER, world } = this.k, solid = world.createCollider(RAPIER.ColliderDesc.trimesh(q, new Uint32Array(shell.geometry.index!.array))!, world.createRigidBody(RAPIER.RigidBodyDesc.fixed()));
+      const belly = part(g, new Skin().s(1, 0xd6f0c4, 0, -1.75, 0, { sx: 15.2, sy: 2.3, sz: 16.1 }, 48)); belly.visible = false; const bend = (hx: number, hy: number, hz: number) => { const n = neck.rings; for (let i = 0; i < n; i++) { const u = i / (n - 1), a = (1 - u) ** 2, c = 2 * u * (1 - u), f = u * u; neck.pts[i].set(hx * f, -2.3 * a - 1.7 * c + (hy - 1.1) * f, 7.5 * a + 18.2 * c + (hz - 0.6) * f); } neck.skin(0, (u) => 2.05 - u * 0.5, this.a.set(0, 1, 0)); neck.done(); b.head!.position.set(hx, hy, hz); };
+      this.rigs.bubble = { b, g, flip, belly, head: (x, y, z) => { if (!belly.visible) { belly.visible = true; solid.setEnabled(false); } bend(x, y, z); } }; this.back.bubble = () => { belly.visible = false; solid.setEnabled(true); g.position.set(250, T, 652); g.rotation.set(0, PI, 0); g.scale.setScalar(1); b.pitch = 0; flip.forEach((o, i) => { o.rotation.y = [-0.7, 0.7, -2.3, 2.3][i]; }); }; }
     const one: One = { id: 'bubble', name: 'Grandma Shell', icon: '🐢', b, g, face: V(), look: PI, gap: 8.5, r: 5, hi: 0, at: g.position.clone(), hears: (p) => Math.hypot(p.x - g.position.x, p.z - g.position.z) < 15.5 || Math.hypot(p.x - one.face.x, p.z - one.face.z) < 15, update: (dt, t, _p, d) => {
       const awake = d < 34 || this.talking === one; if (awake && !woke && up < 0.2) { woke = true; this.k.fx.splash(V(250, T, 633), T, 1.4); if (!this.talking) b.say(pick(['Yaaawn! Who is there?', 'Oh! Good morning, dear!', 'Did somebody knock on my shell?'])); } if (!awake) woke = false;
       const was = up; up += ((awake ? 1 : 0) - up) * Math.min(1, dt * (awake ? 1.5 : 0.7)); if (was < 0.5 && up >= 0.5) for (let i = 0; i < 4; i++) this.k.sp.burst(V(250 + (i - 1.5) * 1.4, T + 3, 632), 16, [0xffffff, 0xbfeeff], 3, 0.16, -9);
@@ -70,7 +84,7 @@ export class SeaGiants {
   }
   /** Inky and everything the eight arms do with the child: inky.ts */ ink!: Inky;
   private inky(): One {
-    const I = this.ink = new Inky(this.group, { player: this.k.player, sp: this.k.sp, fx: this.k.fx, top: this.k.top, title: this.k.title, kick: this.k.kick });
+    const T = this.k.top, tools = { player: this.k.player, sp: this.k.sp, fx: this.k.fx, top: T, title: this.k.title, kick: this.k.kick }, I = this.ink = new Inky(this.group, tools); this.rigs.rainbow = { ink: I, sit: (x, y, z) => { tools.top = y + 1.2; I.at.x = x; I.at.z = z; } }; this.back.rainbow = () => { tools.top = T; I.at.x = -66; I.at.z = 862; };
     const one: One = { id: 'rainbow', name: 'Inky', icon: '🐙', b: I.b, g: I.g, face: I.face, look: PI, gap: 13, r: 8, hi: 1, at: I.at, hears: (p) => Math.hypot(p.x - I.at.x, p.z - I.at.z) < 30, update: (dt, t, p, d) => { I.update(dt, t, p, d); one.look = I.yaw; } }; return one;
   }
   /** the child is up in Inky's arms (also out of its boat, which waits meanwhile) */
@@ -79,14 +93,17 @@ export class SeaGiants {
   get how() { return this.ink?.how ?? null; }
   private jilly(): One {
     const { b, bell, strings, spark } = jelly(), g = b.g, T = this.k.top; g.position.set(838, T + 12.6, 772); g.add(strings.mesh); let yaw = PI;
+    const hang = (t: number, grab: number) => { const q = Math.sin(t * 1.5), w = 1 + q * 0.05, hy = 1 - q * 0.07; bell.scale.set(w, hy, w); spark.scale.copy(bell.scale); b.head!.scale.set(1, 1, w); b.head!.position.z = 0;
+      for (let k = 0; k < STRING.n; k++) { const inn = k < 5, a = inn ? (k / 5) * TAU : ((k - 5) / 9) * TAU + 0.35, R = inn ? 2.4 : 8.9 * w, len = inn ? 10.5 + grab : 12.5 + (k % 3) * 2.4, y0 = inn ? 1.2 : -2.0 * hy, n = strings.rings; for (let i = 0; i < n; i++) { const u = i / (n - 1), s1 = Math.sin(t * 1.3 - u * 5 + k * 1.7) * (0.25 + u * 1.5) * (inn && grab ? 0.3 : 1), s2 = Math.cos(t * 1.0 - u * 4 + k * 2.3) * u * 1.3, r = R + s1 * 0.8 - u * (inn ? -1.6 : 1.2); strings.pts[i].set(Math.sin(a) * r + Math.cos(a) * s2, y0 - len * u + (1 - u) * q * 0.4, Math.cos(a) * r - Math.sin(a) * s2); } strings.skin(k, (u, i) => (inn ? 0.95 * (1 - u * 0.75) * (1 + 0.32 * Math.sin(i * 2.1 + t * 2)) : 0.26 * (1 - u * 0.5) + (u > 0.93 ? 0.3 : 0)), this.a.set(1, 0, 0)); } strings.done(); }; this.rigs.garden = { b, g, hang }; this.back.garden = () => { g.position.set(838, T + 12.6, 772); g.rotation.set(0, yaw, 0); g.scale.setScalar(1); };
     const one: One = { id: 'garden', name: 'Jilly', icon: '🪼', b, g, face: V(), look: PI, gap: 11, r: 9, hi: -1, at: V(838, T, 772), hears: (p) => Math.hypot(p.x - g.position.x, p.z - g.position.z) < 27, update: (dt, t, p, d) => {
-      const want = d < 120 ? Math.atan2(p.x - g.position.x, p.z - g.position.z) : PI; if (this.talking !== one) yaw += near0(want - yaw) * Math.min(1, dt * 0.7); g.rotation.y = yaw; one.look = yaw; const q = Math.sin(t * 1.5), w = 1 + q * 0.05, hy = 1 - q * 0.07; g.position.y = T + 12.6 + Math.sin(t * 1.5 - 1.2) * 0.9; bell.scale.set(w, hy, w); spark.scale.copy(bell.scale); b.head!.scale.set(1, 1, w); b.head!.position.z = 0; one.face.set(g.position.x + Math.sin(yaw) * 5.5, g.position.y + 0.2, g.position.z + Math.cos(yaw) * 5.5);
-      for (let k = 0; k < STRING.n; k++) { const inn = k < 5, a = inn ? (k / 5) * TAU : ((k - 5) / 9) * TAU + 0.35, R = inn ? 2.4 : 8.9 * w, len = inn ? 10.5 : 12.5 + (k % 3) * 2.4, y0 = inn ? 1.2 : -2.0 * hy, n = strings.rings; for (let i = 0; i < n; i++) { const u = i / (n - 1), s1 = Math.sin(t * 1.3 - u * 5 + k * 1.7) * (0.25 + u * 1.5), s2 = Math.cos(t * 1.0 - u * 4 + k * 2.3) * u * 1.3, r = R + s1 * 0.8 - u * (inn ? -1.6 : 1.2); strings.pts[i].set(Math.sin(a) * r + Math.cos(a) * s2, y0 - len * u + (1 - u) * q * 0.4, Math.cos(a) * r - Math.sin(a) * s2); } strings.skin(k, (u, i) => (inn ? 0.95 * (1 - u * 0.75) * (1 + 0.32 * Math.sin(i * 2.1 + t * 2)) : 0.26 * (1 - u * 0.5) + (u > 0.93 ? 0.3 : 0)), this.a.set(1, 0, 0)); } strings.done();
+      const want = d < 120 ? Math.atan2(p.x - g.position.x, p.z - g.position.z) : PI; if (this.talking !== one) yaw += near0(want - yaw) * Math.min(1, dt * 0.7); g.rotation.y = yaw; one.look = yaw; g.position.y = T + 12.6 + Math.sin(t * 1.5 - 1.2) * 0.9; one.face.set(g.position.x + Math.sin(yaw) * 5.5, g.position.y + 0.2, g.position.z + Math.cos(yaw) * 5.5);
+      hang(t, 0);
       if (d < 150 && Math.random() < dt * 5) this.k.sp.burst(V(g.position.x + (Math.random() - 0.5) * 18, g.position.y - 3 - Math.random() * 7, g.position.z + (Math.random() - 0.5) * 18), 2, RAIN, 0.6, 0.18, -0.4);
     } }; return one;
   }
+  private beads: THREE.Object3D[] = [];
   private lumo(): One {
-    const { b, fins, tail, stalk, lamp, halo } = lantern(), g = b.g, T = this.k.top, x = 560, z = 664, f = this.k.floor(x, z) ?? -16.5, y0 = Math.min(f + 6.6, T - 6.4); g.position.set(x, y0, z); this.group.add(stalk.mesh, lamp, halo); g.rotation.y = PI; let yaw = PI, tick = 0;
+    const { b, fins, tail, stalk, lamp, halo } = lantern(), g = b.g, T = this.k.top, x = 560, z = 664, f = this.k.floor(x, z) ?? -16.5, y0 = Math.min(f + 6.6, T - 6.4); g.position.set(x, y0, z); this.group.add(stalk.mesh, lamp, halo); this.beads.push(stalk.mesh, lamp, halo); g.rotation.y = PI; let yaw = PI, tick = 0;
     const one: One = { id: 'star', name: 'Lumo', icon: '🏮', b, g, face: V(), look: PI, gap: 9.5, r: 7, hi: 0, at: V(x, T, z), hears: (p, dive) => dive ? Math.hypot(p.x - x, p.z - z) < 19 : Math.hypot(p.x - lamp.position.x, p.z - lamp.position.z) < 7, update: (dt, t, p, d) => {
       const want = d < 60 ? Math.atan2(p.x - x, p.z - z) : PI; if (this.talking !== one) yaw += near0(want - yaw) * Math.min(1, dt * 0.6); g.rotation.y = yaw; one.look = yaw; g.position.y = y0 + Math.sin(t * 0.6) * 0.4; one.face.set(x + Math.sin(yaw) * 4, g.position.y + 0.6, z + Math.cos(yaw) * 4); fins.forEach((o, i) => { o.rotation.z = (i ? 1 : -1) * (0.25 + Math.sin(t * 1.7) * 0.4); }); tail.rotation.y = Math.sin(t * 1.5) * 0.35; tick -= dt;
       const sx = Math.sin(yaw), cz = Math.cos(yaw), fx = Math.sin(t * 0.8) * 0.7, top = T + 1.9 + Math.sin(t * 1.1) * 0.3, y1 = g.position.y + 4.3, lx = x + sx * 6.6 + fx, lz = z + cz * 6.6; const n = stalk.rings; for (let i = 0; i < n; i++) { const u = i / (n - 1), a = (1 - u) ** 2, c = 2 * u * (1 - u), e = u * u; stalk.pts[i].set((x + sx * 2.2) * a + (x + sx * 2.6) * c + lx * e, y1 * a + (top + 2.4) * c + top * e, (z + cz * 2.2) * a + (z + cz * 2.6) * c + lz * e); } stalk.skin(0, (u) => 0.42 - u * 0.24, this.a.set(sx, 0, cz)); stalk.done(); lamp.position.set(lx, top - 0.5, lz); halo.position.copy(lamp.position); const pulse = 1 + Math.sin(t * 2.4) * 0.12; halo.scale.setScalar(9 * pulse); lamp.scale.setScalar(0.95 + pulse * 0.08);
@@ -98,7 +115,7 @@ export class SeaGiants {
   private talkU: Usable = { p: V(), reach: 9, name: '', verb: () => (this.near ? (this.near.id === 'star' && !this.k.player.diving && !this.k.boat() ? 'Touch the light' : `Talk to ${this.near.name}`) : ''), use: () => { const o = this.near; if (o) void this.talk(o); } }; private near: One | null = null;
   /** a giant close enough to talk to */
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (this.talking || this.rest > 0 || !this.group.visible) return null; const boat = this.k.boat(), v = this.k.player.vel; if (!boat && this.k.player.swimming && Math.hypot(v.x, v.z) > 2) return null; /* only a child who stops near one is asked: E is for diving while swimming about */ for (const o of this.all) if (o.g.visible && o.hears(boat ?? p, this.k.player.diving)) { this.near = o; this.talkU.p.copy(boat ?? this.k.player.mesh.position); this.talkU.p.y += boat ? 3.6 : 2.0; return { u: this.talkU, d: 0 }; } return null;
+    if (this.talking || this.rest > 0 || !this.group.visible || tide.y < OCEAN_Y - 0.6) return null; const boat = this.k.boat(), v = this.k.player.vel; if (!boat && this.k.player.swimming && Math.hypot(v.x, v.z) > 2) return null; /* only a child who stops near one is asked: E is for diving while swimming about */ for (const o of this.all) if (o.g.visible && o.hears(boat ?? p, this.k.player.diving)) { this.near = o; this.talkU.p.copy(boat ?? this.k.player.mesh.position); this.talkU.p.y += boat ? 3.6 : 2.0; return { u: this.talkU, d: 0 }; } return null;
   }
   private wait(s: number) { const end = this.t + s; return new Promise<void>((res) => this.waits.push({ end, res })); } private waits: { end: number; res: () => void }[] = [];
   /** the whole talk; for tests `game.giants.talk(game.giants.all[0])` */
@@ -173,8 +190,9 @@ export class SeaGiants {
 
   update(dt: number, p: THREE.Vector3, on: boolean) {
     this.t += dt; this.rest -= dt; for (let i = this.waits.length - 1; i >= 0; i--) if (this.t >= this.waits[i].end) this.waits.splice(i, 1)[0].res(); if (!on && !this.talking) { this.group.visible = false; return; } this.group.visible = true;
-    for (const o of this.all) { const d = Math.hypot(o.at.x - p.x, o.at.z - p.z), show = d < 720; if (o.g.visible !== show) { o.g.visible = show; } if (!show) continue; o.update(dt, this.t, p, d); o.b.life(dt, this.t, this.talking === o || d < 40 ? this.kid() : null); }
-    this.close = on && !this.k.player.diving && this.all.some((o) => o.g.visible && o.id !== 'star' && Math.hypot(o.at.x - p.x, o.at.z - p.z) < 40);
+    const low = tide.y < OCEAN_Y - 0.6; for (const o of this.beads) o.visible = !low;
+    for (const o of this.all) { const pl = this.play[o.id]; if (pl) { o.g.visible = true; pl(dt, this.t); o.b.life(dt, this.t, this.kid()); continue; } const d = Math.hypot(o.at.x - p.x, o.at.z - p.z), show = d < 720 && !low; if (o.g.visible !== show) { o.g.visible = show; } if (!show) continue; o.update(dt, this.t, p, d); o.b.life(dt, this.t, this.talking === o || d < 40 ? this.kid() : null); }
+    this.close = on && !low && !this.k.player.diving && this.all.some((o) => o.g.visible && o.id !== 'star' && Math.hypot(o.at.x - p.x, o.at.z - p.z) < 40);
     const w = this.all[0], tube = this.group.children.find((c) => (c as THREE.Mesh).isMesh); if (tube) tube.visible = w.g.visible;
     if (this.fly >= 0) { this.fly = Math.min(1, this.fly + dt / 1.6); const u = this.fly * this.fly * (3 - 2 * this.fly), to = this.kid(); this.orb.visible = true; this.orb.position.copy(this.from).lerp(to, u); this.orb.position.y += Math.sin(u * PI) * 2.6; this.orb.scale.setScalar(3 + Math.sin(this.t * 14) * 0.5); (this.orb.material as THREE.SpriteMaterial).color.setHSL((this.t * 0.6) % 1, 0.75, 0.75); this.k.sp.burst(this.orb.position, 5, RAIN, 1.4, 0.16, -0.6); }
   }

@@ -19,7 +19,7 @@ import { poseMonster } from './v2/actors.js';
 
 type Act = 'bush' | 'cactus' | 'snowman' | 'crate' | 'poles' | 'spar' | 'stack' | 'hang' | 'float';
 /** `y`: up on a roof, so the ground is not looked for */
-export interface NinjaSpot { id: string; x: number; z: number; act: Act; y?: number }
+export interface NinjaSpot { id: string; x: number; z: number; act: Act; y?: number; /** nobody is here now */ off?: () => boolean }
 export interface SpotTools {
   sp: Sparkles; fx: Particles; player: Player; camera: THREE.Camera; learner(): Learner | null; onCoins(): void;
   groundAt(x: number, z: number): number | null; free(x: number, z: number): boolean; toast(t: string, secs: number): void;
@@ -104,7 +104,7 @@ export class NinjaSpots {
   // ---------- every frame ----------
   update(dt: number, ok: boolean) {
     this.t += dt; const p = this.k.player.position; let b: NinjaSpot | null = null, bd = near;
-    for (const s of this.spots) { const at = this.base.get(s.id), d = Math.hypot((at?.x ?? s.x) - p.x, (at?.z ?? s.z) - p.z) - (s === this.cur ? 12 : 0); if (d < bd) { bd = d; b = s; } }
+    for (const s of this.spots) { if (s.off?.()) continue; const at = this.base.get(s.id), d = Math.hypot((at?.x ?? s.x) - p.x, (at?.z ?? s.z) - p.z) - (s === this.cur ? 12 : 0); if (d < bd) { bd = d; b = s; } }
     if (b !== this.cur && this.found <= 0) this.go(b); const s = this.cur; this.close = !!s && bd < 14; if (!s) return;
     const at = this.base.get(s.id)!, t = this.t, hid = HIDING.includes(s.act); this.mid.copy(at); if (this.found > 0) { this.found -= dt; if (this.found <= 0) { this.five = false; for (const o of this.pair) { this.smoke(o.at); if (hid) { o.show = 0; o.home.y = o.at.y; } o.at.copy(o.home); } } }
     this.talkT -= dt; if (hid && ok && this.found <= 0 && this.talkT <= 0) { const o = this.pair.find((q) => q.at.distanceTo(p) < 5); if (o) { this.talkT = 9 + Math.random() * 8; this.say(o, pick(PRETEND[s.act]!)); } }

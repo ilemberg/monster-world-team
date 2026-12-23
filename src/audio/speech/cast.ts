@@ -20,6 +20,7 @@ export const CAST: Record<string, One> = {
   /** Dumpling, one year old and as tall as a house */ baby: { mix: 'af_jessica:2+af_bella:1', shift: 1.1, pace: 0.82 },
   /** the weather children, and the thundercloud: huge, and when he has calmed down */
   sol: { mix: 'am_puck', shift: 1.2 }, drip: { mix: 'am_fenrir:1+am_puck:1', shift: 1.33, pace: 0.92 }, flurry: { mix: 'af_bella', shift: 1.22, pace: 1.03 }, whoosh: { mix: 'af_aoede:1+am_puck:1', shift: 1.27, pace: 1.12 }, rumble: { mix: 'am_onyx:2+am_fenrir:1', shift: 0.68, pace: 0.94 }, rumblet: { mix: 'am_puck:1+af_jessica:1', shift: 1.45 },
+  /** Gurgle, who lives in the drain of the sea */ gurgle: { mix: 'bm_lewis:1+am_fenrir:1', shift: 0.86, pace: 0.9 },
   captain: { mix: 'am_michael', shift: 0.98 }, sporty: { mix: 'am_puck:2+am_eric:1', shift: 1.02, pace: 1.06 }, robot: { mix: 'am_echo:1+af_kore:1', shift: 1.08, fx: 'robot' }, bigbot: { mix: 'am_onyx', shift: 0.8, fx: 'robot', pace: 0.95 },
 };
 type Row = [Mix, number, 'she' | 'he'];

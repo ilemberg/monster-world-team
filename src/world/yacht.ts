@@ -43,8 +43,8 @@ export class Yacht {
   private slideC: THREE.CatmullRomCurve3;
   private spots: { u: Usable; at: THREE.Vector3 }[] = [];
 
-  constructor(parent: THREE.Object3D, RAPIER: R, world: World, private water: number, x: number, z: number, yaw: number, look: YachtLook = SEA_BURP) {
-    const NAVY = look.navy, PINK = look.pink, CUSHION = look.cushion; this.home = new THREE.Vector3(x, water, z); this.pos = this.home.clone(); this.yaw = yaw; parent.add(this.g);
+  constructor(parent: THREE.Object3D, RAPIER: R, world: World, public sea: number, x: number, z: number, yaw: number, look: YachtLook = SEA_BURP) {
+    const NAVY = look.navy, PINK = look.pink, CUSHION = look.cushion; this.home = new THREE.Vector3(x, sea, z); this.pos = this.home.clone(); this.yaw = yaw; parent.add(this.g);
     const g = this.g, k = new Kit();
     // ---- the hull: a smooth skin over cross sections, navy below, white above, a pink line between
     {
@@ -157,7 +157,7 @@ k.cyl(0.04, 0.06, 3.4, STEEL, -2.2, TOP + 1.7, z0); k.ball(0.26, 0xffffff, -2.2,
   /** Is this spot on (or right by) the yacht? */
   near(p: THREE.Vector3, d = 0) { const q = this.g.worldToLocal(p.clone()); return Math.abs(q.z) < 12 + d && Math.abs(q.x) < 3.4 + d; }
   best(p: THREE.Vector3) {
-    if (this.driven || p.y < this.water + 1 || !this.near(p, 1)) return null;
+    if (this.driven || p.y < this.sea + 1 || !this.near(p, 1)) return null;
     let b: { u: Usable; d: number } | null = null;
     for (const s of this.spots) { const q = this.world(s.at.x, s.at.y, s.at.z), d = Math.hypot(q.x - p.x, q.z - p.z); if (Math.abs(q.y - p.y) < 1 && d < s.u.reach && (!b || d < b.d)) { s.u.p.copy(q); s.u.p.y += 2.1; b = { u: s.u, d }; } }
     return b;
@@ -168,8 +168,8 @@ k.cyl(0.04, 0.06, 3.4, STEEL, -2.2, TOP + 1.7, z0); k.ball(0.26, 0xffffff, -2.2,
   /** put the solid parts where the boat is */
   place() {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.yaw, 0));
-    this.body.setTranslation({ x: this.pos.x, y: this.water, z: this.pos.z }, true); this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
-    if (!this.driven) { this.g.position.set(this.pos.x, this.water, this.pos.z); this.g.rotation.set(0, this.yaw, 0, 'YXZ'); this.g.updateMatrixWorld(true); }
+    this.body.setTranslation({ x: this.pos.x, y: this.sea, z: this.pos.z }, true); this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    if (!this.driven) { this.g.position.set(this.pos.x, this.sea, this.pos.z); this.g.rotation.set(0, this.yaw, 0, 'YXZ'); this.g.updateMatrixWorld(true); }
   }
   update(dt: number, near: boolean) {
     this.t += dt; if (!near) return; this.talk = Math.max(0, this.talk - dt);

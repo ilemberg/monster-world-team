@@ -56,7 +56,7 @@ export class MegaYacht {
   private spots: { u: Usable; at: THREE.Vector3 }[] = [];
   readonly bed = new THREE.Vector3(0, UD + 0.75, 8.1);
 
-  constructor(parent: THREE.Object3D, RAPIER: R, world: World, private sea: number) {
+  constructor(parent: THREE.Object3D, RAPIER: R, world: World, public sea: number) {
     this.pos = BERTH.clone().setY(sea); parent.add(this.g); this.g.add(this.inner); const g = this.g, inn = this.inner, k = new Kit(), au = new Kit(), gl = new Kit(), L = new Kit(), ce = new Kit();
     this.flames = [-3.4, 0, 3.4].map((x) => flame(g, x, 0.9, AFT - 0.4, 0.9, 9));
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());

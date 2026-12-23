@@ -15,7 +15,7 @@ import { driveHull, castOff, freeWater, inPier, type Hull, type PierBox, type Wa
 import { makeSpeedBoat } from './boats';
 import { MegaYacht, PIER, buildPier } from './megaYacht';
 import { flame } from './planeModel';
-import { Reef, seaLit } from './reef';
+import { Reef, seaLit, type Bare } from './reef';
 import { Kit } from './kit';
 import { SeaLife } from './seaLife';
 import { islandAt } from './islandShape';
@@ -30,6 +30,8 @@ import { RIVER } from './v2/geo.js';
 
 type World = InstanceType<R['World']>;
 export const OCEAN_Y = -1.25;
+/** how high the water stands just now: OCEAN_Y, or far below it while the sea has run away (mission 9; see `Ocean.drain`) */
+export const tide = { y: OCEAN_Y };
 /** The sea floor mesh covers this; the water reaches further out to the horizon. */
 export const SEA = { x0: -228, x1: 1920, z0: 390, z1: 1644 };
 const CELL = 6;
@@ -80,7 +82,10 @@ export function seaFloor(x: number, z: number): number | null {
   return isl != null && isl > y ? isl : y;
 }
 /** Is there sea here (the floor under the surface)? */
-export function oceanAt(x: number, z: number) { const f = seaFloor(x, z); return f != null && f < OCEAN_Y - 0.02; }
+export function oceanAt(x: number, z: number) { const f = seaFloor(x, z); return f != null && f < tide.y - 0.02; }
+
+/** how high something lies that floats at `top` when the sea is there; `up` = its belly over the sand */
+export function floats(x: number, z: number, top: number, up: number) { return tide.y > OCEAN_Y - 0.6 ? top : Math.max(tide.y, (seaFloor(x, z) ?? OCEAN_Y) + up); }
 
 // ---------- little builders ----------
 function eyes(parent: THREE.Object3D, y: number, z: number, r: number, gap: number) {
@@ -379,6 +384,19 @@ export class Ocean {
     }
   }
 
+  /** the sea has run away: boats lie on the sand, fish and swimmers are gone */
+  get low() { return tide.y < OCEAN_Y - 0.6; }
+  /** how high the water stands */ get level() { return tide.y; }
+  /** Let the water sink to this height, or come back (no number). The water, everything that lives in it and the light on its floor follow. */
+  drain(y = OCEAN_Y) {
+    tide.y = y; this.water.position.y = y; this.underside.position.y = y - 0.01; const low = this.low; this.reef.dry(y, low); this.life.dry = low; this.whale.g.visible = !low; for (const j of this.jellies) j.g.visible = !low; for (const r of this.racers) r.g.visible = !low;
+    if (low) for (const j of this.jumpers) { j.on = false; j.g.visible = false; }
+    for (const b of this.bigs) if (!b.driven) { b.sea = low ? Math.max(y, (seaFloor(b.pos.x, b.pos.z) ?? y) + (b === this.mega ? 2.2 : 1.1)) : OCEAN_Y; b.place(); }
+  }
+  /** nothing grows in these circles while a mission needs the room */
+  bare(l: readonly Bare[]) { this.reef.bare(l); this.life.bare(l); }
+  /** while the sea is away a boat lies on its side on the sand */
+  private lies(s: Boat) { const f = Math.max(tide.y, (seaFloor(s.pos.x, s.pos.z) ?? OCEAN_Y) + (s.len < 2 ? 0.12 : 0.3)); s.g.position.set(s.pos.x, f, s.pos.z); if (f > tide.y + 0.05) s.g.rotation.set(0.04, s.yaw, s.home!.x % 2 > 1 ? 0.34 : -0.34, 'YXZ'); else s.g.rotation.set(0, s.yaw, 0, 'YXZ'); }
   /** Each frame. focus = the child (or the boat). */
   private placed = false;
   update(dt: number, focus: THREE.Vector3) {
@@ -389,7 +407,7 @@ export class Ocean {
     this.placed = true; // the first time everything is put in its place, even with the child far away
     // fish leap now and then when you are in or by the sea
     this.jumpT -= dt;
-    if (this.jumpT <= 0 && focus.z > SEA.z0 + 40) { this.leap(focus); this.jumpT = rr(1.2, 3.5); }
+    if (this.jumpT <= 0 && !this.low && focus.z > SEA.z0 + 40) { this.leap(focus); this.jumpT = rr(1.2, 3.5); }
     for (const j of this.jumpers) {
       if (!j.on) continue;
       j.t += dt; const u = Math.min(1, j.t / j.dur), p = new THREE.Vector3().lerpVectors(j.a, j.b, u); p.y += 4 * j.h * u * (1 - u);
@@ -409,16 +427,16 @@ export class Ocean {
     for (const y of [this.yacht, this.mid]) y.update(dt, Math.hypot(y.pos.x - focus.x, y.pos.z - focus.z) < 90);
     this.mega.update(dt, Math.hypot(this.mega.pos.x - focus.x, this.mega.pos.z - focus.z));
     for (const s of this.littles) {
-      if (s.driven) continue; this.drift(s, focus); const ph = s.home.x;
+      if (s.driven) continue; this.drift(s, focus); if (this.low) { this.lies(s); continue; } const ph = s.home.x;
       s.g.position.set(s.pos.x, OCEAN_Y + Math.sin(this.t * 1.3 + ph) * 0.08, s.pos.z); s.g.rotation.set(Math.sin(this.t * 1.1 + ph) * 0.03, s.yaw, Math.sin(this.t * 0.9 + ph) * 0.04, 'YXZ');
     }
     for (const y of this.bigs) if (!y.driven) this.berth(y, dt);
     for (const s of this.skis) {
       if (s.driven) continue;
-      this.drift(s, focus);
+      this.drift(s, focus); if (this.low) { this.lies(s); continue; }
       s.g.position.set(s.pos.x, OCEAN_Y - 0.12 + Math.sin(this.t * 1.5 + s.home.x) * 0.07, s.pos.z); s.g.rotation.set(Math.sin(this.t * 1.2 + s.home.z) * 0.04, s.yaw, Math.sin(this.t + s.home.z) * 0.06, 'YXZ');
     }
-    for (const r of this.racers) {
+    if (!this.low) for (const r of this.racers) {
       r.a += (r.sp / r.r) * dt; const w = r.r * (1 + 0.25 * Math.sin(r.a * 3)), x = r.cx + Math.cos(r.a) * w, z = r.cz + Math.sin(r.a) * w * 0.5, near = Math.hypot(x - focus.x, z - focus.z) < 110;
       const ya = Math.atan2(x - r.g.position.x, z - r.g.position.z); r.g.position.set(x, OCEAN_Y + Math.abs(Math.sin(r.a * 9)) * 0.35, z); r.g.rotation.set(-0.12, ya, -Math.sign(r.sp) * 0.25, 'YXZ');
       if (near) { poseMonster(r.m, this.t, { emo: 'laugh', cheer: Math.max(0, Math.sin(this.t * 0.7 + r.r)), lean: 0.1 }); if (Math.random() < dt * 12) this.fx.splash(new THREE.Vector3(x, OCEAN_Y, z), OCEAN_Y, 0.4); }
