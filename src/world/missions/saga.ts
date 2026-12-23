@@ -52,7 +52,7 @@ export class Saga {
   /** the giant baby of mission 7: he lives on Giants' Island afterwards */ readonly dump = new Dumpling(); /** the Weather House of mission 8, in Dragon Land */ readonly house: WeatherHouse;
   readonly stage: Stage; private rest = false; private wait = 5; /** a new baby moved in */ onBaby: (id: string) => void = () => {}; /** a mission is done */ onWin: (m: MissionInfo) => void = () => {}; private now: MissionInfo | null = null; private again = false;
   constructor(readonly k: StageTools, readonly cast: Cast, readonly T: SagaTools, readonly parade: Parade) {
-    this.stage = new Stage(k, cast, 'mission'); this.house = new WeatherHouse(k, () => T.weather); k.scene.add(this.dump.g); this.dump.floor = (x, z) => k.ground(x, z); this.stage.onLater = () => { this.rest = true; }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); };
+    this.stage = new Stage(k, cast, 'mission'); this.house = new WeatherHouse(k, () => T.weather); k.scene.add(this.dump.g); this.dump.floor = (x, z) => k.ground(x, z); this.stage.onLater = () => { this.rest = true; }; { const f = T.fade.bind(T); let dark = false; T.fade = (on) => { dark = on; f(on); }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); if (dark) T.fade(false); }; }
   }
   private get p() { return this.k.learner()?.p ?? null; }
   step(id: MissionId) { return this.p?.story?.[id] ?? 0; }
