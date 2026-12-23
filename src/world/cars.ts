@@ -140,7 +140,7 @@ function foldWings(car: Car, k: number, flap = 0) { car.wings?.forEach((m, i) =>
 /** What the ground and the sky are like where the car is; set by main each step. */
 export interface Road { /** 0 dry .. 1 soaking or snowy: the car slides more */ slip: number; /** is this spot over water (no landing here) */ water: (x: number, z: number) => boolean }
 
-const CRUISE = 23, TURBO = 48, MAX_R = 9, FLY = 34, FLY_TURBO = 75, SKY = 380;
+const CRUISE = 19, TURBO = 48, MAX_R = 9, FLY = 34, FLY_TURBO = 75, SKY = 380;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // things every driven car shares, made once so getting in never makes the graphics card wait

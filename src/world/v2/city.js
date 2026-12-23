@@ -7,6 +7,9 @@ import { bigEye } from './actors.js';
 import { clearView } from '../../engine/clearView';
 
 const PI = Math.PI, PITCH = 44, WHITE = new THREE.Color(0xffffff);
+const nearRiver = (x0, z0, x1, z1, pad) => { for (const p of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2], [(x0 + x1) / 2, z0], [(x0 + x1) / 2, z1], [x0, (z0 + z1) / 2], [x1, (z0 + z1) / 2]]) if (riverDist(p[0], p[1]) < pad) return true; return false; };
+/** GAME: no block here (the river is in the way), so no sidewalk either */
+export const noBlock = (i, j) => nearRiver(i * PITCH + hw(i), j * PITCH + hw(j), (i + 1) * PITCH - hw(i + 1), (j + 1) * PITCH - hw(j + 1), RIVER_W / 2 + 3);
 export const hw = k => (k === 0 ? 5 : 4);            // street half width at grid line k
 export const HOME_XZ = [-66, 66];                 // GAME: the child's apartment building (block -2,1)
 // GAME: whole blocks that are one building you drive and walk into (src/world/lots): block, middle, which way the front looks
@@ -122,7 +125,6 @@ export function buildCity(scene, S, R) {
   const slabGeo = (shape) => { const g = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false }); g.rotateX(PI / 2); return g; };   // shape (x, z) -> top at y=0
   const rect = (x0, z0, x1, z1) => { const s = new THREE.Shape(); s.moveTo(x0, z0); s.lineTo(x1, z0); s.lineTo(x1, z1); s.lineTo(x0, z1); s.closePath(); return s; };
   const slab = (shape, m = paveM) => { const s = mesh(slabGeo(shape), m, city); s.castShadow = false; S.statics.push(s); return s; };
-  const nearRiver = (x0, z0, x1, z1, pad) => { for (const p of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2], [(x0 + x1) / 2, z0], [(x0 + x1) / 2, z1], [x0, (z0 + z1) / 2], [x1, (z0 + z1) / 2]]) if (riverDist(p[0], p[1]) < pad) return true; return false; };
 
   // ---------- buildings ----------
   const roofM = mat(0x8d8a94, { roughness: 0.95, map: rep(T.asphalt, 3, 3) });

@@ -78,7 +78,7 @@ export class Travel {
       P.host = { taken: () => { q.open = 0; q.hatch.rotation.z = 0; for (const f of q.folk) f.g.visible = false; }, back: () => { q.due = true; P.flying = true; } };
     });
     this.shelter(world, RAPIER); this.ferry = this.makeFerry(tourist); g.add(this.ferry.g);
-    { const f = this.ferry.g; this.ferryBoat = { g: f, prop: new THREE.Object3D(), seat: new THREE.Vector3(0, 4.62, -2.42), yaw: 0, pos: new THREE.Vector3(), speed: 0, driven: false, turbo: 27, flames: [-1, 1].map((s) => flame(f, s * 1.1, 0.1, -7.5, 0.4, 4)), len: 7.7, max: 13, turn: 0.95, draft: 0.9, half: 2.5, called: 'ferry', mine: false, idle: 0 }; }
+    { const f = this.ferry.g; this.ferryBoat = { g: f, prop: new THREE.Object3D(), seat: new THREE.Vector3(0, 4.62, -2.42), yaw: 0, pos: new THREE.Vector3(), speed: 0, driven: false, turbo: 27, flames: [-1, 1].map((s) => flame(f, s * 1.1, 0.1, -7.5, 0.4, 4)), len: 7.7, max: 11, turn: 0.95, draft: 0.9, half: 2.5, called: 'ferry', mine: false, idle: 0 }; }
     this.puffs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.8 }), 7); this.puffs.frustumCulled = false; g.add(this.puffs);
     for (const q of this.planes) this.setPlane(q, 1 / 60); this.setFerry(0, 1e9);
   }
