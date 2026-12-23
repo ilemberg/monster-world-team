@@ -54,7 +54,7 @@ export class Awards {
     if (this.left > 0) { this.left -= dt; if (this.left <= 0) this.banner.className = ''; }
     if (at && (this.spot -= dt) < 0) { this.spot = 0.4; this.look(at); }
     if ((this.tick -= dt) < 0) { this.tick = 1; this.stars = starsOf(p); this.level = levelOf(this.stars); const k = Math.round(toNext(this.stars).k * 40) / 40, id = this.level * 100 + k; if (id !== this.shown) { this.shown = id; this.k.ui.setLevel(this.level, k); } if (free && !this.busy) this.news(); }
-    if (free && this.queue.length && this.left <= 0 && !this.busy && !window.speechSynthesis?.speaking) { const q = this.queue.shift()!; this.banner.innerHTML = `<div class="in">${q.html}</div>`; this.banner.className = 'on'; this.left = 3.4; L.addCoins(q.coins); this.k.onCoins(); this.k.confetti(q.big); void say(q.text, { pitch: 1.35, rate: 1.02 }); }
+    if (free && this.queue.length && this.left <= 0 && !this.busy && !this.k.ui.toasting && !window.speechSynthesis?.speaking) { const q = this.queue.shift()!; this.banner.innerHTML = `<div class="in">${q.html}</div>`; this.banner.className = 'on'; this.left = 3.4; L.addCoins(q.coins); this.k.onCoins(); this.k.confetti(q.big); void say(q.text, { pitch: 1.35, rate: 1.02 }); }
   }
   /** a place the child has never been to */
   private look(at: Vector3) {

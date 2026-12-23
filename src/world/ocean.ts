@@ -244,7 +244,7 @@ export class Ocean {
       const x = rr(-100, 700), z = rr(SEA.z0 + 4, SEA.z0 + 30);
       if (Math.abs(x - 40) < 8 || riverD(x, z) < 22) continue;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, sandY(x, z) - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3().setScalar(rr(0.9, 1.3)));
-      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9 || Math.abs(x - SUB_PIER.x + 2) < 9) continue; // the piers
+      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9 || Math.abs(x - SUB_PIER.x + 2) < 9 || /* Captain Barnacle digs here */ Math.abs(x - 175) < 13) continue; // the piers
       palms.push(m); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.4).setTranslation(x, sandY(x, z) + 2, z)).handle);
     }
     const frondM = std(0x3fae4a, { side: THREE.DoubleSide, roughness: 0.7 });

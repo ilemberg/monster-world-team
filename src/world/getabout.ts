@@ -17,6 +17,7 @@ import { PARTY, SKI_BASE, SKI_TOP, FUN_GATE } from './terrain';
 import { RANCH } from './terrain';
 import { ISLE } from './islandShape';
 import { ROBO, LIBR } from './isles/shape';
+import { BOX, RUN } from './isles/robo/plan';
 import { RACE } from './isles/race/plan';
 import { DINO } from './isles/dino/plan';
 import { GIANT } from './isles/giant/plan';
@@ -53,6 +54,7 @@ export const SPOTS: Spot[] = [
   { x: -78, z: 397, yaw: 0, go: ['quad', 'quad'] }, { x: 62, z: 394, yaw: 0, go: [jeep({ paint: 'pink', pattern: 'hearts', top: '' }), 'quad'] }, { x: 208, z: 394, yaw: 0, go: ['quad', 'quad'] }, { x: -176, z: 397, yaw: 0, go: ['quad', 'ebike'] },
   // the islands, where the piers end
   { x: ROBO.x - 13, z: ROBO.z - 101, yaw: 0, go: ['dock', 'ebike'] }, { x: ROBO.x + 14, z: ROBO.z - 99, yaw: 0, go: ['quad', { style: 'sports', acc: 1, paint: 'chrome', pattern: 'bolt', glow: 'blue', horn: 'beep' }] },
+  { x: BOX.x + 50.4, z: BOX.z - 24.4, yaw: 0.8, go: ['dock', 'ebike'] }, { x: RUN.x - 28.8, z: RUN.z - 21.6, yaw: -2.5, go: ['dock', 'bike'] },
   { x: LIBR.x + 11, z: LIBR.z + 63, yaw: P, go: ['dock', 'bike', 'bike'] },
   { x: RACE.x - 14, z: RACE.z - 194, yaw: 0, go: ['moto', 'moto', 'quad'] },
   { x: DINO.x - 11, z: DINO.z + 103, yaw: P, go: ['quad', 'quad'] }, { x: DINO.x + 12, z: DINO.z + 103, yaw: P, go: [jeep({ pattern: 'zebra', top: 'spikes', horn: 'roar' }), jeep({ paint: 'yellow', pattern: 'scales', horn: 'roar' })] },

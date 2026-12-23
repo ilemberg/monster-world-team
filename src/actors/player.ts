@@ -42,6 +42,8 @@ export class Player {
   landed = 0;
   private push = new THREE.Vector3();
   /** squeezed flat for a moment (1 = most) */ squash = 0;
+  /** the floor under the feet moves this way (a belt); whoever owns the floor sets it every step */
+  drift = new THREE.Vector3();
   private stuck = 0;
   /** the way the stick points in the world (x, z) */ private aimDir = new THREE.Vector2(0, 1);
   private jumpBuf = 0;
@@ -122,6 +124,8 @@ export class Player {
   arms: ((kid: any, t: number) => void) | null = null;
   /** how big the carried thing is (radius), so the hands wrap round it */
   holdR = 0.25;
+  /** just been stamped on by something heavy: 1 = a pancake, goes back to 0 by itself */
+  flat = 0;
   /** scripted moves for walking through doors and climbing into cars */
   /** carried along by something that moves (the train, a lift): stands (or walks, with vx/vz) exactly here */
   carry: { x: number; y: number; z: number; facing: number; vx?: number; vz?: number } | null = null;
@@ -349,7 +353,7 @@ export class Player {
 
     // shoves decay quickly
     this.push.multiplyScalar(Math.exp(-8 * dt));
-    const desired = { x: (this.vel.x + this.push.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z) * dt };
+    const desired = { x: (this.vel.x + this.push.x + this.drift.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z + this.drift.z) * dt };
     const fallSpeed = -this.vel.y;
     // the hoverboard rides on top of the water as if it were a floor
     const low = this.overWater ? this.waterY! + 0.04 - feet : -99, onWater = desired.y < low; if (onWater) desired.y = Math.min(low, 7 * dt);
@@ -638,7 +642,8 @@ export class Player {
     this.squash = Math.max(0, this.squash - dt * 4);
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;
     const ks = this.act?.scale ?? this.power?.size ?? 1;
-    this.mesh.scale.set((1 + sq * 0.6) * ks, (1 - sq) * ks, (1 + sq * 0.6) * ks);
+    this.flat = Math.max(0, this.flat - dt * 0.9); const fl = Math.min(1, this.flat * 2.2); // as flat as a pancake, then it pops back up
+    this.mesh.scale.set((1 + sq * 0.6 + fl * 0.75) * ks, (1 - sq) * (1 - fl * 0.88) * ks, (1 + sq * 0.6 + fl * 0.75) * ks);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);
     if (this.orient && this.seat) { this.mesh.quaternion.copy(this.orient); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orient); this.mesh.position.set(this.seat.x - up.x * 0.82, this.seat.y - up.y * 0.82, this.seat.z - up.z * 0.82); }

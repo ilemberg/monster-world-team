@@ -4,6 +4,7 @@
 import { RACE, groundAt } from './race/plan';
 import { DINO, dinoGround } from './dino/plan';
 import { GIANT, giantGround } from './giant/plan';
+import { BOX, RUN, coast, type Gear } from './robo/plan';
 const SEA_Y = -1.25;
 const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -41,6 +42,10 @@ export const roboIsle = new IsleShape(ROBO.x, ROBO.z, 178, 3.5, (x, z) => {
   return d > R ? deep(d - R) : SEA_Y + (ROBO.top - SEA_Y) * ss(0, 15, R - d);
 });
 
+/** its two smaller gears: Box City and Robo Run (robo/plan.ts) */
+const small = (g: Gear, reach: number) => new IsleShape(g.x, g.z, reach, 3.5, (x, z) => { const d = Math.hypot(x - g.x, z - g.z), R = coast(g, Math.atan2(z - g.z, x - g.x)); return d > R ? deep(d - R) : SEA_Y + (g.top - SEA_Y) * ss(0, 13, R - d); });
+export const boxIsle = small(BOX, 138), runIsle = small(RUN, 122);
+
 /** Library Island is an open book that lies in the sea: the middle, half the width and depth of its pages, and how high
  *  the fold is, where a red ribbon runs from the pier to the library. */
 export const LIBR = { x: 1010, z: 600, hw: 94.5, hd: 70, top: 2.4 };
@@ -59,6 +64,6 @@ export const dinoIsle = new IsleShape(DINO.x, DINO.z, DINO.reach, 2.6, dinoGroun
 /** Giants' Island's plan is in giant/plan.ts */
 export const giantIsle = new IsleShape(GIANT.x, GIANT.z, GIANT.reach, 2.6, giantGround);
 
-export const ISLES = [roboIsle, libraryIsle, raceIsle, dinoIsle, giantIsle];
-/** Ground of any of these islands at (x, z), or null away from them. */
-export function isleAt(x: number, z: number): number | null { for (const s of ISLES) { const y = s.at(x, z); if (y != null) return y; } return null; }
+export const ISLES = [roboIsle, boxIsle, runIsle, libraryIsle, raceIsle, dinoIsle, giantIsle];
+/** Ground of any of these islands at (x, z), or null away from them. Where two reach the same water the higher one counts. */
+export function isleAt(x: number, z: number): number | null { let h: number | null = null; for (const s of ISLES) { const y = s.at(x, z); if (y != null && (h == null || y > h)) h = y; } return h; }
