@@ -11,6 +11,8 @@ import type { Sparkles } from '../fx/sparkles';
 import type { Particles } from '../fx/particles';
 import type { Usable } from './interiors';
 import { Yacht } from './yacht';
+import { driveHull, castOff, freeWater, inPier, type Hull, type PierBox, type Waters } from './boatDrive';
+import { makeSpeedBoat } from './boats';
 import { MegaYacht, PIER, buildPier } from './megaYacht';
 import { flame } from './planeModel';
 import { Reef, seaLit } from './reef';
@@ -135,7 +137,7 @@ function makeJetSki(color: number, trim: number) {
 }
 /** Where the jet skis wait: along the dock, off the beach, and by the secret island. */
 const SKIS: [number, number, number, number, number][] = [[34.5, 500, -1.57, 0xff5ca8, 0xffe14d], [34.5, 512, -1.57, 0x22c9a0, 0xff8a3c], [34.5, 524, -1.57, 0x7a5cff, 0x5ce1e6], [-60, 448, 0, 0xff8a3c, 0x5ce1e6], [627, 846, 0, 0x3d8bff, 0xffe14d]];
-export interface Boat { /** drives itself (a submarine): one step, gives the seat */ pilot?: (dt: number, a: { moveX: number; moveY: number; turbo: boolean; hold?: boolean; fire?: boolean; boost?: boolean }, hit: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) => THREE.Vector3; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; /** turbo: how fast, and its fire */ turbo: number; flames: THREE.Object3D[]; len: number; max: number; turn: number; draft: number; half: number }
+export interface Boat { /** drives itself (a submarine): one step, gives the seat */ pilot?: (dt: number, a: { moveX: number; moveY: number; turbo: boolean; hold?: boolean; fire?: boolean; boost?: boolean }, hit: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) => THREE.Vector3; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; /** turbo: how fast, and its fire */ turbo: number; flames: THREE.Object3D[]; len: number; max: number; turn: number; draft: number; half: number; cast?: Hull['cast']; stuck?: number; float?: Hull['float']; /** E was pressed while it moved: it comes to a stop first */ anchor?: boolean; /** where it waits, and goes back to when it is left alone */ home?: THREE.Vector3; homeYaw?: number; away?: number; /** what the prompt calls it */ called?: string }
 
 export class Ocean {
   readonly group = new THREE.Group();
@@ -145,11 +147,16 @@ export class Ocean {
   /** the little boat and the yacht; `boat` is the one being driven (or driven last) */
   readonly small: Boat;
   readonly yacht: Yacht;
+  readonly mid: Yacht;
   /** THE GOLDEN GULP at the golden marina */
   readonly mega: MegaYacht;
   /** the boats you walk about on */
   readonly bigs: (Yacht | MegaYacht)[];
   readonly skis: (Boat & { home: THREE.Vector3; homeYaw: number })[];
+  /** the little boats: the one at the dock, and the speedboats by the golden pier and at every island */
+  readonly littles: (Boat & { home: THREE.Vector3; homeYaw: number })[] = [];
+  /** every pier and dock: boats keep out of them, swimmers climb onto them (main adds the islands' own) */
+  readonly piers: PierBox[] = [{ x0: 38, x1: 42, z0: 400, z1: 548, y: 0.55 }, { x0: 30, x1: 50, z0: 548, z1: 566, y: 0.55 }, { x0: PIER.x - PIER.half, x1: PIER.x + PIER.half, z0: PIER.z0, z1: PIER.z1, y: PIER.y }, { x0: SUB_PIER.x - 2, x1: SUB_PIER.x + 2, z0: SUB_PIER.z0, z1: SUB_PIER.z1, y: SUB_PIER.y }];
   /** the jet ski from the child's backpack: only to be seen while the child rides it */
   readonly mine: Boat;
   /** monsters out on jet skis of their own */
@@ -198,11 +205,14 @@ export class Ocean {
     this.beach(RAPIER, world);
     this.dock(RAPIER, world);
     const b = makeBoat();
-    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), speed: 0, driven: false, turbo: 27, flames: [-0.45, 0.45].map((x) => flame(b.g, x, 0.35, -2.5, 0.24, 2.6)), len: 3.4, max: 10, turn: 1.2, draft: 0.7, half: 0 });
-    this.skis = SKIS.map(([x, z, yaw, c, t]) => { const s = makeJetSki(c, t); this.group.add(s.g); return Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.45, half: 0 }); });
-    { const s = makeJetSki(0xffc928, 0xff5ca8); s.g.visible = false; s.g.userData.noHide = true; this.group.add(s.g); this.mine = Object.assign(s, { yaw: 0, pos: new THREE.Vector3(0, OCEAN_Y, 0), speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.45, half: 0 }); }
+    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), home: new THREE.Vector3(47, OCEAN_Y, 538), homeYaw: Math.PI / 2, speed: 0, driven: false, turbo: 27, flames: [-0.45, 0.45].map((x) => flame(b.g, x, 0.35, -2.5, 0.24, 2.6)), len: 3.4, max: 12, turn: 1.5, draft: 0.4, half: 0, called: 'boat' });
+    this.littles.push(this.small as Ocean['littles'][0]); this.addBoat(143.6, 470, 0, 0xff5ca8, 0xffc928);
+    this.skis = SKIS.map(([x, z, yaw, c, t]) => { const s = makeJetSki(c, t); this.group.add(s.g); return Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 }); });
+    { const s = makeJetSki(0xffc928, 0xff5ca8); s.g.visible = false; s.g.userData.noHide = true; this.group.add(s.g); this.mine = Object.assign(s, { yaw: 0, pos: new THREE.Vector3(0, OCEAN_Y, 0), speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 }); }
     [[0x9be15d, 'round', 262, 545, 46, 13], [0xffc44d, 'pear', -70, 560, 60, -11]].forEach(([c, shape, cx, cz, r, sp], i) => { const s = makeJetSki(i ? 0xff4d5e : 0x5ce1e6, 0xffe14d), m = makeMonster({ color: c, shape, eyes: 2 - i, top: i ? 'antenna' : 'horns', acc: 'cap', accColor: 0xff4d5e, teeth: 'grin', size: 0.7 }); m.g.position.set(0, 0.62, -0.4); s.g.add(m.g); this.group.add(s.g); this.racers.push({ g: s.g, m, a: i * 2, r: r as number, cx: cx as number, cz: cz as number, sp: sp as number }); });
-    this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0); buildPier(this.group, RAPIER, world); this.mega = new MegaYacht(this.group, RAPIER, world, OCEAN_Y); this.bigs = [this.yacht, this.mega];
+    this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0); buildPier(this.group, RAPIER, world); this.mega = new MegaYacht(this.group, RAPIER, world, OCEAN_Y);
+    // the medium yacht, next to the golden one
+    this.mid = new Yacht(this.group, RAPIER, world, OCEAN_Y, PIER.x - PIER.half - 3.35, 489, 0, { name: 'JELLY BEAN', navy: 0x0f7f86, pink: 0xffc928, cushion: 0xff5ca8, captain: 0xff7ab8, guest: 0x9be15d }); this.bigs = [this.yacht, this.mid, this.mega];
     this.group.add(b.g);
     this.reef = new Reef(this.group, RAPIER, world, seaFloor, OCEAN_Y, sp); this.jelly();
     this.life = new SeaLife(scene, seaFloor, OCEAN_Y, fx);
@@ -328,7 +338,7 @@ export class Ocean {
   private uSun: Usable = { p: new THREE.Vector3(), reach: 2.4, verb: () => 'Say hi', use: () => {} };
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (p.z < SEA.z0 - 30) return null;
-    let best: { u: Usable; d: number } | null = this.yacht.best(p) ?? this.mega.best(p) ?? this.reef.best(p);
+    let best: { u: Usable; d: number } | null = this.yacht.best(p) ?? this.mid.best(p) ?? this.mega.best(p) ?? this.reef.best(p);
     const consider = (u: Usable, d: number) => { if (d < u.reach && (!best || d < best.d)) best = { u, d }; };
     const c = this.chest.p; consider(this.uChest, Math.hypot(c.x - p.x, c.z - p.z) + Math.max(0, Math.abs(p.y - c.y) - 2));
     const w = this.whale.g.position; if (Math.hypot(w.x - p.x, w.z - p.z, w.y - p.y) < 12) { this.uWhale.p.copy(w).add(new THREE.Vector3(0, 4, 0)); consider(this.uWhale, Math.hypot(w.x - p.x, w.z - p.z, w.y - p.y) - 5); }
@@ -372,7 +382,7 @@ export class Ocean {
   update(dt: number, focus: THREE.Vector3) {
     { const b = this.boat.driven ? this.boat : null; this.life.update(dt, focus, b ? b.yaw : 0, b ? Math.abs(b.speed) : 0); }
     this.t += dt; this.voiceCool -= dt; this.sway.value = this.t;
-    this.mega.sailHome(dt, Math.hypot(this.mega.pos.x - focus.x, this.mega.pos.z - focus.z));
+    for (const y of this.bigs) this.sailHome(y, dt, focus);
     if (focus.z < SEA.z0 - 120 && this.placed) return;
     this.placed = true; // the first time everything is put in its place, even with the child far away
     // fish leap now and then when you are in or by the sea
@@ -394,12 +404,16 @@ export class Ocean {
     for (const s of this.sunbathers) poseMonster(s.m, this.t + s.ph, { emo: 'happy', eyesClosed: Math.sin(this.t * 0.3 + s.ph) > -0.3 });
     for (const b of this.balls) { const t = b.body.translation(), r = b.body.rotation(); b.m.position.set(t.x, t.y, t.z); b.m.quaternion.set(r.x, r.y, r.z, r.w); if (t.y < -30) { b.body.setTranslation({ x: 0, y: 2, z: SEA.z0 + 22 }, true); b.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
     // the boat bobs when nobody drives it
-    this.yacht.update(dt, Math.hypot(this.yacht.pos.x - focus.x, this.yacht.pos.z - focus.z) < 90);
+    for (const y of [this.yacht, this.mid]) y.update(dt, Math.hypot(y.pos.x - focus.x, y.pos.z - focus.z) < 90);
     this.mega.update(dt, Math.hypot(this.mega.pos.x - focus.x, this.mega.pos.z - focus.z));
+    for (const s of this.littles) {
+      if (s.driven) continue; this.drift(s, focus); const ph = s.home.x;
+      s.g.position.set(s.pos.x, OCEAN_Y + Math.sin(this.t * 1.3 + ph) * 0.08, s.pos.z); s.g.rotation.set(Math.sin(this.t * 1.1 + ph) * 0.03, s.yaw, Math.sin(this.t * 0.9 + ph) * 0.04, 'YXZ');
+    }
+    for (const y of this.bigs) if (!y.driven) this.berth(y, dt);
     for (const s of this.skis) {
       if (s.driven) continue;
-      // left far away: it drifts home when nobody looks
-      if (s.pos.distanceToSquared(s.home) > 100 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > 160 && Math.hypot(s.home.x - focus.x, s.home.z - focus.z) > 60) { s.pos.copy(s.home); s.yaw = s.homeYaw; }
+      this.drift(s, focus);
       s.g.position.set(s.pos.x, OCEAN_Y - 0.12 + Math.sin(this.t * 1.5 + s.home.x) * 0.07, s.pos.z); s.g.rotation.set(Math.sin(this.t * 1.2 + s.home.z) * 0.04, s.yaw, Math.sin(this.t + s.home.z) * 0.06, 'YXZ');
     }
     for (const r of this.racers) {
@@ -407,35 +421,41 @@ export class Ocean {
       const ya = Math.atan2(x - r.g.position.x, z - r.g.position.z); r.g.position.set(x, OCEAN_Y + Math.abs(Math.sin(r.a * 9)) * 0.35, z); r.g.rotation.set(-0.12, ya, -Math.sign(r.sp) * 0.25, 'YXZ');
       if (near) { poseMonster(r.m, this.t, { emo: 'laugh', cheer: Math.max(0, Math.sin(this.t * 0.7 + r.r)), lean: 0.1 }); if (Math.random() < dt * 12) this.fx.splash(new THREE.Vector3(x, OCEAN_Y, z), OCEAN_Y, 0.4); }
     }
-    const bt = this.small;
-    if (!bt.driven) { bt.g.position.set(bt.pos.x, OCEAN_Y + Math.sin(this.t * 1.3) * 0.08, bt.pos.z); bt.g.rotation.set(Math.sin(this.t * 1.1) * 0.03, bt.yaw, Math.sin(this.t * 0.9) * 0.04, 'YXZ'); }
   }
 
-  private lean = 0;
-  /** Would the side of this big boat rub against a pier? */
-  private scrapes(b: Boat) {
-    const d = this.deck, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-    for (let i = -4; i <= 4; i++) for (const o of [-1, 1]) {
-      const l = (i / 4) * b.len, w = o * (b.half + 0.5) * (i > 2 ? 0.5 : 1), x = b.pos.x + s * l + c * w, z = b.pos.z + c * l - s * w;
-      if (Math.abs(x - PIER.x) < PIER.half && z < PIER.z1 || x > d.x0 && x < d.x1 && z < d.tz0 || x > d.tx0 && x < d.tx1 && z > d.tz0 && z < d.tz1) return true;
-    }
-    return false;
+  /** One more speedboat, waiting here for the child. */
+  addBoat(x: number, z: number, yaw: number, color: number, trim: number) {
+    const s = makeSpeedBoat(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 38, len: 3.7, max: 17, turn: 1.6, draft: 0.5, half: 0, called: 'speedboat' }); this.littles.push(b); return b;
   }
+  /** One more jet ski, waiting here. */
+  addSki(x: number, z: number, yaw: number, color: number, trim: number) { const s = makeJetSki(color, trim); this.group.add(s.g); this.skis.push(Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 })); }
+  /** Left far away: it is back home when nobody looks. */
+  private drift(s: Boat, focus: THREE.Vector3) { const h = s.home!, far = s === this.boat ? 420 : 160; if (s.pos.distanceToSquared(h) > 100 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > far && Math.hypot(h.x - focus.x, h.z - focus.z) > 60) { s.pos.copy(h); s.yaw = s.homeYaw!; } }
+  private awayT = new Map<object, number>();
+  /** A yacht left far out at sea: after a minute its captain sails it home. */
+  private sailHome(y: Yacht | MegaYacht, dt: number, focus: THREE.Vector3) {
+    if (y.driven || Math.hypot(y.pos.x - focus.x, y.pos.z - focus.z) < 420 || Math.hypot(y.pos.x - y.home.x, y.pos.z - y.home.z) < 3) { this.awayT.set(y, 0); return; }
+    const t = (this.awayT.get(y) ?? 0) + dt; this.awayT.set(y, t); if (t > 60) { y.pos.set(y.home.x, OCEAN_Y, y.home.z); y.yaw = 0; y.mooring = false; y.place(); }
+  }
+  /** A yacht the child stepped off near its place slides back into it. */
+  private berth(y: Yacht | MegaYacht, dt: number) {
+    if (!y.mooring) return; const h = y.home, k = 1 - Math.exp(-dt * 1.8); y.pos.x += (h.x - y.pos.x) * k; y.pos.z += (h.z - y.pos.z) * k; const d = Math.atan2(Math.sin(-y.yaw), Math.cos(-y.yaw)); y.yaw += d * k;
+    if (Math.hypot(h.x - y.pos.x, h.z - y.pos.z) < 0.04 && Math.abs(d) < 0.004) { y.pos.x = h.x; y.pos.z = h.z; y.yaw = 0; y.mooring = false; } y.place();
+  }
+  /** Free water for this boat close to where it lies (or null). */
+  freeSpot(b: Boat, ray: Waters['ray']) { return freeWater(b, this.waters(ray)); }
+
+  private lean = 0;
+  private readonly free: Waters = { floor: seaFloor, top: OCEAN_Y, piers: [], ray: () => false };
+  /** what the boats must know about the sea: how deep, the piers, what is solid */
+  waters(ray: Waters['ray']) { this.free.piers = this.piers; this.free.ray = ray; return this.free; }
+  /** The child takes the wheel: clear of the pier it goes. */
+  takeWheel(ray: Waters['ray']) { this.boat.anchor = false; castOff(this.boat, this.waters(ray)); }
   /** Drive the boat one step: up goes, left/right steers; it stops at the shore and at posts. */
   driveBoat(dt: number, a: { moveX: number; moveY: number; turbo: boolean }, blocked: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) {
     const b = this.boat; if (b.pilot) return b.pilot(dt, a, blocked);
-    const yaw0 = b.yaw, big = this.bigs.find((q) => q === b), ski = b.len < 2, on = a.turbo, max = on ? b.turbo : b.max; for (const f of b.flames) { f.visible = on; f.scale.set(1, 1, 0.75 + Math.random() * 0.5); }
-    if (a.moveY > 0.2 || on) { const top = max * (on ? 1 : a.moveY); b.speed = b.speed > top ? Math.max(top, b.speed - 9 * dt) : Math.min(top, b.speed + (on ? 17 : ski ? 11 : 6) * dt); } else if (a.moveY < -0.2) b.speed = Math.max(-3, b.speed - 8 * dt); else b.speed *= Math.exp(-0.8 * dt);
-    b.yaw -= a.moveX * b.turn * dt * Math.min(1, 0.25 + Math.abs(b.speed) / 5) * Math.sign(b.speed || 1);
-    const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), dir = Math.sign(b.speed) || 1;
-    const nx = b.pos.x + fx * b.speed * dt, nz = b.pos.z + fz * b.speed * dt;
-    const fl = seaFloor(nx + fx * b.len * dir, nz + fz * b.len * dir);
-    const shallow = fl == null || fl > OCEAN_Y - b.draft;
-    const from = new THREE.Vector3(), way = new THREE.Vector3(fx * dir, 0, fz * dir);
-    const hit = [0, ...(b.half ? [-b.half, b.half] : [])].some((o) => blocked(from.set(b.pos.x + fz * o, OCEAN_Y + 0.6, b.pos.z - fx * o), way, b.len + 0.2 + Math.abs(b.speed) * 0.2));
-    if (shallow || hit) b.speed = 0;
-    else { b.pos.x = nx; b.pos.z = nz; }
-    if (big && this.scrapes(b)) { b.yaw = yaw0; if (this.scrapes(b)) { b.pos.x -= fx * b.speed * dt; b.pos.z -= fz * b.speed * dt; b.speed *= -0.2; } }
+    const big = this.bigs.find((q) => q === b), ski = b.len < 2, on = a.turbo && !b.anchor; for (const f of b.flames) { f.visible = on; f.scale.set(1, 1, 0.75 + Math.random() * 0.5); }
+    driveHull(b, dt, { moveX: a.moveX, moveY: a.moveY, turbo: a.turbo, anchor: b.anchor }, this.waters(blocked)); const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
     const sp = Math.abs(b.speed), t = this.t, k = big ? 0.4 : ski ? 0.7 : 1; this.lean += (a.moveX * Math.min(1, sp / 12) - this.lean) * Math.min(1, dt * 5);
     b.g.position.set(b.pos.x, OCEAN_Y + Math.sin(t * 1.6) * 0.06 + sp * 0.012, b.pos.z);
     b.g.rotation.set((-sp * 0.012 + Math.sin(t * 1.3) * 0.02) * k, b.yaw, ski ? this.lean * 0.5 : a.moveX * Math.min(sp, 12) * 0.012 * k, 'YXZ');
@@ -447,14 +467,12 @@ export class Ocean {
     b.g.updateMatrixWorld(true);
     return b.seat.clone().applyMatrix4(b.g.matrixWorld);
   }
-  /** Closest point on the dock's deck to a spot, and how far it is. */
+  /** Closest point on a pier to a spot, and how far it is. */
   nearDeck(p: THREE.Vector3) {
-    const d = this.deck;
-    const inWalk = (x: number, z: number) => new THREE.Vector3(Math.max(d.x0 + 0.6, Math.min(d.x1 - 0.6, x)), d.y, Math.max(d.z0, Math.min(d.tz0, z)));
-    const inT = (x: number, z: number) => new THREE.Vector3(Math.max(d.tx0 + 0.6, Math.min(d.tx1 - 0.6, x)), d.y, Math.max(d.tz0 + 0.6, Math.min(d.tz1 - 0.6, z)));
-    const a = inWalk(p.x, p.z), b = inT(p.x, p.z);
-    const da = Math.hypot(a.x - p.x, a.z - p.z), db = Math.hypot(b.x - p.x, b.z - p.z);
-    const c = new THREE.Vector3(Math.max(SUB_PIER.x - 1.4, Math.min(SUB_PIER.x + 1.4, p.x)), SUB_PIER.y, Math.max(SUB_PIER.z0, Math.min(SUB_PIER.z1 - 0.6, p.z))), dc = Math.hypot(c.x - p.x, c.z - p.z); if (dc < Math.min(da, db)) return { p: c, d: dc }; // the submarines' pier
-    return da < db ? { p: a, d: da } : { p: b, d: db };
+    let best = { p: new THREE.Vector3(), d: 1e9 };
+    for (const q of this.piers) { if (q.gone?.() || p.x < q.x0 - 60 || p.x > q.x1 + 60 || p.z < q.z0 - 60 || p.z > q.z1 + 60) continue; const x = Math.max(q.x0 + 0.6, Math.min(q.x1 - 0.6, p.x)), z = Math.max(q.z0 + 0.6, Math.min(q.z1 - 0.6, p.z)), d = Math.hypot(x - p.x, z - p.z); if (d < best.d) best = { p: new THREE.Vector3(x, q.y, z), d }; }
+    return best;
   }
+  /** is this under (or on) a pier? */
+  underPier(x: number, z: number) { return inPier(this.piers, x, z); }
 }
