@@ -1276,7 +1276,7 @@ async function main() {
   /** jetpacks, birds, the UFO, flying cars and swimmers are blown back at a ring round the island */
   function onlyByBoat() {
     windT -= 1 / 60; const p = drive ? drive.position : flight ? flight.pos : player.position, d = isle.gone ? 1e9 : Math.hypot(p.x - ISLE.x, p.z - ISLE.z), was = islandD; islandD = d;
-    if (d >= KEEP || was < KEEP || was - d > 40 || room || boat || jetRide || flight?.plane || player.sky) return;
+    if (d >= KEEP || was < KEEP || was - d > 40 || room || boat || jetRide || flight?.plane || player.sky || express?.held) return;
     const ux = (p.x - ISLE.x) / d, uz = (p.z - ISLE.z) / d, R = KEEP + 3; islandD = R;
     if (flight) { flight.pos.x = ISLE.x + ux * R; flight.pos.z = ISLE.z + uz * R; flight.yaw = Math.atan2(ux, uz); }
     else if (drive) drive.blow(ISLE.x + ux * R, ISLE.z + uz * R, Math.atan2(ux, uz));
