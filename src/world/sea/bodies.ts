@@ -50,20 +50,24 @@ export function turtle() {
 }
 
 // ================= Inky the octopus =================
-export const ARM = { n: 8, rings: 34 };
+export const ARM = { n: 8, rings: 46 };
 export function octopus() {
   const b = new Beast('inky'), P = 0xb06af5, D = 0x8a48d6, h = new Skin(); b.voice = { pitch: 0.55, rate: 1.02 }; b.turn = 0.5; b.gape = 0.3;
   h.s(1, P, 0, 3.6, -0.4, { sx: 5.3, sy: 6.2, sz: 5.2 }, 44).s(1, P, 0, -0.4, 0.2, { sx: 4.7, sy: 3.1, sz: 4.7 }, 36).eyes(2.0, 1.7, 3.95, 1.45, 0.3, 0.56);
-  h.patches([0, 3.6, -0.4], [5.3, 6.2, 5.2], 60, 0.75, 0xd9a6ff, (x, y, z) => y > -0.1 && (z < 0.55 || y > 0.72), 18); for (const s of [-1, 1]) h.s(0.75, PINK, s * 3.5, 0.0, 3.35, { sx: 0.7, sz: 0.5 }, 18).box(1.9, 0.28, 0.3, D, s * 2.1, 3.9, 4.4, { rz: s * -0.07, ry: s * 0.35 });
+  { const q = new THREE.Quaternion(), e = new THREE.Euler(), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); for (let i = 0; i < 60; i++) { const y = 1 - ((i + 0.5) / 60) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r; if (y < -0.1 || (z > 0.55 && y < 0.72)) continue; e.setFromQuaternion(q.setFromUnitVectors(up, d.set(x / 5.3, y / 6.2, z / 5.2).normalize())); const k = 0.5 + ((i * 37) % 10) * 0.045; h.s(1, 0xd9a6ff, x * 5.24, 3.6 + y * 6.13, -0.4 + z * 5.14, { sx: k, sy: 0.16, sz: k, rx: e.x, ry: e.y, rz: e.z }, 14); } }
+  for (const s of [-1, 1]) h.s(0.75, PINK, s * 3.5, 0.0, 3.35, { sx: 0.7, sz: 0.5 }, 18).add(new THREE.TorusGeometry(1.15, 0.15, 8, 16, 1.7).rotateZ(Math.PI / 2 - 0.85), D, s * 2.05, 2.75, 4.55, { rz: s * -0.12, ry: s * 0.35, rx: -0.12 });
   // a sailor hat
   h.cyl(2.7, 2.5, 1.5, WHITE, 0.5, 10.1, -0.6, { rz: -0.12 }, 36).cyl(2.75, 2.75, 0.45, BLUE, 0.42, 9.6, -0.6, { rz: -0.12 }, 36).s(2.75, WHITE, 0.6, 10.8, -0.6, { sy: 0.32, rz: -0.12 }, 32).s(0.5, RED, 0.75, 11.8, -0.6);
-  b.head = part(b.g, h); b.lids = part(b.head, new Skin().s(1.51, D, -2.0, 1.7, 3.93).s(1.51, D, 2.0, 1.7, 3.93)); b.lids.visible = false; b.jaw = part(b.head, new Skin().s(1, 0x5a2a86, 0, 0, 0, { sx: 1.25, sy: 0.5, sz: 0.55 }).s(1, 0xff8aa0, 0, -0.12, 0.22, { sx: 0.8, sy: 0.3, sz: 0.42 }), 0, -0.75, 4.55);
+  b.head = part(b.g, h); const lid = (c: number) => { const k = new Skin(); for (const s of [-1, 1]) k.s(1.53, c, s * 2, 1.7, 3.93).s(1.17, c, s * 2.27, 1.7, 4.79); return k; }; b.lids = part(b.head, lid(D)); b.lids.visible = false;
+  // eyes shut tight with joy, for the hug
+  const smile = lid(P); for (const s of [-1, 1]) smile.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => { const t = i / 6 - 1, az = t * 1.0 + s * 0.12, el = 0.42 - 0.62 * t * t; return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(1.2); })), 24, 0.13, 8), 0x2a1242, s * 2.27, 1.7, 4.79); const joy = part(b.head, smile); joy.visible = false;
+  b.jaw = part(b.head, new Skin().s(1, 0x5a2a86, 0, 0, 0, { sx: 1.25, sy: 0.5, sz: 0.55 }).s(1, 0xff8aa0, 0, -0.12, 0.22, { sx: 0.8, sy: 0.3, sz: 0.42 }), 0, -0.75, 4.55);
   const arms = new Tubes(ARM.n, ARM.rings, 11, (_k, u, a, i) => { const e = Math.min(a, 1 - a); return e < 0.14 ? (i % 2 ? 0xffd9f2 : 0xff9fd8) : e < 0.2 ? 0xf0c0ff : u > 0.93 ? 0xffd9f2 : i % 6 < 2 ? 0xc78bff : P; }, fur);
   // what the arms hold: a tea cup, an umbrella, a paint brush
   const cup = part(b.g, new Skin().cyl(1.25, 0.8, 1.5, WHITE, 0, 0.75, 0, {}, 24).cyl(1.27, 1.27, 0.2, 0xff6f91, 0, 1.4, 0, {}, 24).cyl(1.1, 1.1, 0.06, 0x8a5a33, 0, 1.52, 0, {}, 20).add(new THREE.TorusGeometry(0.5, 0.13, 8, 18), WHITE, 1.35, 0.8, 0)), um = new Skin(); um.cyl(0.1, 0.1, 5, 0xb98a55, 0, 1.6, 0, {}, 8); for (let i = 0; i < 8; i++) um.add(new THREE.SphereGeometry(3.4, 5, 8, (i / 8) * TAU, TAU / 8, 0, 1.15), RAIN[i % 7], 0, 0.9, 0); const brolly = part(b.g, um);
   const brush = part(b.g, new Skin().cyl(0.22, 0.28, 4.4, 0xf0a050, 0, 1.4, 0, {}, 12).cyl(0.42, 0.34, 0.7, 0xc8ccd8, 0, 3.8, 0, {}, 14).cone(0.62, 1.7, 0x3fb4ff, 0, 4.9, 0, {}, 16));
   const balls = RAIN.slice(0, 5).map((c) => part(b.g, new Skin().s(1.0, c, 0, 0, 0, {}, 22).add(new THREE.TorusGeometry(1.0, 0.12, 8, 28), WHITE)));
-  return { b, arms, cup, brolly, brush, balls };
+  return { b, arms, cup, brolly, brush, balls, joy };
 }
 
 // ================= Jilly the jellyfish, who floats over the sea =================

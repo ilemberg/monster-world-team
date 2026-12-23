@@ -9,7 +9,8 @@ export const TINY = 1;
 /** small things: seen and shadowed, but left out of the water's mirror */
 export const SMALL = 2;
 type Part = { o: THREE.Mesh; r: number; layer: number };
-type Actor = { g: THREE.Object3D; far: number; parts: Part[]; lod: number };
+type Actor = { g: THREE.Object3D; far: number; parts: Part[]; lod: number; /** one plain shape instead of the body's many parts, from `STAND` metres on */ stand?: { o: THREE.Mesh; body: Set<THREE.Object3D>; on: boolean } };
+const STAND = 32;
 type Zone = { box: THREE.Box3; far: number; parts: Part[]; on: boolean };
 
 const s = new THREE.Vector3();
@@ -33,7 +34,10 @@ export class Culler {
   private loose: (Part & { on: boolean })[] = [];
 
   /** Something that moves about as one: gone beyond `far` metres, simpler from a third of that. */
-  actor(g: THREE.Object3D, far = 110) { this.actors.push({ g, far, parts: partsOf(g), lod: -1 }); }
+  actor(g: THREE.Object3D, far = 110, stand?: THREE.Mesh) {
+    const body = new Set<THREE.Object3D>(); stand?.parent!.traverse((o) => { body.add(o); }); stand?.layers.set(HIDDEN);
+    this.actors.push({ g, far, parts: partsOf(g).filter((p) => p.o !== stand), lod: -1, stand: stand && { o: stand, body, on: false } });
+  }
   /** It is gone from the world. */
   drop(g: THREE.Object3D) { this.actors = this.actors.filter((a) => a.g !== g); }
   /** A place (the beach, the airport): its small things are only drawn when the camera is near it. */
@@ -47,7 +51,7 @@ export class Culler {
 
   /** Last: every other thing in the world, each hidden once it is far enough to be a speck. */
   rest(scene: THREE.Scene, never: THREE.Object3D) {
-    const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) for (const p of a.parts) mine.add(p.o);
+    const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) { for (const p of a.parts) mine.add(p.o); const st = (a as Actor).stand; if (st) mine.add(st.o); }
     for (const p of partsOf(scene, 6)) if (!mine.has(p.o) && p.layer <= SMALL) this.loose.push({ ...p, on: true });
   }
 
@@ -60,10 +64,10 @@ export class Culler {
     this.actors.forEach((a, i) => {
       if ((i + this.k) % 4 && a.lod >= 0) return; // a quarter of them each frame
       const d = a.g.position.distanceTo(cam), lod = d > a.far ? 3 : d > a.far * 0.45 ? 2 : d > a.far * 0.2 ? 1 : 0;
-      if (lod === a.lod) return;
-      a.lod = lod; a.g.visible = lod < 3;
+      const st = a.stand, far = !!st && d > (st.on ? STAND - 3 : STAND); if (lod === a.lod && (!st || st.on === far)) return;
+      a.lod = lod; a.g.visible = lod < 3; if (st) { st.on = far; st.o.layers.set(far ? 0 : HIDDEN); }
       const min = [0, 0.09, 0.2, 0][lod];
-      for (const p of a.parts) p.o.layers.set(p.r < min ? HIDDEN : p.layer);
+      for (const p of a.parts) p.o.layers.set(p.r < min || (far && st!.body.has(p.o)) ? HIDDEN : p.layer);
     });
     for (const z of this.zones) {
       const on = z.box.distanceToPoint(cam) < z.far; if (on === z.on) continue;
