@@ -14,7 +14,7 @@ import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE,
 export const TRACK_Y = 7.2;                // top of the beam
 const FLOOR = 0.45;                          // the car's floor above the beam
 const CAR_LEN = 9, CAR_W = 2.7, CAR_H = 3.0, GAP = 0.8, NCARS = 2;
-const VMAX = 14, VWILD = 24, ACC = 2.6, DWELL = 7;
+const VMAX = 14, VWILD = 24, ACC = 2.6, DWELL = 7, /** with the child on board every stop is longer: plenty of time to get off */ DWELL_KID = 16;
 const CLEAR = 6.5; // the beam's top above the ground out in the wild
 const PLAT_OFF = CAR_W / 2 + 0.15 + 1.25;   // platform centre, from the track centre
 const LIFT_OFF = CAR_W / 2 + 0.15 + 2.5 + 1.0;
@@ -75,6 +75,8 @@ export class Train {
   doors = 0;
   /** keep the doors open (the child is getting on or off) */
   hold = false;
+  /** the child on board wants to get off here: the doors stay open */
+  wait = false;
   private dwell = 0;
   private next = 0;
   private doorPanels: { m: THREE.Mesh; dir: number; side: number }[][] = [];
@@ -392,10 +394,10 @@ export class Train {
     for (const q of this.pillars) if (q.k < 1.5) { q.k += dt; const w = q.k >= 1.5 ? 1 : 1 - 0.85 * Math.min(1, q.k * 9) * Math.exp(-q.k * 2.5) * (0.6 + 0.4 * Math.cos(q.k * 12)); q.m.scale.x = q.m.scale.z = w; }
     if (this.at) {
       this.dwell -= dt;
-      const closing = this.dwell <= 1.2 && !this.hold;
+      const stay = this.hold || this.wait, closing = this.dwell <= 1.2 && !stay;
       this.doors = Math.max(0, Math.min(1, this.doors + (closing ? -dt : dt) / 0.9));
-      if (this.dwell <= 0 && !this.hold && this.doors === 0) this.at = null; // `next` already points past this station
-      if (this.hold) this.dwell = Math.max(this.dwell, 2);
+      if (this.dwell <= 0 && !stay && this.doors === 0) this.at = null; // `next` already points past this station
+      if (stay) this.dwell = Math.max(this.dwell, 2);
     } else {
       const st = this.stations[this.next];
       const d = this.wrap(st.s - this.s);
@@ -405,7 +407,7 @@ export class Train {
       this.speed = Math.min(want, this.speed + acc * dt);
       const move = Math.min(d, this.speed * dt);
       this.s = this.wrap(this.s + move);
-      if (d - move < 0.02) { if (this.called === st) this.called = null; this.s = st.s; this.speed = 0; this.at = st; this.dwell = DWELL; this.next = (this.next + 1) % this.stations.length; }
+      if (d - move < 0.02) { if (this.called === st) this.called = null; this.s = st.s; this.speed = 0; this.at = st; this.dwell = this.kid ? DWELL_KID : DWELL; this.next = (this.next + 1) % this.stations.length; }
     }
     this.place();
   }

@@ -1327,7 +1327,7 @@ async function main() {
         const sw = train.seatWorld(0, k), d = Math.hypot(sw.p.x - me.x, sw.p.z - me.z) - 0.2;
         if (d < sitUsable.reach && d < bd) { bd = d; sitUsable.p.copy(sw.p).add(new THREE.Vector3(0, 1.4, 0)); sitUsable.use = () => sitOnTrain(k); best = sitUsable; }
       }
-      if (train.at && train.doors > 0.9 && (!best || !ride.walk || Math.abs(ride.walk.z) < 1.2)) { offUsable.p.copy(me).add(new THREE.Vector3(0, 2.2, 0)); offUsable.name = train.at.name; return offUsable; }
+      if (train.at && train.doors > 0.05 && (!best || !ride.walk || Math.abs(ride.walk.z) < 1.2)) { offUsable.p.copy(me).add(new THREE.Vector3(0, 2.2, 0)); offUsable.name = train.at.name; return offUsable; }
       return best;
     }
     if (onTrain) return null;
@@ -1519,8 +1519,20 @@ async function main() {
     confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: (id) => tales?.leadTo(id), ready: (id) => !!tales?.ready(id) });
   /** a stop the train goes straight to once the child is on it */
   let trip: typeof funStop | null = null;
+  /** where the child on the train wants to get off: the train waits there until they are out (3 minutes at most, then it comes round again) */
+  const wish = { st: null as typeof funStop | null, /** the arrow on the map already said "you made it" */ made: false, /** has it moved since they got on */ rode: false, t: 0, door: 0 };
+  function trainWish(dt: number) {
+    const W = wish;
+    if (!ride) { if (W.st && trip === W.st && train.at === W.st) trip = null; W.st = null; W.made = W.rode = train.wait = false; W.t = W.door = 0; return; }
+    const to = trip ?? (worldMap.dest ? stopNear(worldMap.dest.p) : null); if (to) { if (to !== W.st) W.made = false; W.st = to; } else if (!W.made) W.st = null;
+    if (!train.at) { W.rode = true; W.t = W.door = 0; }
+    if (W.st && train.at !== W.st) train.express(W.st);
+    const here = W.rode && !!W.st && train.at === W.st, was = W.t, atDoor = W.rode && !!train.at && !!ride.walk && Math.abs(ride.walk.z) < SEAT_Z0;
+    if (here) W.t += dt; W.door = atDoor ? W.door + dt : 0; train.wait = here && W.t < 180 || atDoor && W.door < 40;
+    if (here && !busy && (was === 0 || Math.floor(was / 20) < Math.floor(W.t / 20) && W.t < 90)) speak(was ? 'This is your stop! The train is waiting for you.' : `Here we are! ${W.st!.name}! Time to get off!`, monsterVoice(3, 0.8));
+  }
   /** where a job at the stations leads: getting there needs no cheers */ let jobGoal = '';
-  worldMap.onArrive = (name) => { if (name === jobGoal || tales?.stage.on) return; if (name === 'Fun Park' && player.position.x > -1300) { trip = funStop; hud.title('Take the train!'); return; } hud.title(name === 'Dragon Land' && !inDrake(player.position.x, player.position.z) ? 'Hop on Puff the dragon!' : name === 'Robot Island' && player.position.z < 800 ? 'Hop in the robot plane!' : name === 'Dinosaur Island' && player.position.x < 900 ? 'Hop on Captain Flap!' : name === 'Race Island' && player.position.x < 800 ? 'Hop in the racing plane!' : name === 'Submarines' && subNow() ? 'Now dive down into the hole!' : name === 'Submarines' ? 'Hop in a submarine!' : name === 'Ski hill' && player.position.x > -300 ? 'Hop in the flying sleigh!' : `You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
+  worldMap.onArrive = (name) => { if (ride) wish.made = true; if (name === jobGoal || tales?.stage.on) return; if (name === 'Fun Park' && player.position.x > -1300) { trip = funStop; hud.title('Take the train!'); return; } hud.title(name === 'Dragon Land' && !inDrake(player.position.x, player.position.z) ? 'Hop on Puff the dragon!' : name === 'Robot Island' && player.position.z < 800 ? 'Hop in the robot plane!' : name === 'Dinosaur Island' && player.position.x < 900 ? 'Hop on Captain Flap!' : name === 'Race Island' && player.position.x < 800 ? 'Hop in the racing plane!' : name === 'Submarines' && subNow() ? 'Now dive down into the hole!' : name === 'Submarines' ? 'Hop in a submarine!' : name === 'Ski hill' && player.position.x > -300 ? 'Hop in the flying sleigh!' : `You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
   mission = new Mission(scene, RAPIER, world, player, duel, learnUi, () => learner, worldMap, sparkles, fx, cam, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
   mission.onPet2 = () => makePet2();
   // the friends made on the mission
@@ -1778,7 +1790,7 @@ async function main() {
       player.waterY = room ? (room as { waterAt?: (x: number, z: number) => number | null }).waterAt?.(pp.x, pp.z) ?? null : drive ? null : home.waterAt(pp.x, pp.z, pp.y) ?? seaside!.hotel.waterAt(pp.x, pp.z, pp.y) ?? ocean.mega.waterAt(pp.x, pp.z, pp.y) ?? wildDip(pp) ?? (pp.y > 5 || wildWater(pp.x, pp.z) != null ? null : waterAt(pp.x, pp.z)) ?? (oceanAt(pp.x, pp.z) ? OCEAN_Y : null);
       player.seaFloorY = room ? (room as { seaBed?: (x: number, z: number) => number | null }).seaBed?.(pp.x, pp.z) ?? null : drive || boat || ocean.mega.waterAt(pp.x, pp.z, pp.y) != null ? null : wildDip(pp) != null ? heightAt(pp.x, pp.z) : fleet.deepest(pp.x, pp.z, seaFloor(pp.x, pp.z));
       const wasWading = player.wade;
-      if (ride) { const to = trip ?? (worldMap.dest ? stopNear(worldMap.dest.p) : null); if (to && train.at !== to) train.express(to); if (trip && train.at === trip) trip = null; }
+      trainWish(STEP);
       drakes!.step(STEP); express!.step(STEP); robots!.step(STEP); train.update(STEP); train.setKid(ride ? player.mesh.position : null);
       airport.update(STEP);
       home.step(STEP, player); drift(STEP);
