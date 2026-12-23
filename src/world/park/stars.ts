@@ -17,7 +17,7 @@ export class Stars {
   /** hears every catch, and every row of five caught whole */ onGot: (whole: boolean) => void = () => {};
   /** `skip`: stretches (from, to in metres) with no stars */
   constructor(parent: THREE.Object3D, private track: RideTrack, skip: [number, number][]) {
-    const T = track.times(), L = track.length; let t = T[track.at('lift')] + 1.2, i = 0, run = 0;
+    const T = track.times(), L = track.length; let t = T[skip[0][1]] + 0.1, i = 0, run = 0; // the first of `skip` is the start of the ride
     while (true) { while (i < L && T[i] < t) i++; if (i > L - 60) break; const end = t + GAP * (N - 1); let j = i; while (j < L - 1 && T[j] < end) j++; const bad = skip.find(([a, b]) => j > a && i < b); if (bad) { t = T[Math.min(L - 1, bad[1])] + 0.3; if (bad[1] >= L - 1) break; continue; }
       const side = SIDES[run % SIDES.length]; let k = i; for (let n = 0; n < N; n++) { while (k < L - 1 && T[k] < t + n * GAP) k++; this.list.push({ i: k, side, got: false, run }); } run++; t = end + REST; }
     geo ??= shape(); mat ??= new THREE.MeshStandardMaterial({ color: 0xffc21a, emissive: 0xffa200, emissiveIntensity: 0.75, roughness: 0.3, metalness: 0.1 }); mat.userData.water = true;

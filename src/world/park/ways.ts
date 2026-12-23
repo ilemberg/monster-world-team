@@ -12,7 +12,7 @@ export function onWay(x: number, z: number, pad = 0) {
   return WAYS.some(([a, b, c, d]) => x > a - pad && x < c + pad && z > b - pad && z < d + pad);
 }
 /** round places that are taken: rides and buildings [x, z, how far trees keep off, how far grass does] */
-const TAKEN: [number, number, number, number][] = [[-1880, -290, 42, 12], [-1880, -160, 82, 60], [-1800, -360, 9, 6], [-1800, -400, 17, 10.5], [-1800, -225, 19, 11], [-1715, -225, 12, 10.6], [-1720, -365, 24, 22.8]];
+const TAKEN: [number, number, number, number][] = [[-1880, -290, 42, 12], [-1880, -160, 82, 60], [-1800, -360, 9, 6], [-1800, -400, 17, 10.5], [-1800, -225, 19, 11], [-1715, -225, 12, 10.6], [-1720, -365, 24, 22.8], [-1937, -119, 17, 13], [-2036, -308, 13, 7.5], [-2034, -296, 14, 8], [-2036, -283, 14, 8], [-2039, -270, 13, 7.5]];
 export const taken = (x: number, z: number) => onWay(x, z, 3) || TAKEN.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) || x > -1735 && x < -1600 && z > -314 && z < -266;
 /** does wild grass grow here? (not on the paving, not under the rides) */
 export const parkGrass = (x: number, z: number) => !(onWay(x, z, 0.6) || TAKEN.some(([a, b, , g]) => Math.hypot(x - a, z - b) < g) || x > -1735 && x < -1600 && z > -310 && z < -268);

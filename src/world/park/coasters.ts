@@ -38,26 +38,32 @@ export function screamer() {
     .go([-1668, 7, z - 60], [-1644, 6, z - 48], [-1630, 5, z - 28], [-1630, 3.4, z - 10]).mark('brake').go([-1638, 1.6, z - 1.5], [-1650, 0.95, z]);
   return l;
 }
+/** Shot out into a loop, swallowed by a giant lizard, tooted out of its tail over a tower, round the back over hills and through two more loops and a twist. */
 export function lizard() {
-  const l = new Layout(), z = -402;
-  l.mark('home').go([-1848, 0.95, z], [-1860, 0.95, z], [-1874, 0.95, z]).mark('go').go([-1888, 0.95, z], [-1912, 1.4, z], [-1938, 2.4, z]).mark('gone').loop('loop', -1960, 3, z, -Math.PI / 2, 14, 7)
-    .go([-1980, 4, z + 7], [-2000, 10, z + 10], [-2020, 19, z + 19], [-2032, 26, z + 37], [-2026, 28, z + 56], [-2006, 22, z + 65], [-1986, 12, z + 66]).loop('loop2', -1967, 6.5, z + 66, Math.PI / 2, 11, -6)
-    .go([-1950, 7, z + 71], [-1934, 10, z + 70]).mark('roll').go([-1918, 14, z + 65], [-1900, 16, z + 59], [-1884, 16, z + 54]).mark('roll1').go([-1868, 15, z + 51], [-1851, 14, z + 43], [-1842, 13, z + 29], [-1846, 11, z + 15], [-1860, 10, z + 8], [-1878, 11, z + 9], [-1894, 11, z + 18], [-1901, 10, z + 31], [-1891, 8, z + 42], [-1872, 6.5, z + 42], [-1852, 5, z + 35])
+  const l = new Layout(), z = -402, X = -2036, D = Math.PI / 180;
+  l.mark('home').go([-1848, 0.95, z], [-1860, 0.95, z], [-1874, 0.95, z]).mark('go').go([-1888, 0.95, z], [-1912, 1.4, z], [-1938, 2.4, z]).mark('gone').loop('loop', -1960, 3, z, -Math.PI / 2, 16, 7)
+    .go([-1981, 4, z + 7], [-2001, 10, z + 10], [-2021, 19, z + 19], [-2034, 24, z + 35], [-2039, 20, z + 54], [-2038, 12, z + 69]).mark('maw').go([-2036, 7, z + 83], [-2031, 5, z + 97], [-2036, 5, z + 112], [-2041, 5.4, z + 126], [-2037, 5.6, z + 138]).mark('tail').go([X, 5, z + 149], [X, 4.2, z + 161], [X, 4, z + 170]);
+  for (let a = 20; a <= 90; a += 23.3) l.go([X, 4 + 20 * (1 - Math.cos(a * D)), -232 + 20 * Math.sin(a * D)]); l.mark('hat').go([X, 32, -212], [X, 48, -212]);
+  for (let a = 30; a <= 150; a += 30) l.go([X, 54 + 15 * Math.sin(a * D), -197 - 15 * Math.cos(a * D)]); l.mark('hat1').go([X, 50, -182], [X, 38, -182], [X, 26, -182]); for (let a = 20; a <= 90; a += 23.3) l.go([X, 26 - 22 * Math.sin(a * D), -160 - 22 * Math.cos(a * D)]);
+  l.mark('flat').go([X, 4.4, -152]).mark('roll2').go([X, 7, -139], [X, 9.5, -122], [X, 9, -104]).mark('roll21').go([-2034, 9, -93], [-2025, 13, -80], [-2010, 15, -75], [-1995, 13, -82], [-1988, 9, -97]).mark('hills').go([-1987, 5, -116], [-1987, 17, -141], [-1987, 5, -166], [-1987, 15, -189], [-1987, 5.6, -212]).loop('loop3', -1987, 6, -228, Math.PI, 12.5, -7)
+    .go([-1980, 6.5, -246], [-1981, 10, -264], [-1983, 13, -283], [-1984, 11, -302], [-1981, 8, -318], [-1973, 7, -330]).loop('loop2', -1960, 6.5, z + 66, Math.PI / 2, 11, -6)
+    .go([-1945, 7, z + 71], [-1932, 10, z + 70]).mark('roll').go([-1918, 14, z + 65], [-1900, 16, z + 59], [-1884, 16, z + 54]).mark('roll1').go([-1868, 15, z + 51], [-1851, 14, z + 43], [-1842, 13, z + 29], [-1846, 11, z + 15], [-1860, 10, z + 8], [-1878, 11, z + 9], [-1894, 11, z + 18], [-1901, 10, z + 31], [-1891, 8, z + 42], [-1872, 6.5, z + 42], [-1852, 5, z + 35])
     .go([-1834, 4, z + 24]).mark('brake').go([-1825, 2.8, z + 11], [-1828, 1.4, z + 2], [-1838, 0.95, z]);
   return l;
 }
+/** Blown out of the station, round and round up the mountain, down through a cave of jewels, and home past falling rocks and over a bridge with a piece missing. */
 export function miner() {
   const l = new Layout(), A = Math.PI / 2; // the station is on the east side, heading north, so the train goes round to the left: smaller to bigger angle
   l.mark('home').go([-1806, 0.95, -146], [-1806, 0.95, -158], [-1806, 0.95, -170]).mark('lift').go([-1807, 1.4, -184], [-1814, 4.5, -202]);
   const from = A + 0.62, N = 15, turns = 1.18; let y = 6;
   for (let i = 1; i <= N; i++) { const t = i / N, a = from + t * turns * TAU, r = 74 - 49 * t; let m = -9; for (let q = -3; q <= 3; q++) m = Math.max(m, peakAt(PEAK.x + Math.sin(a) * (r + q), PEAK.z + Math.cos(a) * (r + q))); y = Math.max(y + 1.5, m + 3.2); l.go(polar(a, r, y)); }
   l.mark('top'); const a1 = from + turns * TAU; l.go(polar(a1 + 0.62, 24, y + 2), polar(a1 + 1.25, 27.5, y - 1.5)); // over the shoulder, then into the mountain
-  const d = a1 + 2.0, ix = Math.sin(d), iz = Math.cos(d); l.go(polar(d - 0.12, 33, y - 11));
-  const px = -iz, pz = ix, s0 = V(PEAK.x + ix * 31, y - 19, PEAK.z + iz * 31); // the first cave: swinging round inside the rock and out the far side
-  l.mark('cave').go([s0.x + px * -7, s0.y, s0.z + pz * -7], [PEAK.x + ix * 14 - px * 10, y - 24, PEAK.z + iz * 14 - pz * 10], [PEAK.x - ix * 8 - px * 9, y - 29, PEAK.z - iz * 8 - pz * 9], [PEAK.x - ix * 31 - px * 4, y - 33, PEAK.z - iz * 31 - pz * 4]).mark('out');
-  const b = d + Math.PI; let end = A - 0.62; while (end < b + 4) end += TAU; // down round the foot of the mountain, over little hills, to the station again
-  l.go(polar(b + 0.02, 47, y - 35));
-  for (const [t, r, h] of [[0.05, 57, 10.5], [0.16, 57, 13], [0.28, 57, 10], [0.4, 61, 5.6], [0.5, 68, 4.6], [0.6, 71, 9.5], [0.7, 73, 4], [0.8, 75, 8], [0.9, 77, 4.6]]) { const a = b + t * (end - b), m = Math.max(...[-3, 0, 3].map((q) => peakAt(PEAK.x + Math.sin(a) * (r + q), PEAK.z + Math.cos(a) * (r + q)))); l.go(polar(a, r, Math.max(m + 2.6, h))); }
+  const d = a1 + 2.0; l.go(polar(d - 0.12, 33, y - 11)); l.mark('cave'); // the cave: one and a half times round inside the rock, deeper and deeper, and out the far side
+  for (const [t, r, h] of [[0.42, 29, 16.5], [1.0, 22, 19], [1.8, 17.5, 21], [2.7, 16.5, 23], [3.6, 16.5, 25], [4.5, 16.5, 27], [5.4, 16.5, 29], [6.3, 16.5, 31], [7.2, 17, 32.6], [8.0, 19, 33.6], [8.65, 24, 34.4], [9.1, 31, 35]]) l.go(polar(d + t, r, y - h));
+  l.mark('out'); const b = d + Math.PI * 3; let end = A - 0.62; while (end < b + 4) end += TAU; // down round the foot of the mountain to the station again
+  l.go(polar(b - 0.02, 40, y - 35.5), polar(b + 0.12, 49, y - 36));
+  for (const [t, r, h] of [[0.06, 57, 10.5], [0.16, 57, 13], [0.28, 57, 10], [0.4, 61, 5.6], [0.47, 66, 4.2], [0.52, 69, 6.6], [0.555, 70, 10.6], [0.575, 70.3, 12.8]] as const) { const a = b + t * (end - b), m = Math.max(...[-3, 0, 3].map((q) => peakAt(PEAK.x + Math.sin(a) * (r + q), PEAK.z + Math.cos(a) * (r + q)))); l.go(polar(a, r, Math.max(m + 2.6, h))); }
+  l.mark('gap'); for (const [t, r, h] of [[0.6, 70.8, 14.3], [0.625, 71.2, 14.5]]) l.go(polar(b + t * (end - b), r, h)); l.mark('gap1'); for (const [t, r, h] of [[0.65, 71.6, 13], [0.68, 72.3, 9.6], [0.72, 73, 5.6], [0.76, 74, 4], [0.82, 75, 7.4], [0.9, 77, 4.6]]) l.go(polar(b + t * (end - b), r, h));
   l.mark('brake').go(polar(end, 79, 2.6), [-1808.5, 1.3, -127], [-1806, 0.95, -137]);
   return l;
 }
@@ -126,11 +132,13 @@ export function buildCoasters(parent: THREE.Object3D, k: ParkTools, glow: (m: TH
     .moment('lift', '3', -19).moment('lift', '2', -13).moment('lift', '1', -7).moment('lift', 'go').moment('up', 'sky', 170).moment('top', 'top', 24).moment('edge').moment('dive', 'drop', -14).moment('low').moment('loop').moment('roll').burners([[0, 1.38, 0.5, -1.1, 0.46, 5.4], [0, -1.38, 0.5, -1.1, 0.46, 5.4], [3, 0, 0.5, -2.4, 0.9, 8]]);
   { const T = A.track, t = T.at; A.stars = new Stars(A.group, T, [[0, t('lift') + 60], [t('edge') - 12, t('dive') + 40], [t('pull') + 40, t('dry') + 6], [t('brake') - 10, T.length]]); }
   sign(station(parent, k, -1687, -440, true, 1, 24, 'SKY SCREAMER', '#5b2bd6', '#ffe14d', 0xff3d6e));
-  const B = new TrackRide(parent, 'LOOPY LIZARD', 'Ride LOOPY LIZARD', V(-1861, PAVE, -398.2), V(-1861, PAVE, -395.4), { lay: lizard(), look: { rail: 0xffc928, spine: 0x2f9e55, post: 0x9be15d, tie: 0xff8a3c }, ground: () => LAND, loops: ['loop', 'loop2'], rolls: [['roll', 1]], pulls: [['home', 'go', 6], ['go', 'gone', 31, 17], ['roll1', 'brake', 15, 3]], every: 15, cars: [0, 1, 2].map((i) => reptile(i, 2)), gap: 3.3, seat: V(-0.42, 1.12, 0.5), drag: 0.0005, low: 12, top: 40 }, [0.5, -0.75], 7)
-    .moment('go').moment('loop').moment('loop2').moment('roll');
+  const B = new TrackRide(parent, 'LOOPY LIZARD', 'Ride LOOPY LIZARD', V(-1861, PAVE, -398.2), V(-1861, PAVE, -395.4), { lay: lizard(), look: { rail: 0xffc928, spine: 0x2f9e55, post: 0x9be15d, tie: 0xff8a3c }, ground: () => LAND, loops: ['loop', 'loop2', 'loop3'], rolls: [['roll', 1], ['roll2', 1]], pulls: [['home', 'go', 6], ['go', 'gone', 36, 20], ['maw', 'tail', 17, 13], ['tail', 'hat', 43, 34], ['flat', 'hills', 31, 17], ['roll1', 'brake', 17, 4]], every: 15, cars: [0, 1, 2].map((i) => reptile(i, 2)), gap: 3.3, seat: V(-0.42, 1.12, 0.5), drag: 0.0005, low: 12, top: 48 }, [0.5, -0.75], 7)
+    .moment('go', '3', -19).moment('go', '2', -13).moment('go', '1', -7).moment('go').moment('loop').moment('maw', 'yum', -14).moment('tail', 'toot', -2).moment('hat1', 'over').moment('roll2').moment('hills', 'wee').moment('loop3').moment('loop2').moment('roll');
+  B.stars = new Stars(B.group, B.track, [[0, B.track.at('go') + 40], [B.track.at('tail') - 16, B.track.at('hat')], [B.track.at('brake') - 14, B.track.length]]);
   sign(station(parent, k, -1861, -402, true, 1, 20, 'LOOPY LIZARD', '#2f9e55', '#ffe14d', 0x58c86a));
-  const C = new TrackRide(parent, 'MOUNTAIN MINER', 'Ride MOUNTAIN MINER', V(-1802, PAVE, -158), V(-1799.6, PAVE, -158), { lay: miner(), look: { rail: 0x9aa3bd, spine: 0x8a5a33, post: 0x8a5a33, tie: 0x6b4526 }, ground: peakAt, pulls: [['home', 'lift', 6], ['lift', 'top', 20, 6]], every: 9, clear: (x, z) => !street(x, z), cars: [0, 1, 2, 3].map(cart), gap: 3.1, seat: V(-0.42, 1.12, 0.45), drag: 0.0009, low: 11, top: 30 }, [0.45, -0.75], 3)
-    .moment('top').moment('cave').moment('out');
+  const C = new TrackRide(parent, 'MOUNTAIN MINER', 'Ride MOUNTAIN MINER', V(-1802, PAVE, -158), V(-1799.6, PAVE, -158), { lay: miner(), look: { rail: 0x9aa3bd, spine: 0x8a5a33, post: 0x8a5a33, tie: 0x6b4526 }, ground: peakAt, gaps: [['gap', 'gap1']], pulls: [['home', 'lift', 6], ['lift', 'top', 27, 13], ['cave', 'out', 23, 4]], every: 9, clear: (x, z) => !street(x, z), cars: [0, 1, 2, 3].map(cart), gap: 3.1, seat: V(-0.42, 1.12, 0.45), drag: 0.0009, low: 13, top: 34 }, [0.45, -0.75], 3)
+    .moment('lift', '3', -13.5).moment('lift', '2', -9).moment('lift', '1', -4.5).moment('lift', 'boom').moment('top').moment('cave').moment('out').moment('gap', 'uhoh', -26).moment('gap', 'jump', -1).moment('gap1', 'landed', 3);
+  C.stars = new Stars(C.group, C.track, [[0, C.track.at('lift') + 40], [C.track.at('cave') - 16, C.track.at('cave') + 8], [C.track.at('out') - 6, C.track.at('out') + 14], [C.track.at('gap') - 8, C.track.at('gap1') + 8], [C.track.at('brake') - 14, C.track.length]]);
   sign(station(parent, k, -1806, -158, false, 1, 20, 'MOUNTAIN MINER', '#6b4526', '#ffe14d', 0xb07a4a));
   const D = new TrackRide(parent, 'SPLASH LOGS', 'Ride SPLASH LOGS', V(-1751, PAVE, -158), V(-1753.4, PAVE, -158), { lay: logs(), look: { rail: 0xb07a4a, spine: 0x8a5a33, post: 0xa56a3c, tie: 0x8a5a33, flume: true }, ground: () => LAND, pulls: [['home', 'lift', 4.5, 4], ['lift', 'high', 9, 6], ['lift2', 'top', 9, 6], ['splash', 'calm', 6, 13], ['calm', 'end', 7, 6]], every: 9, cars: [log()], gap: 6, seat: V(-0.36, 1.2, 0.7), drag: 0.002, low: 6.5, top: 26 }, [0.7, -0.9], 5)
     .moment('high').moment('dip').moment('mid', 'plop').moment('top').moment('drop').moment('splash');
