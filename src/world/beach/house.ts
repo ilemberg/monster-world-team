@@ -27,7 +27,7 @@ export interface BeachTools {
   ask(title: string, icon: string, note: string): Promise<boolean | null>; startle(at: THREE.Vector3, r: number): void; look(yaw: number): void; pad(): boolean; night(): number;
 }
 /** the child is held by something here: a game, a ride, a seat */
-export interface Hold { /** every physics step; false when it is over */ step(dt: number, x: number, y: number, push: boolean): boolean; /** E, or Esc */ off(): void; verb: string; shot?(): Film | null; how?: string }
+export interface Hold { /** every physics step; false when it is over */ step(dt: number, x: number, y: number, push: boolean): boolean; /** E, or Esc */ off(): void; verb: string; shot?(): Film | null; how?: string; /** how high over the child the prompt floats */ lift?: number }
 export interface Film { eye: THREE.Vector3; at: THREE.Vector3; fov?: number; up?: THREE.Vector3 }
 export interface Folk { m: any; g: THREE.Group; h: number; talk: number; v: VoiceStyle; lines: string[]; n: number; r: number; pose?: (t: number) => object }
 

@@ -39,7 +39,7 @@ export interface Critter {
   /** saddle height above the ground; how fast and high it goes when ridden */
   saddle: number; rideSpeed: number; rideJump: number; rideable: boolean; flyer: boolean;
   ridden: boolean; flying: boolean; flap: number; bank: number; moveSpeed: number;
-  /** an animal from somewhere else that moves its own body */
+  /** an animal from somewhere else that moves its own body (dinosaurs, the horses) */
   own?: (dt: number, airborne: boolean) => void;
 }
 type PlantKind = 'snapper' | 'peekaboo' | 'candy' | 'shroomy';

@@ -142,7 +142,7 @@ const css = `
 #mw-mission b { background: #ffd23f; color: #23305a; border-radius: 999px; padding: 2px 10px; font-size: 15px; }
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
-#mw-card .row2.four { display: grid; grid-template-columns: 1fr 1fr; } .mw-story .row2 .mw-b { min-width: 130px; }
+#mw-card .row2.four { display: grid; grid-template-columns: 1fr 1fr; } .mw-story .row2 .mw-b { min-width: 130px; } #mw-card .row2.four .mw-b:last-child:nth-child(odd) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; } #mw-card .row2.four .mw-b:last-child:nth-child(odd) .face { width: 52px; height: 52px; font-size: 26px; margin: 0; } #mw-card .row2.four:has(:nth-child(5)) .mw-b:not(:last-child) .face { width: 72px; height: 72px; font-size: 36px; margin-bottom: 3px; }
 .mw-story .row2 .mw-b .face { display: grid; place-items: center; width: 90px; height: 90px; border-radius: 50%; font-size: 44px; margin: 0 auto 6px; }
 #mw-splat.water i { background: radial-gradient(circle at 38% 32%, #fff 0 10%, #9fe2ffcc 45%, #3d9be9aa); }
 /* shop */
@@ -600,7 +600,7 @@ export class LearnUi {
 
   /** how far down the words in the middle reach, 0 when there are none: prompts stay below them */
   toastEnd = 0;
-  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > 38); this.toastEl.style.opacity = '1'; this.toastT = secs; this.toastEnd = this.toastEl.offsetTop + this.toastEl.offsetHeight; }
+  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > 38); this.toastEl.style.opacity = text ? '1' : '0'; this.toastT = secs; this.toastEnd = this.toastEl.offsetTop + this.toastEl.offsetHeight; }
   update(dt: number) { this.holding(dt); if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) { this.toastEl.style.opacity = '0'; this.toastEnd = 0; } } }
 
   // ---------- the dressing room: closet and shops ----------

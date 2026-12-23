@@ -80,6 +80,8 @@ export interface Profile {
   toys?: string[]; /** hats for the pet, and the one it wears */ petHats?: string[]; petHat?: string; playroom?: string[]; playLook?: string; /** the colour of the child's beach house */ beachPaint?: number; /** the fish made in the aquarium (world/aqua/myFish.ts); the newest six swim there */ myFish?: string[];
   /** the cars that live in the child's garage (world/lots/garage.ts) */
   garage?: { id: string; look: CarLook }[];
+  /** the monster horses who are friends, the one ridden last, and their hair: [mane, colour, hat] (world/horses) */
+  horses?: string[]; horse?: string; horseLooks?: Record<string, [number, number, number]>;
   /** the dragons who are friends, and the one ridden last (world/drake/dragons.ts) */
   dragons?: string[]; dragon?: string;
   /** the robot suits from Robot Island (world/isles/suits.ts) */

@@ -19,7 +19,7 @@ export function starsOf(p: Profile): number {
   let s = rights(p) * 2;
   s += Math.min(p.mission?.phase ?? 0, M1) * 22 + Math.min(p.mission2?.phase ?? 0, M2) * 22; for (const v of Object.values(p.story ?? {})) s += v >= STORY_DONE ? 260 : v * 20;
   const t = trophies(p), l = places(p); s += t * 60 + l * 10 + ((p.found?.length ?? 0) - t - l) * 6;
-  s += (p.spotted?.length ?? 0) * 4 + (p.treasure?.length ?? 0) * 8 + (p.plush?.length ?? 0) * 5 + (p.dragons?.length ?? 0) * 12 + (p.bots?.length ?? 0) * 12 + (p.racers?.length ?? 0) * 15 + (p.garage?.length ?? 0) * 8;
+  s += (p.spotted?.length ?? 0) * 4 + (p.treasure?.length ?? 0) * 8 + (p.plush?.length ?? 0) * 5 + (p.dragons?.length ?? 0) * 12 + (p.horses?.length ?? 0) * 12 + (p.bots?.length ?? 0) * 12 + (p.racers?.length ?? 0) * 15 + (p.garage?.length ?? 0) * 8;
   s += size(p.fish) * 6 + size(p.scores) * 8 + size(p.friends) * 12 + Math.min(60, sum(p.jobs)) * 6;
   for (const b of BADGES) s += tierOf(b, p) * 12;
   return s;
@@ -45,7 +45,7 @@ export const levelCoins = (n: number) => (n % 10 === 0 ? 25 : n % 5 === 0 ? 12 :
 
 export interface Badge { id: string; name: string; icon: string; /** what is counted, for "12 animals met" */ what: string; how: string; steps: [number, number, number, number]; count(p: Profile): number }
 /** small treasures that lie about in the world */
-const HIDDEN = /^(bolt:|page:|cave:[bc]\d|deep:(pearl|bud|egg)|under:(gem|star|berry)|dino:egg\d|aqua:shell)/;
+const HIDDEN = /^(bolt:|page:|cave:[bc]\d|deep:(pearl|bud|egg)|under:(gem|star|berry)|dino:egg\d|aqua:shell|horse:shoe)/;
 export const TIERS = [{ name: '', color: '#d9d4e4' }, { name: 'Bronze', color: '#c98a5a' }, { name: 'Silver', color: '#aeb9cc' }, { name: 'Gold', color: '#ffc928' }, { name: 'Rainbow', color: 'rainbow' }] as const;
 export const BADGES: Badge[] = [
   { id: 'explorer', name: 'Explorer', icon: '🗺️', what: 'places found', how: 'Go to places you have never been to.', steps: [5, 14, 26, 38], count: places },
@@ -53,7 +53,7 @@ export const BADGES: Badge[] = [
   { id: 'master', name: 'Know it all', icon: '🎓', what: 'things learned for good', how: 'Get the same thing right on different days.', steps: [5, 30, 90, 200], count: (p) => Object.values(p.items ?? {}).filter((i) => i.mastered).length },
   { id: 'hero', name: 'Hero', icon: '🦸', what: 'missions finished', how: 'Finish the big missions.', steps: [1, 3, 7, 12], count: missionsDone },
   { id: 'trophy', name: 'Adventurer', icon: '🏆', what: 'trophies', how: 'Help the monsters with a yellow star over their head.', steps: [2, 6, 11, TALES.length], count: trophies },
-  { id: 'animals', name: 'Animal friend', icon: '🐾', what: 'animals met', how: 'Visit the zoo and look at animals with the binoculars.', steps: [6, 20, 40, 65], count: (p) => (p.spotted?.length ?? 0) + starts(p, 'zoo:', 'aqua:') + (p.dragons?.length ?? 0) },
+  { id: 'animals', name: 'Animal friend', icon: '🐾', what: 'animals met', how: 'Visit the zoo and look at animals with the binoculars.', steps: [6, 20, 40, 65], count: (p) => (p.spotted?.length ?? 0) + starts(p, 'zoo:', 'aqua:') + (p.dragons?.length ?? 0) + (p.horses?.length ?? 0) },
   { id: 'treasure', name: 'Treasure hunter', icon: '💎', what: 'treasures found', how: 'Look for chests, golden bolts, lost pages and pearls.', steps: [4, 15, 35, 60], count: (p) => (p.treasure?.length ?? 0) + (p.found ?? []).filter((f) => HIDDEN.test(f)).length },
   { id: 'secrets', name: 'Secret finder', icon: '🔦', what: 'secrets found', how: 'Go underground, into the caves, the deep sea and Dinosaur Island.', steps: [5, 18, 40, 70], count: (p) => starts(p, 'under:', 'cave:', 'deep:', 'dino:', 'beach:', 'nature:', 'wonders:') },
   { id: 'fish', name: 'Fisher', icon: '🎣', what: 'kinds of fish caught', how: 'Go fishing on the dock or from a boat.', steps: [3, 8, 14, 22], count: (p) => size(p.fish) },
@@ -63,6 +63,6 @@ export const BADGES: Badge[] = [
   { id: 'party', name: 'Party monster', icon: '🎉', what: 'holidays celebrated', how: 'Play the holiday game by the fountain. Each month has its own!', steps: [1, 4, 8, 12], count: (p) => starts(p, 'fest:') },
   { id: 'style', name: 'Style star', icon: '👒', what: 'things to wear', how: 'Buy clothes, or win them.', steps: [6, 20, 45, 80], count: (p) => p.owned?.length ?? 0 },
   { id: 'wheels', name: 'Driver', icon: '🏎️', what: 'cars in your garage', how: 'Win cars with jobs, missions and races.', steps: [1, 4, 7, 12], count: (p) => (p.garage?.length ?? 0) + (p.racers?.length ?? 0) },
-  { id: 'friends', name: 'Best friend', icon: '💛', what: 'friends and pets', how: 'Make friends on missions and with dragons and robots.', steps: [2, 5, 10, 18], count: (p) => size(p.friends) + (p.pet ? 1 : 0) + (p.pet2 ? 1 : 0) + (p.pet3 ? 1 : 0) + (p.pets?.length ?? 0) + (p.dragons?.length ?? 0) + (p.bots?.length ?? 0) },
+  { id: 'friends', name: 'Best friend', icon: '💛', what: 'friends and pets', how: 'Make friends on missions and with dragons, horses and robots.', steps: [2, 5, 10, 18], count: (p) => size(p.friends) + (p.pet ? 1 : 0) + (p.pet2 ? 1 : 0) + (p.pet3 ? 1 : 0) + (p.pets?.length ?? 0) + (p.dragons?.length ?? 0) + (p.horses?.length ?? 0) + (p.bots?.length ?? 0) },
 ];
 export const tierOf = (b: Badge, p: Profile) => { const n = b.count(p); let t = 0; while (t < 4 && n >= b.steps[t]) t++; return t; };
