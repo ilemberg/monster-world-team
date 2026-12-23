@@ -35,7 +35,7 @@ export interface StageTools {
   scene: THREE.Scene; RAPIER: R; world: InstanceType<R['World']>; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; air: Air; map: Lead; /** the child wants to go there */ pick: Lead; learner(): Learner | null; onCoins(): void;
   /** the street or the land here */ ground(x: number, z: number): number; free(x: number, z: number): boolean; title(t: string): void; startle(at: THREE.Vector3, r: number): void;
   night(): number; skip(secs: number): void; /** the time of day stands still */ stay(on: boolean): void; /** how the child is moving */ how(): 'foot' | 'boat' | 'plane' | 'car' | 'swim' | 'other'; /** where the child is, also in a car, boat or plane */ where(): THREE.Vector3;
-  hold(h: Hold | null): void; held(): boolean; /** is this the open sea? */ sea(x: number, z: number): boolean; /** no grass here until the function given back is called */ mow(x: number, z: number, r: number): () => void; rocket(at: THREE.Vector3): void; /** the prompt's button, for texts */ key(): string;
+  hold(h: Hold | null): void; /** lets go, but only if it is this that holds the child */ drop(h: Hold): void; held(): boolean; /** is this the open sea? */ sea(x: number, z: number): boolean; /** no grass here until the function given back is called */ mow(x: number, z: number, r: number): () => void; rocket(at: THREE.Vector3): void; /** the prompt's button, for texts */ key(): string;
 }
 
 // ---------- who acts ----------
@@ -171,9 +171,10 @@ export class Stage {
   walk(who: string | Actor, pts: THREE.Vector3[], speed?: number) { return this.live(this.a(who).walk(pts, speed)); }
   /** The camera is ours for a while: where it is and what it looks at, from the seconds gone by. */
   private shooting: Hold | null = null;
-  film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; if (this.shooting === h) this.shooting = null; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); this.shooting = h; return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
+  /** what holds the child for this story */ private mine: Hold | null = null;
+  film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; if (this.shooting === h) this.shooting = null; if (this.mine === h) this.mine = null; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); this.shooting = this.mine = h; return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
   /** Something holds the child until `step` says false (or the child gets off, where `verb` is not empty). */
-  held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; h.off?.(); }; this.k.hold({ verb: '', ...h, off, step: (dt, x, y, push) => { if (over) return false; if (h.step(dt, x, y, push)) return true; off(); return false; } }); return this.until(() => over); }
+  held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; if (this.mine === n) this.mine = null; h.off?.(); }, n: Hold = { ...h, get verb() { return h.verb ?? ''; }, off, step: (dt, x, y, push) => { if (over) return false; if (h.step(dt, x, y, push)) return true; off(); return false; } }; this.k.hold(n); this.mine = n; return this.until(() => over); }
   /** The child flies along `path` (0 to 1), turning over `turns` times. */
   fly(secs: number, path: (u: number) => THREE.Vector3, turns = 1, shot?: (u: number, p: THREE.Vector3) => Film) {
     const kid = this.k.player, q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'); let t = 0, p = path(0); const done = () => { kid.seat = null; kid.orient = null; kid.act = null; const z = path(1); kid.teleport(z.x, z.y + 0.1, z.z, e.y); };
@@ -218,7 +219,8 @@ export class Stage {
   /** the child wants to go on with it later */ onLater: () => void = () => {};
   /** it is over, or the child has had enough */
   end() {
-    if (!this.on) return; this.tok++; this.on = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.on) return; this.tok++; this.on = null; { const h = this.mine, p = this.k.player; if (h) { this.mine = null; this.k.drop(h); h.off(); p.carry = p.seat = p.orient = null; } } // nobody stays stuck in a film that has no story any more
+     this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
   /** What is to be done, and a way to stop. */

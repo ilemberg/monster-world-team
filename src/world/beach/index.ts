@@ -42,7 +42,7 @@ export class Seaside {
   get flipped() { return this.S.flipK > 0.5; } get how() { return this.S.hold?.how ?? null; }
   bail() { const h = this.S.hold; if (!h) return; this.S.hold = null; h.off(); }
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (this.S.hold) { if (!this.S.hold.verb) return null; this.offU.p.copy(p).setY(p.y + (this.S.hold.lift ?? 2.3)); return { u: this.offU, d: 0 }; } for (const m of this.more) { const b = m.best(p); if (b) return b; } if (p.x < WALK.x0 - 10 || p.x > WALK.x1 + 20 || p.z < 330 || p.z > 415) return null;
+    if (this.S.hold) { if (!this.S.hold.verb) return null; { const g = this.S.hold.tag?.(); if (g) this.offU.p.copy(g); else this.offU.p.copy(p).setY(p.y + (this.S.hold.lift ?? 2.3)); } return { u: this.offU, d: 0 }; } for (const m of this.more) { const b = m.best(p); if (b) return b; } if (p.x < WALK.x0 - 10 || p.x > WALK.x1 + 20 || p.z < 330 || p.z > 415) return null;
     let u: Usable | null = null, d = Infinity; const see = (q: Usable) => { const e = Math.hypot(q.p.x - p.x, q.p.z - p.z); if (e < q.reach && e < d && q.p.y - p.y < 3 && q.p.y - p.y > 0.2 && q.verb()) { u = q; d = e; } }; if (p.x > 40) for (const q of this.hotel.usables) see(q); for (const h of this.houses) { if (Math.abs(p.x - h.x) > 18) continue; for (const q of h.usables) see(q); } return u ? { u, d } : null;
   }
   /** 60 times a second */

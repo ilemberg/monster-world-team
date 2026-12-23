@@ -104,7 +104,7 @@ export class Saga {
   /** `other`: a mini adventure is played, so the mission waits */
   update(dt: number, out: boolean, other: boolean) {
     const s = this.stage; if (s.on && other !== s.paused) { if (!other && s.robbed) this.calm(); else s.pause(other); } if (!s.on && !this.rest && !other && out && this.T.free() && this.next) { this.wait -= dt; if (this.wait <= 0) { this.wait = 2; void this.play(this.next); } }
-    s.update(dt, out); this.dump.update(dt);
+    s.update(dt, out); if (!s.on && this.done('baby')) { const p = this.k.where(), q = this.dump.at; this.dump.g.visible = Math.hypot(p.x - q.x, p.z - q.z) < 260; } this.dump.update(dt);
   }
 }
 export { STOP };

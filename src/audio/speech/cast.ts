@@ -17,6 +17,7 @@ export const CAST: Record<string, One> = {
   boo: { mix: 'af_heart:3+af_nicole:2', shift: 1.14, fx: 'ghost' }, pet: { mix: 'af_jessica:1+am_puck:1', shift: 1.42 },
   granny: { mix: 'bf_emma:3+af_kore:1', shift: 0.95, pace: 0.93 }, queen: { mix: 'bf_isabella', shift: 0.98 }, fairy: { mix: 'af_nicole:1+af_heart:2', shift: 1.18, pace: 0.95 },
   king: { mix: 'bm_george:2+bm_lewis:1', shift: 0.84, pace: 0.95 }, giant: { mix: 'am_onyx:2+am_fenrir:1', shift: 0.74, pace: 0.93 }, rex: { mix: 'am_fenrir:2+am_onyx:1', shift: 0.72, pace: 0.97 }, grumbo: { mix: 'am_fenrir:2+am_puck:1', shift: 0.84 }, oldman: { mix: 'bm_fable:1+bm_lewis:1', shift: 0.9, pace: 0.92 }, santa: { mix: 'am_santa', shift: 0.9, pace: 0.95 },
+  /** Dumpling, one year old and as tall as a house */ baby: { mix: 'af_jessica:2+af_bella:1', shift: 1.1, pace: 0.82 },
   captain: { mix: 'am_michael', shift: 0.98 }, sporty: { mix: 'am_puck:2+am_eric:1', shift: 1.02, pace: 1.06 }, robot: { mix: 'am_echo:1+af_kore:1', shift: 1.08, fx: 'robot' }, bigbot: { mix: 'am_onyx', shift: 0.8, fx: 'robot', pace: 0.95 },
 };
 type Row = [Mix, number, 'she' | 'he'];

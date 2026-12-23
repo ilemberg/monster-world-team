@@ -63,6 +63,7 @@ export const HOW: Record<string, [string, string]> = {
   babyswim: ['A and D to steer, Space to jump over the waves', 'Stick to steer, ✕ to jump over the waves'],
   scrub: ['A, D, W and S to move the sponge over the spots', 'Stick to move the sponge over the spots'],
   spoon: ['A, D, W and S to fly the spoon into his mouth', 'Stick to fly the spoon into his mouth'],
+  mobile: ['A and D to pick a toy, E to hang it up', 'Stick to pick a toy, □ to hang it up'],
   rock: ['Press A and D slowly, one after the other', 'Push the stick left and right, slowly'],
   drums: ['A, W and D: the left, the middle and the right drum', 'Stick left, up and right: the three drums'],
   sort: ['A, W or D: into the left, the middle or the right ring', 'Stick left, up or right: into that ring'],

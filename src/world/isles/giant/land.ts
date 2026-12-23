@@ -24,8 +24,8 @@ const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min
 const WOOD = 0xb07a4a, WOOD2 = 0x94623a, CREAM = 0xfff3dc, STONE = 0xb9b2a6, STONE2 = 0x9a938a, RED = 0xe5484d, GOLD = 0xffc93a, INK = 0x23263a, MINT = 0x9fe0c8, BLUE = 0x4f8fe0, STEEL = 0xc9d2dc;
 export const rb = (w: number, h: number, d: number, r = 0.2, s = 3) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 /** where the wind blows and where somebody walks: the big grass bends */
-export const sway = { uT: { value: 0 }, uFoot: { value: new THREE.Vector4(0, -99, 0, 1) }, uFoot2: { value: new THREE.Vector4(0, -99, 0, 1) }, /** the camera (w: how wide the view must stay clear) */ uEye: { value: new THREE.Vector4(0, -99, 0, 1) } };
-function bendy(m: THREE.MeshStandardMaterial) { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, sway); sh.vertexShader = 'uniform float uT; uniform vec4 uFoot, uFoot2, uEye;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+export const sway = { uT: { value: 0 }, uFoot: { value: new THREE.Vector4(0, -99, 0, 1) }, uFoot2: { value: new THREE.Vector4(0, -99, 0, 1) }, /** the camera (w: how wide the view must stay clear) */ uEye: { value: new THREE.Vector4(0, -99, 0, 1) }, /** what it looks at (w: how far under that line the plants bow) */ uAim: { value: new THREE.Vector4(0, -99, 0, 0.45) } };
+function bendy(m: THREE.MeshStandardMaterial) { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, sway); sh.vertexShader = 'uniform float uT; uniform vec4 uFoot, uFoot2, uEye, uAim;\n' + sh.vertexShader.replace('#include <project_vertex>', `
   vec4 gw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     gw = instanceMatrix * gw; vec3 g0 = instanceMatrix[3].xyz;
@@ -34,7 +34,7 @@ function bendy(m: THREE.MeshStandardMaterial) { m.onBeforeCompile = (sh) => { Ob
   #endif
   float gh = max(0.0, gw.y - g0.y), gk = gh * gh * 0.0085; gw.x += (sin(uT * 1.15 + g0.x * 0.13 + g0.z * 0.09) + 0.45 * sin(uT * 2.7 + g0.z * 0.4)) * gk; gw.z += cos(uT * 0.95 + g0.x * 0.1) * gk * 0.6;
   for (int i = 0; i < 2; i++) { vec4 f = i == 0 ? uFoot : uFoot2; vec2 d = gw.xz - f.xz; float l = length(d) + 0.001, p = (1.0 - smoothstep(f.w * 0.35, f.w, l)) * step(f.y - f.w * 1.2, gw.y); float b = p * min(1.0, gh * 0.4); gw.xz += d / l * b * f.w * 0.62; gw.y = mix(gw.y, g0.y + gh * 0.35, b * step(2.5, f.w)); }
-  { vec3 k = uFoot.xyz, s = k - uEye.xyz; float u = clamp(dot(gw.xz - uEye.xz, s.xz) / max(dot(s.xz, s.xz), 0.01), 0.0, 1.0); vec2 d = gw.xz - uEye.xz - s.xz * u; float c = 1.0 - smoothstep(uEye.w * 0.45, uEye.w, length(d)), y = max(g0.y + min(gh, 0.12), uEye.y + s.y * u - uEye.w * 0.3); gw.y = mix(gw.y, min(gw.y, y), c); }
+  { vec3 k = uAim.xyz, s = k - uEye.xyz; float u = clamp(dot(gw.xz - uEye.xz, s.xz) / max(dot(s.xz, s.xz), 0.01), 0.0, 1.0); vec2 d = gw.xz - uEye.xz - s.xz * u; float c = 1.0 - smoothstep(uEye.w * 0.45, uEye.w, length(d)), y = max(g0.y + min(gh, 0.12), uEye.y + s.y * u - uAim.w); gw.y = mix(gw.y, min(gw.y, y), c); }
   vec4 mvPosition = viewMatrix * modelMatrix * gw; gl_Position = projectionMatrix * mvPosition;`); }; m.customProgramCacheKey = () => 'giant-grass'; return m; }
 
 export class GiantLand {

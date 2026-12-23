@@ -158,14 +158,14 @@ export class SeeThrough {
   private mA = new THREE.Matrix4(); private mB = new THREE.Matrix4();
 
   /** Each frame after the camera moved. head: the point the camera looks at (the child or the car). */
-  update(dt: number, head: THREE.Vector3, cam: THREE.Vector3, on: boolean) {
+  update(dt: number, head: THREE.Vector3, cam: THREE.Vector3, on: boolean, wide = 0) {
     this.t += dt; this.look -= dt;
     if (this.bent.size) this.bend(dt);
     if (on && this.look <= 0) {
       this.look = 0.12; // eight looks a second is plenty
       const dir = head.clone().sub(cam), d = dir.length();
       if (d > 1.5) {
-        this.tall(cam, head, d);
+        this.tall(cam, head, d); if (wide) { const w = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), p = new THREE.Vector3(); for (const s of [-1, -0.5, 0, 0.5, 1]) for (const h of [0, -0.7]) this.tall(cam, p.copy(head).addScaledVector(w, s * wide).setY(head.y + h * wide), d); }
         this.line.set(cam, dir.divideScalar(d)); const reach = d - 1.2;
         for (const o of this.cands) {
           if (!o.visible || o.layers.mask === 512) continue; // hidden for being far away
