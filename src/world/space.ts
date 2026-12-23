@@ -5,6 +5,7 @@
 // If the gas runs out first the ship simply comes to fetch them, so nobody gets stuck.
 // It is built like a room (interiors.ts), with a scene of its own, and thrown away afterwards.
 import * as THREE from 'three';
+import { rack } from './getabout';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
@@ -19,7 +20,7 @@ import { Kit } from './kit';
 import { Smoke, tickFire, whiteOut, type Shot } from '../fx/rocket';
 
 type World = InstanceType<R['World']>;
-export interface SpaceTools { ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; pay(n: number): void; ask(title: string, icon: string, note: string): Promise<boolean | null>; fade(on: boolean): void; suit(on: boolean): void; home(): void; usingPad(): boolean }
+export interface SpaceTools { ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; pay(n: number): void; ask(title: string, icon: string, note: string): Promise<boolean | null>; fade(on: boolean): void; suit(on: boolean): void; home(): void; usingPad(): boolean; lend(kind: 'quad', color: number): void }
 export const SPACE = new THREE.Vector3(4000, 0, 1500);
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0], O = SPACE;
 const R0 = 95, LAND = 74; // how round the little moon is, how far you can walk
@@ -115,12 +116,15 @@ void main(){
   let mode: 'up' | 'out' | 'moon' | 'back' = 'up', part = 0, pt = 0, alt = 26, climb = 120, tilt = 1, boost = 0, glide = 0, flame = 1, drift = 0; const podV = ship.pods.map(() => new THREE.Vector3()), orient = new THREE.Quaternion(); let t = 0, z = 40, sx = 0, sy = 0, vx = 0, vy = 0, stick = [0, 0], gas = 1, caught = 0, low = 0, busy = false, putt = 0, zibT = 0, look = 0, gems = 0;
   const usables: Usable[] = [], W = (p: THREE.Vector3, y: number) => new THREE.Vector3(O.x + p.x, O.y + p.y + y, O.z + p.z);
   const shipAt = new THREE.Vector3(0, moonAt(0, 0), 0);
+  // two moon buggies next to the ship
+  rack(moonG, -9, moonAt(-9, 7), 7, 0.5, [['quad', 0xf4f0ff], ['quad', 0xff9ce8]], (p, verb, go) => usables.push({ p: W(p, 1.7), reach: 2.6, verb: () => (busy ? '' : verb), use: go }), (k, c) => T.lend(k as 'quad', c));
   usables.push({ p: W(shipAt, 2.0), reach: 7, verb: () => (busy ? '' : 'Fly home'), name: 'spaceship', use: () => { void leave(); } });
   usables.push({ p: W(Z, 2.4), reach: 4.6, verb: () => (busy ? '' : 'Talk'), name: 'Zib', use: () => { void talk(); } });
   usables.push({ p: W(flagP, 1.8), reach: 2.8, verb: () => (flag.visible || busy ? '' : 'Plant your flag'), use: () => { flag.visible = true; flagRing.visible = false; T.sp.burst(W(flagP, 2), 60, undefined, 5, 0.15, -1); T.sp.firework(W(flagP, 14)); T.pay(3); T.ui.toast('🚩 Your flag is on the moon! 🪙 +3', 3); say('Your very own flag, on the moon!'); } });
   usables.push({ p: W(tel, 2.4), reach: 2.6, verb: () => (busy ? '' : 'Look at the planets'), use: () => { const p = [PLANETS[1], PLANETS[2], PLANETS[3], PLANETS[4], PLANETS[5]][look++ % 5], more = ['Mars has the tallest mountain of any planet!', 'More than a thousand Earths could fit inside Jupiter!', 'Saturn is so light that it would float in a giant bathtub!', 'One year on Uranus is as long as 84 years on Earth!', 'Neptune has the fastest winds of all the planets!'][(look - 1) % 5]; T.ui.toast(`🔭 ${p.name}: ${more}`, 4.5); say(more); } });
   const room: Room & { gas: number; mode: string; tick(player: Player): void } = {
     scene, name: 'SPACE', theme: 'lobby', spawn: O.clone(), usables: [], items: [], held: null, flying: true, get gas() { return gas; }, set gas(v) { gas = v; }, get mode() { return mode; },
+    get wheels() { return mode === 'moon' && !busy; },
     grab() {}, throwHeld() {}, camera() {}, onExit() {}, exit: () => { void leave(); }, steer: (x, y) => { stick = [x, y]; },
     view: () => ({ p: new THREE.Vector3(O.x + sx * 0.8, O.y + sy * 0.8 + 2, O.z + z), h: Math.PI, v: 30, far: 13 }),
     step() {}, tick(player) {
@@ -202,7 +206,8 @@ void main(){
     const p = player.position, x = p.x - O.x, zz = p.z - O.z; if (!busy) gas -= dt / 170; sun.position.set(p.x + 38, p.y + 40, p.z + 26); sun.target.position.copy(p); far.forEach((g, i) => { g.rotation.y += dt * 0.02 * (i + 1); });
     crystals.forEach((c, i) => { c.m.rotation.y += dt; if (!c.got) { c.m.position.y = moonAt(c.m.position.x, c.m.position.z) + 0.25 + Math.sin(t * 2 + i) * 0.15; if (Math.hypot(c.m.position.x - x, c.m.position.z - zz) < 2.2 && Math.abs(p.y - O.y - c.m.position.y) < 3) { c.got = true; c.m.visible = false; gems++; T.pay(2); T.sp.burst(W(c.m.position, 0.8), 50, [0x9ff5ff, 0xffa8f0, 0xfff0a0], 5, 0.16, -1); T.ui.toast(gems === crystals.length ? '💎 ALL the crystals! 🪙 +10' : `💎 Star crystal ${gems} / ${crystals.length}! 🪙 +2`, 2.4); if (gems === crystals.length) { T.pay(10); T.sp.firework(new THREE.Vector3(p.x, p.y + 14, p.z)); } } } });
     // too far out: float gently back
-    const d = Math.hypot(x, zz); if (d > LAND) { player.knock((-x / d) * 7 * dt * 6, (-zz / d) * 7 * dt * 6); if (d > LAND + 8) player.teleport(O.x + (x / d) * (LAND - 3), O.y + moonAt((x / d) * (LAND - 3), (zz / d) * (LAND - 3)) + 1, O.z + (zz / d) * (LAND - 3)); }
+    const d = Math.hypot(x, zz); if (player.wheels) player.roll = Math.min(player.roll, d > LAND - 16 && Math.sin(player.facing) * x + Math.cos(player.facing) * zz > 0 ? Math.max(1.5, (LAND - 2 - d) * 0.8) : 15); // so light that a fast buggy would fly off
+    if (d > LAND) { player.knock((-x / d) * 7 * dt * 6, (-zz / d) * 7 * dt * 6); if (d > LAND + 8) player.teleport(O.x + (x / d) * (LAND - 3), O.y + moonAt((x / d) * (LAND - 3), (zz / d) * (LAND - 3)) + 1, O.z + (zz / d) * (LAND - 3)); }
     const near = Math.hypot(Z.x - x, Z.z - zz) < 12; zibT -= dt; zib.g.position.set(Z.x, Z.y + Math.max(0, Math.sin(t * 1.3)) * 0.9, Z.z); zib.g.rotation.y = near ? Math.atan2(x - Z.x, zz - Z.z) : Math.sin(t * 0.4); zib.g.scale.setScalar(zib.size * 0.8); poseMonster(zib, t, { emo: 'happy', waveR: near ? Math.max(0, Math.sin(t * 5)) : 0, talk: zibT > 0 ? Math.abs(Math.sin(t * 12)) * 0.7 : 0, lookAt: near ? [x, p.y - O.y + 1.2, zz] : undefined });
     if (gas < 0.32 && low === 0) { low = 1; T.ui.toast('⛽ The gas is running out! Back to the ship!', 4); say('Beep beep! The gas is running out! Come back to the ship!', monsterVoice(71, 0.5)); T.cam.kick(0.06, 0.4); }
     if (gas < 0.16 && low === 1) { low = 2; T.ui.toast('⛽ Hurry! Almost empty!', 3); say('Hurry! Almost empty!', monsterVoice(71, 0.5)); }

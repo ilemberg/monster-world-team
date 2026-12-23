@@ -12,8 +12,11 @@ let shut = false; export const stopSaving = () => { shut = true; };
 /** called after every change */
 let changed: (n: Kid) => void = () => {}; export const onChange = (f: (n: Kid) => void) => { changed = f; };
 
-const read = (key: string): Profile | null => { try { const p = JSON.parse(localStorage.getItem(key) ?? 'null'); return p && typeof p === 'object' && typeof p.coins === 'number' ? p : null; } catch { return null; } };
-const write = (key: string, p: Profile) => { try { localStorage.setItem(key, JSON.stringify(p)); return true; } catch { return false; } };
+const read = (key: string): Profile | null => { try { const p = JSON.parse(localStorage.getItem(key) ?? 'null'); if (!p || typeof p !== 'object' || !('coins' in p)) return null; if (!Number.isFinite(p.coins)) p.coins = 0; return p; } catch { return null; } };
+const write = (key: string, p: Profile) => {
+  const s = JSON.stringify(p), put = () => { try { localStorage.setItem(key, s); return true; } catch { return false; } }; if (put()) return true;
+  if (!NAMES.some((n) => key === KEY(n))) return false; for (const n of NAMES) localStorage.removeItem(SAFE(n)); return put(); // no space left: the second copies make room for the real game
+};
 export const readSave = (n: Kid) => read(KEY(n)) ?? read(SAFE(n));
 /** this browser's own mark in a save's `clock`: a random word, nothing about the computer */
 const DEVICE = (() => { try { let d = localStorage.getItem('mw.device'); if (!d) localStorage.setItem('mw.device', (d = Math.random().toString(36).slice(2, 8))); return d; } catch { return 'x'; } })();
@@ -65,6 +68,6 @@ export function merge(a: Profile, b: Profile): Profile {
 }
 
 // another tab with the same child saved: this one is out of date, so it stops writing and loads again when looked at
-if (typeof window !== 'undefined') addEventListener('storage', (e) => { if (e.key && NAMES.some((n) => e.key === KEY(n)) && e.newValue) { shut = true; const again = () => { if (document.visibilityState === 'visible') location.reload(); }; addEventListener('focus', again); document.addEventListener('visibilitychange', again); } });
+if (typeof window !== 'undefined') addEventListener('storage', (e) => { if (e.key && NAMES.some((n) => e.key === KEY(n)) && e.newValue) { if (document.visibilityState === 'visible' && document.hasFocus()) return; /* this is the one being played: a tab that only opened behind it must not stop it from saving */ shut = true; const again = () => { if (document.visibilityState === 'visible') location.reload(); }; addEventListener('focus', again); document.addEventListener('visibilitychange', again); } });
 /** ask the browser not to clear the saves when the disk gets full */
 export const guardSaves = () => { void navigator.storage?.persist?.().catch(() => false); };

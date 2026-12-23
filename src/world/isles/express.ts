@@ -45,18 +45,25 @@ export class Express {
       const pts = l.path.map(([a, b, c]) => V(a, SEA + b, c)), curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); curve.arcLengthDivisions = 400; const s = Math.sign(pts[0].x - x), b = world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); world.createCollider(RAPIER.ColliderDesc.cuboid(1, 1.3, 4.2).setTranslation(0, 2, 0), b); for (const q of [-1, 1]) world.createCollider(RAPIER.ColliderDesc.cuboid(0.4, 0.4, 3.8).setTranslation(q * 1.75, 0.3, 0), b);
       // a board by the berth
       const post = new Kit(); post.cyl(0.07, 0.07, 2.4, 0x7a5236, x + s * (half - 0.2), y + 1.2, l.beach.z - 3.6).add(rbox(0.14, 1.0, 3.0, 0.06), new THREE.Color(l.colors[0]).getHex(), x + s * (half - 0.2), y + 2.4, l.beach.z - 3.6); post.mesh(g, { roughness: 0.7 }); const sg = board(l.name.toUpperCase(), l.colors[0], l.colors[1], 2.8, 0.8); sg.position.set(x + s * (half - 0.29), y + 2.4, l.beach.z - 3.6); sg.rotation.y = -s * PI / 2; g.add(sg);
-      scene.add(l.plane.g); const f: Flight = { ...l, curve, len: curve.getLength(), at: 'beach', s: 0, v: 0, yaw: 0, bank: 0, pitch: 0, body: b, hum: 0 }; this.lines.push(f); this.moor(f, 'beach');
+      scene.add(l.plane.g); const f: Flight = { ...l, curve, len: curve.getLength(), at: 'beach', s: 0, v: 0, yaw: 0, bank: 0, pitch: 0, body: b, hum: 0 }; this.lines.push(f); this.moor(f, 'beach'); f.plane.flying = true; f.plane.name = `plane to ${f.name}`; f.plane.home.copy(pts[0]); f.plane.host = { back: () => this.back(f) };
     }
     g.traverse((o) => { o.userData.noCollide = true; }); for (const l of lines) l.plane.g.traverse((o) => { o.userData.noCollide = true; });
   }
   private prop: THREE.Group;
   private moor(f: Flight, at: 'beach' | 'isle') { f.at = at; f.v = 0; f.bank = 0; f.pitch = 0; f.s = at === 'beach' ? 0 : f.len; f.curve.getPointAt(f.s / f.len, this.p); const d = f.curve.getTangentAt(f.s / f.len, this.q); f.yaw = Math.atan2(d.x, d.z) + (at === 'beach' ? PI : 0); this.place(f); f.body.setTranslation(this.p, true); f.body.setRotation({ x: 0, y: Math.sin(f.yaw / 2), z: 0, w: Math.cos(f.yaw / 2) }, true); f.body.setEnabled(true); }
+  /** The child wants to fly it themselves: from now on it is a plane like any other, until it is left far away. */
+  take(): { plane: IslePlane; yaw: number; v: number } | null {
+    const f = this.on; if (!f || this.stage === 'board' || this.stage === 'out') return null; this.on = null; return { plane: f.plane, yaw: f.yaw, v: Math.max(f.v, 4) };
+  }
+  private kid = V();
+  /** left far away: it waits at its pier again, at the end nearest to the child */
+  private back(f: Flight) { const d = (u: number) => { const o = f.curve.getPointAt(u, this.q); return Math.hypot(o.x - this.kid.x, o.z - this.kid.z); }, a = d(0), b = d(1); this.moor(f, a < b ? (a > 70 ? 'beach' : 'isle') : b > 70 ? 'isle' : 'beach'); f.plane.flying = true; }
   private place(f: Flight) { f.curve.getPointAt(Math.max(0, Math.min(1, f.s / f.len)), this.p); this.p.y = Math.max(SEA, this.p.y); const g = f.plane.g; g.position.copy(this.p); g.rotation.set(-f.pitch, f.yaw, f.bank, 'YXZ'); if (this.p.y < SEA + 0.05) g.position.y += Math.sin(this.t * 1.4 + f.voice) * 0.05; }
   private seatAt(f: Flight, o: THREE.Vector3) { f.plane.g.updateMatrixWorld(true); return f.plane.g.localToWorld(o.copy(f.plane.seat)); }
 
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (this.on) return null; let b: { u: Usable; d: number } | null = null;
-    for (const f of this.lines) { const at = f.at === 'beach' ? f.beach : f.isle, d = Math.hypot(p.x - at.x, p.z - at.z); if (d > 3.4 || Math.abs(p.y - at.y) > 2.2 || (b && b.d < d)) continue; this.u.p.copy(at).setY(at.y + 2.3); this.u.verb = () => (f.at === 'beach' ? `Fly to ${f.name}` : 'Fly back to the city'); this.u.use = () => this.go(f); b = { u: this.u, d: d - 0.5 }; }
+    for (const f of this.lines) { if (f.plane.mine) continue; const at = f.at === 'beach' ? f.beach : f.isle, d = Math.hypot(p.x - at.x, p.z - at.z); if (d > 3.4 || Math.abs(p.y - at.y) > 2.2 || (b && b.d < d)) continue; this.u.p.copy(at).setY(at.y + 2.3); this.u.verb = () => (f.at === 'beach' ? `Fly to ${f.name}` : 'Fly back to the city'); this.u.use = () => this.go(f); b = { u: this.u, d: d - 0.5 }; }
     return b;
   }
   private go(f: Flight) { this.k.stop(); this.on = f; this.stage = 'board'; const P = this.k.player; P.setSolid(false); f.body.setEnabled(false); this.k.cam.manualT = 0; P.hopTo(this.seatAt(f, V()).add(V(0, -0.8, 0)), 0.85, 2); say(f.at === 'beach' ? f.talk.out : f.talk.back, monsterVoice(f.voice * 7, f.voice)); }
@@ -71,7 +78,8 @@ export class Express {
     const ahead = f.curve.getPointAt(Math.max(0, Math.min(1, (f.s + dir * 12) / f.len)), this.q), here = f.curve.getPointAt(f.s / f.len, this.p), l = Math.hypot(ahead.x - here.x, ahead.z - here.z);
     if (this.stage === 'turn') { const d = turn(Math.atan2(ahead.x - here.x, ahead.z - here.z) - f.yaw); f.yaw += Math.max(-1.7 * dt, Math.min(1.7 * dt, d)); if (Math.abs(d) < 0.03) this.stage = 'fly'; }
     else {
-      const gone = dir > 0 ? f.s : f.len - f.s, left = f.len - gone; f.v = Math.min(f.top ?? 62, 4 + gone * 0.42, 2.6 + left * 0.4); f.s = Math.max(0, Math.min(f.len, f.s + dir * f.v * dt));
+      const gone = dir > 0 ? f.s : f.len - f.s, left = f.len - gone; f.v = Math.min(f.top ?? 62, 5 + gone * 0.8, 1.4 + Math.sqrt(26 * left)); // off quickly, and down and stopped within a few seconds
+      f.s = Math.max(0, Math.min(f.len, f.s + dir * f.v * dt));
       if (l > 5) { const d = turn(Math.atan2(ahead.x - here.x, ahead.z - here.z) - f.yaw); f.yaw += d * Math.min(1, dt * 2.6); f.bank += (Math.max(-0.5, Math.min(0.5, -d * 1.2)) * Math.min(1, Math.max(0, here.y - SEA) / 8) - f.bank) * Math.min(1, dt * 2.5); f.pitch += (Math.atan2(Math.max(SEA, ahead.y) - Math.max(SEA, here.y), l) * 0.75 + (here.y < SEA + 0.4 && f.v > 14 ? 0.06 : 0) - f.pitch) * Math.min(1, dt * 3); }
       if (left < 0.25) { const to = f.at === 'beach' ? 'isle' : 'beach', seat = this.seatAt(f, V()).add(V(0, -0.8, 0)); this.moor(f, to); P.seat = null; const at = to === 'isle' ? f.isle : f.beach, face = to === 'isle' ? f.isleFace : PI; P.teleport(seat.x, seat.y, seat.z, face); P.hopTo(at, 0.85, 1.8); this.stage = 'out'; this.k.title(to === 'isle' ? f.name : 'Monster City'); if (to === 'isle') { say(f.talk.land, monsterVoice(f.voice * 7, f.voice)); f.onLand?.(); } return; }
     }
@@ -79,7 +87,9 @@ export class Express {
   }
   update(dt: number, kid: THREE.Vector3, eye: THREE.Vector3) {
     this.t += dt; this.prop.rotation.z += dt * 2;
+    this.kid.copy(kid);
     for (const f of this.lines) {
+      if (f.plane.mine) continue;
       const g = f.plane.g; if (f !== this.on) { const here = Math.hypot(g.position.x - kid.x, g.position.z - kid.z), o = f.at === 'beach' ? f.curve.getPointAt(1, this.q) : f.curve.getPointAt(0, this.q), there = Math.hypot(o.x - kid.x, o.z - kid.z); if (here > 260 && there < here && there > 110) this.moor(f, f.at === 'beach' ? 'isle' : 'beach'); if (g.position.distanceTo(eye) > 260) continue; this.place(f); }
       const run = f === this.on && this.stage !== 'board'; f.hum += ((run ? 1 : 0) - f.hum) * Math.min(1, dt * 2); for (const p of f.plane.props) p.rotation.z += dt * (0.4 + f.hum * 42); f.plane.live(this.t, f.v);
       if (run && g.position.y < SEA + 0.5 && f.v > 7) { this.spray -= dt; if (this.spray <= 0) { this.spray = 0.04; for (const s of [-1, 1]) this.k.sp.burst(this.p.set(g.position.x + Math.cos(f.yaw) * 1.9 * s - Math.sin(f.yaw) * 3, SEA + 0.2, g.position.z - Math.sin(f.yaw) * 1.9 * s - Math.cos(f.yaw) * 3), 3, [0xe8fbff, 0xbfeaff, 0xffffff], 2.4 + f.v * 0.05, 0.14, -7); } }

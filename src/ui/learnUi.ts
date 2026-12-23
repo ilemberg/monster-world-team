@@ -143,6 +143,7 @@ const css = `
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
 #mw-card .row2.four { display: grid; grid-template-columns: 1fr 1fr; } .mw-story .row2 .mw-b { min-width: 130px; } #mw-card .row2.four .mw-b:last-child:nth-child(odd) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; } #mw-card .row2.four .mw-b:last-child:nth-child(odd) .face { width: 52px; height: 52px; font-size: 26px; margin: 0; } #mw-card .row2.four:has(:nth-child(5)) .mw-b:not(:last-child) .face { width: 72px; height: 72px; font-size: 36px; margin-bottom: 3px; }
+#mw-card .row2.four.many { grid-template-columns: 1fr 1fr 1fr; gap: 12px; } #mw-card .row2.four.many .mw-b { min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 21px; } #mw-card .row2.four.many .mw-b:last-child:nth-child(odd) { grid-column: auto; display: block; }
 .mw-story .row2 .mw-b .face { display: grid; place-items: center; width: 90px; height: 90px; border-radius: 50%; font-size: 44px; margin: 0 auto 6px; }
 #mw-splat.water i { background: radial-gradient(circle at 38% 32%, #fff 0 10%, #9fe2ffcc 45%, #3d9be9aa); }
 /* shop */
@@ -356,10 +357,10 @@ export class LearnUi {
     this.focusI = 0;
   }
 
-  /** A story card (mission news, finds, choices). Returns the button picked. Reading kids hear it. */
-  story(pic: string, html: string, buttons: { text: string; face?: string; color?: string }[], speak = ''): Promise<number> {
+  /** A story card (mission news, finds, choices). Returns the button picked. Reading kids hear it. `leave`: this key, Esc or ○ closes it without a pick (-1). */
+  story(pic: string, html: string, buttons: { text: string; face?: string; color?: string; /** the best ones here, in green */ good?: boolean }[], speak = '', leave = ''): Promise<number> {
     this.duel.classList.add('on'); this.top.innerHTML = '';
-    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2${buttons.length >= 4 ? ' four' : ''}">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
+    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2${buttons.length >= 4 ? ' four' : ''}${buttons.length > 9 ? ' many' : ''}">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 || b.good ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
     this.card.classList.add('wide');
     if (speak) say(speak);
     this.onRepeat = () => { if (speak) say(speak); };
@@ -367,7 +368,7 @@ export class LearnUi {
     return new Promise((res) => {
       const done = (i: number) => { this.card.classList.remove('wide'); this.hideCard(); this.duel.classList.remove('on'); res(i); };
       this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => done(Number(b.dataset.i))));
-      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
+      this.onKey = (e) => { if (leave && !e.repeat && (e.code === 'Escape' || e.code === leave)) { e.stopImmediatePropagation?.(); done(-1); return; } if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
     });
   }
 

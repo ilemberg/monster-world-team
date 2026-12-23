@@ -77,6 +77,8 @@ export class Train {
   hold = false;
   /** the child on board wants to get off here: the doors stay open */
   wait = false;
+  /** the child drives: how hard they push (-1 brakes .. 1 goes), and full speed */
+  driver: { go: number; fast: boolean } | null = null;
   private dwell = 0;
   private next = 0;
   private doorPanels: { m: THREE.Mesh; dir: number; side: number }[][] = [];
@@ -394,13 +396,22 @@ export class Train {
     for (const q of this.pillars) if (q.k < 1.5) { q.k += dt; const w = q.k >= 1.5 ? 1 : 1 - 0.85 * Math.min(1, q.k * 9) * Math.exp(-q.k * 2.5) * (0.6 + 0.4 * Math.cos(q.k * 12)); q.m.scale.x = q.m.scale.z = w; }
     if (this.at) {
       this.dwell -= dt;
-      const stay = this.hold || this.wait, closing = this.dwell <= 1.2 && !stay;
+      const D = this.driver, stay = this.hold || (D ? D.go < 0.2 && !D.fast : this.wait), closing = this.dwell <= 1.2 && !stay;
       this.doors = Math.max(0, Math.min(1, this.doors + (closing ? -dt : dt) / 0.9));
       if (this.dwell <= 0 && !stay && this.doors === 0) this.at = null; // `next` already points past this station
       if (stay) this.dwell = Math.max(this.dwell, 2);
     } else {
       const st = this.stations[this.next];
-      const d = this.wrap(st.s - this.s);
+      const d = this.wrap(st.s - this.s), D = this.driver;
+      if (D) { // let go near a station and it rolls in and stops by itself; keep going and it runs through
+        const wild = Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236, go = D.fast ? 1 : D.go, pull = go < 0.2 && d < 60 && d > 0.02 && this.speed * this.speed < 28 * d + 6;
+        const want = pull ? Math.min(Math.max(this.speed, 3), Math.sqrt(2 * 9 * d) + 0.4) : go > 0 ? go * (D.fast ? (wild ? 70 : 34) : wild ? 38 : 20) : 0;
+        this.speed += want > this.speed ? Math.min(want - this.speed, 9 * dt) : Math.max(want - this.speed, -(pull ? 40 : go < -0.2 ? 16 : go > 0 ? 6 : 3.5) * dt);
+        const move = this.speed * dt; this.called = null;
+        if (pull && d - move < 0.05) { this.s = st.s; this.speed = 0; this.at = st; this.dwell = DWELL_KID; this.next = (this.next + 1) % this.stations.length; }
+        else { this.s = this.wrap(this.s + move); if (move >= d) this.next = (this.next + 1) % this.stations.length; }
+        this.place(); return;
+      }
       const rush = this.called === st, acc = rush ? ACC * 3 : ACC;
       const vmax = rush ? (d > 260 && Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236 ? 62 : 45) : Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236 ? VWILD : VMAX;
       const want = Math.min(vmax, Math.sqrt(2 * acc * Math.max(0, d)) + 0.4);

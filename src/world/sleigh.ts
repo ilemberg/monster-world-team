@@ -6,6 +6,7 @@ import type { R } from '../engine/physics';
 import type { Usable } from './interiors';
 import type { Sparkles } from '../fx/sparkles';
 import { Kit, signTex } from './kit';
+import { noFlaps, type Plane } from './planeModel';
 import { heightAt, inWild, SKI_TOP, LIFT_A } from './terrain';
 import { skisModel } from './rideModel';
 import { say, monsterVoice } from '../audio/voice';
@@ -20,7 +21,7 @@ const LAND_TOWN = V(10.5, 0.02, 16);
 
 class Sled {
   readonly g = new THREE.Group(); private pull: { m: any; w: THREE.Group[]; x: number }[] = []; private driver: any; readonly home = V(0, 0, 0); homeYaw = 0;
-  s = 0; v = 0; mode: 'wait' | 'go' | 'back' | 'stay' = 'wait'; t = 0; path!: THREE.CatmullRomCurve3; len = 0; yaw = 0; private bank = 0; private pitch = 0; hi = 0; idle = 0;
+  s = 0; v = 0; mode: 'wait' | 'go' | 'back' | 'stay' | 'mine' = 'wait'; /** the same sleigh to steer by hand */ plane!: Plane; t = 0; path!: THREE.CatmullRomCurve3; len = 0; yaw = 0; private bank = 0; private pitch = 0; hi = 0; idle = 0;
   constructor(parent: THREE.Object3D, color: number) {
     const g = this.g, k = new Kit(), gold = 0xe8b23a, dark = new THREE.Color(color).multiplyScalar(0.6).getHex(); parent.add(g);
     // the sled: a curly body on two gold runners, a padded bench at the back, one in front for the driver
@@ -49,6 +50,7 @@ class Sled {
   }
   route(pts: THREE.Vector3[]) { // never lower than 16 m over the hills on the way
     this.path = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); this.path.arcLengthDivisions = 400; this.len = this.path.getLength(); this.home.copy(pts[0]); this.homeYaw = this.head(6); this.yaw = this.homeYaw; this.place(0, 1);
+    this.plane = { stats: { cruise: 25, turbo: 56, accel: 12, lift: 11, turn: 1.7, cam: 8, tall: 3.4, out: 2.6, nose: 4.6, tail: 2.2, wide: 1.1, tip: [1.2, 0.9, -1.4] }, spin: [], flames: [], g: this.g, prop: new THREE.Object3D(), seat: V(0, 1.32, -0.72), home: this.home.clone(), homeYaw: this.homeYaw, flying: true, name: 'flying sleigh', flaps: noFlaps(), host: { back: () => { this.mode = 'wait'; this.s = 0; this.v = 0; this.bank = this.pitch = 0; this.yaw = this.homeYaw; this.plane.flying = true; this.place(0, 1); } } };
   }
   private a = V(0, 0, 0); private b = V(0, 0, 0);
   private head(s: number) { const p = this.path.getPointAt(Math.min(1, s / this.len), this.a), q = this.path.getPointAt(Math.min(1, (s + 14) / this.len), this.b); return Math.atan2(q.x - p.x, q.z - p.z); }
@@ -64,7 +66,7 @@ class Sled {
     const gone = dir > 0 ? this.s : this.len - this.s, left = this.len - gone; this.v = Math.min(FAST * (dir < 0 ? 1.25 : 1), 5 + gone * 0.55, 2.2 + left * 0.45); this.s = Math.max(0, Math.min(this.len, this.s + dir * this.v * dt)); this.place(dt, dir); return left < 0.25;
   }
   pose(dt: number, eye: number, kid: THREE.Vector3) {
-    this.t += dt; if (eye > 150) return; const air = this.mode === 'go' || this.mode === 'back', by = !air && eye < 14;
+    this.t += dt; if (eye > 150) return; const air = this.mode === 'go' || this.mode === 'back' || this.mode === 'mine' && this.plane.flying, by = !air && eye < 14;
     for (const { m, w, x } of this.pull) { const f = this.t * (air ? 11 : 2.4) + x; w.forEach((q, i) => { q.rotation.z = (i ? 1 : -1) * (air ? Math.sin(f) * 0.75 + 0.15 : 0.55 + Math.sin(f) * 0.12); }); poseMonster(m, this.t + x * 2, { emo: air ? 'brave' : 'happy', hop: air ? 0.1 + Math.sin(this.t * 5 + x) * 0.08 : Math.max(0, Math.sin(this.t * 3 + x * 2)) * 0.06, step: air ? this.t * 12 + x : 0, lean: air ? 0.3 : 0 }); }
     const y = this.g.rotation.y, a = Math.atan2(kid.x - this.g.position.x, kid.z - this.g.position.z) - y;
     poseMonster(this.driver, this.t, { emo: air ? 'laugh' : 'happy', waveR: by ? 0.5 + 0.5 * Math.sin(this.t * 6) : 0, cheer: air ? 0.35 + 0.3 * Math.sin(this.t * 2) : 0, twist: by ? Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(a), Math.cos(a)))) * 0.6 : 0 });
@@ -110,11 +112,14 @@ export class Sleighs {
     if (s) { const there = s.fly(dt, 1); this.sit(); if (there) { this.on = null; s.mode = 'stay'; s.idle = 0; const p = this.k.player; p.seat = null; p.setSolid(true); if (s === this.town) this.k.top(this.gear); else { p.teleport(LAND_TOWN.x - 2.4, 0.3, LAND_TOWN.z - 1, -2.4); this.k.cam.snap(p.position, -2.4 + Math.PI); this.k.town(); } } }
     for (const q of [this.town, this.hill]) { if (q.mode === 'stay' && (q.idle += dt) > 5) q.mode = 'back'; if (q.mode === 'back' && q.fly(dt, -1)) { q.mode = 'wait'; q.s = 0; q.v = 0; q.yaw = q.homeYaw; q.place(0, 1); } }
   }
+  /** The child takes the reins: the ride is off, now they steer. */
+  take() { const s = this.on; if (!s || s.v < 9) return null; this.on = null; s.mode = 'mine'; return { plane: s.plane, yaw: s.yaw, v: s.v }; }
+  get planes() { return [this.town.plane, this.hill.plane]; }
   view() { const s = this.on!; return { p: this.k.player.mesh.position, h: s.yaw, v: s.v, far: 5.5 }; }
   update(dt: number, kid: THREE.Vector3) {
     for (const s of [this.town, this.hill]) {
-      const d = s.g.position.distanceTo(kid); s.pose(dt, s === this.on ? 0 : d, kid);
-      if ((s.mode === 'go' || s.mode === 'back') && d < 160 && Math.random() < dt * 40) this.k.sp.burst(s.g.position.clone().add(V(0, 0.3, 0).addScaledVector(V(Math.sin(s.yaw), 0, Math.cos(s.yaw)), -2)), 2, [0xffffff, 0xbfe3ff, 0xffe9a8], 1.4, 0.13, -1.5);
+      const d = s.g.position.distanceTo(kid); if (s.mode === 'mine') s.yaw = s.g.rotation.y; s.pose(dt, s === this.on ? 0 : d, kid);
+      if ((s.mode === 'go' || s.mode === 'back' || s.mode === 'mine' && s.plane.flying) && d < 160 && Math.random() < dt * 40) this.k.sp.burst(s.g.position.clone().add(V(0, 0.3, 0).addScaledVector(V(Math.sin(s.yaw), 0, Math.cos(s.yaw)), -2)), 2, [0xffffff, 0xbfe3ff, 0xffe9a8], 1.4, 0.13, -1.5);
       s.hi -= dt; if (s === this.town && s.mode === 'wait' && d < 8 && s.hi <= 0) { s.hi = 90; say('Ding ding! Who wants to ski?', s.voice); }
     }
   }

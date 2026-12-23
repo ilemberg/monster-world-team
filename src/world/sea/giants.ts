@@ -3,7 +3,8 @@
 // deep. Talk to one (E in the water, in a boat or on Grandma's back): a soap bubble lifts the child up to
 // the giant's face, the giant chats, asks one question and gives its magic (magic.ts).
 import * as THREE from 'three';
-import { ARM, SERPENT, STRING, jelly, lantern, octopus, serpent, turtle, RAIN } from './bodies';
+import { SERPENT, STRING, jelly, lantern, serpent, turtle, RAIN } from './bodies';
+import { Inky, type Trick } from './inky';
 import { MAGIC, type MagicId, type SeaMagic } from './magic';
 import { gateQuestion } from '../isles/race/gates';
 import { soapBubble } from '../reef';
@@ -26,7 +27,7 @@ const TALK: Record<MagicId, Talk> = {
   star: { hi: 'Hello, little one. Do not be afraid. My teeth are only for smiling.', say: [['You have so many teeth!', 'And I brush every one of them! It takes all day.'], ['Is it dark down here?', 'That is why I have a lamp. I can read in bed!'], ['Are you lonely?', 'Not any more! Now I have you.']], gift: 'I kept some stars for a good friend. My star magic is yours!', again: 'My little friend! I left the light on for you.', jokes: ['Why did the fish blush? Because it saw the bottom of the ocean!', 'I turned my lamp off once. Then I kissed a rock.', 'My dentist needs a submarine!'], fact: 'lumo' },
 };
 interface One { id: MagicId; name: string; icon: string; b: Beast; g: THREE.Group; /** the middle of its face, in the world */ face: THREE.Vector3; /** where the face looks */ look: number; /** how far in front of the face the child is carried, and how far away the camera stands */ gap: number; r: number; hi: number; /** can the child talk to it from here? */ hears: (p: THREE.Vector3, diving: boolean) => boolean; update: (dt: number, t: number, p: THREE.Vector3, d: number) => void; at: THREE.Vector3 }
-export interface GiantTools { RAPIER: typeof import('@dimforge/rapier3d-compat').default; world: import('@dimforge/rapier3d-compat').World; player: Player; ui: LearnUi; sp: Sparkles; fx: Particles; learner: () => Learner | null; pay: (n: number) => void; floor: (x: number, z: number) => number | null; top: number; magic: SeaMagic; /** what holds the child by the sea */ S: { hold: Hold | null }; /** where the child's boat is, if there is one */ boat: () => THREE.Vector3 | null; title: (t: string) => void }
+export interface GiantTools { RAPIER: typeof import('@dimforge/rapier3d-compat').default; world: import('@dimforge/rapier3d-compat').World; player: Player; ui: LearnUi; sp: Sparkles; fx: Particles; learner: () => Learner | null; pay: (n: number) => void; floor: (x: number, z: number) => number | null; top: number; magic: SeaMagic; /** what holds the child by the sea */ S: { hold: Hold | null }; /** where the child's boat is, if there is one */ boat: () => THREE.Vector3 | null; title: (t: string) => void; kick: (amount: number, secs: number) => void }
 
 export class SeaGiants {
   readonly group = new THREE.Group(); readonly all: One[] = []; /** the one the child talks to */ talking: One | null = null; /** the right answer on the card (for tests) */ right = -1; /** one of them is close: the camera looks up at it */ close = false;
@@ -67,18 +68,15 @@ export class SeaGiants {
       if (e < 0.3 && d < 80 && Math.random() < dt * 0.8) this.k.sp.burst(V(250, T + 0.2, 634), 6, [0xffffff, 0xd8f6ff], 1, 0.2, 1.2); // she snores bubbles
     } }; return one;
   }
+  /** Inky and everything the eight arms do with the child: inky.ts */ ink!: Inky;
   private inky(): One {
-    const { b, arms, cup, brolly, brush, balls } = octopus(), g = b.g, T = this.k.top; g.position.set(-66, T, 862); g.add(arms.mesh); let yaw = PI; const tips = Array.from({ length: ARM.n }, () => V()), dir = V(); let hug = 0;
-    const one: One = { id: 'rainbow', name: 'Inky', icon: '🐙', b, g, face: V(), look: PI, gap: 13, r: 8, hi: 1, at: g.position, hears: (p) => Math.hypot(p.x - g.position.x, p.z - g.position.z) < 30, update: (dt, t, p, d) => {
-      const want = d < 90 ? Math.atan2(p.x - g.position.x, p.z - g.position.z) : PI; if (this.talking !== one) yaw += near0(want - yaw) * Math.min(1, dt * 0.8); g.rotation.y = yaw; one.look = yaw; g.position.y = T + 2.1 + Math.sin(t * 0.8) * 0.35; one.face.set(g.position.x + Math.sin(yaw) * 2, g.position.y + 2.4, g.position.z + Math.cos(yaw) * 2); b.head!.scale.set(1 + Math.sin(t * 1.6) * 0.012, 1 + Math.sin(t * 1.6 + 1) * 0.018, 1); hug += ((this.talking === one ? 1 : 0) - hug) * Math.min(1, dt);
-      const len = 25 / (arms.rings - 1); for (let k = 0; k < ARM.n; k++) { const a0 = ((k + 0.5) / ARM.n) * TAU, front = Math.cos(a0) > 0.8, juggle = front ? 1 : 0, wide = front ? (Math.sin(a0) > 0 ? 0.5 : -0.5) * (1 + hug * 0.5) : 0; let ro = 3.6, y = -2.6, a = a0 + wide, x = Math.sin(a0) * ro, z = Math.cos(a0) * ro; const w = t * (0.8 + (k % 3) * 0.13) + k * 1.9;
-        for (let i = 0; i < arms.rings; i++) { const u = i / (arms.rings - 1), th = -0.55 + 2.15 * ss(0.12, 0.5, u) - 0.12 * juggle + (juggle ? -0.5 * ss(0.55, 1, u) + Math.sin(t * 5.4 + (k ? PI : 0)) * 0.16 * u : (k % 2 ? 1 : 1) * 4.4 * ss(0.68, 1, u)) + Math.sin(w - u * 4) * 0.17 * (0.4 + u), sw = Math.sin(w * 0.8 - u * 3) * 0.3 * u; arms.pts[i].set(x, y, z); const c = Math.cos(th); dir.set(Math.sin(a + sw) * c, Math.sin(th), Math.cos(a + sw) * c); x += dir.x * len; y += dir.y * len; z += dir.z * len; }
-        tips[k].copy(arms.pts[arms.rings - 1]); arms.skin(k, (u) => 1.45 * (1 - u) ** 0.8 + 0.26, this.a.set(-Math.sin(a0) * 0.8, 1, -Math.cos(a0) * 0.8), (_u, i, j) => (j === 0 || j === 1 || j === arms.sides - 1 ? (i % 2 ? 1.16 : 1.0) : 1)); } arms.done();
-      const put = (o: THREE.Object3D, k: number, dy: number) => { o.position.copy(tips[k]); o.position.y += dy; o.rotation.y = -yaw * 0; }; put(cup, 1, -0.4); cup.rotation.z = Math.sin(t * 0.9) * 0.1; put(brolly, 6, 0.1); brolly.rotation.z = Math.sin(t * 0.7) * 0.12; brolly.rotation.y = t * 0.4; put(brush, 2, -0.6); brush.rotation.z = 0.3 + Math.sin(t * 2.2) * 0.35;
-      const A = tips[0], B = tips[ARM.n - 1]; balls.forEach((o, i) => { const u = ((t * 0.62 + i / 5) % 1) * 2, go = u < 1, f = go ? u : u - 1, x = go ? A.x + (B.x - A.x) * f : B.x + (A.x - B.x) * f; o.position.set(x, (go ? A.y : B.y) + 0.9 + 4 * (go ? 7.5 : 3.6) * f * (1 - f), A.z + (B.z - A.z) * f + (go ? 0.6 : -0.4)); o.rotation.set(t * 3 + i, t * 2, 0); });
-      if (d < 120 && Math.random() < dt * 2) { const k = Math.floor(Math.random() * ARM.n), a = yaw + ((k + 0.5) / ARM.n) * TAU; this.k.fx.splash(V(g.position.x + Math.sin(a) * 10, T, g.position.z + Math.cos(a) * 10), T, 0.35); }
-    } }; return one;
+    const I = this.ink = new Inky(this.group, { player: this.k.player, sp: this.k.sp, fx: this.k.fx, top: this.k.top, title: this.k.title, kick: this.k.kick });
+    const one: One = { id: 'rainbow', name: 'Inky', icon: '🐙', b: I.b, g: I.g, face: I.face, look: PI, gap: 13, r: 8, hi: 1, at: I.at, hears: (p) => Math.hypot(p.x - I.at.x, p.z - I.at.z) < 30, update: (dt, t, p, d) => { I.update(dt, t, p, d); one.look = I.yaw; } }; return one;
   }
+  /** the child is up in Inky's arms (also out of its boat, which waits meanwhile) */
+  get lifts() { return !!this.ink && this.ink.mode !== 'idle'; }
+  /** which buttons to show just now */
+  get how() { return this.ink?.how ?? null; }
   private jilly(): One {
     const { b, bell, strings, spark } = jelly(), g = b.g, T = this.k.top; g.position.set(838, T + 12.6, 772); g.add(strings.mesh); let yaw = PI;
     const one: One = { id: 'garden', name: 'Jilly', icon: '🪼', b, g, face: V(), look: PI, gap: 11, r: 9, hi: -1, at: V(838, T, 772), hears: (p) => Math.hypot(p.x - g.position.x, p.z - g.position.z) < 27, update: (dt, t, p, d) => {
@@ -100,14 +98,14 @@ export class SeaGiants {
   private talkU: Usable = { p: V(), reach: 9, name: '', verb: () => (this.near ? (this.near.id === 'star' && !this.k.player.diving && !this.k.boat() ? 'Touch the light' : `Talk to ${this.near.name}`) : ''), use: () => { const o = this.near; if (o) void this.talk(o); } }; private near: One | null = null;
   /** a giant close enough to talk to */
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (this.talking || this.rest > 0 || !this.group.visible) return null; const boat = this.k.boat(); for (const o of this.all) if (o.g.visible && o.hears(boat ?? p, this.k.player.diving)) { this.near = o; this.talkU.p.copy(boat ?? this.k.player.mesh.position); this.talkU.p.y += boat ? 3.6 : 2.0; return { u: this.talkU, d: 0 }; } return null;
+    if (this.talking || this.rest > 0 || !this.group.visible) return null; const boat = this.k.boat(), v = this.k.player.vel; if (!boat && this.k.player.swimming && Math.hypot(v.x, v.z) > 2) return null; /* only a child who stops near one is asked: E is for diving while swimming about */ for (const o of this.all) if (o.g.visible && o.hears(boat ?? p, this.k.player.diving)) { this.near = o; this.talkU.p.copy(boat ?? this.k.player.mesh.position); this.talkU.p.y += boat ? 3.6 : 2.0; return { u: this.talkU, d: 0 }; } return null;
   }
   private wait(s: number) { const end = this.t + s; return new Promise<void>((res) => this.waits.push({ end, res })); } private waits: { end: number; res: () => void }[] = [];
   /** the whole talk; for tests `game.giants.talk(game.giants.all[0])` */
   async talk(o: One) {
     if (this.talking) return; const k = this.k, P = k.player, L = k.learner(); if (!L) return; const T = TALK[o.id], M = MAGIC.find((m) => m.id === o.id)!, boat = k.boat(), html = (t: string, big = false) => `<p style="font-size:${big ? 44 : 28}px;font-weight:700;margin:8px 0">${t}</p>`;
     if (o.id === 'star' && !P.diving && !boat) { P.diving = true; o.b.say('Hee hee! That tickles! Come down here!'); this.rest = 2.6; return; }
-    this.talking = o; this.camT = 0; k.magic.take(null);
+    this.talking = o; this.camT = 0; k.magic.take(null); if (o.id === 'rainbow') { await this.withInky(o, L, html); return; }
     if (!boat) { const me = P.position.clone(); this.hold = { p: me.clone(), from: me, to: V(), t: 0 }; k.S.hold = { verb: '', off: () => this.bail(), step: (dt) => this.carry(dt), shot: () => this.film() }; this.bub.visible = true; k.sp.burst(me.clone().setY(me.y + 1), 30, [0xffffff, 0xc8f4ff], 3, 0.13, 0.5); }
     else k.S.hold = { verb: '', off: () => this.bail(), step: () => !!this.talking, shot: () => this.film() };
     try {
@@ -116,7 +114,7 @@ export class SeaGiants {
         o.b.say(T.hi); const i = await k.ui.story(o.icon, html(T.hi), T.say.map(([text]) => ({ text })), ''); o.b.say(T.say[i][1]); await this.wait(1.2 + T.say[i][1].length * 0.062);
         await this.riddle(o, L, html, `One question, and my ${M.name.toLowerCase()} is yours!`);
         o.b.say(T.gift); await this.wait(0.8); await this.give(o); if (!(L.p.found ??= []).includes('magic:' + o.id)) L.p.found.push('magic:' + o.id); L.save(); k.pay(5); k.magic.take(o.id); k.title(`${M.icon} ${M.name}!`); P.act = { cheer: 1, emo: 'laugh' }; await this.wait(1.6); P.act = null;
-        if (this.friends === MAGIC.length && !L.p.found.includes('sea:giants')) { L.p.found.push('sea:giants'); if (!L.p.owned.includes('sea-crown')) L.p.owned.push('sea-crown'); L.save(); k.pay(40); o.b.say('All five of us are your friends now! This crown is for you!'); await k.ui.story('👑', html('You know all five giants of the sea! +40 coins and the crown of the sea. It is in your closet.'), [{ text: 'Hooray!' }], ''); }
+        await this.crown(o, L, html);
       } else {
         o.b.say(T.again); const i = await k.ui.story(o.icon, html(T.again), [{ text: `${M.icon} ${M.name}, please!` }, { text: '😂 Tell me a joke!' }, { text: '🧠 Ask me something!' }, { text: '👋 Bye!' }], '');
         if (i === 0) { await this.give(o); k.magic.take(o.id); k.title(`${M.icon} ${M.name}!`); }
@@ -126,17 +124,42 @@ export class SeaGiants {
       }
     } finally { this.end(); }
   }
+  /** Inky fetches the child with an arm; then it is hugged, slapped (high forty!), juggled and slides, as often as it likes */
+  private async withInky(o: One, L: Learner, html: (t: string, big?: boolean) => string) {
+    const k = this.k, P = k.player, I = this.ink, T = TALK.rainbow, M = MAGIC.find((m) => m.id === 'rainbow')!, first = !this.met('rainbow'), math = L.p.track === 'math'; I.said = (n, last) => o.b.say(last ? `${n}! High forty! Woo hoo!` : `${n}!`);
+    k.S.hold = { verb: '', off: () => this.bail(), step: (dt, _x, _y, push) => I.carry(dt, push) || !!this.talking, shot: () => I.shot() ?? this.film() };
+    const said = async (t: string) => { o.b.say(t); await this.wait(0.7 + t.length * 0.06); };
+    const TRICKS: [Trick, string, string, string[]][] = [['hug', '🤗 Hug me!', 'Come here, you! Biiig squeeze!', ['Mmmm! That was the best hug in the whole sea!', 'Three arms round you, and five to go! Ha ha!', 'So warm! My heart goes boom boom boom!']], ['forty', '🙌 High forty!', 'Eight arms, five fingers each! Slap them all!', ['Woo hoo! My arms are tingling!', 'Nobody slaps like you!']], ['juggle', '🤹 Juggle me!', 'Hold on to your tummy! Hup!', ['Ta-daaa! I caught you every single time!', 'You fly better than my balls do!']], ['slide', '🛝 Slide down!', 'Up on my hat! My arm is a slide today!', ['Splash! Again, again!', 'Wheee! You went round me like the wind!']]];
+    const trick = async (n: number) => { const [id, , go, after] = TRICKS[n]; o.b.say(go); await this.wait(id === 'hug' ? 0.3 : 0.9); await I.play(id); await said(pick(after)); };
+    try {
+      o.b.say(first ? T.hi : T.again); await I.grab(math, k.boat() ? () => k.boat() : null); await this.wait(0.2);
+      if (first) {
+        const i = await k.ui.story('🐙', html(T.hi), TRICKS.slice(0, 3).map((t) => ({ text: t[1] })), ''); await trick(i);
+        await this.riddle(o, L, html, `One question, and my ${M.name.toLowerCase()} is yours!`); o.b.say(T.gift); await this.wait(0.8); await this.give(o); if (!(L.p.found ??= []).includes('magic:rainbow')) L.p.found.push('magic:rainbow'); L.save(); k.pay(5); k.title(`${M.icon} ${M.name}!`); await this.wait(1.4); await this.crown(o, L, html);
+      }
+      for (let n = 0; ; n++) {
+        const i = await k.ui.story('🐙', html(n || first ? pick(['What shall we do now?', 'And now?', 'More? I have eight arms!']) : T.again), [...TRICKS.map((t) => ({ text: t[1] })), { text: `${M.icon} ${M.name}!` }, { text: '😂 A joke!' }, { text: '🧠 Ask me something!' }, { text: '👋 Bye!' }], '');
+        if (i < 4) await trick(i); else if (i === 5) await said(pick(T.jokes)); else if (i === 6) { await this.riddle(o, L, html, 'Hmm, let me think. Here is one!'); k.pay(3); await said(pick(['Yes! So clever! Three coins for you!', 'Right! My head is big, but yours is smarter!'])); }
+        else { if (i === 4) { await this.give(o); this.after = 'rainbow'; } o.b.say(i === 4 ? 'Take a rainbow along!' : pick(['Bye bye! Come back for more hugs!', 'See you, little friend! Eight waves for you!'])); await I.letGo(); break; }
+      }
+    } finally { void P; this.end(); }
+  }
+  private after: MagicId | null = null;
+  /** all five giants met: the crown of the sea */
+  private async crown(o: One, L: Learner, html: (t: string) => string) {
+    if (this.friends !== MAGIC.length || L.p.found!.includes('sea:giants')) return; L.p.found!.push('sea:giants'); if (!L.p.owned.includes('sea-crown')) L.p.owned.push('sea-crown'); L.save(); this.k.pay(40); o.b.say('All five of us are your friends now! This crown is for you!'); await this.k.ui.story('👑', html('You know all five giants of the sea! +40 coins and the crown of the sea. It is in your closet.'), [{ text: 'Hooray!' }], '');
+  }
   private async riddle(o: One, L: Learner, html: (t: string, big?: boolean) => string, intro: string) {
     const q = gateQuestion(L), t0 = performance.now(); o.b.say(`${intro} ${q.say}`); this.right = q.right; let tries = 0;
     for (;;) { const i = await this.k.ui.story(q.a.q.picture ?? o.icon, html(q.a.q.prompt || q.say, true), q.answers.map((a) => ({ text: a.pic ? `<span style="font-size:52px">${a.pic}</span>` : `<span style="font-size:34px">${a.label}</span>` })), ''); if (!tries++) L.answer(q.a, i === q.right, false, performance.now() - t0); if (i === q.right) break; o.b.say(pick(['Almost! Try another one!', 'Ooh, not that one. One more time!', 'Close! Have another look!'])); await this.wait(0.7); }
     this.right = -1; this.k.sp.burst(this.kid(), 50, undefined, 4, 0.14, -2);
   }
-  private kid() { const b = this.k.boat(); return b ? b.clone().setY(b.y + 2) : this.k.player.position.clone().setY(this.k.player.position.y + 1); }
+  private kid() { if (this.lifts) return this.ink.kid(); const b = this.k.boat(); return b ? b.clone().setY(b.y + 2) : this.k.player.position.clone().setY(this.k.player.position.y + 1); }
   /** a ball of light goes from the giant to the child */
   private async give(o: One) { this.from.copy(o.face).addScaledVector(this.a.set(Math.sin(o.look), 0, Math.cos(o.look)), 3); this.fly = 0; this.k.sp.burst(this.from, 60, RAIN, 5, 0.2, -1); await this.wait(1.7); this.fly = -1; this.orb.visible = false; this.k.sp.burst(this.kid(), 110, RAIN, 6.5, 0.17, -2); }
-  private end() { const P = this.k.player; this.talking = null; this.rest = 5; this.fly = -1; this.k.S.hold = null; this.orb.visible = false; this.bub.visible = false; this.right = -1; if (this.hold) { this.hold = null; P.carry = null; this.k.sp.burst(this.kid(), 30, [0xffffff, 0xc8f4ff, 0xffc4f0], 4, 0.13, -1); } }
+  private end() { const P = this.k.player; this.ink.stop(); const m = this.after; this.after = null; if (m) { this.k.magic.take(m); const M = MAGIC.find((q) => q.id === m)!; this.k.title(`${M.icon} ${M.name}!`); } this.talking = null; this.rest = 5; this.fly = -1; this.k.S.hold = null; this.orb.visible = false; this.bub.visible = false; this.right = -1; if (this.hold) { this.hold = null; P.carry = null; this.k.sp.burst(this.kid(), 30, [0xffffff, 0xc8f4ff, 0xffc4f0], 4, 0.13, -1); } }
   /** Esc: say goodbye at once */
-  bail() { if (!this.talking) return; this.waits = []; this.end(); }
+  bail() { if (!this.talking) return; this.waits = []; this.after = null; this.end(); }
   /** the bubble carries the child to a place in front of the giant's face */
   private carry(dt: number): boolean {
     const h = this.hold, o = this.talking; if (!h || !o) return false; const P = this.k.player; h.t += dt; const u = ss(0, 1.5, h.t), f = this.a.set(Math.sin(o.look), 0, Math.cos(o.look)); h.to.copy(o.face).addScaledVector(f, o.gap); h.to.y += o.hi * 0.5 - 1.1 + Math.sin(this.t * 1.7) * 0.16; h.p.copy(h.from).lerp(h.to, u); h.p.y += Math.sin(u * PI) * 1.5 * (P.diving && o.id === 'star' ? 0 : 1);

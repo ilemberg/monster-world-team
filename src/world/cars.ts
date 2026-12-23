@@ -410,15 +410,16 @@ export class Drive {
     const want = this.landing ? 6 * Math.max(0, a.moveY) : (this.turbo ? Math.max(1, a.moveY) : a.moveY > 0 ? a.moveY : a.moveY * 0.35) * top;
     this.speed += (want - this.speed) * Math.min(1, dt * (this.landing ? 3 : 1.6));
     this.heading -= this.steer * 1.5 * dt; this.going += angle(this.heading - this.going) * Math.min(1, dt * 5);
-    let vy = this.landing ? -10 : a.hold ? 15 : 0;
+    let vy = this.landing ? -10 : a.hold ? 15 : 0; const landing = this.landing;
     const look = Math.abs(this.speed) * 0.9 + 6, w = this.speed > 1 && !this.landing ? this.wallAt(t, this.going, look, 0) : null;
     if (w) { vy = 20; if (w.d < 9) this.speed *= Math.exp(-dt * 7); }
     const gy = this.floor(t.x, t.y, t.z, 500), h = gy == null ? 99 : t.y - HALF.y - gy, wet = road.water(t.x, t.z);
+    if (landing) vy = -Math.max(7, Math.min(45, h * 0.9)); // from high up it comes down fast, and softly at the end
     if (!this.landing && h < 5) vy = Math.max(vy, (5 - h) * 3);
     if (wet && this.landing) { this.landing = false; this.onWater?.(); }
     if (wet && t.y < 5) vy = Math.max(vy, 5);
     if (t.y > SKY) vy = Math.min(vy, -2);
-    this.vy += (vy - this.vy) * Math.min(1, dt * 3);
+    this.vy += (vy - this.vy) * Math.min(1, dt * (landing ? 6 : 3));
     for (const [v, lim, ax] of [[t.x, 2300, 0], [t.z, 2100, 1]] as const) if (Math.abs(v) > lim) this.heading += angle(Math.atan2(-t.x, -t.z) - this.heading) * dt * (ax ? 1.5 : 1.5);
     this.move({ x: Math.sin(this.going) * this.speed * dt, y: this.vy * dt, z: Math.cos(this.going) * this.speed * dt });
     this.grounded = this.ctrl.computedGrounded();

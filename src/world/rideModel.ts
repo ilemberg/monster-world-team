@@ -1,5 +1,6 @@
 // Things to roll and fly on, each built as one or a few merged meshes: a skateboard, a pair of
-// roller skates, a bike, a motorcycle, a jetpack, an e-bike, an e-scooter and a hoverboard. All face +z.
+// roller skates, a bike, a motorcycle, a jetpack, an e-bike, an e-scooter, a hoverboard, a quad bike and
+// a snowmobile. All face +z.
 import * as THREE from 'three';
 import { Kit } from './kit';
 
@@ -148,3 +149,55 @@ export function dockModel(n: number): THREE.Group {
   for (const s of [-1, 1]) l.box(0.1, 0.3, 0.02, 0xffe14d, w / 2 - 0.05, 2.55, -0.86 + s * 0.055, { rz: -0.4 }).box(0.24, 0.07, 0.02, 0xffe14d, w / 2 - 0.1, 2.45, -0.86 + s * 0.055).box(0.1, 0.3, 0.02, 0xffe14d, w / 2 - 0.15, 2.35, -0.86 + s * 0.055, { rz: -0.4 });
   k.mesh(g, { roughness: 0.6 }); lit(g, l); return g;
 }
+/** Shapes that many of one colour share: made once, then copied. */
+const once = new Map<string, RideModel>();
+function shared(key: string, make: () => RideModel): RideModel {
+  let m = once.get(key); if (!m) once.set(key, m = make());
+  const g = m.g.clone(); return { g, wheels: g.children.filter((o) => o.userData.wheel) };
+}
+let bigWheel: THREE.BufferGeometry | null = null;
+/** A quad bike: four big soft tyres that roll over anything, a grinning face, horns, and a rack with a flag at the back. */
+export const quadModel = (color = 0xff8a1f): RideModel => shared('quad' + color, () => {
+  if (!bigWheel) { const k = new Kit(); k.add(new THREE.TorusGeometry(0.25, 0.15, 12, 24), RUBBER, 0, 0, 0, { ry: P / 2, sx: 1.25 }).cyl(0.17, 0.17, 0.2, 0xffe14d, 0, 0, 0, { rz: P / 2 }, 18).cyl(0.07, 0.07, 0.24, 0x3a2f55, 0, 0, 0, { rz: P / 2 }, 12); for (let i = 0; i < 12; i++) { const a = (i / 12) * P * 2; k.box(0.32, 0.07, 0.09, 0x353042, 0, Math.sin(a) * 0.39, Math.cos(a) * 0.39, { rx: -a }); } for (let i = 0; i < 5; i++) { const a = (i / 5) * P * 2; k.cyl(0.03, 0.03, 0.22, 0x3a2f55, 0, Math.sin(a) * 0.12, Math.cos(a) * 0.12, { rz: P / 2 }, 8); } bigWheel = k.geo(); }
+  const g = new THREE.Group(), k = new Kit(), l = new Kit(), D = 0x3a2f55, mat = paint();
+  // the belly, the seat, the fenders over the tyres
+  k.box(0.42, 0.26, 1.3, D, 0, 0.56, 0).ball(0.3, color, 0, 0.82, 0.36, { sx: 1.0, sy: 0.62, sz: 1.5 }).ball(0.2, D, 0, 0.9, -0.26, { sx: 1.2, sy: 0.5, sz: 2.2 });
+  for (const s of [-1, 1]) {
+    for (const z of [-0.62, 0.62]) k.add(new THREE.CylinderGeometry(0.5, 0.5, 0.42, 18, 1, true, P * 0.17, P * 0.66), color, s * 0.52, 0.45, z, { rz: P / 2 }).cyl(0.05, 0.05, 0.5, STEEL, s * 0.3, 0.44, z, { rz: P / 2 }, 8);
+    k.box(0.22, 0.05, 0.62, D, s * 0.4, 0.46, 0).box(0.1, 0.06, 0.6, color, s * 0.54, 0.47, 0);
+    bar(k, STEEL, 0.035, [s * 0.06, 0.95, 0.5], [s * 0.4, 1.16, 0.3]); k.cyl(0.05, 0.05, 0.17, RUBBER, s * 0.42, 1.165, 0.29, { rz: P / 2, ry: 0 });
+    // eyes, horns, bumper
+    k.ball(0.13, color, s * 0.16, 1.0, 0.72).ball(0.105, 0xf4f0e6, s * 0.17, 1.03, 0.79).ball(0.052, 0x20182c, s * 0.165, 1.035, 0.885).cone(0.055, 0.2, 0xffe14d, s * 0.25, 1.17, 0.68, { rz: -s * 0.5 });
+    bar(k, STEEL, 0.03, [s * 0.24, 0.52, 0.66], [s * 0.2, 0.62, 1.1]); bar(k, STEEL, 0.025, [s * 0.28, 0.98, -0.42], [s * 0.28, 0.98, -0.98]);
+    l.box(0.14, 0.05, 0.03, 0xff3b4e, s * 0.2, 0.74, -0.92); l.ball(0.055, 0xfff3b0, s * 0.27, 0.8, 0.92, { sz: 0.6 });
+  }
+  bar(k, STEEL, 0.035, [-0.34, 0.62, 1.12], [0.34, 0.62, 1.12]); bar(k, STEEL, 0.03, [-0.26, 0.5, 1.1], [0.26, 0.5, 1.1]);
+  for (const z of [-0.5, -0.72, -0.96]) bar(k, STEEL, 0.02, [-0.28, 0.98, z], [0.28, 0.98, z]);
+  // the grin
+  k.box(0.38, 0.09, 0.05, 0x20182c, 0, 0.8, 0.86, { rx: -0.35 }); for (let i = 0; i < 5; i++) k.cone(0.032, 0.075, 0xffffff, -0.14 + i * 0.07, 0.815, 0.885, { rx: P });
+  k.cyl(0.014, 0.014, 1.0, STEEL, 0.26, 1.48, -0.94).add(new THREE.ConeGeometry(0.13, 0.34, 3), 0xff5ca8, 0.26, 1.88, -1.1, { rx: -P / 2, sx: 0.18 });
+  (k.mesh(g, { roughness: 0.38 }).material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; lit(g, l);
+  for (const z of [-0.62, 0.62]) for (const s of [-1, 1]) { const w = new THREE.Mesh(bigWheel!, mat); w.position.set(s * 0.54, 0.41, z); w.castShadow = true; w.userData.wheel = true; g.add(w); }
+  return { g, wheels: [] };
+});
+/** A snowmobile: two skis in front, a wide track behind, and a little yeti's face behind the wind shield. */
+export const sledModel = (color = 0x18b5a6): RideModel => shared('sled' + color, () => {
+  const g = new THREE.Group(), k = new Kit(), l = new Kit(), D = 0x3a2f55, F = 0xf4f7ff;
+  // the track, with ribs
+  k.box(0.52, 0.2, 1.0, RUBBER, 0, 0.15, -0.5).cyl(0.17, 0.17, 0.52, RUBBER, 0, 0.17, 0.02, { rz: P / 2 }, 16).cyl(0.17, 0.17, 0.52, RUBBER, 0, 0.17, -1.02, { rz: P / 2 }, 16);
+  for (let i = 0; i < 9; i++) k.box(0.54, 0.035, 0.05, 0x4a4560, 0, 0.035, 0.0 - i * 0.125);
+  // the body: a long nose, a seat, foot boards
+  k.ball(0.42, color, 0, 0.56, 0.45, { sx: 0.95, sy: 0.7, sz: 1.75 }).box(0.46, 0.24, 1.1, color, 0, 0.42, -0.5).ball(0.2, D, 0, 0.72, -0.45, { sx: 1.15, sy: 0.6, sz: 2.7 }).box(0.36, 0.2, 0.12, color, 0, 0.78, -1.02, { rx: -0.3 });
+  for (const s of [-1, 1]) {
+    k.box(0.16, 0.05, 1.0, D, s * 0.33, 0.33, -0.25); bar(k, STEEL, 0.035, [s * 0.2, 0.45, 0.72], [s * 0.45, 0.14, 0.78]); bar(k, STEEL, 0.03, [s * 0.2, 0.36, 0.45], [s * 0.45, 0.14, 0.7]);
+    k.box(0.17, 0.045, 1.05, 0xffe14d, s * 0.46, 0.05, 0.75).box(0.17, 0.045, 0.34, 0xffe14d, s * 0.46, 0.13, 1.38, { rx: -0.55 }).box(0.05, 0.09, 0.3, D, s * 0.46, 0.11, 0.76);
+    bar(k, STEEL, 0.03, [s * 0.05, 0.86, 0.34], [s * 0.36, 1.02, 0.2]); k.cyl(0.045, 0.045, 0.16, RUBBER, s * 0.38, 1.025, 0.19, { rz: P / 2 });
+    // the face: fur, eyes
+    k.ball(0.115, F, s * 0.17, 0.78, 0.98).ball(0.085, 0xffffff, s * 0.165, 0.81, 1.06).ball(0.042, 0x20182c, s * 0.155, 0.81, 1.135).ball(0.1, F, s * 0.33, 0.74, 0.72);
+    l.ball(0.05, 0xfff3b0, s * 0.27, 0.6, 1.07, { sz: 0.6 }).box(0.14, 0.05, 0.03, 0xff3b4e, s * 0.13, 0.5, -1.06);
+  }
+  k.ball(0.16, F, 0, 0.62, 1.1, { sx: 1.5, sy: 0.6, sz: 0.7 }).box(0.2, 0.05, 0.05, 0x20182c, 0, 0.6, 1.2); for (const x of [-0.05, 0.05]) k.cone(0.026, 0.06, 0xffffff, x, 0.6, 1.225, { rx: P });
+  k.add(new THREE.CylinderGeometry(0.34, 0.42, 0.34, 18, 1, true, -P * 0.4, P * 0.8), 0xaee4ff, 0, 1.0, 0.26, { rx: -0.35 });
+  const m = k.mesh(g, { roughness: 0.35 }); (m.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; lit(g, l);
+  return { g, wheels: [] };
+});

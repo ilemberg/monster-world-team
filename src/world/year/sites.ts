@@ -19,11 +19,16 @@ export const PLACES: Record<string, [number, number, number?]> = {
 };
 void ROBO; void FUN_STATION; void DESERT_STATION;
 
+/** the round tops of the town's trees: how high and how wide each kind is */
+export const CROWN = [[4, 2], [3.1, 1.75], [5.6, 1.55], [4.5, 2.7], [4.4, 2.15], [5.2, 1.25]];
+/** the same as places leaves fall from */
+export const cityCrowns = (S: any) => { const out: { x: number; y: number; z: number; r: number; h: number }[] = []; S.treeSpots.forEach((l: any[], key: number) => { const [h, r] = CROWN[Math.floor(key / 100)]; for (const t of l) { const up = h * t.s * (t.sy ?? 1); out.push({ x: t.x, y: (t.y ?? 0) + up, z: t.z, r: r * t.s, h: up }); } }); return out; };
+
 export function findSites(S: any, w: { groundAt(x: number, z: number): number | null; free(x: number, z: number): boolean; keep(x: number, z: number): boolean }) {
   const lamp: Site[] = S.lampSpots.map((l: any) => ({ x: l.x, y: l.y ?? 0, z: l.z, ry: l.ry, s: 1 }));
   const plain = S.buildings.filter((b: any) => !b.own), door: Site[] = plain.map((b: any) => ({ x: b.door[0], y: 0, z: b.door[1], ry: b.ry, s: 1 }));
   // in the round tops of the trees: how high and how wide each kind of tree is
-  const TOP = [[4, 2], [3.1, 1.75], [5.6, 1.55], [4.5, 2.7], [4.4, 2.15], [5.2, 1.25]], tree: Site[] = [];
+  const TOP = CROWN, tree: Site[] = [];
   S.treeSpots.forEach((l: any[], key: number) => { const [h, r] = TOP[Math.floor(key / 100)]; for (const t of l) tree.push({ x: t.x, y: (t.y ?? 0) + h * t.s * (t.sy ?? 1), z: t.z, ry: t.ry, s: (r / 2) * t.s }); });
   // over the streets, from house to house
   const gar: Site[] = [], B = S.buildings, face = (x: number, z: number, dx: number, dz: number) => { for (let d = 3.5; d < 13; d += 0.25) { const X = x + dx * d, Z = z + dz * d; for (const b of B) if (X > b.x0 && X < b.x1 && Z > b.z0 && Z < b.z1) return b.H > 10.5 ? d : 0; } return 0; };

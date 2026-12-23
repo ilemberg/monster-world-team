@@ -16,7 +16,7 @@ const css = `
 @keyframes fade-in { to { opacity: 1; } } @keyframes fade-hop { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-9px) rotate(5deg); } } @keyframes fade-step { from { transform: translate(-6px, 0); } to { transform: translate(6px, -4px); } }
 #where { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 700 30px Fredoka, system-ui, sans-serif; color: #fff;
   text-shadow: 0 3px 0 #0006; pointer-events: none; opacity: 0; transition: opacity .4s; letter-spacing: 1px; }
-#how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; width: max-content; max-width: calc(100vw - 170px); box-sizing: border-box; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
 #more { position: fixed; left: 16px; bottom: 16px; z-index: 12; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; background: #fffbefcc; color: #23305a; font: 700 22px Fredoka, system-ui, sans-serif; box-shadow: 0 3px 0 #0003; cursor: pointer; }
 #more:hover { background: #fffbef; }
 #help { position: fixed; left: 16px; bottom: 72px; z-index: 12; display: none; max-height: 70vh; overflow: auto; background: #fffbef; color: #23305a; border-radius: 20px; padding: 14px 20px; box-shadow: 0 6px 0 #0003; font: 500 17px Fredoka, system-ui, sans-serif; }
@@ -46,6 +46,9 @@ export const HOW: Record<string, [string, string]> = {
   dumptruck: ['Press W to go, A and D to turn, 4 to tip out the candy', 'Hold R2 to go, L2 to stop, d-pad right to tip out the candy'],
   wingcar: ['This car can FLY! Press F for wings, hold Space for TURBO', 'This car can FLY! Press △ for wings, hold ✕ for TURBO'],
   flycar: ['Hold Space to go up, W to go, F to land, Shift for TURBO', 'Hold ✕ to go up, R2 to go, △ to land, R1 for TURBO'],
+  inkyslap: ['Press Space to SLAP!', 'Press ✕ to SLAP!'],
+  inkyflip: ['Press Space in the air for an extra FLIP!', 'Press ✕ in the air for an extra FLIP!'],
+  inkyslide: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
   race: ['A and D to steer, W for faster, Space for TURBO', 'Stick to steer, R2 for faster, ✕ for TURBO'],
   freerace: ['A and D to steer, W for faster, Space for TURBO, E to get out', 'Stick to steer, R2 for faster, ✕ for TURBO, □ to get out'],
   climb: ['Up to climb, Space to leap, down and Space to let go', 'Up to climb, ✕ to leap, down and ✕ to let go'],
@@ -64,13 +67,18 @@ export const HOW: Record<string, [string, string]> = {
   scooter: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   hover: ['It floats over water too! Shift for TURBO, V puts it away', 'It floats over water too! R2 for TURBO, d-pad down puts it away'],
   moto: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  quad: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  sled: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   jetsuit: ['Hold Space to fly up, let go to float down, Shift to go FASTER', 'Hold ✕ to fly up, let go to float down, R2 to go FASTER'],
   springsuit: ['Space for a GIANT jump. Jump again when you land: even higher!', '✕ for a GIANT jump. Jump again when you land: even higher!'],
   rollsuit: ['Hold Shift for TURBO, Space to jump, Space again in the air for flips', 'Hold R2 for TURBO, ✕ to jump, ✕ again in the air for flips'],
   bubblesuit: ['Hold F to blow bubbles at monsters. Jump and hold Space to float!', 'Hold △ to blow bubbles at monsters. Jump and hold ✕ to float!'],
   giantsuit: ['You are HUGE! Press Space to jump and STOMP', 'You are HUGE! Press ✕ to jump and STOMP'],
   discosuit: ['Everybody near you dances! Hold F for a dance party', 'Everybody near you dances! Hold △ for a dance party'],
-  isleplane: ['Sit back and enjoy the view!', 'Sit back and enjoy the view!'],
+  isleplane: ['Sit back and enjoy the view! Or press F to fly it yourself', 'Sit back and enjoy the view! Or press △ to fly it yourself'],
+  train: ['Press F to DRIVE the train!', 'Press △ to DRIVE the train!'],
+  traindrive: ['Hold W to go, S to stop, Space for TURBO. Let go near a station and it stops there. F: sit down', 'Hold the stick forward to go, back to stop, ✕ for TURBO. Let go near a station and it stops there. △: sit down'],
+  bigboat: ['W to go, A and D to turn, Space for TURBO, E to get out', 'R2 to go, stick to turn, ✕ for TURBO, □ to get out'],
   jet: ['Hold Space to fly up, let go to float down, E to land', 'Hold ✕ to fly up, let go to float down, □ to land'],
   boat: ['W to go, A and D to turn, Space for TURBO, stop and press F to FISH, E to get out', 'R2 to go, stick to turn, ✕ for TURBO, stop and press △ to FISH, □ to get out'],
   fishaim: ['Aim with W A S D, press E to throw the line, Esc to stop', 'Aim with the stick, press □ to throw the line, ○ to stop'],
@@ -80,19 +88,19 @@ export const HOW: Record<string, [string, string]> = {
   sub: ['W to go, F goes DOWN, Space goes up, Shift for TURBO, E to get out', 'Stick to go, △ goes DOWN, ✕ goes up, R2 for TURBO, □ to get out'],
   coil: ['Hold on tight! E to jump off', 'Hold on tight! □ to jump off'],
   deepwalk: ['Hold Space to swim up, let go to float down', 'Hold ✕ to swim up, let go to float down'],
-  plane: ['Hold W to take off, A and D to turn, hold Space for TURBO, E to land', 'Hold R2 to take off, stick to turn, hold ✕ for TURBO, □ to land'],
-  planeair: ['Hold Space for TURBO, E to land, F to JUMP OUT with a parachute', 'Hold ✕ for TURBO, □ to land, △ to JUMP OUT with a parachute'],
+  plane: ['Hold W to take off, A and D to turn, hold Space for TURBO, E lands by itself', 'Hold R2 to take off, stick to turn, hold ✕ for TURBO, □ lands by itself'],
+  planeair: ['Hold Space for TURBO, E lands by itself, F to JUMP OUT with a parachute', 'Hold ✕ for TURBO, □ lands by itself, △ to JUMP OUT with a parachute'],
   jetride: ['Press F to JUMP OUT with a parachute!', 'Press △ to JUMP OUT with a parachute!'],
-  heli: ['Hold Space to go up, Shift to go down, W to go, E to land, F to JUMP OUT', 'Hold ✕ to go up, R2 to go down, stick to go, □ to land, △ to JUMP OUT'],
+  heli: ['Hold Space to go up, Shift to go down, W to go. Press E and it lands by itself. F to JUMP OUT', 'Hold ✕ to go up, R2 to go down, stick to go. Press □ and it lands by itself. △ to JUMP OUT'],
   sky: ['WASD to steer, Space opens your parachute!', 'Stick to steer, ✕ opens your parachute!'],
   chute: ['A and D to turn, W to go faster, S to slow down', 'Stick to turn, push up to go faster, pull back to slow down'],
   ufo: ['Press W to go, Space to go up, stop over a monster to beam it up, F to JUMP OUT', 'Stick to go, ✕ to go up, stop over a monster to beam it up, △ to JUMP OUT'],
   bird: ['Press Space to flap, A and D to turn, E to land, F to JUMP OFF', 'Press ✕ to flap, stick to turn, □ to land, △ to JUMP OFF'],
   dragon: ['Hold F to BREATHE FIRE! Space to flap, Shift to go fast, E to land', 'Hold △ to BREATHE FIRE! ✕ to flap, R2 to go fast, □ to land'],
   animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
-  swim: ['Press F to FEED THE FISH', 'Press △ to FEED THE FISH'],
+  swim: ['Press F to CALL THE FISH', 'Press △ to CALL THE FISH'],
   dive: ['Hold Space to swim up', 'Hold ✕ to swim up'],
-  seadive: ['Hold Space to swim up, press F to FEED THE FISH', 'Hold ✕ to swim up, press △ to FEED THE FISH'],
+  seadive: ['Hold Space to swim up, press F to CALL THE FISH', 'Hold ✕ to swim up, press △ to CALL THE FISH'],
   tubby: ['Space at the top to LEAP, Shift for TURBO, E to dive', '✕ at the top to LEAP, R2 for TURBO, □ to dive'],
 };
 
