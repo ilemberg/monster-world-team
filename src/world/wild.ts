@@ -39,6 +39,8 @@ export interface Critter {
   /** saddle height above the ground; how fast and high it goes when ridden */
   saddle: number; rideSpeed: number; rideJump: number; rideable: boolean; flyer: boolean;
   ridden: boolean; flying: boolean; flap: number; bank: number; moveSpeed: number;
+  /** an animal from somewhere else that moves its own body */
+  own?: (dt: number, airborne: boolean) => void;
 }
 type PlantKind = 'snapper' | 'peekaboo' | 'candy' | 'shroomy';
 interface PlantMon { kind: PlantKind; g: THREE.Group; parts: Record<string, THREE.Object3D>; pos: THREE.Vector3; t: number; act: number; cool: number; seed: number; home: THREE.Vector3; facing: number }
@@ -487,6 +489,7 @@ export class Wild {
 
   /** Legs, hops, wings: how an animal moves (also used while ridden or flown). */
   pose(c: Critter, dt: number, airborne = false) {
+    if (c.own) return c.own(dt, airborne);
     const sp = c.moveSpeed;
     c.phase += dt * (c.kind === 'hopperoo' ? 2.2 : 1.6) * Math.max(0.6, sp);
     const mv = Math.min(1, sp / 2);
