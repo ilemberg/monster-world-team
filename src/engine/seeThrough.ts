@@ -93,6 +93,11 @@ export class SeeThrough {
   private thin(o: THREE.Material) { const mat = o.clone() as THREE.Material & { opacity: number }; mat.transparent = true; mat.depthWrite = false; return mat; }
   private inv = new THREE.Matrix4(); private line = new THREE.Ray(); private own = new THREE.Ray(); private ball = new THREE.Sphere(); private far = new THREE.Vector3();
 
+  /** how many trees, lamps and such stand within `r` of a spot (their crowns too) and are taller than `y` */
+  crowded(x: number, y: number, z: number, r: number) {
+    let n = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const t of this.cells.get(i + ',' + j) ?? []) if (t.y1 > y && t.y0 < y + 5 && Math.hypot(t.x - x, t.z - z) < r + t.r) n++;
+    return n;
+  }
   /** Trees and such along the line from the camera to the child step aside. */
   private tall(cam: THREE.Vector3, head: THREE.Vector3, d: number) {
     const n = Math.min(40, Math.ceil(d / 4)), done = new Set<Tall>();

@@ -71,7 +71,8 @@ export class Express {
     const ahead = f.curve.getPointAt(Math.max(0, Math.min(1, (f.s + dir * 12) / f.len)), this.q), here = f.curve.getPointAt(f.s / f.len, this.p), l = Math.hypot(ahead.x - here.x, ahead.z - here.z);
     if (this.stage === 'turn') { const d = turn(Math.atan2(ahead.x - here.x, ahead.z - here.z) - f.yaw); f.yaw += Math.max(-1.7 * dt, Math.min(1.7 * dt, d)); if (Math.abs(d) < 0.03) this.stage = 'fly'; }
     else {
-      const gone = dir > 0 ? f.s : f.len - f.s, left = f.len - gone; f.v = Math.min(f.top ?? 62, 4 + gone * 0.42, 2.6 + left * 0.4); f.s = Math.max(0, Math.min(f.len, f.s + dir * f.v * dt));
+      const gone = dir > 0 ? f.s : f.len - f.s, left = f.len - gone; f.v = Math.min(f.top ?? 62, 5 + gone * 0.8, 1.4 + Math.sqrt(26 * left)); // off quickly, and down and stopped within a few seconds
+      f.s = Math.max(0, Math.min(f.len, f.s + dir * f.v * dt));
       if (l > 5) { const d = turn(Math.atan2(ahead.x - here.x, ahead.z - here.z) - f.yaw); f.yaw += d * Math.min(1, dt * 2.6); f.bank += (Math.max(-0.5, Math.min(0.5, -d * 1.2)) * Math.min(1, Math.max(0, here.y - SEA) / 8) - f.bank) * Math.min(1, dt * 2.5); f.pitch += (Math.atan2(Math.max(SEA, ahead.y) - Math.max(SEA, here.y), l) * 0.75 + (here.y < SEA + 0.4 && f.v > 14 ? 0.06 : 0) - f.pitch) * Math.min(1, dt * 3); }
       if (left < 0.25) { const to = f.at === 'beach' ? 'isle' : 'beach', seat = this.seatAt(f, V()).add(V(0, -0.8, 0)); this.moor(f, to); P.seat = null; const at = to === 'isle' ? f.isle : f.beach, face = to === 'isle' ? f.isleFace : PI; P.teleport(seat.x, seat.y, seat.z, face); P.hopTo(at, 0.85, 1.8); this.stage = 'out'; this.k.title(to === 'isle' ? f.name : 'Monster City'); if (to === 'isle') { say(f.talk.land, monsterVoice(f.voice * 7, f.voice)); f.onLand?.(); } return; }
     }

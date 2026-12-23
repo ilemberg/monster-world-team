@@ -1,8 +1,9 @@
 // Getting about on wheels and in the air. Monsters ride bikes, motorcycles and skateboards round
 // the town and fly over it with jetpacks. Walk up to one and it stops and lends you its ride.
-// Skateboards, skates and jetpacks go in the backpack (V, or d-pad down) and stay there for good;
-// bikes, motorcycles, e-bikes and e-scooters stay where you leave them, and more stand parked about
-// the world. The hoverboard (backpack) floats over the ground, and over water that is not too deep.
+// Every child always has a skateboard, skates, a hoverboard, a jetpack, a snowboard, skis and a jet ski
+// in the backpack (V, or d-pad down), whatever the saved game says; bikes, motorcycles, e-bikes and
+// e-scooters stay where you leave them, and more stand parked about the world. The hoverboard floats
+// over the ground, and over water that is not too deep.
 import * as THREE from 'three';
 import { hoverBob, type Player, type RideKind, type Wheels } from '../actors/player';
 import type { Usable } from './interiors';
@@ -20,7 +21,7 @@ export type Gear = 'board' | 'skates' | 'jet' | 'snowboard' | 'skis' | 'hover';
 type Stand = 'bike' | 'moto' | 'ebike' | 'scooter';
 type Kind = Stand | 'board' | 'jet' | 'hover';
 const stands = (k: string | null): k is Stand => k === 'bike' || k === 'moto' || k === 'ebike' || k === 'scooter';
-/** what goes in the backpack once a monster has lent it to you */
+/** what the child has in the backpack too */
 const packs = (k: Kind): k is 'board' | 'jet' | 'hover' => !stands(k);
 export const WHEELS: Record<RideKind, Wheels> = {
   snowboard: { kind: 'snowboard', snow: true, max: 7, fast: 7, turbo: 34, acc: 7, turn: 2.6, glide: 1, jump: 8.5, up: 0.12 },
@@ -34,6 +35,8 @@ export const WHEELS: Record<RideKind, Wheels> = {
   moto: { kind: 'moto', max: 21, fast: 32, turbo: 46, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
 };
 const NAME: Record<string, string> = { board: 'skateboard', skates: 'roller skates', jet: 'jetpack', snowboard: 'snowboard', skis: 'skis', bike: 'bike', moto: 'motorcycle', ebike: 'e-bike', scooter: 'e-scooter', hover: 'hoverboard' };
+/** what is in every backpack, in this order (ilya, 2026-12-23: never lost, never to be earned) */
+const ALWAYS: Gear[] = ['board', 'skates', 'hover', 'jet', 'snowboard', 'skis'];
 const ICON: Record<Gear, string> = { board: '🛹', skates: '🛼', jet: '🚀', snowboard: '🏂', skis: '⛷️', hover: '🛸' };
 const TINT: Record<Kind, number[]> = { board: [0x7a5cff, 0x22c9a0, 0xff5ca8], bike: [0x3d8bff, 0xff7a3d, 0x2ec4b6, 0xffc928], moto: [0xff4d5e, 0x7a5cff, 0x22c9a0, 0xff8a3c], jet: [0xff7a3d, 0x7a5cff, 0x2ec4b6], ebike: [0x2ec4b6, 0xff7a3d, 0x7a5cff, 0xff5ca8], scooter: [0x22c9a0, 0xff5ca8, 0xffb03a, 0x5a8cff], hover: [0x7a5cff, 0xff7a3d] };
 const MODEL: Record<Kind, (c: number) => RideModel> = { board: boardModel, bike: bikeModel, moto: motoModel, jet: jetModel, ebike: ebikeModel, scooter: scooterModel, hover: hoverModel };
@@ -119,25 +122,30 @@ export class Rides {
   get actors() { return [...this.riders.flatMap((r) => [r.m.g, r.v.g]), ...this.parked.map((p) => p.m.g), ...this.docks]; }
 
   // ---------- the backpack ----------
-  private get gear() { return (this.k.learner()?.p.gear ?? []) as Gear[]; }
+  /** what a monster has already lent the child: that one does not stop for the child any more */
+  private get lentBefore() { return (this.k.learner()?.p.gear ?? []) as Gear[]; }
+  /** The child used one for the first time: tell where its own are. */
   give(g: Gear) {
-    const L = this.k.learner(); if (!L || this.gear.includes(g)) return;
+    const L = this.k.learner(); if (!L || this.lentBefore.includes(g)) return;
     (L.p.gear ??= []).push(g); L.save();
-    this.k.ui.toast(`${ICON[g]} The ${NAME[g]} ${g === 'skates' || g === 'skis' ? 'are' : 'is'} yours! Press ${this.k.usingPad() ? 'd-pad down' : 'V'} to open your backpack.`, 5);
+    this.k.ui.toast(`${ICON[g]} You have ${g === 'skates' || g === 'skis' ? NAME[g] : `a ${NAME[g]}`} in your backpack too! Press ${this.k.usingPad() ? 'd-pad down' : 'V'} to open it.`, 5);
   }
+  /** the jet ski from the backpack (main.ts puts it on the water) */
+  onJetSki: () => void = () => {};
   /** everyone has binoculars in the backpack */
   onBinoculars: () => void = () => {};
   /** more things in it: the dragon whistle once the child has a dragon friend */
   more: () => { text: string; use(): void }[] = () => [];
   async backpack() {
     if (this.on || this.jet) { this.stop(); return; }
-    const own = this.gear, more = this.more();
-    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', [...own.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}` })), { text: '🔭 Binoculars' }, ...more.map((m) => ({ text: m.text }))], 'What do you want to use?');
-    if (own[i]) this.wear(own[i]); else if (i === own.length) this.onBinoculars(); else more[i - own.length - 1]?.use();
+    const bag = [...ALWAYS.map((g) => ({ text: `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}`, use: () => this.wear(g) })), { text: '🔭 Binoculars', use: () => this.onBinoculars() }, ...this.more()]; bag.splice(4, 0, { text: '🌊 Jet ski', use: () => this.onJetSki() });
+    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', [...bag, { text: '✖️ Nothing' }].map((b) => ({ text: b.text })), 'What do you want to use?', 'KeyV');
+    bag[i]?.use();
   }
   wear(g: Gear) {
+    const P = this.k.player; if (P.swimming && g !== 'jet' && g !== 'hover') { this.k.ui.toast(`🌊 The ${NAME[g]} ${g === 'skates' || g === 'skis' ? 'need' : 'needs'} dry ground. Out here, take the jet ski or the jetpack!`, 4); return; }
     this.stop();
-    if (g === 'jet') { this.jet = true; this.k.player.jet = true; } else this.start(g, g === 'board' || g === 'hover' ? 0x7a5cff : 0xff5ca8);
+    if (g === 'jet') { this.jet = true; P.jet = true; if (P.swimming) P.jetUp(); } else this.start(g, g === 'board' || g === 'hover' ? 0x7a5cff : 0xff5ca8);
     if ((g === 'snowboard' || g === 'skis') && !this.k.player.onSnow) this.k.ui.toast('❄️ This needs snow! Try the ski hill in the mountains.', 4);
     this.k.sp.burst(this.k.player.position.add(new THREE.Vector3(0, 0.8, 0)), 24, undefined, 3, 0.1, -1);
   }
@@ -178,7 +186,7 @@ export class Rides {
     }
     for (const r of this.riders) {
       if (r.lent || Math.abs(r.pos.y - p.y) > 3) continue;
-      const have = packs(r.kind) && this.gear.includes(r.kind); if (have) continue;
+      const have = packs(r.kind) && this.lentBefore.includes(r.kind); if (have) continue;
       const d = Math.hypot(r.pos.x - p.x, r.pos.z - p.z) - 0.6; if (d > 3 || (b && d > b.d)) continue;
       u.p.copy(r.pos).add(new THREE.Vector3(0, r.m.top * 0.72 + SIT[r.kind] + 0.9, 0)); u.verb = () => `Borrow the ${NAME[r.kind]}`; u.use = () => this.borrow(r); b = { u, d };
     }
@@ -188,18 +196,21 @@ export class Rides {
   private borrow(r: Rider) {
     const talk = (t: string) => { say(t, monsterVoice(r.m.seed, r.m.size)); this.k.ui.toast(`${r.name}: ${t}`, 3); };
     r.hop = 1;
-    const words: Record<Kind, string> = { board: 'You want to skate? Here, I have a spare one! And skates too!', jet: 'You want to fly? Take my spare jetpack! Hold on tight!', hover: 'Want to float? Take my spare hoverboard! It even goes over the river!', bike: 'Sure, take a spin! Ring ring!', moto: 'Vroom vroom! Take her for a ride!', ebike: 'No pedals! It goes all by itself. Bzzz!', scooter: 'Hop on! Beep beep!' };
+    const words: Record<Kind, string> = { board: 'You want to skate? Come on, let us go!', jet: 'You want to fly? Up we go! Hold on tight!', hover: 'Want to float? Hop on! It even goes over the river!', bike: 'Sure, take a spin! Ring ring!', moto: 'Vroom vroom! Take her for a ride!', ebike: 'No pedals! It goes all by itself. Bzzz!', scooter: 'Hop on! Beep beep!' };
     talk(words[r.kind]);
-    if (packs(r.kind)) { this.give(r.kind); if (r.kind === 'board') setTimeout(() => this.give('skates'), 5200); this.wear(r.kind); return; }
+    if (packs(r.kind)) { this.give(r.kind); this.wear(r.kind); return; }
     // the child takes its bike; it waits, and gets a new one later when nobody is looking
     r.lent = true; r.lentT = 0; r.v.g.visible = false;
     const q = this.park(r.kind, r.color, r.pos.clone(), r.yaw, r, true); this.ride(q);
   }
 
+  private wet: { on: NonNullable<Rides['on']>; color: number; t: number; dry: number } | null = null;
   /** `out`: walking about outside, so wheels and wings are allowed here. */
   update(dt: number, out: boolean, kid: THREE.Vector3) {
     this.t += dt; const p = this.k.player, sp = this.k.sp;
-    if ((this.on || this.jet) && (!out || p.swimming || (this.on && p.wade > 0.75))) { if (out && this.on === 'hover') this.k.ui.toast('🛸 The water is too deep here for the hoverboard!', 3); this.stop(); }
+    if ((this.on || this.jet) && (!out || (this.on && (p.swimming || p.wade > 0.75)))) { if (out && this.on === 'hover') this.k.ui.toast('🛸 The water is too deep here for the hoverboard!', 3); const was = this.on, c = this.color; this.stop(); this.wet = out && was && !stands(was) ? { on: was, color: c, t: 0, dry: 0 } : null; }
+    // out of the water again: back on the board (or the skates) it goes
+    else if (this.wet) { const w = this.wet; w.t += dt; w.dry = p.grounded && !p.swimming && p.wade < 0.05 ? w.dry + dt : 0; if (!out || this.on || this.jet || w.t > 90) this.wet = null; else if (w.dry > 0.4) { this.wet = null; this.start(w.on, w.color); sp.burst(p.position.add(new THREE.Vector3(0, 0.6, 0)), 16, undefined, 2.4, 0.1, -1); } }
     if (this.on || this.jet) {
       this.dress();
       const v = p.roll;
@@ -238,7 +249,7 @@ export class Rides {
       const to = r.pts[r.i], dx = to.x - r.pos.x, dz = to.z - r.pos.z, dd = Math.hypot(dx, dz);
       if (dd < (fly ? 6 : 1.2)) r.i = (r.i + 1) % r.pts.length;
       // it stops for a child on foot who comes close (the jetpack monster floats down to say hello)
-      const near = out && !this.on && !this.jet && d < (fly ? 16 : 6.5) && !(packs(r.kind) && this.gear.includes(r.kind));
+      const near = out && !this.on && !this.jet && d < (fly ? 16 : 6.5) && !(packs(r.kind) && this.lentBefore.includes(r.kind));
       r.now += ((near ? 0 : r.sp) - r.now) * Math.min(1, dt * (near ? 5 : 1.5));
       const want = near && r.now < 1.5 ? Math.atan2(kid.x - r.pos.x, kid.z - r.pos.z) : Math.atan2(dx, dz), a = Math.atan2(Math.sin(want - r.yaw), Math.cos(want - r.yaw)), st = a * Math.min(1, dt * (fly ? 2 : 4.5));
       if (!near || r.now > 1.5 || packs(r.kind)) r.yaw += st;

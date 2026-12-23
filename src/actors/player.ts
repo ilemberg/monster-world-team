@@ -43,6 +43,7 @@ export class Player {
   private push = new THREE.Vector3();
   private squash = 0;
   private stuck = 0;
+  /** the way the stick points in the world (x, z) */ private aimDir = new THREE.Vector2(0, 1);
   private jumpBuf = 0;
   private stride = 0;
   /** sitting on something: where, and which way the child faces */
@@ -92,7 +93,9 @@ export class Player {
   roll = 0; lean = 0; trick = 0; /** the turbo is burning */ boosting = false;
   private rise = 0;
   /** wearing a jetpack: hold jump to go up, let go to float down */
-  jet = false; jetFlying = false; jetThrust = 0;
+  jet = false; jetFlying = false; jetThrust = 0; private jetOut = false;
+  /** out of the water with the jetpack: it flies as soon as the child is out */
+  jetUp() { if (this.diving || this.vel.y > 8) return; this.vel.y = 11; this.jetOut = true; }
   /** coming down quickly to land */
   jetDrop = false;
   /** floating up in a bubble: how fast (null = not) */
@@ -211,6 +214,41 @@ export class Player {
   /** Launch upward, as off a bed or a trampoline. */
   bounce(v: number) { this.vel.y = v; this.grounded = false; this.squash = Math.max(this.squash, 0.9); this.airTime = COYOTE; }
 
+  /** outdoors the child hops over low things by itself (main.ts turns it off in rooms) */ hopLow = false; private lowT = 0; private wetT = 0; private noGo = 0;
+  /** Pushing against something low that a jump would clear anyway (the river's wall, a railing, a fence, a rock): hop over it,
+      on foot, on wheels and on an animal. Not when there is a deep drop behind it (a roof), and never over a `noClimb` thing. */
+  private overLow(dt: number, amount: number, mv: { x: number; z: number }, swim: boolean) {
+    this.wetT = this.wade > 0.1 || this.overWater || this.swimming ? 2.5 : this.wetT - dt; // out of the water the banks may be taller
+    const dir = this.aimDir, going = Math.max(mv.x * dir.x + mv.z * dir.y, this.wheels ? Math.hypot(mv.x, mv.z) : 0) > WALK * 0.35 * amount * dt; // (a board that turns round still rolls)
+    this.noGo = !this.hopLow || amount < 0.5 || swim && this.diving || going || this.jetFlying || this.climbing ? 0 : this.noGo + dt;
+    if (this.noGo > (this.noGrab ? 1.2 : 0.55)) { this.noGo -= 0.25; if (this.vault(dir, swim)) { this.noGo = this.lowT = 0; return; } }
+    if (!this.hopLow || amount < 0.5 || swim || !this.grounded || this.jetFlying || going) { this.lowT = 0; return; }
+    this.lowT += dt; if (this.lowT < (this.noGrab ? 0.5 : 0.1)) return; // next to something to use the child gets a moment to use it
+    const t = this.body.translation(), feet = t.y - 0.75, F = this.RAPIER.QueryFilterFlags, skip = F.EXCLUDE_DYNAMIC | F.EXCLUDE_KINEMATIC, MAX = this.wetT > 0 || feet < -0.1 ? 2.3 : 1.4; let top = 0, hit = false, wall = false;
+    this.ray.dir = { x: dir.x, y: 0, z: dir.y };
+    for (let q = 0.08; q < MAX + 1.5 && !wall; q += 0.14) for (const o of [0, 0.24, -0.24]) {
+      if (hit && q > top + 1.5) break; this.ray.origin = { x: t.x + dir.y * o, y: feet + q, z: t.z - dir.x * o };
+      const h = this.world.castRay(this.ray, 0.95, true, skip, undefined, this.collider); if (!h) continue; if (q > MAX || noClimb.has(h.collider.handle)) { wall = true; break; } hit = true; top = q + 0.1;
+    }
+    if (wall) return; if (!hit && this.lowT < 0.35) return; // caught on nothing the rays can see: a small hop frees the feet
+    this.ray.origin = { x: t.x + dir.x * 1.25, y: feet + top + 0.6, z: t.z + dir.y * 1.25 }; this.ray.dir = { x: 0, y: -1, z: 0 }; if (!this.world.castRay(this.ray, top + 5.2, true, skip, undefined, this.collider)) return;
+    this.lowT = 0; const go = Math.max(4.6, Math.hypot(this.vel.x, this.vel.z)); this.vel.set(dir.x * go, Math.sqrt(-2 * GRAVITY * this.gravityK * (top + 0.22)) + 0.2, dir.y * go); if (this.wheels) this.roll = Math.max(this.roll, 5); this.grounded = false; this.airTime = COYOTE;
+  }
+
+  /** Still not moving (under the lip of a path, wedged in a corner, swimming against the dock): climb over to the nearest free ground ahead. */
+  private vault(dir: { x: number; y: number }, swim: boolean): boolean {
+    const t = this.body.translation(), feet = t.y - 0.75, F = this.RAPIER.QueryFilterFlags, skip = F.EXCLUDE_DYNAMIC | F.EXCLUDE_KINEMATIC, MAX = swim ? 3.1 : this.wetT > 0 || feet < -0.1 ? 2.3 : 1.4;
+    const cast = (x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number, flags?: number) => { this.ray.origin = { x, y, z }; this.ray.dir = { x: dx, y: dy, z: dz }; return this.world.castRay(this.ray, len, true, flags as any, undefined, this.collider); };
+    for (const q of [0.3, 0.9, 1.5]) { const h = cast(t.x, feet + q, t.z, dir.x, 0, dir.y, 1); if (h && (noClimb.has(h.collider.handle) || !(h.collider.parent()?.isFixed() ?? true))) return false; } // a gate, a monster, a car
+    for (const d of [0.9, 1.3, 1.8, 2.4]) {
+      const x = t.x + dir.x * d, z = t.z + dir.y * d; if (cast(t.x, feet + MAX + 0.3, t.z, dir.x, 0, dir.y, d + 0.3)) return false; // too tall
+      const h = cast(x, feet + MAX + 0.3, z, 0, -1, 0, MAX + 2.4, skip); if (!h || h.timeOfImpact < 0.05) continue; const y = feet + MAX + 0.3 - h.timeOfImpact; if (y - feet > MAX || cast(x, y + 0.1, z, 0, 1, 0, 1.5)) continue;
+      let free = true; for (let a = 0; a < 6.2 && free; a += Math.PI / 4) free = !cast(x, y + 0.75, z, Math.sin(a), 0, Math.cos(a), 0.36); if (!free) continue;
+      this.hopTo(new THREE.Vector3(x, y + 0.03, z), 0.4 + d * 0.06, Math.max(0.45, 0.9 - Math.max(0, y - feet) * 0.3)); return true;
+    }
+    return false;
+  }
+
   /** A shove from bumping into something. */
   knock(x: number, z: number) { this.push.x += x; this.push.z += z; this.squash = Math.max(this.squash, 0.6); }
 
@@ -271,7 +309,7 @@ export class Player {
     const slow = (1 - Math.min(0.55, this.wade * 0.7)) * (1 - 0.2 * this.steep); // water drags at your legs, steep hills are slow
     if (this.climb(dt, a, wish, amount)) return;
     const speed = swim ? (a.run ? 7 : 5) * this.swimBoost * amount : (this.mount ? this.mount.speed * (a.run ? 1.3 : 1) : (a.run ? RUN : WALK) * (this.power?.speed ?? 1)) * amount * slow;
-    if (amount > 0.01) wish.normalize();
+    if (amount > 0.01) { wish.normalize(); this.aimDir.set(wish.x, wish.z); }
     const target = wish.multiplyScalar(speed);
     if (this.wheels && !swim) this.rollOn(dt, a, target, amount);
     else {
@@ -289,6 +327,7 @@ export class Player {
     if (swim) {
       // float at the top, or glide along just over the sea floor when diving; Space swims up
       if (a.jump) { if (!this.diving) this.vel.y = 3.5; this.jumpBuf = 0; }
+      if (this.jet && a.hold && !this.diving) this.jetUp(); // a jetpack lifts the child out of the water
       // under water: hold Space to swim up, let go to sink softly back down to the sea floor
       if (this.diving) { const lo = this.seaFloorY! + 1.1, hi = this.waterY! - 1.7; if (this.diveY === -99) this.diveY = lo; if (a.hold && this.diveY < feet - 1.5) this.diveY = feet; this.diveY += (a.hold ? 4.5 : this.diveY > lo + 6 ? -1.6 : -0.7) * dt; if (a.hold && this.diveY > hi + 0.3) { this.diving = false; this.diveY = -99; } else this.diveY = Math.max(lo, Math.min(hi + 0.4, this.diveY)); } else this.diveY = -99;
       const want = this.diving ? this.diveY : this.waterY! - 1.1 + this.lifted;
@@ -298,7 +337,7 @@ export class Player {
       // in deep water the jump is a big scramble, so the child can always climb out
       this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : this.power?.jump ? this.power.jump + this.power.more * (this.hops = this.landT < 0.4 ? Math.min(2, this.hops + 1) : 0) : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates' || this.wheels.kind === 'hover')) this.did.push(this.wheels.kind === 'skates' ? 'Jump spin' : 'Kickflip'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
-    this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || (a.hold && this.vel.y < 3));
+    this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || this.jetOut || (a.hold && this.vel.y < 3)); if (!swim) this.jetOut = false;
     if (this.floatV != null) this.vel.y += (this.floatV - this.vel.y) * Math.min(1, dt * 4);
     else if (this.jetFlying) {
       const up = a.hold && !this.jetDrop, want = this.jetDrop ? -14 : up ? (feet > 150 ? 0 : 9 * (this.power?.fly ?? 1)) : -2.4;
@@ -347,6 +386,7 @@ export class Player {
       this.stuck = progress < 0.6 ? this.stuck + dt : 0;
       if (this.stuck > 0.15) { this.vel.y = (this.waterY ?? 0) < 0 ? 12.5 : 8; this.grounded = false; this.stuck = 0; } // river banks are tall
     }
+    this.overLow(dt, amount, mv, swim);
     this.keepFirm(dt);
 
     // feel the slope underfoot, so the body leans into a hill or a rock instead of standing bolt upright on it

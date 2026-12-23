@@ -151,7 +151,9 @@ export class Stage {
   /** a right or wrong move in a game counts as practice too */
   score(right: boolean) { this.L.practice(right); }
   /** big words at the top of the screen while something is going on */
-  show(html: string | null) { this.card.style.display = html ? 'block' : 'none'; document.body.classList.toggle('mw-telling', !!html); this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; }
+  show(html: string | null) { if (!html || this.on) this.note(html); } // (never after the story is over)
+  /** the same card for others (the fish friends) */
+  note(html: string | null) { this.card.style.display = html ? 'block' : 'none'; document.body.classList.toggle('mw-telling', !!html); this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; }
 
   // ---------- going places ----------
   /** what to do now: the round picture top left, the way on the map, and Boo's idea */
@@ -201,7 +203,7 @@ export class Stage {
 
   // ---------- start and end ----------
   async run(id: string, host: Actor | null, play: (S: Stage) => Promise<void>): Promise<boolean> {
-    if (this.on) this.end(); this.on = id; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
+    if (this.on) this.end(); this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
     try { await play(this); won = tok === this.tok; } catch (e) { if (e !== STOP) console.error(e); } if (tok === this.tok) this.end(); return won;
   }
   /** it is over, or the child has had enough */
@@ -213,7 +215,7 @@ export class Stage {
   async menu() {
     const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.k.ui.toast('👋 Come back any time!', 2.2); }
   }
-  private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (!on || this.hide) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
+  private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (!on || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }
   pause(v: boolean) { if (v === this.paused) return; this.paused = v; this.group.visible = !v; for (const a of this.actors) if (a.stage === this) a.show = v ? 0 : 1; this.paint(); if (!v) this.lead(); }
   idea() { const g = this.goal; return g && !this.paused ? { text: g.text, how: g.how || 'Follow the arrows.', at: g.at ? () => g.at! : null } : null; }
@@ -223,8 +225,17 @@ export class Stage {
     if (b) { const t = b; this.thingU.p.set(t.p.x, Math.max(t.p.y, p.y) + (t.tall ?? 2.6), t.p.z); this.thingU.verb = () => t.verb!; this.thingU.use = () => { t.done = true; void t.on?.(t); }; return { u: this.thingU, d: bd - 1.8 }; }
     const h = this.host; if (h && h.show && h.talkT <= 0 && h.side == null && h.chain == null && this.goal && !this.things.length) { const d = Math.hypot(h.at.x - p.x, h.at.z - p.z); if (d < 3) { this.hostU.p.set(h.at.x, h.at.y + h.tall + 0.9, h.at.z); this.hostU.use = () => { void this.say(h, this.goal!.text).catch(() => {}); }; return { u: this.hostU, d: d - 1 }; } } return null;
   }
+  private farT = 0; private nearest = 1e9; private off = false;
+  /** The child walked off to do something else: the card goes, and after a while the story ends by itself (it can be started again). */
+  private gone(dt: number) {
+    const q = this.k.where(), to = this.goal?.at; let d = to ? Math.hypot(to.x - q.x, to.z - q.z) : 1e9; for (const t of this.things) if (!t.done) d = Math.min(d, Math.hypot(t.p.x - q.x, t.p.z - q.z));
+    if (d > 1e8) for (const a of this.actors) if (a.stage === this) d = Math.min(d, Math.hypot(a.at.x - q.x, a.at.z - q.z));
+    if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
+    const off = this.farT > (to ? 25 : 4); if (off !== this.off) { this.off = off; this.paint(); }
+    if (this.farT > (to ? 180 : 45) && this.kind !== 'mission' && !this.k.ui.open) { const h = this.host; this.farT = 0; this.end(); if (h) this.k.ui.toast(`👋 ${h.name}: Come back any time!`, 2.6); }
+  }
   update(dt: number, out: boolean) {
-    if (!this.on || this.paused) { if (this.arrows.count) this.arrows.count = 0; return; } this.t += dt; this.group.visible = out; const p = this.kid;
+    if (!this.on || this.paused) { if (this.arrows.count) this.arrows.count = 0; return; } this.t += dt; this.group.visible = out; const p = this.kid; this.gone(dt); if (!this.on) return;
     if (out) { for (const f of [...this.each]) f(dt); for (const w of [...this.waits]) if (w.f(dt)) { const i = this.waits.indexOf(w); if (i >= 0) this.waits.splice(i, 1); w.r(); } }
     if (this.load) { const f = this.k.player.facing; this.load.position.set(p.x + Math.sin(f) * (0.3 + this.loadR), p.y + 1.0, p.z + Math.cos(f) * (0.3 + this.loadR)); this.load.rotation.set(0, f, 0); this.load.visible = this.k.how() === 'foot'; }
     let n = 0; if (out) for (const t of this.things) { if (t.done) continue; if (!t.verb && Math.hypot(t.p.x - p.x, t.p.z - p.z) < (t.reach ?? 1.5) && Math.abs(t.p.y - p.y) < 2.8) { t.done = true; void t.on?.(t); continue; } if (t.arrow && n < 24) this.arrows.setMatrixAt(n++, this.m4.makeRotationY(this.t * 2).setPosition(t.p.x, t.p.y + t.arrow + Math.sin(this.t * 4) * 0.22, t.p.z)); }

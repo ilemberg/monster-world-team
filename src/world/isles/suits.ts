@@ -58,7 +58,7 @@ export class Suits {
 
   /** `out`: on foot outside, with nothing else going on. `fire`: F or △ held. */
   update(dt: number, out: boolean, fire: boolean, hold: boolean, night: number, height: number) {
-    this.t += dt; this.puff -= dt; const P = this.k.player, id = this.on, p = P.position, S = this.k.sp; this.live = !!id && out && !this.k.riding() && !P.swimming;
+    this.t += dt; this.puff -= dt; const P = this.k.player, id = this.on, p = P.position, S = this.k.sp; this.live = !!id && out && !this.k.riding() && (!P.swimming || id === 'jet');
     if (id && !this.k.learner()?.p.bots?.includes(id)) { this.wear(null); return; } // the other kid is playing now
     // giant: grow and shrink
     const want = this.live && id === 'giant' ? 2.7 : 1; this.size += (want - this.size) * Math.min(1, dt * 4.5); if (Math.abs(this.size - want) < 0.01) this.size = want;
