@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SMALL } from '../engine/cull';
 import { LAMPS, glow } from './groundFx';
 import { grassy } from './groundDetail';
-import { atCave, DESERT, LAKES, PARTY, PARTY_ROAD, SKI_BASE, SKI_TOP, TRAIL_END, byWater, heightAt, inDesert, inWild, mountainness, skiAt, skiNear, slopeAt, snowAt, trailAt, trailNear, wildWater } from './terrain';
+import { atCave, DESERT, LAKES, PARTY, PARTY_ROAD, SKI_BASE, SKI_TOP, TRAIL_END, byWater, heightAt, inDesert, inWild, mountainness, onRanch, skiAt, skiNear, slopeAt, snowAt, trailAt, trailNear, wildWater } from './terrain';
 import { OCEAN_Y, SEA, seaFloor } from './ocean';
 import { BASE } from './spaceBase';
 import { PIER } from './megaYacht';
@@ -216,7 +216,7 @@ export class NightGlow {
       if (inWild(x, z) && wildWater(x, z) == null && mountainness(x, z) > 0.25) {
         if (h < 0.22 && (skiNear(x, z)?.d ?? 99) > 11 && (x > -700 && x < -540 && z > -680 && z < -280 ? trailNear(x, z).d > 4 : true) && snowAt(x, z) > 0.35 && slopeAt(x, z) < 0.9) { out.push({ k: 'crystal', x, y: heightAt(x, z), z, s: 0.7 + v * v * 1.5, ry, c: near(ICE) }); continue; }
       }
-      if (h < 0.08 + patch * patch * 0.5 + (wet ? 0.18 : 0) && grassy(x, z)) out.push({ k: v < 0.62 ? 'shroom' : 'bell', x, y: heightAt(x, z) - 0.03, z, s: v < 0.62 ? 0.65 + hash(gi, gj, 6) * 1.15 : 0.8 + hash(gi, gj, 6) * 0.6, ry, c: near(JUNGLE) });
+      if (h < 0.08 + patch * patch * 0.5 + (wet ? 0.18 : 0) && grassy(x, z) && !onRanch(x, z)) out.push({ k: v < 0.62 ? 'shroom' : 'bell', x, y: heightAt(x, z) - 0.03, z, s: v < 0.62 ? 0.65 + hash(gi, gj, 6) * 1.15 : 0.8 + hash(gi, gj, 6) * 0.6, ry, c: near(JUNGLE) });
     }
     return out;
   }

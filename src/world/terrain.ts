@@ -139,6 +139,31 @@ export function skiNear(x: number, z: number) {
 }
 /** Under the lift's cable (no trees there). */
 const underLift = (x: number, z: number) => { const dx = LIFT_B.x - LIFT_A.x, dz = LIFT_B.z - LIFT_A.z, k = ((x - LIFT_A.x) * dx + (z - LIFT_A.z) * dz) / (dx * dx + dz * dz); return k > -0.05 && k < 1.05 && Math.hypot(x - LIFT_A.x - dx * k, z - LIFT_A.z - dz * k) < 6; };
+// ---------- the horse ranch and its forest trail (world/horses) ----------
+/** The ranch: a flat yard at the edge of the forest, right beside the city. */
+export const RANCH = { x: -279, z: 214, hx: 31, hz: 27, y: 3 + LAND_Y };
+/** how far outside the ranch's yard (0 inside) */
+const ranchOut = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x - RANCH.x) - RANCH.hx), Math.max(0, Math.abs(z - RANCH.z) - RANCH.hz));
+/** The horse trail: a loop from the ranch through the jungle, over the river, round behind the frogs' lake, back over the river and home over the hill. */
+const HORSE_PTS: [number, number][] = [[-304, 250], [-322, 256], [-342, 270], [-364, 290], [-396, 308], [-430, 314], [-468, 320], [-508, 332], [-546, 360], [-568, 400], [-568, 442], [-556, 480], [-532, 512], [-494, 530], [-450, 534], [-418, 525], [-376, 504], [-350, 482], [-340, 450], [-352, 416], [-340, 382], [-314, 356], [-298, 320], [-292, 286], [-284, 262], [-292, 251]];
+export const HORSE_TRAIL: { x: number; z: number }[] = (() => { const c = new THREE.CatmullRomCurve3(HORSE_PTS.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal'); c.arcLengthDivisions = 1200; const n = Math.round(c.getLength()); return c.getSpacedPoints(n).slice(0, n).map((p) => ({ x: p.x, z: p.z })); })();
+/** Distance from the middle of the horse trail, and how far along it (metres; one point a metre). */
+export function horseNear(x: number, z: number, reach = 30) {
+  if (x < -572 - reach || x > -282 + reach || z < 248 - reach || z > 538 + reach) return null;
+  let d = reach * reach, s = -1; const L = HORSE_TRAIL, n = L.length;
+  for (let i = 0; i < n; i += 4) { const q = (L[i].x - x) ** 2 + (L[i].z - z) ** 2; if (q < d + 60) for (let k = i - 2; k <= i + 2; k++) { const j = (k + n) % n, e = (L[j].x - x) ** 2 + (L[j].z - z) ** 2; if (e < d) { d = e; s = j; } } }
+  return s < 0 ? null : { d: Math.sqrt(d), s };
+}
+/** bare dirt or a floor on the ranch (ellipses u, v, a, b from its middle, then the two ways) and on the trail: nothing grows there */
+const BARE = [[1, -5.5, 17.2, 7.4], [-19, -8, 9.2, 3.6], [3.5, -14, 5.6, 4.4], [19.5, -14.2, 6.4, 4], [15.5, 14.8, 8.7, 8.2], [-6, 15, 5.8, 5.8], [-19, -15, 9.5, 7], [19.5, -20, 6.5, 4.5], [3.5, -18.5, 5.4, 5.6]], WAYS = [[10, -4, 54, -3], [-10, -5, -17, 0], [-17, 0, -19, 10], [-19, 10, -19, 30], [-19, 30, -21, 40]];
+export const onRanch = (x: number, z: number) => ranchOut(x, z) < 1.5 || !!horseNear(x, z, 5.5);
+export function bare(x: number, z: number) { const u = x - RANCH.x, v = z - RANCH.z; if (horseNear(x, z, 3.7)) return true; if (Math.abs(u) > 56 || Math.abs(v) > 42) return false; return BARE.some(([a, b, p, q]) => ((u - a) / p) ** 2 + ((v - b) / q) ** 2 < 1) || WAYS.some(([a, b, c, d]) => { const t = Math.max(0, Math.min(1, ((u - a) * (c - a) + (v - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return Math.hypot(u - a - t * (c - a), v - b - t * (d - b)) < 3; }); }
+let horseH: Float32Array | null = null;
+/** the trail's own height: the land's, with the bumps taken out */
+function horseHeights() {
+  const n = HORSE_TRAIL.length, raw = new Float32Array(n), out = new Float32Array(n), W = 26; horseH = null; for (let i = 0; i < n; i++) raw[i] = shape(HORSE_TRAIL[i].x, HORSE_TRAIL[i].z) - LAND_Y;
+  for (let i = 0; i < n; i++) { let a = 0, b = 0; for (let k = -W; k <= W; k++) { const w = 1 - Math.abs(k) / (W + 1); a += raw[(i + k + n) % n] * w; b += w; } out[i] = a / b; } return (horseH = out);
+}
 // ---------- flat clearings ----------
 /** The child's cabin in the mountain woods, and the crop circle where the spaceship is parked. */
 export const CABIN = new THREE.Vector3(-450, 18.2 + LAND_Y, -280);
@@ -150,7 +175,7 @@ const PADS = [{ p: HERMIT, r: 13, out: 34 }, { p: CABIN, r: 11, out: 32 }, { p: 
 /** the stone monster whose mouth is the way into the mountain caves (world/caves/mouth.ts) */
 export const CAVE = { x: -748, z: -292.5, y: 6.1 };
 export const atCave = (x: number, z: number, more = 0) => Math.abs(x - CAVE.x) < 6.4 + more && z > CAVE.z - 14 && z < CAVE.z + 9 + more;
-export const inClearing = (x: number, z: number) => byWater(x, z) || atCave(x, z, 4) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+export const inClearing = (x: number, z: number) => ranchOut(x, z) < 5 || !!horseNear(x, z, 7.5) || byWater(x, z) || atCave(x, z, 4) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
 
 // ---------- lakes, ponds and rivers ----------
 /** Villages sit round these: water height `y`, water radius `r`, and `pad` metres of flat ground round it. */
@@ -227,14 +252,17 @@ function shape(x: number, z: number) {
   const t = trailNear(x, z);
   if (t.d < 26) { const k2 = ss(5, 26, t.d); h = trailH(t.s) + (h - trailH(t.s)) * k2; }
   const sk = skiNear(x, z); if (sk && sk.d < 30) h = sk.h + (h - sk.h) * ss(8, 30, sk.d);
-  return LAND_Y + dig(x, z, h * edge);
+  h *= edge;
+  if (horseH) { const q = horseNear(x, z, 27); if (q) { const y = horseH[q.s]; h = y + (h - y) * ss(6.5, 27, q.d); } }
+  const ro = ranchOut(x, z); if (ro < 22) h = RANCH.y - LAND_Y + (h - RANCH.y + LAND_Y) * ss(2, 22, ro);
+  return LAND_Y + dig(x, z, h);
 }
 
 // ---------- the height grid ----------
 let grid: Float32Array | null = null;
 function ensureGrid() {
   if (grid) return grid;
-  grid = new Float32Array((NX + 1) * (NZ + 1));
+  grid = new Float32Array((NX + 1) * (NZ + 1)); horseHeights();
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) grid[j * (NX + 1) + i] = shape(WILD.x0 + i * CELL, WILD.z0 + j * CELL);
   return grid;
 }

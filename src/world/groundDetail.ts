@@ -4,7 +4,7 @@
 import { BASE } from './spaceBase';
 import * as THREE from 'three';
 import { inDrake, pathDist, NESTS } from './drake/shape';
-import { inDesert, inFun, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, atCave, snowAt, skiNear, CABIN, wildWater } from './terrain';
+import { inDesert, inFun, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, atCave, bare, snowAt, skiNear, CABIN, wildWater } from './terrain';
 import { parkGrass } from './park/ways';
 import { seaFloor } from './ocean';
 import { AIRPORT } from './airport';
@@ -41,7 +41,7 @@ export function grassy(x: number, z: number) {
   if (riverDist(x, z) < 14 || wildWater(x, z) != null) return false;
   const inWild = x > WILD.x0 && x < WILD.x1 && z > WILD.z0 && z < WILD.z1;
   if (inWild && x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 3.5) return false; // the mission trail stays a dirt path
-  if (inWild && atCave(x, z)) return false;
+  if (inWild && (atCave(x, z) || bare(x, z))) return false;
   if (inWild) { const y = heightAt(x, z); if (y > 55 || slopeAt(x, z) > 0.45) return false; if ((y > 24 || Math.hypot(x - CABIN.x, z - CABIN.z) < 65 || (skiNear(x, z)?.d ?? 99) < 26) && snowAt(x, z) > 0.4) return false; }
   return true;
 }

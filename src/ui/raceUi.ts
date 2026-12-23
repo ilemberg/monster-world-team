@@ -21,10 +21,10 @@ export class RaceUi {
   constructor() {
     const st = document.createElement('style'); st.textContent = css; document.head.append(st); this.el = document.createElement('div'); this.el.id = 'mw-race'; this.gate = document.createElement('div'); this.gate.id = 'mw-gate'; document.body.append(this.el, this.gate);
   }
-  /** `n` 0 = no places (just driving), `lap` counts from 0 with its part done */
+  /** `n` 0 = no places (just driving), `lap` counts from 0 with its part done, `turbo` below 0 = no bolts */
   show(n: number, lap: number, laps: number, turbo: number) {
     const key = `${n} ${Math.floor(lap * 20)} ${laps} ${turbo}`; if (key === this.was) return; this.was = key; this.el.style.display = 'flex'; document.body.classList.add('racing');
-    this.el.innerHTML = `<div>${laps ? `<div class="laps">${Array.from({ length: laps }, (_, i) => `<i><b style="width:${Math.round(Math.max(0, Math.min(1, lap - i)) * 100)}%"></b></i>`).join('')}</div>` : ''}<div class="tb">${[0, 1, 2].map((i) => `<i class="${i < turbo ? 'on' : ''}">⚡</i>`).join('')}</div></div>${n ? `<div class="pl">${n}<small>${ORD[n]}</small></div>` : ''}`;
+    this.el.innerHTML = `<div>${laps ? `<div class="laps">${Array.from({ length: laps }, (_, i) => `<i${laps < 2 ? ' style="width:112px"' : ''}><b style="width:${Math.round(Math.max(0, Math.min(1, lap - i)) * 100)}%"></b></i>`).join('')}</div>` : ''}${turbo < 0 ? '' : `<div class="tb">${[0, 1, 2].map((i) => `<i class="${i < turbo ? 'on' : ''}">⚡</i>`).join('')}</div>`}</div>${n ? `<div class="pl">${n}<small>${ORD[n]}</small></div>` : ''}`;
   }
   hide() { this.was = ''; this.el.style.display = 'none'; document.body.classList.remove('racing'); this.close(); }
   ask(prompt: string, picture: string | undefined, a: GateAnswer[]) {
