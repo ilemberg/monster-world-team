@@ -18,32 +18,38 @@ import { M04 } from './m04';
 import { M05 } from './m05';
 import { M06 } from './m06';
 import { M07 } from './m07';
+import { M08 } from './m08';
 import { Dumpling } from './dumpling';
+import { WeatherHouse } from './weatherhouse';
 import { GIANT } from '../isles/giant/plan';
 import type { GiantIsle } from '../isles/giant/giantIsle';
 import type { DinoIsle } from '../isles/dino/dinoIsle';
 import type { CarStyle } from '../carModel';
 import type { Carousel } from '../park/spins';
 import type { Music } from '../../audio/music';
+import type { Weather } from '../weather';
+import type { Year } from '../year/year';
+import type { YearWheel } from '../year/wheel';
+import type { Drakes } from '../drake/dragons';
 
 export interface Wheels { readonly g: THREE.Object3D; readonly p: THREE.Vector3; /** the child is driving it */ readonly on: boolean; readonly speed: number }
 export interface SagaTools {
   /** three lines on the town TV */ tv(l: [string, string, string]): void; /** the first two missions are done */ ready(): boolean; /** nothing else is going on */ free(): boolean;
   /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a night darker than others (1) or like others (0) */ dark(k: number): void; /** a lamp the child has with them */ light(p: THREE.Vector3 | null): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
-  readonly music: Music; readonly carousel: Carousel; readonly giants: GiantIsle; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
+  readonly music: Music; readonly carousel: Carousel; readonly giants: GiantIsle; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; readonly weather: Weather; readonly year: Year; readonly wheel: YearWheel; readonly drakes: Drakes; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
   sky: { readonly top: THREE.Vector3; readonly end: THREE.Vector3; readonly door: THREE.Vector3; readonly ride: string | null; ahead(m: number): THREE.Vector3 };
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
 export interface Mission { /** what the town TV shows and tells */ tv: [string, string, string]; news: string; go: string; acts: Act[]; /** what is said when it is over */ win: string; /** for a child who stops in the middle, or a world left half changed: everything back to normal */ calm?(M: Saga): void }
-const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06, baby: M07 };
+const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06, baby: M07, weather: M08 };
 
 export class Saga {
   /** the child is in a story place outside the world: no weather, no small map, and the Hopper has to wait */ away = false;
   /** a mission is in a place with a sky of its own: it changes the haze and the sky after everybody else did */ veil: ((fog: THREE.FogExp2, sky: Record<string, { value: any }>, stars: { opacity: number }, eye: THREE.Vector3) => void) | null = null;
-  /** the giant baby of mission 7: he lives on Giants' Island afterwards */ readonly dump = new Dumpling();
+  /** the giant baby of mission 7: he lives on Giants' Island afterwards */ readonly dump = new Dumpling(); /** the Weather House of mission 8, in Dragon Land */ readonly house: WeatherHouse;
   readonly stage: Stage; private rest = false; private wait = 5; /** a new baby moved in */ onBaby: (id: string) => void = () => {}; /** a mission is done */ onWin: (m: MissionInfo) => void = () => {}; private now: MissionInfo | null = null; private again = false;
   constructor(readonly k: StageTools, readonly cast: Cast, readonly T: SagaTools, readonly parade: Parade) {
-    this.stage = new Stage(k, cast, 'mission'); k.scene.add(this.dump.g); this.dump.floor = (x, z) => k.ground(x, z); this.stage.onLater = () => { this.rest = true; }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); };
+    this.stage = new Stage(k, cast, 'mission'); this.house = new WeatherHouse(k, () => T.weather); k.scene.add(this.dump.g); this.dump.floor = (x, z) => k.ground(x, z); this.stage.onLater = () => { this.rest = true; }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); };
   }
   private get p() { return this.k.learner()?.p ?? null; }
   step(id: MissionId) { return this.p?.story?.[id] ?? 0; }
@@ -57,11 +63,11 @@ export class Saga {
   /** another child, or the same one again */
   load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set(this.p?.pets ?? []); this.settle(); }
   /** the friends of the missions that are done live in the world from now on */
-  private settle() { this.home(); this.T.dino.king.golden(this.done('tooth')); for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
+  private settle() { this.home(); { const w = this.done('weather'), r = this.cast.get('rumble'); this.house.on = w; r.voice = { who: w ? 'rumblet' : 'rumble' }; r.base = w ? 0.8 : 1; r.idle = w ? { soft: true } : {}; } this.T.dino.king.golden(this.done('tooth')); for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], h[3] ?? 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
   private u: Usable = { p: V(), reach: 4, verb: () => '', use: () => {} };
   /** what the button does here: something of the mission, a word with an old friend, or going on after a rest */
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    const s = this.stage.best(p); if (s) return s; const u = this.u;
+    const s = this.stage.best(p); if (s) return s; const u = this.u; { const h = this.house.best(p); if (h) return h; }
     if (this.resting && !this.stage.on) { const d = Math.hypot(p.x - TV_POS.x, p.z - TV_POS.z); if (d < 5) { u.p.set(TV_POS.x, TV_POS.y + 2.6, TV_POS.z); u.verb = () => 'Go on with the mission'; u.use = () => this.resume(); return { u, d: d - 2 }; } }
     if (this.k.how() !== 'foot') return null; for (const who in LINES) { const a = this.cast.get(who), d = Math.hypot(a.at.x - p.x, a.at.z - p.z); if (!a.home || a.stage || !a.show || a.talkT > 0 || d > 3.4 || Math.abs(a.at.y - p.y) > 4) continue; u.p.set(a.at.x, a.at.y + a.tall + 0.9, a.at.z); u.verb = () => 'Talk'; u.name = a.name; u.use = () => { const t = pick(LINES[who]); a.talkT = 1 + t.length * 0.06; a.feel('laugh', 3); void say(t, a.voice); this.k.ui.toast(`${a.name}: ${t}`, 1.6 + t.length * 0.06); }; return { u, d: d - 1.4 }; }
     return null;
@@ -104,7 +110,7 @@ export class Saga {
   /** `other`: a mini adventure is played, so the mission waits */
   update(dt: number, out: boolean, other: boolean) {
     const s = this.stage; if (s.on && other !== s.paused) { if (!other && s.robbed) this.calm(); else s.pause(other); } if (!s.on && !this.rest && !other && out && this.T.free() && this.next) { this.wait -= dt; if (this.wait <= 0) { this.wait = 2; void this.play(this.next); } }
-    s.update(dt, out); if (!s.on && this.done('baby')) { const p = this.k.where(), q = this.dump.at; this.dump.g.visible = Math.hypot(p.x - q.x, p.z - q.z) < 260; } this.dump.update(dt);
+    s.update(dt, out); this.house.update(dt, this.k.where()); if (!s.on && this.done('baby')) { const p = this.k.where(), q = this.dump.at; this.dump.g.visible = Math.hypot(p.x - q.x, p.z - q.z) < 260; } this.dump.update(dt);
   }
 }
 export { STOP };

@@ -601,7 +601,7 @@ export class LearnUi {
 
   /** how far down the words in the middle reach, 0 when there are none: prompts stay below them */
   toastEnd = 0;
-  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > 38); this.toastEl.style.opacity = text ? '1' : '0'; this.toastT = secs; this.toastEnd = this.toastEl.offsetTop + this.toastEl.offsetHeight; }
+  toast(text: string, secs = 1.8) { this.toastEl.textContent = text; this.toastEl.classList.toggle('long', text.length > Math.min(38, innerWidth * 0.027)); this.toastEl.style.opacity = text ? '1' : '0'; this.toastT = secs; this.toastEnd = this.toastEl.offsetTop + this.toastEl.offsetHeight; }
   update(dt: number) { this.holding(dt); if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) { this.toastEl.style.opacity = '0'; this.toastEnd = 0; } } }
 
   // ---------- the dressing room: closet and shops ----------

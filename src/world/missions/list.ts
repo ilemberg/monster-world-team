@@ -1,6 +1,6 @@
 // The big missions from the third on: which there are, in their order. Kept apart from the missions
 // themselves, so that the saved game and the trophy screen do not need the whole world.
-export type MissionId = 'lights' | 'tooth' | 'mixup' | 'songs' | 'baby';
+export type MissionId = 'lights' | 'tooth' | 'mixup' | 'songs' | 'baby' | 'weather';
 export interface MissionInfo { id: MissionId; /** the number the child knows it by */ no: number; name: string; icon: string }
 export const MISSIONS: MissionInfo[] = [
   { id: 'lights', no: 3, name: 'The night the lights went out', icon: '💡' },
@@ -8,4 +8,5 @@ export const MISSIONS: MissionInfo[] = [
   { id: 'mixup', no: 5, name: 'The mix-up machine', icon: '🌀' },
   { id: 'songs', no: 6, name: 'The stolen songs', icon: '🎵' },
   { id: 'baby', no: 7, name: 'The giant baby', icon: '🍼' },
+  { id: 'weather', no: 8, name: 'The weather is broken', icon: '⛈️' },
 ];

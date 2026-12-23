@@ -185,7 +185,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     fragmentShader: 'uniform vec3 top; uniform vec3 bottom; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP; void main(){ vec3 d=normalize(vP); vec3 c=mix(bottom,top,pow(max(d.y,0.0),0.6)); c=mix(c,ground,smoothstep(0.0,-0.25,d.y)); c+=sunCol*pow(max(dot(d,sunDir),0.0),60.0)*3.0; gl_FragColor=vec4(c,1.0); }',
   });
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), envMat));
-  const envCache = new Map<string, THREE.Texture>();
+  const envCache = new Map<string, THREE.Texture>(); let envWait = 0, envNow = '';
 
   const cA = new THREE.Color(), cB = new THREE.Color(), white = new THREE.Color(0xffffff), grassC = new THREE.Color(0x8fd07a);
   /** the colours of the season's sky by day (year/year.ts) */
@@ -229,13 +229,17 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.rim.color.copy(k.sun).lerp(white, 0.5); S.rim.intensity = lerp(1.1, 0.7, n);
     // a night without lamps is darker than others (mission 3)
     dark += (darkTo - dark) * Math.min(1, dt * 0.9); const dim = 1 - 0.62 * dark * n; S.hemi.intensity *= dim; S.dir.intensity *= dim; S.rim.intensity *= dim;
-    if (!envCache.has(k.key)) {
+    // the light from the sky is a small picture of its own: while the weather turns, a new one three times a second is plenty
+    envWait -= dt;
+    if (!envCache.has(k.key) && (envWait <= 0 || !scene.environment)) {
+      envWait = 0.35; envNow = k.key;
       if (envCache.size > 5) { const old = envCache.keys().next().value!; envCache.get(old)!.dispose(); envCache.delete(old); }
       envMat.uniforms.top.value.copy(k.top); envMat.uniforms.bottom.value.copy(k.bot); envMat.uniforms.ground.value.copy(grassC).lerp(k.bot, 0.5).multiplyScalar(0.55);
       envMat.uniforms.sunDir.value.copy(sunDir); envMat.uniforms.sunCol.value.copy(k.sun).multiplyScalar(n > 0.5 ? 0.5 : 2.0);
       envCache.set(k.key, pmrem.fromScene(envScene, 0.02).texture);
     }
-    scene.environment = envCache.get(k.key)!; scene.environmentIntensity = lerp(0.8, 0.6, n) * dim;
+    if (envCache.has(k.key)) envNow = k.key;
+    scene.environment = envCache.get(envNow)!; scene.environmentIntensity = lerp(0.8, 0.6, n) * dim;
     S.sunDir = sunDir; S.skyK = k;
     const su = S.skyMat.uniforms;
     su.uSunDir.value.copy(sunDir); su.uSunCol.value.copy(k.sun); su.uNight.value = sstep(0.3, 0.8, n); su.uCov.value = k.cov;

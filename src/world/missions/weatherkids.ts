@@ -1,0 +1,79 @@
+// The people of mission 8: the four weather children (Sol the sun, Drip the rain, Flurry the snow,
+// Whoosh the wind), Auntie Nimba who knits the clouds, Rumble the thundercloud who grows with every
+// angry word, and Flap, an umbrella who flies along with the child.
+import * as THREE from 'three';
+import { Mold } from '../year/shapes';
+import { monster, type Rig, type Stage, PI, TAU, V } from '../tales/stage';
+import type { Saga } from './saga';
+import { part, wear } from './crew';
+import { say } from '../../audio/voice';
+
+const sin = Math.sin, cos = Math.cos, abs = Math.abs;
+/** a monster that can also stand on its head (`flip` 0..1) */
+function tumbler(r: Rig): Rig { const old = r.pose; r.pose = (t, p) => { old(t, p); const f = (p.flip as number) ?? 0; r.m.g.rotation.x = f * PI; if (f) r.m.g.position.y = f * r.top * 0.98; }; return r; }
+
+/** Sol: round and gold, with a mane of rays that turns slowly. `glare` (0..1) = he is so bright that nobody can look. */
+export function sol(): Rig {
+  const r = tumbler(wear(monster({ color: 0xffb21c, shape: 'round', eyes: 2, iris: 0x7a4a12, eyeSize: 1.1, top: 'none', teeth: 'grin', size: 0.92, brows: true }), (q, t) => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) q.ball(0.045, 0xe07a10, s * (0.42 + (i % 2) * 0.1), t * 0.52 + i * 0.06 - 0.05, 0.62 - abs(i - 1) * 0.02, { seg: 6 }); }));
+  const top = r.m.top as number, q = new Mold(), n = 13; for (let i = 0; i < n; i++) { const a = (i / n) * TAU, L = i % 2 ? 0.42 : 0.62; q.cone(0.17, L, i % 2 ? 0xff8a1c : 0xffd23f, sin(a) * (0.8 + L / 2), cos(a) * (0.8 + L / 2), 0, { rz: -a, sz: 0.55, g: 0.9, seg: 9 }); } q.tor(0.8, 0.1, 0xffa51c, 0, 0, 0, { n: 40, g: 0.6 });
+  const mane = part(q, r.m.inner, 0, top * 0.55, -0.16), g = new Mold(); for (const s of [-1, 1]) g.ball(0.25, 0x23203c, s * 0.27, 0, 0, { sz: 0.35, sy: 0.85, seg: 18 }).ball(0.07, 0xbfe4ff, s * 0.27 + 0.08, 0.09, 0.075, { sz: 0.3, g: 0.8, seg: 8 }); g.box(0.16, 0.05, 0.06, 0x23203c, 0, 0.05, 0.02); const shades = part(g, r.m.inner, 0, top * 0.68, 0.72), old = r.pose; shades.visible = false;
+  r.pose = (t, p) => { old(t, p); const k = (p.glare as number) ?? 0; mane.rotation.z = t * (0.35 + k * 1.4) + (p.cheer ? sin(t * 9) * 0.25 : 0); mane.scale.setScalar(1 + sin(t * 2.2) * 0.04 + k * 0.45 + (p.talk ?? 0) * 0.05); shades.visible = !!p.shades; }; return r;
+}
+/** Drip: a drop of rain in a yellow collar and boots. */
+export const drip = (): Rig => tumbler(wear(monster({ color: 0x3f9cf0, shape: 'drop', eyes: 2, iris: 0x1b3a8a, eyeSize: 1.2, top: 'none', teeth: 'one', size: 0.86, gloss: true, brows: true }), (q, t) => {
+  q.tube([[0, t - 0.16, -0.02], [0.02, t + 0.14, -0.05], [0.12, t + 0.36, -0.06], [0.3, t + 0.4, -0.05]], 0.1, 0x3f9cf0, { n: 16, seg: 10 }).ball(0.11, 0x6fbcff, 0.31, t + 0.4, -0.05, { seg: 12, g: 0.2 });
+  q.tor(0.74, 0.17, 0xffc81e, 0, t * 0.3, 0, { rx: PI / 2, n: 30 }).tor(0.79, 0.14, 0xffc81e, 0, t * 0.2, 0, { rx: PI / 2, n: 30 }).tor(0.6, 0.09, 0xffe07a, 0, t * 0.39, 0, { rx: PI / 2 + 0.05, n: 28 }); for (let i = 0; i < 2; i++) q.ball(0.075, 0x2b5fb8, 0, t * 0.3 - i * 0.17, 0.9 + i * 0.02, { sz: 0.5, seg: 10 }); }));
+/** Flurry: a fluffy ball of frost with a crown of one big snowflake, ear warmers and a scarf. */
+export const flurry = (): Rig => tumbler(wear(monster({ color: 0xa9c8ea, shape: 'pear', eyes: 2, iris: 0x6a42d8, eyeSize: 1.15, top: 'none', teeth: 'grin', size: 0.88, tail: 'fluff', brows: true }), (q, t) => {
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; q.at(0, t + 0.42, -0.04, 0, 1, () => { q.box(0.075, 0.46, 0.07, 0xe6f4ff, 0, 0.25, 0, { g: 0.5 }).box(0.06, 0.2, 0.06, 0xe6f4ff, 0.075, 0.33, 0, { rz: -0.8, g: 0.5 }).box(0.06, 0.2, 0.06, 0xe6f4ff, -0.075, 0.33, 0, { rz: 0.8, g: 0.5 }); }, { rz: a }); } q.ball(0.11, 0xff8ad0, 0, t + 0.42, 0.02, { seg: 12, g: 0.5 });
+  for (const s of [-1, 1]) q.ball(0.2, 0xff6ab0, s * 0.5, t * 0.84, 0, { sx: 0.6, seg: 14 }).ball(0.16, 0xffc4e2, s * 0.57, t * 0.84, 0, { sx: 0.6, seg: 12 }); q.tor(0.5, 0.05, 0xff6ab0, 0, t * 0.84, 0, { arc: PI, n: 24 });
+  q.tor(0.58, 0.14, 0xff4f8a, 0, t * 0.6, 0.02, { rx: PI / 2 + 0.1, n: 28 }).box(0.24, 0.56, 0.1, 0xff4f8a, 0.36, t * 0.42, 0.7, { rz: 0.16, rx: -0.25 }); for (let i = 0; i < 3; i++) q.box(0.25, 0.07, 0.11, 0xffd6e8, 0.36 + i * 0.022, t * 0.42 - 0.17 + i * 0.15, 0.705 - i * 0.03, { rz: 0.16, rx: -0.25 });
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; q.ball(0.2, 0xc2dcf4, sin(a) * 0.78, t * 0.13 + (i % 2) * 0.05, cos(a) * 0.78, { seg: 9 }); } }));
+/** Whoosh: a head, two arms, wild hair, and a whirlwind where others have legs. `whirl` = how fast it all turns. */
+export function whoosh(): Rig {
+  const g = new THREE.Group(), b = new THREE.Group(); g.add(b); const C = 0xa98cf2, L = 0xd9ccff, q = new Mold();
+  q.ball(0.52, C, 0, 1.3, 0, { seg: 26 }).ball(0.34, L, 0, 1.14, 0.24, { sz: 0.75, seg: 18 }); for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.42; q.tube([[sin(a) * 0.3, 1.66 + cos(a) * 0.1, -0.1], [sin(a) * 0.5 + 0.12, 1.98 + cos(a) * 0.12, -0.2], [sin(a) * 0.6 + 0.42, 2.1 + cos(a) * 0.1, -0.24], [sin(a) * 0.55 + 0.72, 2.0 + cos(a) * 0.06, -0.24]], 0.095 - abs(i - 2) * 0.012, i % 2 ? L : 0x8a68e8, { n: 16, seg: 8 }); }
+  for (const s of [-1, 1]) q.ball(0.075, 0xff9ad0, s * 0.37, 1.16, 0.34, { sz: 0.45, seg: 9 }); part(q, b); const f = new Mold(); for (const s of [-1, 1]) f.ball(0.19, 0xffffff, s * 0.19, 0, 0, { seg: 16, g: 0.25 }).ball(0.105, 0x16323a, s * 0.175, -0.01, 0.125, { seg: 12 }).ball(0.035, 0xffffff, s * 0.175 + 0.04, 0.045, 0.205, { g: 1, seg: 7 }); part(f, b, 0, 1.4, 0.36);
+  const lids = part(new Mold().ball(0.2, C, -0.19, 0, 0, { seg: 14 }).ball(0.2, C, 0.19, 0, 0, { seg: 14 }), b, 0, 1.4, 0.37), mouth = part(new Mold().ball(0.11, 0x5a1a48, 0, 0, 0, { sz: 0.5, sx: 1.2, seg: 12 }), b, 0, 1.12, 0.5), brow = [-1, 1].map((s) => part(new Mold().box(0.2, 0.05, 0.06, 0x5a3fb8, 0, 0, 0), b, s * 0.2, 1.66, 0.42));
+  const tail = new THREE.Group(); b.add(tail); const w = new Mold(), p: number[][] = []; for (let i = 0; i <= 70; i++) { const u = i / 70, a = u * TAU * 5.5; p.push([sin(a) * (0.1 + u * 0.4), 0.04 + u * 0.9, cos(a) * (0.1 + u * 0.4)]); } w.tube(p, 0.075, L, { n: 150, seg: 7, g: 0.15 }); w.spin([[0.02, 0], [0.09, 0.05], [0.4, 0.92], [0.02, 0.98]], C, 0, 0, 0, { seg: 18 }); part(w, tail);
+  const arm = (s: number) => part(new Mold().ball(0.1, C, 0, -0.12, 0, { sy: 2.1, seg: 10 }).ball(0.125, L, 0, -0.34, 0.02, { seg: 11 }), b, s * 0.5, 1.16, 0.06), al = arm(-1), ar = arm(1);
+  return { g, top: 2.05, size: 0.85, seed: 377, pose(t, p2) { const c = p2.cheer ?? 0, m = p2.emo, wh = (p2.whirl as number) ?? 1, k = p2.walk ? 1 : 0; tail.rotation.y = t * 9 * wh; tail.scale.set(1 + sin(t * 5) * 0.06, 1, 1 + cos(t * 4.3) * 0.06); b.position.set(sin(t * 2.1) * 0.05, 0.1 + sin(t * 2.7) * 0.07 + c * abs(sin(t * 7)) * 0.4, 0); b.rotation.set((p2.lean ?? 0) + k * 0.22, p2.twist ?? 0, sin(t * 1.9) * 0.07); const shut = p2.eyesClosed || (t + 0.7) % 3.7 < 0.12, sad = m === 'sad'; lids.visible = shut || sad; lids.position.y = shut ? 1.4 : 1.52; mouth.scale.set(m === 'wow' ? 0.8 : 1, 0.28 + (p2.talk ?? 0) * 1.1 + c * 0.8 + (m === 'laugh' ? 0.5 : 0) + (m === 'wow' ? 0.8 : 0), 1); brow.forEach((o, i) => { const s = i ? 1 : -1; o.rotation.z = m === 'angry' ? -s * -0.5 : m === 'sad' ? s * -0.45 : 0; o.position.y = m === 'wow' ? 1.76 : 1.67; }); al.rotation.z = -0.5 - c * 2.1 - sin(t * 3.1) * 0.12 - k * 0.5; ar.rotation.z = 0.5 + c * 2.1 + sin(t * 3.1) * 0.12 + k * 0.5 + (p2.waveR ?? 0) * 1.8; } };
+}
+/** Auntie Nimba: a big soft old lady who is half cloud, with glasses, a bun and her knitting. */
+export const nimba = (): Rig => { const r = wear(monster({ color: 0xb4b9d8, shape: 'pear', eyes: 2, iris: 0x4a6aa8, eyeSize: 1.0, top: 'none', teeth: 'one', size: 1.18, brows: true }), (q, t) => {
+  const W = 0xc9cde2, S = 0x9a6ad0; for (let i = 0; i < 13; i++) { const a = (i / 13) * TAU; q.ball(0.36, W, sin(a) * 0.82, t * 0.14 + (i % 2) * 0.09, cos(a) * 0.82, { seg: 14 }); } for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; q.ball(0.22, W, sin(a) * 0.36, t * 0.97 + (i % 2) * 0.06, cos(a) * 0.36 - 0.06, { seg: 12 }); } q.ball(0.36, W, 0, t + 0.12, -0.08, { seg: 16 }).ball(0.25, W, 0, t + 0.46, -0.1, { seg: 14 }).ball(0.06, 0xff6ab0, 0.2, t + 0.36, 0.1, { seg: 9 });
+  for (const s of [-1, 1]) { q.tor(0.21, 0.032, 0xd8a838, s * 0.23, t * 0.8, 0.56, { n: 24, g: 0.2 }); q.cyl(0.028, 0.012, 1.15, 0xf2c14e, s * 0.32, t * 0.36, 1.02, { rz: s * 0.85, rx: 0.35, seg: 8 }).ball(0.055, 0xff6ab0, s * 0.74, t * 0.36 + 0.36, 1.13, { seg: 8 }); } q.box(0.1, 0.03, 0.03, 0xd8a838, 0, t * 0.8 + 0.03, 0.6);
+  q.tor(0.74, 0.17, S, 0, t * 0.56, -0.06, { rx: PI / 2 + 0.12, n: 30 }).tor(0.84, 0.13, 0xb98af0, 0, t * 0.47, -0.06, { rx: PI / 2 + 0.12, n: 30 }).ball(0.24, 0xdfe4f4, 0, t * 0.29, 1.08, { sx: 1.5, sy: 0.8, seg: 14 }); for (let i = 0; i < 4; i++) q.tor(0.21, 0.02, 0xaab2d8, 0, t * 0.29, 1.08, { rx: i * 0.8, ry: i * 1.1, sx: 1.5, n: 18 }); }); return r; };
+/**
+ * Rumble, a thundercloud about one metre big that others make huge with `scale`. `soft` = he has
+ * calmed down: light, with pink cheeks. `zap` (0..1) = lightning in his hands.
+ */
+export function rumble(): Rig {
+  const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+  const cloud = (C: number, D: number, soft: boolean) => { const q = new Mold(), P = [[0, 0.62, 0, 0.56], [0.52, 0.5, 0, 0.4], [-0.52, 0.5, 0, 0.42], [0.3, 0.86, -0.08, 0.38], [-0.28, 0.9, -0.06, 0.4], [0.86, 0.36, -0.04, 0.26], [-0.86, 0.36, -0.02, 0.27], [0.1, 0.52, -0.42, 0.42], [-0.44, 0.5, -0.36, 0.34], [0.48, 0.48, -0.36, 0.34], [0, 1.06, -0.12, 0.26]]; for (const [x, y, z, r] of P) q.ball(r, C, x, y, z, { seg: 22 }); for (let i = 0; i < 8; i++) q.ball(0.22, D, (i - 3.5) * 0.21, 0.2 + (i % 2) * 0.04, 0.02 - abs(i - 3.5) * 0.02, { sy: 0.7, seg: 12 }); if (soft) for (const s of [-1, 1]) q.ball(0.1, 0xff8ab8, s * 0.4, 0.5, 0.46, { sz: 0.4, seg: 10 }); return part(q, b); };
+  const dark = cloud(0x474c6e, 0x2f3352, false), light = cloud(0xa9b3da, 0x8f9bd0, true), eye = part(new Mold().ball(0.17, 0xffe04a, -0.23, 0, 0, { seg: 18, g: 1.1 }).ball(0.17, 0xffe04a, 0.23, 0, 0, { seg: 18, g: 1.1 }).ball(0.075, 0x1a1430, -0.2, -0.01, 0.13, { seg: 12 }).ball(0.075, 0x1a1430, 0.2, -0.01, 0.13, { seg: 12 }), b, 0, 0.74, 0.48), eye2 = part(new Mold().ball(0.17, 0xffffff, -0.23, 0, 0, { seg: 18, g: 0.3 }).ball(0.17, 0xffffff, 0.23, 0, 0, { seg: 18, g: 0.3 }).ball(0.1, 0x2a2060, -0.2, -0.01, 0.11, { seg: 12 }).ball(0.1, 0x2a2060, 0.2, -0.01, 0.11, { seg: 12 }).ball(0.035, 0xffffff, -0.165, 0.04, 0.19, { g: 1 }).ball(0.035, 0xffffff, 0.235, 0.04, 0.19, { g: 1 }), b, 0, 0.74, 0.48);
+  const brow = [-1, 1].map((s) => part(new Mold().ball(0.2, 0x1f2240, 0, 0, 0, { sy: 0.3, sz: 0.5, seg: 12 }), b, s * 0.24, 0.95, 0.52)), M = new Mold().ball(0.24, 0x2a0e2c, 0, 0, 0, { sx: 1.35, sy: 0.8, sz: 0.45, seg: 18 }); for (const s of [-1, 1]) for (const [x, y] of [[0.08, 0.13], [0.2, 0.09]]) M.cone(0.05, 0.11, 0xf0eedc, s * x, y, 0.06, { rx: PI, seg: 6 }); const mouth = part(M, b, 0, 0.42, 0.53), smile = part(new Mold().tor(0.12, 0.025, 0x3a2060, 0, 0, 0, { arc: PI, rz: PI, n: 12, seg: 6 }), b, 0, 0.5, 0.56);
+  const Z = [[0.06, 0.3], [-0.12, 0.02], [0, 0.02], [-0.08, -0.32], [0.14, 0.06], [0.03, 0.06], [0.14, 0.3]], arm = (s: number) => part(new Mold().slab(Z.map(([x, y]) => [x * s, y]), 0.09, 0xffe14d, 0, -0.26, 0, { g: 1.7 }), b, s * 1.02, 0.36, 0.12), al = arm(-1), ar = arm(1);
+  return { g, top: 1.35, size: 0.9, seed: 511, pose(t, p) {
+    const s = !!p.soft, m = p.emo, talk = p.talk ?? 0, z = (p.zap as number) ?? 0; dark.visible = eye.visible = !s; light.visible = eye2.visible = s; const mad = !s && m !== 'sad' && m !== 'laugh' && m !== 'wow'; b.position.y = sin(t * 1.5) * 0.06 + (p.cheer ?? 0) * abs(sin(t * 7)) * 0.3; b.rotation.set(p.lean ?? 0, 0, sin(t * 1.1) * 0.05 + ((p.shiver as number) ?? 0) * sin(t * 47) * 0.05); const k = 1 + sin(t * 2.3) * 0.025 + talk * 0.05; b.scale.set(k, 1 / k + talk * 0.06, k);
+    const shut = p.eyesClosed || (t + 2) % 4.1 < 0.12; eye.scale.y = eye2.scale.y = shut ? 0.08 : m === 'wow' ? 1.25 : mad ? 0.85 : 1; brow.forEach((o, i) => { const q = i ? 1 : -1; o.rotation.z = mad ? q * 0.5 : m === 'sad' ? -q * 0.45 : 0; o.position.y = mad ? 0.9 : 1.0; o.visible = !s || m === 'sad'; }); mouth.visible = talk > 0.05 || mad || m === 'wow' || m === 'laugh'; mouth.scale.set(1, 0.4 + talk * 1.0 + (m === 'laugh' ? 0.5 : 0), 1); smile.visible = !mouth.visible; smile.rotation.z = m === 'sad' ? PI : 0; smile.position.y = m === 'sad' ? 0.4 : 0.5;
+    al.visible = ar.visible = !s; al.rotation.z = 0.3 + sin(t * 3) * 0.14 + z * 1.9; ar.rotation.z = -0.3 - sin(t * 3 + 1) * 0.14 - z * 1.9;
+  } };
+}
+
+/** What Flap the umbrella is doing: `open` 0..1; `over` = he holds himself over somebody else. */
+export interface Flap { open: number; /** folded up, whatever the weather does */ shut?: boolean; over: THREE.Vector3 | null; readonly at: THREE.Vector3; say(text: string): void }
+/** Flap flies at the child's side, and over the child's head when he opens. */
+export function brolly(S: Stage, M: Saga, wet: () => number): Flap {
+  void M; const g = new THREE.Group(); S.group.add(g); const C = [0xff5ca8, 0xffd23f], can = new Mold(), n = 8;
+  { const p: number[][] = []; for (let i = 0; i <= 7; i++) { const a = (i / 7) * PI * 0.44; p.push([sin(a) * 1.02 + 0.001, cos(a) * 0.86 - 0.2]); } for (let i = 0; i < n; i++) { const geo = new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 4, (i / n) * TAU, TAU / n), back = geo.clone(); back.index!.array.reverse(); back.computeVertexNormals(); can.add(geo, C[i % 2], 0, 0, 0, { g: 0.12 }).add(back, 0xe0407e, 0, -0.02, 0); } can.ball(0.07, 0xffffff, 0, 0.72, 0, { seg: 9 }); }
+  const canopy = S.mesh(can, 0, 0, 0, 0, g), stick = new Mold().cyl(0.028, 0.028, 1.25, 0x7a4a2a, 0, -0.1, 0, { seg: 8 }).tor(0.11, 0.032, 0x7a4a2a, 0.11, -0.72, 0, { arc: PI, rz: PI, n: 12 }); S.mesh(stick, 0, 0, 0, 0, g);
+  const f = new Mold(); for (const s of [-1, 1]) f.ball(0.13, 0xffffff, s * 0.14, 0, 0, { seg: 13, g: 0.2 }).ball(0.07, 0x1b1430, s * 0.13, -0.01, 0.085, { seg: 10 }).ball(0.024, 0xffffff, s * 0.13 + 0.03, 0.03, 0.14, { g: 1, seg: 6 }); f.tor(0.07, 0.02, 0x5a1430, 0, -0.17, 0.03, { arc: PI, rz: PI, n: 10 }); const face = S.mesh(f, 0, 0, 0, 0, g);
+  const to = V(), F: Flap = { open: 0, over: null, at: V(S.kid.x + 1, S.kid.y + 1.6, S.kid.z), say(text) { void say(text, { who: 'pet' }); S.k.ui.toast(`Flap: ${text}`, 1.4 + text.length * 0.06); face.userData.talk = 1.2; } }; let k = 0, t = 0;
+  S.after(() => g.removeFromParent());
+  S.every((dt) => {
+    t += dt; const kid = S.k.player, a = kid.facing, how = S.k.how(); g.visible = !kid.seat && (how === 'foot' || S.k.held()) && S.k.cam.camera.position.distanceTo(F.at) > 3.6; const want = F.shut ? 0 : Math.max(F.open, wet() > 0.25 ? 1 : 0); k += (want - k) * Math.min(1, dt * 7);
+    if (F.over) to.set(F.over.x, F.over.y, F.over.z); else to.set(S.kid.x + (cos(a) * 0.95 - sin(a) * 0.1) * (1 - k), S.kid.y + 1.55 + k * 1.05, S.kid.z + (-sin(a) * 0.95 - cos(a) * 0.1) * (1 - k)); if (F.at.distanceTo(to) > 14) F.at.copy(to); else F.at.lerp(to, Math.min(1, dt * (k > 0.5 ? 12 : 5)));
+    g.position.set(F.at.x, F.at.y + sin(t * 2.6) * 0.05, F.at.z); g.rotation.set(0, a, sin(t * 2.1) * 0.08); canopy.scale.set(0.2 + k * 0.8, 1.45 - k * 0.45, 0.2 + k * 0.8); canopy.rotation.y = 0; const tk = face.userData.talk = Math.max(0, (face.userData.talk ?? 0) - dt), c = S.k.cam.camera.position; face.position.set(0, 0.22 + k * 0.28, 0); face.rotation.y = Math.atan2(c.x - F.at.x, c.z - F.at.z) - a; const r = 0.2 + k * 0.62; face.position.x = sin(face.rotation.y) * r; face.position.z = cos(face.rotation.y) * r; face.scale.set(1, 1 + (tk ? sin(t * 26) * 0.1 : 0), 1);
+  }); return F;
+}

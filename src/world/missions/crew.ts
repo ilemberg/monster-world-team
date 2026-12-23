@@ -6,6 +6,8 @@ import { decoMat } from '../year/deco';
 
 import { monster, type Cast, type Rig } from '../tales/stage';
 import type { MissionId } from './list';
+import { drip, flurry, nimba, rumble, sol, whoosh } from './weatherkids';
+import { at as house, PLATES } from './weatherhouse';
 import { bear, camel, crab, cub, dolphin, fox, giraffeRig, lizard, monkey, octopus, sheep, tortoise } from './animals';
 
 const PI = Math.PI, sin = Math.sin, abs = Math.abs;
@@ -91,11 +93,19 @@ export const LINES: Record<string, string[]> = {
   polka: ['One, two, three, four! Do you still have the beat in your feet?', 'You are the best drummer I ever had. And I had a very good octopus!', 'Four quarters make a whole. Also with pizza!', 'Do you hear it? The whole city sings again. Thank you!'],
   shush: ['Shhh! Oh, it is you. Hello, my friend!', 'I live at the library now. Everybody whispers here. It is wonderful!', 'I love music now. Quiet music. With my ear warmers on.', 'Pst slept for eleven hours! ELEVEN!', 'Soft things swallow sound. Snow, wool, pillows. You told me that!'],
   pst: ['Zzz... psst... zzz...', 'Zzz... la la... zzz...', '(Pst smiles in her sleep.)'],
+  sol: ['You looked at me! With ice glasses! I will never forget it.', 'I shine, Drip rains, and then? A RAINBOW! We are the best team.', 'Never look at the big sun in the sky. Only at me, I am small!'],
+  drip: ['I still cry sometimes. Then a flower grows. That is my job!', 'Flurry made me a frozen waterfall again. This time I said thank you!', 'Plip! Plop! Hello, my friend!'],
+  flurry: ['No two snowflakes are the same. And no two friends!', 'I am building a snowman for Sol. We have to be quick when he looks at it!', 'Is it cold here? No? Then I will fix that!'],
+  whoosh: ['Hello! Whoosh! I stayed the whole day! In ONE place!', 'They leave the window open for me now. Every night!', 'North, east, south, west! Which way does your nose point?'],
+  nimba: ['I am knitting a cloud. This one will look like a sheep.', 'Four children and one thundercloud. My tea is never warm, but my heart is!', 'Pull the lever, dear. Go on! What weather would you like today?'],
+  rumble: ['Boom! Was that too loud? Sorry. boom.', 'I play the drums before the rain now. Pum pum pum!', 'Nobody shouts here any more. I am so small. I like it!'],
   snoop: ['Snoop never sleeps! Well, only at night. And after lunch.', 'I found a clue! Oh. It is my own footprint.', 'You are the best detective in the world. I am second. Maybe third.'],
 };
 const FLOSS_HOME: [number, number, number] = [3.3, 45.6, PI], BARON_HOME: [number, number, number] = [-17, 19.7, PI];
 /** where they live once their mission is over: x, z and where they look */
-export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME }, mixup: { fizz: [10.5, 15.8, PI] }, songs: { polka: [-7.4, 22.6, PI], shush: [1024, 621, 0.2], pst: [1025.6, 621.8, 0.2] } };
+/** on the cloud of the Weather House (with the height, because the ground is far below) */
+const up = (u: number, v: number, y = 0): [number, number, number, number] => { const p = house(u, v, y); return [p.x, p.z, -PI / 4, p.y]; };
+export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number] | [number, number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME }, mixup: { fizz: [10.5, 15.8, PI] }, songs: { polka: [-7.4, 22.6, PI], shush: [1024, 621, 0.2], pst: [1025.6, 621.8, 0.2] }, weather: { sol: up(PLATES[0][0], PLATES[0][1], 0.26), flurry: up(PLATES[1][0], PLATES[1][1], 0.26), whoosh: up(PLATES[2][0], PLATES[2][1], 0.26), drip: up(PLATES[3][0], PLATES[3][1], 0.26), nimba: up(-3.6, 8.6), rumble: up(1.8, 9.6, 0.2) } };
 
 export function fillCrew(c: Cast) {
   c.add('snoop', 'Inspector Snoop', '🕵️', wear(monster({ color: 0xc9a06a, shape: 'pear', eyes: 1, iris: 0x2b7de9, eyeSize: 1.15, top: 'none', teeth: 'under', size: 1.0, brows: true }), (q, t) => {
@@ -116,6 +126,7 @@ export function fillCrew(c: Cast) {
     for (const s of [-1, 1]) q.ball(0.09, 0xffd23f, s * 0.52, t * 0.74, 0.1, { sx: 1.2, sy: 0.85, g: 0.5 }).cyl(0.018, 0.018, 0.3, 0xffd23f, s * 0.52 + 0.085, t * 0.74 + 0.15, 0.1, { g: 0.5 }).ball(0.13, P, s * 0.14, t * 0.52, 0.72, { sx: 1.1, sy: 0.7, sz: 0.5, rz: s * 0.3 }); q.ball(0.06, 0xffd23f, 0, t * 0.52, 0.79);
     q.spin([[1.46, -0.3], [1.22, 0], [1.06, 0.34], [0.98, 0.42]], 0x7a4fe0, 0, t * 0.25, 0, { seg: 36 }).tor(1.45, 0.075, P, 0, t * 0.25 - 0.3, 0, { rx: PI / 2, n: 40 }).tor(1.0, 0.09, P, 0, t * 0.25 + 0.42, 0, { rx: PI / 2, n: 34 }); for (let i = 0; i < 16; i++) { const a = (i / 16) * PI * 2, o = i % 2, r = o ? 1.33 : 1.15; q.ball(0.11, 0xffe9f6, sin(a) * r, t * 0.25 + (o ? -0.13 : 0.14), Math.cos(a) * r, { seg: 9 }); } }), undefined, { pitch: 1.25, rate: 1.05 });
   { const a = c.add('shush', 'Shush', '🤫', shushRig(), undefined, { pitch: 1.35, rate: 0.95 }, 1.2); a.range = 260; } c.add('pst', 'Pst', '😴', pstRig(), undefined, { pitch: 1.95, rate: 0.9 }, 1.1);
+  c.add('sol', 'Sol', '☀️', sol(), undefined, { who: 'sol' }); c.add('drip', 'Drip', '💧', drip(), undefined, { who: 'drip' }); c.add('flurry', 'Flurry', '❄️', flurry(), undefined, { who: 'flurry' }); c.add('whoosh', 'Whoosh', '💨', whoosh(), undefined, { who: 'whoosh' }); c.add('nimba', 'Auntie Nimba', '🧶', nimba(), undefined, { who: 'granny' }); c.add('rumble', 'Rumble', '⛈️', rumble(), undefined, { who: 'rumble' }, 1.3);
   c.add('boo', 'Boo', '👻', booRig(), undefined, { pitch: 1.6, rate: 1.0 });
   c.add('hic', 'Hic', '🫨', hicRig(), undefined, { pitch: 1.85, rate: 1.1 });
   // the animals who woke up in the wrong places

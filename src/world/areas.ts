@@ -12,6 +12,7 @@ import { BOX, RUN } from './isles/robo/plan';
 import { RACE } from './isles/race/plan';
 import { START_AT } from './isles/race/welcome';
 import { CLOUD_MT, DPATH, DRAKE, inDrake } from './drake/shape';
+import { LIFT as WLIFT, WH } from './missions/weatherhouse';
 import { P as ranch, BARN, BUCKY, DUSTY, PEN, SALON, SHOP } from './horses/ranch';
 import { GATE as ZOO_GATE, ZOO } from './zoo/site';
 import { HOUSE_Z, HOUSES, HOTEL, SHELL } from './beach/plan';
@@ -77,7 +78,7 @@ export function makeAreas(T: AreaStuff): Area[] {
       pl('Tiny and Bean', '🙈', T.giants.who('tiny').add(V(0, -5)), 6), pl('Mossy Moe', '🤧', T.giants.moe.clone().add(V(5, 2)), 6, T.giants.moe), pl('Giant swing', '🎢', V(GIANT.x + SWING.x + 6, GIANT.z + SWING.z + 7), 6, V(GIANT.x + SWING.x, GIANT.z + SWING.z)), pl('Giant bath', '🦆', V(GIANT.x + POND.x + 1, GIANT.z + POND.z - 24), 6, V(GIANT.x + POND.x, GIANT.z + POND.z)), home('giants'), pl('Paper plane', '🛩️', T.planes.find((p) => p.name === 'Tiny\'s Homework')!.home, 8),
     ] },
     { id: 'dragons', name: 'Dragon Land', icon: '🐉', x: DRAKE.x + 8, z: DRAKE.z, w: 960, has: (p) => inDrake(p.x, p.z), places: [
-      ...T.dragons.list.map((d): Place => ({ name: d.name, icon: DR[d.id] ?? '🐉', r: 9, off: 7, high: true, get p() { return d.home; } })), pl('The egg', '🥚', T.egg, 6), pl('Giant marshmallow', '🍡', T.mallow, 6), pl('Cloud lift', '☁️', T.lift, 5), pl('Puff flies home', '🐲', T.puffGate, 7), pl('Cloud Mountain', '⛰️', V(DPATH[7][0], DPATH[7][1]), 7, V(CLOUD_MT.x + 60, CLOUD_MT.z + 40)),
+      ...T.dragons.list.map((d): Place => ({ name: d.name, icon: DR[d.id] ?? '🐉', r: 9, off: 7, high: true, get p() { return d.home; } })), pl('The egg', '🥚', T.egg, 6), pl('Giant marshmallow', '🍡', T.mallow, 6), pl('Cloud lift', '☁️', T.lift, 5), pl('Weather House', '⛅', V(WLIFT.x, WLIFT.z), 4, V(WH.x, WH.z)), pl('Puff flies home', '🐲', T.puffGate, 7), pl('Cloud Mountain', '⛰️', V(DPATH[7][0], DPATH[7][1]), 7, V(CLOUD_MT.x + 60, CLOUD_MT.z + 40)),
     ] },
     { id: 'airport', name: 'Airport', icon: '✈️', x: 392, z: -243, w: 440, has: (p) => p.x > 236 && p.x < 486 && p.z > -480 && p.z < 30, places: [
       pl('Ride on the big jet', '🛫', T.gate, 7), pl('Little planes', '🛩️', T.planes.find((p) => p.name === 'Puffy')!.home, 8), pl('Fast jets', '🚀', T.planes.find((p) => p.name === 'Comet')!.home, 9), pl('Humongo', '🐘', T.planes.find((p) => p.name === 'Humongo')!.home, 16), pl('Gulp', '🐳', T.planes.find((p) => p.name === 'Gulp')!.home, 16), pl('Helicopters', '🚁', T.helis[0].home, 8), pl('Terminal', '🧳', T.terminal.clone().add(V(-30, 0)), 6, T.terminal),

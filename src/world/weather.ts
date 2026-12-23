@@ -41,6 +41,8 @@ export class Weather {
   private boltIn = 3; private flash = 0; private boomIn = -1;
   private bolts: THREE.Mesh[] = [];
   readonly flakes: THREE.Points; private flakeS: number[][] = [];
+  /** a mission makes the weather: how much falls, what, and how much snow lies on the ground (nothing else changes it meanwhile) */
+  story: { fall: number; kind: 'rain' | 'snow' | 'storm'; lies?: number } | null = null; private told = false;
   /** a clap of thunder (main shakes the camera and makes the monsters jump) */
   onThunder: (() => void) | null = null;
   /** a rainbow after the rain (main shows it) */
@@ -135,21 +137,24 @@ export class Weather {
     return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op; this.scene.remove(tmp); tmp.geometry.dispose(); };
   }
 
+  /** the weather machine: this weather, from now on for a while */
+  make(k: 'sun' | 'rain' | 'snow' | 'storm' | 'rainbow') { if (this.story) return; this.want = k === 'sun' || k === 'rainbow' ? 0 : 1; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 5; this.timer = this.want ? 110 : 260; if (k === 'sun' || k === 'rainbow') { sky.wet.value *= 0.4; } if (k === 'rainbow') this.onRainbow?.(); }
   /** Start or stop a shower now. */
-  toggle() { this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % this.kinds.length; const k = this.kinds[this.turn]; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
+  toggle() { if (this.story) return; this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % this.kinds.length; const k = this.kinds[this.turn]; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
 
   update(dt: number, wt: number, around: THREE.Vector3, indoors: boolean, cold = 0, look = 0) {
-    this.timer -= dt;
+    this.timer -= dt; const story = this.story;
+    if (story) { this.told = true; this.want = story.fall; this.timer = 60; this.storm = story.kind === 'storm'; this.snowy = story.kind === 'snow'; if (story.lies != null) { const d = story.lies - sky.snow.value; sky.snow.value += Math.sign(d) * Math.min(Math.abs(d), dt * 0.4); } } else if (this.told) { this.told = false; this.want = 0; this.timer = 150; }
     if (this.timer <= 0) this.toggle();
     const was = this.rain;
-    this.rain += Math.sign(this.want - this.rain) * Math.min(Math.abs(this.want - this.rain), dt / 6);
-    if (was > 0.5 && this.rain <= 0.5 && !this.snowy) this.onRainbow?.();
+    this.rain += Math.sign(this.want - this.rain) * Math.min(Math.abs(this.want - this.rain), dt / (story ? 1.6 : 6));
+    if (was > 0.5 && this.rain <= 0.5 && !this.snowy && !story) this.onRainbow?.();
     const r = this.rain, S = this.S, dry = isDry(around.x, around.z);
     if (dry) cold = 0; else if (this.snowy) cold = Math.max(cold, Math.min(1, r * 3 + (this.want ? 1 : 0)));
     this.lies = winterHere(around.x, around.z) ? year.winter.value : 0;
     // the ground: rain soaks it, snow piles up; the sun dries and melts (slower at night)
     const sun = (1 - r) * (S.skyK && S.skyK.night > 0.5 ? 0.45 : 1), up = (v: number) => Math.max(0, Math.min(1, v));
-    if (this.snowy && this.want) sky.snow.value = up(sky.snow.value + (r * dt) / 45);
+    if (story?.lies != null) void 0; else if (this.snowy && this.want) sky.snow.value = up(sky.snow.value + (r * dt) / 45);
     else { const melt = Math.min(sky.snow.value, dt * (r > 0.3 ? 1 / 25 : sun / 75)); sky.snow.value -= melt; sky.wet.value = up(sky.wet.value + melt * 1.6); }
     sky.wet.value = up(sky.wet.value + (r > 0.15 && !this.snowy ? (r * dt) / 9 : -(sun * dt) / (sky.snow.value > 0.05 ? 400 : 55)));
     this.pilesNear(around.x, around.z); if (!indoors) this.pools.update(dt, around.x, around.z, this.wet, this.snow);

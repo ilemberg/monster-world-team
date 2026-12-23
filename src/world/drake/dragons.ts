@@ -65,6 +65,8 @@ export class Drakes {
     const T = PUFF_TOWN, G = PUFF_GATE; this.path = new THREE.CatmullRomCurve3([[T.x, T.y, T.z], [T.x + 1, 7, T.z - 1], [T.x + 4, 32, T.z - 5], [54, 60, -24], [130, 78, -92], [240, 82, -190], [360, 78, -300], [450, 62, -392], [512, 40, -440], [548, G.y + 20, -474], [572, G.y + 8, -497], [G.x - 2, G.y + 2, G.z - 1.6], [G.x, G.y, G.z]].map(([x, y, z]) => V(x, y, z)), false, 'centripetal'); this.path.arcLengthDivisions = 400; this.len = this.path.getLength();
   }
   private solid(size: number) { const b = this.world.createRigidBody(this.RAPIER.RigidBodyDesc.fixed()); this.world.createCollider(this.RAPIER.ColliderDesc.cuboid(1.0 * size, 1.45 * size, 1.9 * size).setTranslation(0, 1.6 * size, -0.1), b); return b; }
+  /** a mission borrows this one: it moves and poses it by itself (null: they go home again) */ private guest: Drake | null = null;
+  lend(id: DrakeId | null) { if (this.guest) { const g = this.guest; this.guest = null; this.goHome(g); } if (!id) return null; const D = this.of(id); D.body.setEnabled(false); D.mode = 'home'; D.d.g.visible = true; this.guest = D; return D; }
   /** for the tests */ readonly torches = TORCHES;
   of(id: DrakeId) { return this.list.find((d) => d.id === id)!; }
   /** everything that moves by itself, for the culler */ get actors() { return [...this.list.map((d) => d.d.g), this.puff.g]; }
@@ -89,7 +91,7 @@ export class Drakes {
   // ---------- the action button ----------
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (this.busy || this.taxi || this.liftOn || !this.L) return null; let b: { u: Usable; d: number } | null = null; const set = (at: THREE.Vector3, up: number, d: number, verb: string, use: () => void, name = '') => { if (b && b.d <= d) return; this.u.p.copy(at).setY(Math.min(at.y + up, p.y + 3.1)); this.u.verb = () => verb; this.u.use = use; this.u.name = name; b = { u: this.u, d }; };
-    for (const D of this.list) { if (D.mode !== 'home' && D.mode !== 'wait') continue; const z = D.d.look.size, d = near2(D.pos, p) - 1.7 * z; if (d > 3.6 || Math.abs(p.y - D.pos.y) > 3) continue; const pal = this.isPal(D.id); set(D.pos, 3.2 * z + 0.6, d, pal ? `Ride ${D.name}` : D.id === 'king' ? 'Talk to the dragon king' : `Meet ${D.name}`, () => (pal ? this.ride(D) : void this.meet(D)), D.name); }
+    for (const D of this.list) { if (D.mode !== 'home' && D.mode !== 'wait' || D === this.guest) continue; const z = D.d.look.size, d = near2(D.pos, p) - 1.7 * z; if (d > 3.6 || Math.abs(p.y - D.pos.y) > 3) continue; const pal = this.isPal(D.id); set(D.pos, 3.2 * z + 0.6, d, pal ? `Ride ${D.name}` : D.id === 'king' ? 'Talk to the dragon king' : `Meet ${D.name}`, () => (pal ? this.ride(D) : void this.meet(D)), D.name); }
     { const g = this.puff.g.position, d = near2(g, p) - 1.9; if (d < 3 && Math.abs(p.y - g.y) < 3) set(g, 3.4, d, this.pAt === 'town' ? 'Fly to Dragon Land' : 'Fly back to town', () => this.hop(), 'Puff'); }
     if (this.near < 260) {
       const l = this.land, L = l.lift; for (const [y, w] of [[L.lo, 1], [L.hi, -1]] as const) { const at = this.a.set(L.x, y, L.z), d = near2(at, p) - 2.2; if (d < 1.6 && Math.abs(p.y - y) < 2.2) set(at, 2.4, d, w > 0 ? 'Ride the cloud up' : 'Ride the cloud down', () => this.goLift(w)); }
@@ -233,7 +235,7 @@ export class Drakes {
   update(dt: number, kid: THREE.Vector3, eye: THREE.Vector3, height: number, inRoom: boolean) {
     this.load(); this.t += dt; const c = this.near = Math.max(0, near2(kid, V(765, 0, -672)) - 60); this.land.update(dt, c); this.minis.update(dt, c); this.breath.update(dt, height); if (inRoom) return; const t = this.t;
     for (const D of this.list) {
-      if (D.mode === 'away') continue; const d = D.d.g.position.distanceTo(eye); if (D.mode === 'come') this.coming(D, dt);
+      if (D.mode === 'away') continue; if (D === this.guest) { D.d.pose(dt, D.pose); continue; } const d = D.d.g.position.distanceTo(eye); if (D.mode === 'come') this.coming(D, dt);
       if (D.mode === 'wait') { D.away = near2(D.pos, kid) > 170 ? D.away + dt : 0; if (D.away > 25 && d > 170) this.goHome(D); }
       D.happy = Math.max(0, D.happy - dt); if (D.mode !== 'ridden') D.mouth = Math.max(0, D.mouth - dt * 1.6); D.talkT -= dt; if (d > 260) continue;
       if (D.mode === 'home' || D.mode === 'wait') { // looks at the child, naps when nobody is there, burps a little fire now and then

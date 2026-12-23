@@ -11,7 +11,7 @@ export async function makeNight(S: Stage, day = false) {
   if (!day) { let s = 0; S.k.stay(true); S.after(() => S.k.stay(false)); S.every((dt) => { s += dt; if (s > 720 && s - dt <= 720) S.k.stay(false); }); }
 }
 /** a picture that belongs to one sign and goes away with it */
-function sign(w: number, h: number, draw: (x: CanvasRenderingContext2D, W: number, H: number) => void, W = 256, glow = true) {
+export function sign(w: number, h: number, draw: (x: CanvasRenderingContext2D, W: number, H: number) => void, W = 256, glow = true) {
   const c = document.createElement('canvas'), H = Math.round((W * h) / w); c.width = W; c.height = H; draw(c.getContext('2d')!, W, H); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide, toneMapped: !glow }); m.userData.own = true; const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.userData.noCollide = true; return q;
 }

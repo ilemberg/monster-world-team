@@ -45,7 +45,7 @@ export interface Rig { g: THREE.Group; /** how high the head is */ top: number; 
 export const monster = (spec: any): Rig => { const m = makeMonster(spec), g = new THREE.Group(); g.add(m.g); return { g, top: m.top * m.size, size: m.size, seed: m.seed, m, pose: (t, p) => { m.g.position.set(0, 0, 0); poseMonster(m, t, p); } }; };
 
 export class Actor {
-  readonly at = V(); yaw = 0; home: THREE.Vector3 | null = null; homeYaw = 0; /** 1 = here, 0 = not (it pops up and away) */ show = 0; up = 0; pose: Pose = {}; mood: string | null = null; moodT = 0; talkT = 0;
+  readonly at = V(); yaw = 0; home: THREE.Vector3 | null = null; homeYaw = 0; /** how it is when nobody needs it */ idle: Pose = {}; /** 1 = here, 0 = not (it pops up and away) */ show = 0; up = 0; pose: Pose = {}; mood: string | null = null; moodT = 0; talkT = 0;
   /** where it looks when it stands: at the child when close, a direction, or a spot */ look: 'kid' | number | THREE.Vector3 = 'kid'; path: THREE.Vector3[] = []; speed = 3.6; private went: (() => void) | null = null;
   /** walks along beside the child (metres to the side), or in a row behind (0 is the first) */ side: number | null = null; chain: number | null = null;
   /** height over the ground; `fly`: `at.y` is what counts */ lift = 0; fly = false; walkT = 0; far = false; /** its own size, and what it is now */ base = 1; scale = 1; spin = 0; /** nobody can see it when it stands about: only the star and its footprints */ shy = false; marks: THREE.Object3D | null = null; /** what the child bumps into */ body: any = null; /** swims: it is at the top of the sea */ wet = false; /** the story it is in right now */ stage: Stage | null = null; /** draw it from this far */ range = 150;
@@ -56,7 +56,7 @@ export class Actor {
   there() { const w = this.went; this.went = null; w?.(); }
   feel(mood: string | null, secs = 3) { this.mood = mood; this.moodT = secs; return this; }
   /** where it goes when nobody needs it */
-  goHome() { this.stage = null; this.pose = {}; this.mood = null; this.side = this.chain = null; this.path = []; this.went = null; this.lift = 0; this.fly = false; this.scale = this.base; this.spin = 0; this.look = this.home ? 'kid' : 0; if (this.home) { this.at.copy(this.home); this.yaw = this.homeYaw; this.show = 1; } else this.show = 0; }
+  goHome() { this.stage = null; this.pose = { ...this.idle }; this.mood = null; this.side = this.chain = null; this.path = []; this.went = null; this.lift = 0; this.fly = false; this.scale = this.base; this.spin = 0; this.look = this.home ? 'kid' : 0; if (this.home) { this.fly = this.home.y !== 0; this.at.copy(this.home); this.yaw = this.homeYaw; this.show = 1; } else this.show = 0; }
 }
 const STEP_LEN = 0.35, SEA_TOP = -1.25;
 export class Cast {
@@ -177,7 +177,7 @@ export class Stage {
   held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; if (this.mine === n) this.mine = null; h.off?.(); }, n: Hold = { ...h, get verb() { return h.verb ?? ''; }, off, step: (dt, x, y, push) => { if (over) return false; if (h.step(dt, x, y, push)) return true; off(); return false; } }; this.k.hold(n); this.mine = n; return this.until(() => over); }
   /** The child flies along `path` (0 to 1), turning over `turns` times. */
   fly(secs: number, path: (u: number) => THREE.Vector3, turns = 1, shot?: (u: number, p: THREE.Vector3) => Film) {
-    const kid = this.k.player, q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'); let t = 0, p = path(0); const done = () => { kid.seat = null; kid.orient = null; kid.act = null; const z = path(1); kid.teleport(z.x, z.y + 0.1, z.z, e.y); };
+    const kid = this.k.player, q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'); let t = 0, p = path(0); const done = () => { kid.carry = kid.seat = kid.orient = null; kid.act = null; const z = path(1); kid.teleport(z.x, z.y + 0.1, z.z, e.y); };
     return this.held({ off: done, shot: shot ? () => shot(Math.min(1, t / secs), p) : undefined, step: (dt) => { t += dt; const u = Math.min(1, t / secs), n = path(Math.min(1, u + 0.02)), k = u * u * (3 - 2 * u); p = path(u); if (u < 0.98) e.y = Math.atan2(n.x - p.x, n.z - p.z); e.x = -k * turns * TAU; q.setFromEuler(e); kid.seat = { x: p.x, y: p.y, z: p.z, facing: e.y }; kid.orient = q; kid.act = { emo: 'laugh', cheer: 1 }; if (Math.random() < dt * 24) this.k.sp.burst(p.clone(), 2, undefined, 1, 0.12, -1); return u < 1; } });
   }
   /** a throw from here to there */ arc(a: THREE.Vector3, b: THREE.Vector3, high: number) { return (u: number) => V(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u + 4 * high * u * (1 - u), a.z + (b.z - a.z) * u); }
@@ -211,7 +211,7 @@ export class Stage {
   }
   /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
   scene() {
-    this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.k.held()) this.k.player.carry = null; this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of [...this.actors]) if (a.stage === this && a.side == null && a.chain == null) { a.goHome(); this.actors.delete(a); } this.k.player.act = null;
   }
   /** nothing to do right now: no picture, no way */ quiet() { this.goal = null; this.k.map.clear(); this.paint(); }
@@ -220,14 +220,14 @@ export class Stage {
   /** it is over, or the child has had enough */
   end() {
     if (!this.on) return; this.tok++; this.on = null; { const h = this.mine, p = this.k.player; if (h) { this.mine = null; this.k.drop(h); h.off(); p.carry = p.seat = p.orient = null; } } // nobody stays stuck in a film that has no story any more
-     this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.k.held()) this.k.player.carry = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
   /** What is to be done, and a way to stop. */
   async menu() {
     const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }
   }
-  private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (!on || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
+  private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (this.paused || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }
   pause(v: boolean) { if (v === this.paused) return; this.paused = v; this.group.visible = !v; for (const a of this.actors) if (a.stage === this) a.show = v ? 0 : 1; this.paint(); if (!v) this.lead(); }
   idea() { const g = this.goal; return g && !this.paused ? { text: g.text, how: g.how || 'Follow the arrows.', at: g.at ? () => g.at! : null } : null; }

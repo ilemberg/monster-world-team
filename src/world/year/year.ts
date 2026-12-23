@@ -23,19 +23,21 @@ export class Year {
     this.air.set(this.now, true); this.ease(1e3); w.weather.kinds = this.now.showers;
   }
   get now() { return MONTHS[this.m]; }
+  /** a mission shows another month for a while (null: the real one again) */
+  show(m: number | null) { if (m === this.shown) return; this.shown = m; this.air.set(MONTHS[m ?? this.m], false); } private shown: number | null = null;
   /** On to the next month (or to month `to`). */
   turn(byHand = false, to = (this.m + 1) % 12) { this.m = to; this.t = 0; this.air.set(this.now, false); this.w.weather.kinds = this.now.showers; this.save(); this.onMonth?.(this.now, byHand); }
   private save() { this.saveIn = 20; try { localStorage.setItem(KEY, JSON.stringify({ m: this.m, t: Math.round(this.t) })); } catch { /* full or blocked: it starts at the real month next time */ } }
   /** Everything glides to how it should be now. */
   private ease(dt: number) {
-    const n = this.now, k = 1 - Math.exp(-dt * 1.1), s = look.season.value; s.x += (n.look[0] - s.x) * k; s.y += (n.look[1] - s.y) * k; s.z += (n.look[2] - s.z) * k;
+    const n = MONTHS[this.shown ?? this.m], k = 1 - Math.exp(-dt * (this.shown != null ? 3 : 1.1)), s = look.season.value; s.x += (n.look[0] - s.x) * k; s.y += (n.look[1] - s.y) * k; s.z += (n.look[2] - s.z) * k;
     look.winter.value += (n.snow - look.winter.value) * k; if (look.winter.value < 0.01 && !n.snow) look.winter.value = 0;
     this.ice += ((n.snow > 0.3 ? 1 : 0) - this.ice) * k; if (this.ice < 0.01) this.ice = 0; this.w.S.riverMat.uniforms.uIce.value = this.ice; if (this.w.S.life) this.w.S.life.iced = this.ice > 0.4;
     const t = this.tint, c = this.w.city.tint; t.top.lerp(new THREE.Color(n.sky[0]), k); t.bot.lerp(new THREE.Color(n.sky[1]), k); t.sun.lerp(new THREE.Color(n.sky[2]), k); c.top.copy(t.top); c.bot.copy(t.bot); c.sun.copy(t.sun); c.k += (n.sky[3] - c.k) * k; if (Math.abs(c.k - n.sky[3]) < 0.004) c.k = n.sky[3];
   }
   update(dt: number, kid: THREE.Vector3, speed: number, eye: THREE.Vector3, o: { out: boolean; night: number; landed: boolean; dry: boolean }) {
     this.t += dt; if ((this.saveIn -= dt) < 0) this.save();
-    if (this.t > LONG && !this.hold?.()) this.turn();
+    if (this.t > LONG && this.shown == null && !this.hold?.()) this.turn();
     this.ease(dt); this.air.update(dt, kid, speed, eye, { out: o.out, day: 1 - o.night, landed: o.landed, dry: o.dry });
   }
 }
