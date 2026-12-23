@@ -72,3 +72,22 @@ export function bigGround(wx: number, wz: number) {
 export function ropeAt(wx: number, wz: number): number | null { const dx = ROPE.x1 - ROPE.x0, dz = ROPE.z1 - ROPE.z0, L = Math.hypot(dx, dz), t = ((wx - ROPE.x0) * dx + (wz - ROPE.z0) * dz) / (L * L), u = Math.abs((wx - ROPE.x0) * dz - (wz - ROPE.z0) * dx) / L; if (u > 2 || t < 0 || t > 1) return null; return ROPE.y - ROPE.sag * 4 * t * (1 - t); }
 /** nothing may grow or stand here */
 export function bigKeep(x: number, z: number, r = 0) { return bigCoast(x, z) > -8 - r || inBoom(x, z) || ROAD.near(x, z)[0] < 5.6 + r || RUN.near(x, z)[0] < 9 + r || walkAt(x, z) < 2.4 + r || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 + r || Math.hypot(x - MAMA.x, z - MAMA.z) < MAMA.r + 5 + r || Math.hypot(x - HUT.x, z - HUT.z) < 11 + r || Math.hypot(x - HORN.x, z - HORN.z) < 8 + r || Math.hypot(x - GEYSER.x, z - GEYSER.z) < 6 + r; }
+
+// ---------- the arrows on the ground ----------
+/** where the ramps of the rope bridge meet the ground: on the first island, and here (world places) */
+export const FEET = (() => { const dx = ROPE.x1 - ROPE.x0, dz = ROPE.z1 - ROPE.z0, L = Math.hypot(dx, dz), k = (ROPE.ramp + 1.5) / L; return [{ x: ROPE.x0 - dx * k, z: ROPE.z0 - dz * k }, { x: ROPE.x1 + dx * k, z: ROPE.z1 + dz * k }] as const; })();
+/** round the volcano or the watering hole, for the valley's own places */
+function round(a: P2, b: P2, c: { x: number; z: number }, R: number, safe: number): P2[] | null {
+  if (seg(c.x, c.z, a.x, a.z, b.x, b.z)[0] > safe) return null; const A = Math.atan2(a.x - c.x, a.z - c.z), B = Math.atan2(b.x - c.x, b.z - c.z), d = Math.atan2(Math.sin(B - A), Math.cos(B - A));
+  const go = (w: number) => { const n = Math.max(1, Math.ceil(Math.abs(w) / 0.35)), l: P2[] = []; for (let i = 0; i <= n; i++) { const q = A + (w * i) / n; l.push({ x: c.x + Math.sin(q) * R, z: c.z + Math.cos(q) * R }); } return l; };
+  let l = go(d); if (l.slice(1, -1).some((p) => bigCoast(p.x, p.z) > -2.5)) l = go(d - Math.sign(d || 1) * TAU); while (l.length > 1 && seg(c.x, c.z, a.x, a.z, l[1].x, l[1].z)[0] > safe) l.shift(); while (l.length > 1 && seg(c.x, c.z, l[l.length - 2].x, l[l.length - 2].z, b.x, b.z)[0] > safe) l.pop(); if (Math.hypot(l[0].x - a.x, l[0].z - a.z) < 5) l.shift(); return l;
+}
+const here = (p: P2) => Math.hypot(p.x - BIG.x, p.z - BIG.z) < BIG.reach && p.x > ROPE.x1;
+/** The way between two world places when at least one is in the valley: over the rope bridge, round the volcano and round the
+ * watering hole. `first` = the way on the first island. null = none of our business, or just go straight. */
+export function bigWay(a: P2, b: P2, first: (a: P2, b: P2) => P2[] | null, onFirst: (p: P2) => boolean): P2[] | null {
+  const A = here(a), B = here(b); if (!A && !B) return null; const inside = (p: P2, q: P2): P2[] => { const u = { x: p.x - BIG.x, z: p.z - BIG.z }, v = { x: q.x - BIG.x, z: q.z - BIG.z }, l = round(u, v, BOOM, BOOM.r + 5.5, BOOM.r + 2) ?? round(u, v, LAKE, LAKE.r + 5, LAKE.r + 2) ?? []; return [...l.map((w) => ({ x: w.x + BIG.x, z: w.z + BIG.z })), { x: q.x, z: q.z }]; };
+  if (A && B) return inside(a, b); const over = (t: number) => ({ x: ROPE.x0 + (ROPE.x1 - ROPE.x0) * t, z: ROPE.z0 + (ROPE.z1 - ROPE.z0) * t }), deck = [0.02, 0.35, 0.65, 0.98].map(over), on = (p: P2) => ropeAt(p.x, p.z) !== null;
+  if (B && (onFirst(a) || on(a))) { if (on(a)) return [...deck.filter((p) => p.x > a.x + 2), FEET[1], ...inside(FEET[1], b)]; return [...(first(a, FEET[0]) ?? [FEET[0]]), ...deck, FEET[1], ...inside(FEET[1], b)]; }
+  if (A && onFirst(b)) return [...inside(a, FEET[1]), ...deck.reverse(), FEET[0], ...(first(FEET[0], b) ?? [{ x: b.x, z: b.z }])]; return null;
+}

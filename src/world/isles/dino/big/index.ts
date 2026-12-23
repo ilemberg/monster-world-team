@@ -10,7 +10,7 @@ import { Colossa } from './colossa';
 import { Stampede } from './stampede';
 import { RexChase } from './chase';
 import { LavaSurf } from './surf';
-import { GEYSER, HORN, HUT, MAMA, ROPE } from './plan';
+import { GEYSER, HORN, HUT, MAMA, ROPE, RUN } from './plan';
 
 export class DinoMore {
   readonly valley: Valley; readonly colossa: Colossa; readonly herd: Stampede; readonly chase: RexChase; readonly surf: LavaSurf; readonly parts: Part[];
@@ -26,5 +26,11 @@ export class DinoMore {
   /** the places on the island's map */ readonly spots: { colossa: THREE.Vector3; herd: THREE.Vector3; hut: THREE.Vector3; jeep: THREE.Vector3; nest: THREE.Vector3; surf: THREE.Vector3; horn: THREE.Vector3; bridge: THREE.Vector3 };
   /** THUNDER runs with the herd now and then */
   private move() { const h = this.herd.th; this.spots.herd.set(BX + h.x, by(h.x, h.z), BZ + h.z); }
+  /** for the binoculars */
+  sights(): [string, THREE.Vector3, number, string][] { const o: [string, THREE.Vector3, number, string][] = [], up = (g: THREE.Object3D, y: number) => g.position.clone().add(V(0, y, 0)), K = ['dtrike', 'dduck', 'danky'], N = ['Hornet', 'Honker', 'Dozer']; o.push(['dlong', this.colossa.p.clone().add(V(0, 22, 0)), 13, 'Colossa'], ['dtrike', up(this.herd.thunder.g, 2.6), 2.6, 'Thunder'], ['drex', up(this.chase.mama.g, 4), 4, 'Mama Rex'], ['draptor', up(this.chase.rosie.g, 1.6), 1.2, 'Ranger Rosie'], ['danky', up(this.surf.pebble.g, 1.2), 1.2, 'Pebble']); this.herd.herd.forEach((b) => { const p = RUN.at(b.s, b.u); o.push([K[b.k], V(BX + p.x, by(p.x, p.z) + 1.8, BZ + p.z), 1.7, N[b.k]]); }); return o; }
+  /** what Boo says here */
+  ideas() { const at = (p: THREE.Vector3) => () => p; return [
+    { text: 'That mountain over there... is a DINOSAUR! She is called Colossa!', how: 'Blow the giant shell and she comes. Then press E and ride on her head!', at: at(this.spots.horn) }, { text: 'Can you hop from back to back in the STAMPEDE?', how: 'Talk to Thunder, the white one with the crown. Choose a side, then jump!', at: at(this.spots.herd) },
+    { text: 'Ranger Rosie wants a photo of the biggest T. rex. What could go wrong?', how: 'Press E at the jeep by the hut. Take some cookies with you!', at: at(this.spots.hut) }, { text: 'You can SURF down that volcano. On LAVA!', how: 'Talk to Pebble at the hot spring. It only tickles, I promise!', at: at(this.spots.surf) }]; }
   lights(put: Put) { for (const [x, y, z, c, s] of this.valley.lamps) put('bulb', BX + x, y, BZ + z, c, s); }
 }

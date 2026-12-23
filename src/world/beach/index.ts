@@ -46,7 +46,7 @@ export class Seaside {
     let u: Usable | null = null, d = Infinity; const see = (q: Usable) => { const e = Math.hypot(q.p.x - p.x, q.p.z - p.z); if (e < q.reach && e < d && q.p.y - p.y < 3 && q.p.y - p.y > 0.2 && q.verb()) { u = q; d = e; } }; if (p.x > 40) for (const q of this.hotel.usables) see(q); for (const h of this.houses) { if (Math.abs(p.x - h.x) > 18) continue; for (const q of h.usables) see(q); } return u ? { u, d } : null;
   }
   /** 60 times a second */
-  step(dt: number) { const S = this.S; S.push = this.hands.push; if (S.hold && !S.hold.step(dt, this.hands.x, this.hands.y, this.hands.push, this.hands.fire)) S.hold = null; }
+  step(dt: number) { const S = this.S; S.push = this.hands.push; const h = S.hold; if (h && !h.step(dt, this.hands.x, this.hands.y, this.hands.push, this.hands.fire) && S.hold === h) S.hold = null; /* it may have handed the child on to something else */ }
   /** what the camera follows while something holds the child */ get view() { return this.S.hold?.view?.() ?? null; }
   /** down the octopus's arm: the camera goes with the child */ get ride() { return this.hotel.sliding ? this.hotel : null; }
   /** the camera, while a game has it or the world is upside down */

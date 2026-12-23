@@ -7,10 +7,10 @@ import type { R } from '../../../../engine/physics';
 import { monsterVoice, say } from '../../../../audio/voice';
 import { topCard } from '../../../../ui/topCard';
 import type { GateQ } from '../../race/gates';
-import { Kit, botGlow, type RoboTools, type World, pick, ss } from '../../robo/part';
+import { Kit, botGlow, type RoboTools, type World, pick } from '../../robo/part';
 import { Dino } from '../dinos';
 import { BigPart, Pack, PI, Plate, TAU, V, clamp, turn, type Who } from './base';
-import { BIG, RUN } from './plan';
+import { RUN } from './plan';
 import { BX, BZ, by } from './land';
 
 const WHO: Who = { name: 'THUNDER', icon: '🦏', color: '#b8431f', v: { pitch: 0.3, rate: 0.86 } }, LANE = 4.6, GAP = 8.6, FAST = 12.5;
@@ -37,9 +37,9 @@ export class Stampede extends BigPart {
   best(p: THREE.Vector3) { this.fresh(); if (this.k.S.hold || this.game || this.busy || this.near > 160) return null; const x = BX + this.th.x + Math.sin(this.th.yaw) * 2.4, z = BZ + this.th.z + Math.cos(this.th.yaw) * 2.4, d = Math.hypot(x - p.x, z - p.z); if (d < 5.6 && !this.th.run) this.set(x, by(x - BX, z - BZ) + 2.9, z, d, 'Join the stampede', () => void this.meet(), 'Thunder'); return this.offer; }
   async meet() { this.busy = true; const b = this.k.learner()?.p.scores?.stampede, n = await this.card(WHO, `${b ? `Your best time is ${(b / 10).toFixed(1)} seconds! ` : ''}My herd wants to RUN! Climb on the last one, and hop from back to back, all the way up to me!`, ['Run!', 'Not now']); this.busy = false; if (n === 0) this.start(); }
   start() {
-    const L = this.k.learner(); if (!L) return; let n = 0; const free = [...this.herd], take = (row: number, lane: number) => { const b = free.pop()!; b.row = row; b.lane = lane; b.s = GAP * row; b.u = lane * LANE; b.hop = 0; b.off = 0; b.size = 1; b.k = (row * 2 + lane + 4) % 3; return b; }, first = take(0, 0); ROWS.forEach((q, i) => { const a = q ? [-1, 0, 1] : pick([[-1, 0], [0, 1], [-1, 1]]); for (const l of a) { take(i + 1, l); n++; } });
+    const L = this.k.learner(); if (!L) return; const free = [...this.herd], take = (row: number, lane: number) => { const b = free.pop()!; b.row = row; b.lane = lane; b.s = GAP * row; b.u = lane * LANE; b.hop = 0; b.off = 0; b.size = 1; b.k = (row * 2 + lane + 4) % 3; return b; }, first = take(0, 0); ROWS.forEach((q, i) => { const a = q ? [-1, 0, 1] : pick([[-1, 0], [0, 1], [-1, 1]]); for (const l of a) take(i + 1, l); });
     // the others run along outside, and behind
-    free.forEach((b, i) => { b.row = -1; b.s = -GAP * (0.6 + Math.floor(i / 2)) - (i % 2) * 3; b.u = (i % 2 ? 1 : -1) * (LANE * 0.9); }); void n; this.pace = 2; Object.assign(this.th, { run: true, s: GAP * (ROWS.length + 1), beat: 0 });
+    free.forEach((b, i) => { b.row = -1; b.s = -GAP * (0.6 + Math.floor(i / 2)) - (i % 2) * 3; b.u = (i % 2 ? 1 : -1) * (LANE * 0.9); }); this.pace = 2; Object.assign(this.th, { run: true, s: GAP * (ROWS.length + 1), beat: 0 });
     this.game = { row: 0, on: first, t: 0, wait: 2.4, sel: 0, jump: null, q: null, qRow: 0, gone: [], tries: 0, t0: 0, rights: 0, done: 0, held: 0 }; this.aim(); let wasL = 0, was = true; const P = this.k.player, me = V(); P.setSolid(false); say('Hold on! Everybody RUN!', WHO.v); this.k.title('STAMPEDE!'); { const y = RUN.at(0).yaw; this.k.cam.yaw = y + PI; this.k.cam.manualT = 9; }
     this.k.S.hold = { verb: '', how: 'stampede', off: () => this.quit(), step: (dt, x, _y, push) => {
       const G = this.game; if (!G) return false; const tap = push && !was, side = x < -0.5 ? -1 : x > 0.5 ? 1 : 0; was = push; if (side && side !== wasL) this.choose(side); wasL = side; if (G.wait > 0) G.wait -= dt; else if (!G.done) G.t += dt; if (tap && !G.jump && G.wait <= 0 && !G.done) this.jump();
@@ -54,7 +54,7 @@ export class Stampede extends BigPart {
   private choose(d: number) { const G = this.game!, l = this.next(); let i = G.sel + d; while (l[i] && G.q && G.gone[l[i].lane + 1]) i += d; if (l[i]) G.sel = i; }
   private jump() {
     const G = this.game!, P = this.k.player, c = P.carry!; if (G.row >= ROWS.length) { // the last hop: onto Thunder
-      G.done = 0.01; const from = V(c.x, c.y, c.z); let t = 0; P.act = { emo: 'laugh', cheer: 1 }; const hold = this.k.S.hold!; const step = hold.step.bind(hold); void step; hold.step = (dt) => { t += dt; const k = Math.min(1, t / 0.8), q = this.thunder.onBack(0.1, V(), 0.2), yaw = this.th.yaw; P.carry = null; P.seat = { x: from.x + (q.x - from.x) * k, y: from.y + (q.y - from.y) * k + Math.sin(PI * k) * 3, z: from.z + (q.z - from.z) * k, facing: yaw }; P.act = { emo: 'laugh', cheer: 1 }; if (k >= 1 && G.done < 0.1) { G.done = 1; this.won(); } return !!this.game; }; hold.view = () => ({ p: this.a.set(P.seat?.x ?? c.x, (P.seat?.y ?? c.y) - 0.8, P.seat?.z ?? c.z), h: this.th.yaw, v: 11, far: 3.6, chase: true }); return; }
+      G.done = 0.01; const from = V(c.x, c.y, c.z); let t = 0; P.act = { emo: 'laugh', cheer: 1 }; const hold = this.k.S.hold!; hold.step = (dt) => { t += dt; const k = Math.min(1, t / 0.8), q = this.thunder.onBack(0.1, V(), 0.2), yaw = this.th.yaw; P.carry = null; P.seat = { x: from.x + (q.x - from.x) * k, y: from.y + (q.y - from.y) * k + Math.sin(PI * k) * 3, z: from.z + (q.z - from.z) * k, facing: yaw }; P.act = { emo: 'laugh', cheer: 1 }; if (k >= 1 && G.done < 0.1) { G.done = 1; this.won(); } return !!this.game; }; hold.view = () => ({ p: this.a.set(P.seat?.x ?? c.x, (P.seat?.y ?? c.y) - 0.8, P.seat?.z ?? c.z), h: this.th.yaw, v: 11, far: 3.6, chase: true }); return; }
     const l = this.next(), to = l[Math.min(G.sel, l.length - 1)]; if (!to) return; const ok = !G.q || G.q.right === to.lane + 1; G.jump = { to, t: 0, ok, x: c.x, y: c.y, z: c.z }; G.held = 0; this.k.sp.burst(this.b.set(c.x, c.y, c.z), 10, [0xffffff, 0xffe14d], 3, 0.1);
   }
   private land_(b: Beast, ok: boolean) {
@@ -69,7 +69,7 @@ export class Stampede extends BigPart {
   quit() { const G = this.game; if (!G) return; this.game = null; topCard.clear(); this.ring.visible = false; this.plates.forEach((p) => p.hide()); const P = this.k.player; P.carry = null; P.seat = null; P.act = null; P.setSolid(true); this.k.S.hold = null; for (const b of this.herd) { b.row = -1; b.off = 0; } this.lap = 60; this.th.run = false; const x = this.th.x - 3, z = this.th.z + 3; P.teleport(BX + x, by(x, z) + 0.1, BZ + z, 1.2); }
 
   // ---------- every frame ----------
-  update(dt: number, kid: THREE.Vector3, eye: THREE.Vector3) {
+  update(dt: number, kid: THREE.Vector3) {
     this.near = Math.hypot(kid.x - BX, kid.z - BZ - 50); const show = this.near < 380; this.g.visible = show; if (!show) return; this.t += dt; const G = this.game, t = this.t;
     // on their own they graze and walk, and now and then they all run a round
     if (!G) { if (this.lap > 0) this.lap -= this.pace * dt; else { this.rest -= dt; if (this.rest < 0 && this.near < 150) { this.rest = 55 + Math.random() * 40; this.lap = RUN.len * 1.05; } } } const want = G ? (G.wait > 0 ? 6 : FAST) : this.lap > 0 ? FAST : 0.9; this.pace += (want - this.pace) * Math.min(1, dt * 1.3); const v = this.pace, fast = clamp((v - 2) / 7, 0, 1);
@@ -80,11 +80,10 @@ export class Stampede extends BigPart {
     for (const p of this.packs) p.end(); this.bump = Math.max(0, this.bump - dt); if (fast > 0.4 && !G) { const d = Math.sqrt(close); if (d < 60 && Math.random() < dt * 5) this.k.cam.kick(0.05 * (1 - d / 60), 0.3); }
     // Thunder
     { const T = this.th, g = this.thunder.g; T.joy = Math.max(0, T.joy - dt); if (T.run && G) { T.s += v * dt; const p = this.at(T.s, 0), y = (p as unknown as { yaw: number }).yaw; g.position.copy(p); T.yaw = y; g.rotation.y = y; } else { T.run = false; T.x = -50; T.z = 20; T.yaw = turn(T.yaw, 1.4, dt * 2); g.position.set(BX + T.x, by(T.x, T.z), BZ + T.z); g.rotation.y = T.yaw; } const d = Math.atan2(kid.x - g.position.x, kid.z - g.position.z) - T.yaw; this.thunder.pose(dt, { walk: T.run ? v / 6.2 : 0, happy: T.joy > 0 ? 0.5 : 0, yaw: T.run ? 0 : clamp(Math.atan2(Math.sin(d), Math.cos(d)), -0.9, 0.9), mouth: T.joy > 0 ? 0.6 : 0, up: T.run ? 0.2 : 0 }); }
-    if (!G) return; const cam = this.k.cam.camera; void eye;
+    if (!G) return; const cam = this.k.cam.camera;
     if (G.done) { this.ring.visible = false; return; } const l = this.next(), me = l[Math.min(G.sel, l.length - 1)], last = G.row >= ROWS.length; if (me || last) { const p = last ? this.thunder.onBack(0.1, V(), 0.3) : this.back(me, V()); this.ring.visible = !G.jump; this.ring.position.set(p.x, p.y + 0.35 + Math.sin(t * 7) * 0.12, p.z); this.ring.rotation.y = t * 2.2; } else this.ring.visible = false;
-    if (G.q) for (const b of l) { const i = b.lane + 1; if (G.gone[i]) { this.plates[i].hide(); continue; } const p = this.back(b, V()), s = me === b ? 1.25 : 1; this.plates[i].at(p.x, p.y + 3.4, p.z, cam); this.plates[i].m.scale.setScalar(s * ss(0, 1, 1)); }
+    if (G.q) for (const b of l) { const i = b.lane + 1; if (G.gone[i]) { this.plates[i].hide(); continue; } const p = this.back(b, V()), s = me === b ? 1.25 : 1; this.plates[i].at(p.x, p.y + 3.4, p.z, cam); this.plates[i].m.scale.setScalar(s); }
     G.held += dt; topCard.show(G.q ? this.line(G.q, G.gone) : null, `⏱ ${Math.floor(G.t)} &nbsp; ${'🟡'.repeat(Math.round((G.row / (ROWS.length + 1)) * 8))}${'⚪'.repeat(8 - Math.round((G.row / (ROWS.length + 1)) * 8))} 🦏`);
   }
   /** the right one's place in the row, for tests */ get right() { const G = this.game; return G?.q ? this.next().findIndex((b) => b.lane + 1 === G.q!.right) : -1; }
 }
-void BIG;

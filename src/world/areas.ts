@@ -6,6 +6,7 @@ import type { Place } from '../ui/map';
 import { DESERT_STATION, FUN_STATION, LIFT_A, PARTY, RANCH, SKI_TOP } from './terrain';
 import { ROOM_ORIGIN as O } from './interiors';
 import { DINO, KING, NEST as MABEL } from './isles/dino/plan';
+import { BIG, BOOM, ROPE } from './isles/dino/big/plan';
 import { LHOUSE, LIBR, ROBO } from './isles/shape';
 import { BOX, RUN } from './isles/robo/plan';
 import { RACE } from './isles/race/plan';
@@ -33,7 +34,7 @@ export interface Area {
 export interface AreaStuff {
   park: { rides: { name: string; at: THREE.Vector3; out: THREE.Vector3 }[]; games: { booths: { name: string; icon: string; u: { p: THREE.Vector3 } }[] } };
   zoo: { usables: { p: THREE.Vector3; id?: string }[] }; animals: Record<string, { name: string; icon: string }>;
-  robots: { bots: { id: string; p: THREE.Vector3 }[] }; /** on the two smaller gears of Robot Island */ robo: Record<'city' | 'run' | 'tube' | 'shop', THREE.Vector3>; who: Record<string, { name: string; icon: string }>;
+  valley: import('./isles/dino/big').DinoMore['spots']; robots: { bots: { id: string; p: THREE.Vector3 }[] }; /** on the two smaller gears of Robot Island */ robo: Record<'city' | 'run' | 'tube' | 'shop', THREE.Vector3>; who: Record<string, { name: string; icon: string }>;
   dino: { nana: THREE.Vector3; prof: THREE.Vector3; sling: THREE.Vector3; pier: THREE.Vector3; tank(): THREE.Vector3; terry(): THREE.Vector3; tag(): THREE.Vector3 };
   giants: { who(id: string): THREE.Vector3; moe: THREE.Vector3 };
   dragons: { list: { id: string; name: string; home: THREE.Vector3; pos: THREE.Vector3 }[] }; puffGate: THREE.Vector3; egg: THREE.Vector3; mallow: THREE.Vector3; lift: THREE.Vector3;
@@ -66,7 +67,8 @@ export function makeAreas(T: AreaStuff): Area[] {
     { id: 'robots', name: 'Robot Island', icon: '🤖', sea: true, x: 60, z: 1142, w: 760, has: (p) => near(ROBO.x, ROBO.z, 190)(p) || near(BOX.x, BOX.z, 110)(p) || near(RUN.x, RUN.z, 94)(p), places: [pl('Box City', '📦', T.robo.city, 6), pl('Robo Run', '🏁', T.robo.run, 5), pl('Whoosh tube', '🌀', T.robo.tube, 4), pl('Build a robot', '🔧', T.robo.shop, 5), ...T.robots.bots.map((b) => pl(T.who[b.id].name, T.who[b.id].icon, b.p.clone().setY(0), 4)), home('robot'), pl('Robot plane', '🛩️', T.planes.find((p) => p.name === 'Bolt')!.home, 8)] },
     { id: 'library', name: 'Library Island', icon: '📚', sea: true, x: LIBR.x, z: LIBR.z + 12, w: 340, has: near(LIBR.x, LIBR.z, 160), places: [pl('The Big Library', '📚', V(LHOUSE.x, LHOUSE.front + 5), 4, V(LHOUSE.x, LHOUSE.z)), home('library'), pl('Book plane', '🛩️', T.planes.find((p) => p.name === 'Page Turner')!.home, 8)] },
     { id: 'race', name: 'Race Island', icon: '🏎️', sea: true, x: RACE.x - 40, z: RACE.z - 18, w: 840, has: near(RACE.x, RACE.z, 275), places: [pl('Start the race', '🏁', START_AT, 6), home('race'), pl('Racing plane', '🛩️', T.planes.find((p) => p.name === 'Zoom Racer')!.home, 8)] },
-    { id: 'dinos', name: 'Dinosaur Island', icon: '🦖', sea: true, x: DINO.x - 60, z: DINO.z - 4, w: 610, has: near(DINO.x, DINO.z, 200), places: [
+    { id: 'dinos', name: 'Dinosaur Island', icon: '🦖', sea: true, x: 1540, z: 588, w: 820, has: (p) => near(DINO.x, DINO.z, 200)(p) || near(BIG.x, BIG.z, 190)(p), places: [
+      live('Ride Colossa', '🦕', () => T.valley.colossa, 10), live('Stampede', '🦏', () => T.valley.herd, 8), pl('Drive to Mama Rex', '🚙', T.valley.hut, 6), pl('Lava surf', '🏄', T.valley.surf, 5, V(BIG.x + BOOM.x, BIG.z + BOOM.z)), pl('Rope bridge', '🌉', T.valley.bridge, 5, V((ROPE.x0 + ROPE.x1) / 2, (ROPE.z0 + ROPE.z1) / 2)),
       pl('Nana’s slide', '🦕', T.dino.nana, 7), pl('Pattern school', '🎨', T.dino.prof, 4), pl('Fly over the volcano', '🌋', T.dino.sling, 5), pl('Mabel’s nest', '🥚', V(DINO.x + MABEL.x + 8, DINO.z + MABEL.z), 5), pl('The King', '👑', V(DINO.x + KING.x, DINO.z + KING.z0 - 6), 6, V(DINO.x + KING.x, DINO.z + KING.z)),
       pl('Ride round the island', '🌊', T.dino.pier, 6), live('Ride Tank', '🛡️', T.dino.tank), live('Fly on Terry', '🪽', T.dino.terry), live('Play tag', '🏃', T.dino.tag, 7), home('dino'), pl('Captain Flap to fly', '🛩️', T.planes.find((p) => p.name === 'Captain Flap')!.home, 8),
     ] },
