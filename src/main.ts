@@ -1522,6 +1522,8 @@ async function main() {
     if (home.onRoof(p)) { for (const u of home.usables) consider(u, dist(u.p)); for (const e of [extras.best(p), stalls.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; } return best; }
     if (giantI!.big) { const s = saga!.stage, e = (s.on && !s.paused ? s.best(p) : null) ?? (s.alone && Math.hypot(p.x - s.alone.at.x, p.z - s.alone.at.z) < s.alone.r ? null : giantI!.best(p)); return e ? e.u : null; } // as big as a giant: only what giants do
     if (sky.up(p)) { const e = sky.best(p) ?? spots.best(p); return e ? e.u : null; } // over the streets: nothing from down there
+    // what a mission or a story needs right now goes before everything that happens to stand near (the party stage, a door, a car, a monster walking by)
+    if (!fests.on) for (const q of [saga!, tales!, mission, mission2]) { const e = q?.best(p); if (e?.first) return e.u; }
     // outside: building doors and cars
     for (const b of doors) {
       if (Math.abs(b.door[0] - p.x) > 4 || Math.abs(b.door[1] - p.z) > 4 || Math.abs(p.y - (b.y ?? 0)) > 2) continue;
