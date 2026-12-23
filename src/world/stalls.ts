@@ -24,7 +24,7 @@ export class Stalls {
     scene.add(this.group); this.group.name = 'stalls';
     const spots: Spot[] = [
       ['Airport shop', 285, -200, -Math.PI / 2, 0x3d8bff, 'air', 'Pilot caps! Rain clouds! Tiny UFOs!'], ['Beach shop', 29, 396, Math.PI / 2, 0x2ec4b6, 'beach', 'Snappy crabs! Duck rings! Get them here!'], ['Mountain shop', -545, -268, -Math.PI / 2, 0xb388ff, 'snow', 'Brrr! Warm hats! Warm scarves!'],
-      ['Jungle shop', -597, 292, -Math.PI / 2, 0x4fae52, 'jungle', 'Parrots! Frogs! Banana peels!'], ['Park shop', 15.6, 111, Math.PI / 2, 0xff8a3c, 'park', 'Ice cream for your head!'], ['Pool shop', -61.6, 53.3, 0, 0xff5ca8, 'pool', 'Rubber ducks! Octopus hugs!', roofY],
+      ['Jungle shop', -597, 292, -Math.PI / 2, 0x4fae52, 'jungle', 'Parrots! Frogs! Banana peels!'], ['Park shop', 8.6, 101, 0, 0xff8a3c, 'park', 'Ice cream for your head!'], ['Pool shop', -61.6, 53.3, 0, 0xff5ca8, 'pool', 'Rubber ducks! Octopus hugs!', roofY],
     ];
     const cols = [0xffc44d, 0x7fd8ff, 0xff9ecb, 0x9be15d, 0xb388ff, 0xff7a59], shapes = ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], tops = ['ears', 'horns', 'tuft', 'antenna', 'fin', 'floppy'];
     spots.forEach(([name, x, z, ry, col, shop, cry, up], i) => {

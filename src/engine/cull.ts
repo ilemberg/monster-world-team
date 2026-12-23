@@ -20,7 +20,7 @@ function partsOf(root: THREE.Object3D, maxR = Infinity) {
     const m = o as THREE.Mesh; if (!m.isMesh) return;
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     m.getWorldScale(s);
-    const e = m.geometry.boundingSphere!.radius * Math.cbrt(Math.abs(s.x * s.y * s.z)) || 0;
+    const e = (m.userData.part ?? m.geometry.boundingSphere!.radius) * Math.cbrt(Math.abs(s.x * s.y * s.z)) || 0;
     if ((m as any).isInstancedMesh ? maxR === Infinity : e < maxR) out.push({ o: m, r: e, layer: Math.round(Math.log2(m.layers.mask)) });
   });
   return out;
