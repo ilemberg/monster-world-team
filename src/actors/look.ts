@@ -33,7 +33,7 @@ const SUITS: Record<string, Suit> = {
   // out in space (space.ts), not for sale
   space: { arms: 0xd4dae6, hands: 0xff8a3c, shirt: 0xd4dae6, pants: 0xc8d0de, shoes: 0xe2e6ee, pack: 0xff8a3c, print: 'panel', hood: 'helmet', back: 'none' },
   // the robot suits: only from the robots themselves (world/isles/bots.ts)
-  ...Object.fromEntries(BOTS.map((id) => [`bot-${id}`, { arms: PAINT[id].d, hands: PAINT[id].d, shirt: PAINT[id].d, pants: PAINT[id].d, shoes: PAINT[id].d, pack: PAINT[id].c, print: 'print-none', hood: 'bot', back: 'none', bot: id } as Suit])),
+  ...Object.fromEntries(BOTS.map((id) => [`bot-${id}`, { arms: PAINT[id].d, hands: PAINT[id].d, shirt: PAINT[id].d, pants: PAINT[id].d, shoes: PAINT[id].d, print: 'print-none', hood: 'bot', back: 'none', bot: id } as Suit])),
   // the superheroes (heroes.ts)
   'hero-zip': { arms: 0x2456d6, hands: 0xffd23f, shirt: 0xffd23f, pants: 0x2456d6, shoes: 0xffd23f, pack: 0x2456d6, print: 'em-zip', face: 'mask-2456d6', hood: 'cowl-zip', back: 'cape-zip' },
   'hero-fire': { arms: 0xb8201f, hands: 0xffb02e, shirt: 0xe8481f, pants: 0xb8201f, shoes: 0xffb02e, pack: 0xb8201f, print: 'em-fire', face: 'mask-7a1010', hood: 'cowl-fire', back: 'cape-fire' },
@@ -242,7 +242,7 @@ export function dressKid(wear: Wear) {
   if (hair.m && !full) kid.head.add(hair.m);
   const face = S?.face ?? wear.face, f = face && facePiece(face, hairC); if (f) kid.head.add(f);
   for (const id of [hat, S?.glasses ?? wear.glasses]) { const a = id && accessory(id); if (a) kid.head.add(a); }
-  if (S?.bot) { wearBot(kid, S.bot); kid.pack.visible = false; } else if (S?.hood) kid.head.add(hoodPiece(S.hood));
+  if (S?.bot) { wearBot(kid, S.bot); const far = S.bot === 'jet' ? -0.68 : S.bot === 'bubble' ? -0.84 : 0; kid.pack.position.z = far || -0.52; kid.pack.scale.setScalar(far ? 0.84 : 0.94); } /* the child's own backpack stays on, over the suit */ else if (S?.hood) kid.head.add(hoodPiece(S.hood));
   const back = S?.back ?? wear.back, b = back && backPiece(back); if (b) (b.hips ? kid.inner : kid.torso).add(b.g); if (b && b.hips) b.g.position.y = 0.95;
   const sk = skirtPiece(legs, pants, S ? S.shoes : 0xffe14d); if (sk) kid.inner.add(sk);
   return kid;

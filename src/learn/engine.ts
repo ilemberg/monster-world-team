@@ -3,7 +3,7 @@
 // when a skill is mastered. The child never sees any of this; the parent peek does.
 import { ITEMS, SUBJECTS, isTopic, makeQuestion, type Item, type Question, type Track } from './skills';
 import { shuffle, type Sub } from './topics';
-import { keepSafe, readSave, writeSave, type Kid } from './save';
+import { keepSafe, mend, readSave, writeSave, type Kid } from './save';
 
 export type { Kid } from './save';
 export const KIDS: { name: Kid; track: Track; color: string; blurb: string }[] = [
@@ -118,7 +118,7 @@ const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|
 /** a save with everything in it that a new game starts with */
 function whole(name: Kid, p: Profile | null): Profile { const { track } = KIDS.find((k) => k.name === name)!; return { track, coins: 0, level: 1, placed: track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, recent: [], intro: {}, owned: [], wear: {}, ...p, name }; }
 export function loadProfile(name: Kid): Profile {
-  const p = whole(name, readSave(name)); keepSafe(name);
+  const p = whole(name, mend(name)); keepSafe(name);
   // a new session after an hour away
   if (Date.now() - p.lastActive > 3600000) p.session++;
   return p;

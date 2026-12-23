@@ -38,7 +38,8 @@ export class Suits {
   /** what the look of the child needs: the costume it wears instead of its own */
   get look() { return this.on ? `bot-${this.on}` : null; }
   wear(id: BotId | null) {
-    if (id === this.on) return; this.k.stopRides(); this.calm(); this.on = id; this.k.dress(); const p = this.k.player.position; this.k.sp.burst(this.a.copy(p).setY(p.y + 1), 60, id ? [PAINT[id].c, PAINT[id].l, 0xffffff] : [0xffffff, 0xffe14d], 5, 0.12, -2);
+    if (id === this.on) return; this.calm(); // a board under the feet stays there
+    this.on = id; this.k.dress(); const p = this.k.player.position; this.k.sp.burst(this.a.copy(p).setY(p.y + 1), 60, id ? [PAINT[id].c, PAINT[id].l, 0xffffff] : [0xffffff, 0xffe14d], 5, 0.12, -2);
     if (id) { this.k.title(WHO[id].suit + '!'); say(pick(['Beep! Suit on!', 'Robot power!', 'Ready! Beep boop!']), monsterVoice(id.length * 9 + 5, WHO[id].voice)); }
   }
   /** from the backpack */

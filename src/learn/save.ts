@@ -24,6 +24,13 @@ export const placeSave = (p: Profile) => { write(KEY(p.name), p); };
 /** the second copy: made when a game starts, from a save that was read without trouble */
 export const keepSafe = (n: Kid) => { const p = read(KEY(n)); if (p) write(SAFE(n), p); };
 
+/** Things once won or bought never get lost: whatever the second copy of the same game still holds comes back. */
+const KEPT = ['owned', 'found', 'spotted', 'treasure', 'gear', 'plush', 'toys', 'petHats', 'playroom', 'dragons', 'horses', 'bots', 'racers', 'pets'] as const;
+export function mend(n: Kid): Profile | null {
+  const p = read(KEY(n)), s = read(SAFE(n)); if (!p) return s; if (!s || (p.era ?? 0) !== (s.era ?? 0)) return p;
+  for (const k of KEPT) { const a = p[k] as string[] | undefined, b = s[k] as string[] | undefined; if (Array.isArray(b) && b.length && !b.every((x) => a?.includes(x))) (p as unknown as Record<string, unknown>)[k] = [...new Set([...(a ?? []), ...b])]; }
+  return p;
+}
 /** Back to the very start. The other child's game is not touched; what was there is kept as the old game. */
 export function restart(n: Kid) {
   const p = readSave(n); if (p) write(OLD(n), p);
