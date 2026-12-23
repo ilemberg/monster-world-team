@@ -21,6 +21,7 @@ import type { Particles } from '../fx/particles';
 import type { FollowCam } from '../engine/camera';
 import { heightAt, trailAt, trailNear, TRAIL_END } from './terrain';
 import { say, monsterVoice, stopVoice } from '../audio/voice';
+import type { Quest } from '../ui/missionButton';
 import { thin, noClimb } from '../engine/thin';
 
 type World = InstanceType<R['World']>;
@@ -94,8 +95,6 @@ export class Mission {
   private hintT = 0;
   private crewTalkT = 0;
   private tvU: Usable; private crewU: Usable; private bossU: Usable; private chestU: Usable; private jailU: Usable;
-  /** world-space objective shown in the pill at the top */
-  private pill: HTMLDivElement;
   onPet2: (i: number) => void = () => {};
   /** the friends made here (actors/friends.ts): they change how the rest of the mission goes */
   friends: { beaten(name: string, at: THREE.Vector3): Promise<boolean>; isWith(n: 'Bonkers' | 'Grizzle'): boolean; turnedAway(n: 'Bonkers' | 'Grizzle'): boolean } | null = null;
@@ -103,8 +102,6 @@ export class Mission {
 
   constructor(private scene: THREE.Scene, private RAPIER: R, private world: World, private player: Player, private duel: Duel, private ui: LearnUi, private learner: () => Learner | null, private map: Lead, private sp: Sparkles, private fx: Particles, private cam: FollowCam, private onCoins: () => void) {
     scene.add(this.group);
-    this.pill = document.createElement('div'); this.pill.id = 'mw-mission'; document.body.appendChild(this.pill);
-    this.pill.addEventListener('click', () => this.pill.classList.toggle('full')); // just an icon until it's clicked
 
     // ---- the town TV on the plaza ----
     const tv = new THREE.Group(); tv.position.copy(TV_POS); tv.rotation.y = Math.atan2(-TV_POS.x, -TV_POS.z);
@@ -284,24 +281,23 @@ export class Mission {
     return null;
   }
   private lastGoal = '';
-  /** Update the pill and (when the step changed) the map destination. */
+  /** When the step changed: the new place on the map and the arrows there. */
   private objective(force = false) {
     const g = this.goal();
-    const show = !!g && !!this.learner() && !this.hide;
-    this.pill.style.display = show ? 'flex' : 'none';
-    if (g && show) this.pill.innerHTML = `<span>${g.icon}</span><i>${g.text}</i>`;
-    if (g && this.learner() && (force || g.name !== this.lastGoal) && g.at && this.st.phase > PHASE.NEWS) this.map.go({ name: g.name, icon: g.icon, p: g.at });
+    if (g && this.learner() && (force || g.name !== this.lastGoal) && g.at) this.map.go({ name: g.name, icon: g.icon, p: g.at });
     this.lastGoal = g?.name ?? '';
   }
   /** lead the way again (a little adventure was in between) */ remind() { this.objective(true); }
-  private hide = false;
-  /** hide the pill (games, cards, rooms, the big map) */
-  set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.objective(); } }
+  /** for the mission button: the news right here, or what to do now */
+  quest(): Quest | null {
+    const g = this.goal(); if (!g || !this.learner() || this.busy) return null;
+    return this.st.phase === PHASE.NEWS ? { icon: g.icon, text: g.text, waits: true, go: () => { void this.news(); } } : { icon: g.icon, text: g.text, go: () => this.remind(), later: () => this.map.clear() };
+  }
 
   /** Boo's ideas for the mission. */
   idea(): { text: string; how: string; at: (() => THREE.Vector3) | null } | null {
     const g = this.goal(); if (!g || !this.learner()) return null;
-    if (this.st.phase === PHASE.NEWS) return { text: 'Something big is on the town TV! Let\'s watch!', how: 'Walk up to the big TV by the fountain and press E.', at: () => TV_POS };
+    if (this.st.phase === PHASE.NEWS) return { text: 'Something big is on the town TV! Let\'s watch!', how: 'Press N to hear it right here, or follow the arrows to the big TV.', at: () => TV_POS };
     if (this.st.phase === PHASE.CREW) return { text: 'The baby monsters need you! Take the sky train to the Mountains.', how: 'Follow the arrow, or press Tab and pick a place. On the trail, walk up to the crew and press E.', at: g.at ? () => g.at! : null };
     if (this.st.phase === PHASE.MUD) return { text: 'Watch out for mud balls! Dodge left and right!', how: 'Move sideways when a mud ball rolls at you, and keep going up.', at: g.at ? () => g.at! : null };
     if (this.st.phase === PHASE.GATES) return { text: 'A locked gate! Answer a question to open it.', how: 'Walk up to the gate and press E.', at: g.at ? () => g.at! : null };

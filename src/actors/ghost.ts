@@ -9,7 +9,7 @@ import type { Sparkles } from '../fx/sparkles';
 import { medal } from '../world/missions/spooks';
 import { decoMat } from '../world/year/deco';
 
-export interface Idea { text: string; how: string; at: (() => THREE.Vector3) | null }
+export interface Idea { text: string; how: string; at: (() => THREE.Vector3) | null; /** the mission: Boo says it again and again, until the child is on the way */ again?: boolean }
 const VOICE = { pitch: 1.6, rate: 1.0, who: 'boo' };
 
 function bubble() {
@@ -39,10 +39,11 @@ export class Ghost {
   private bub = bubble();
   private pos = new THREE.Vector3();
   private t = 0;
-  private wait = 25;            // seconds until the next idea
+  private wait = 8;             // seconds until the next idea
   private idea: Idea | null = null;
   private ideaT = 0;
   private last = '';
+  /** how far the place was when he last said it, and how often he did */ private far = 1e9; private times = 0;
   private sayT = 0;
   /** 0 = gone, 1 = here */
   private vis = 0;
@@ -50,9 +51,12 @@ export class Ghost {
   /** set by the game while the child is indoors */
   hidden = false;
   /** a story is about Boo himself: the helper does not come */ away = false;
-  /** Boo can be turned off (B); remembered on this PC */
-  on = localStorage.getItem('mw.boo') !== 'off';
-  toggle() { this.on = !this.on; localStorage.setItem('mw.boo', this.on ? 'on' : 'off'); if (!this.on) this.dismiss(); else this.wait = 4; return this.on; }
+  /** Boo can be turned off (B); the next time the game is opened he is back */
+  on = true;
+  toggle() { this.on = !this.on; if (!this.on) this.dismiss(); else this.wait = 4; return this.on; }
+  /** another child, or something new to tell: he comes soon */ soon(secs = 8) { this.wait = Math.min(this.wait, secs); this.last = ''; }
+  /** words for the hands: the keys, or the buttons of the pad in use */ words: (s: string, aloud: boolean) => string = (s) => s;
+  /** a line at the bottom, for when he can not float beside the child */ line: (s: string) => void = () => {};
 
   constructor(scene: THREE.Scene, private sp: Sparkles | null) {
     this.body = new THREE.Group(); this.g.add(this.body);
@@ -93,9 +97,9 @@ export class Ghost {
 
   /** Talk now (and float over if the idea has a place). */
   suggest(idea: Idea) {
-    this.idea = idea; this.ideaT = 0; this.last = idea.text;
-    this.bub.draw(idea.text + ' ' + idea.how, 'Esc: no thanks · B: Boo off'); this.bub.s.visible = true;
-    say(idea.text + ' ' + idea.how, VOICE);
+    this.idea = idea; this.ideaT = 0; this.last = idea.text; const t = `${idea.text} ${idea.how}`.trim();
+    this.bub.draw(this.words(t, false), this.words('Esc: no thanks', false)); this.bub.s.visible = true;
+    say(this.words(t, true), VOICE);
     this.sayT = 9; this.leaving = 0;
     this.poof();
   }
@@ -103,9 +107,10 @@ export class Ghost {
 
   /**
    * Each frame. `free` = the child is out walking about (no game, no screen, not riding),
-   * `ideas` lists what could be suggested right now.
+   * `ideas` lists what could be suggested right now. `riding` = the child drives or rides something:
+   * then he only calls about the mission, nothing floats in front of the car.
    */
-  update(dt: number, kid: THREE.Vector3, kidFacing: number, free: boolean, ideas: () => Idea[]) {
+  update(dt: number, kid: THREE.Vector3, kidFacing: number, free: boolean, ideas: () => Idea[], riding = false) {
     this.t += dt;
     // where to float: by the child's shoulder, or over the thing it is showing
     const home = new THREE.Vector3(kid.x + Math.cos(kidFacing) * 1.1 - Math.sin(kidFacing) * 0.4, kid.y + 2.1, kid.z - Math.sin(kidFacing) * 1.1 - Math.cos(kidFacing) * 0.4);
@@ -144,10 +149,13 @@ export class Ghost {
       this.wait -= dt;
       if (this.wait <= 0) {
         this.pos.copy(home);
-        const list = ideas().filter((i) => i.text !== this.last);
-        if (list.length) this.suggest(list[(Math.random() * list.length) | 0]);
-        this.wait = 60 + Math.random() * 40;
+        const list = ideas().filter((i) => i.again || i.text !== this.last), i = list[(Math.random() * list.length) | 0];
+        this.wait = this.later(i);
+        if (i && !this.going(i, kid)) this.suggest(i);
       }
+    } else if (riding && this.on && !this.away && (this.wait -= dt) <= 0) {
+      const i = ideas().find((q) => q.again); this.wait = this.later(i);
+      if (i && !this.going(i, kid)) { this.last = i.text; this.line(i.text); say(this.words(i.text, true), VOICE); }
     }
     if (this.sayT > 0) { this.sayT -= dt; if (this.sayT <= 0 && !this.idea) this.bub.s.visible = false; }
     // only here while suggesting: pop in, then wave bye and fade away
@@ -163,6 +171,13 @@ export class Ghost {
     this.g.position.copy(this.pos); this.g.position.y += Math.sin(this.t * 2.2) * 0.12;
     this.body.rotation.y = Math.atan2(kid.x - this.pos.x, kid.z - this.pos.z);
     this.body.rotation.z = Math.sin(this.t * 1.7) * 0.1;
+  }
+  /** the same thing again comes later every time */
+  private later(i?: Idea) { this.times = i && i.text === this.last ? Math.min(3, this.times + 1) : 1; return (60 + Math.random() * 40) * this.times; }
+  /** he said it before, and the child is there or on the way: no need to say it again */
+  private going(i: Idea, kid: THREE.Vector3) {
+    const at = i.at?.(), d = at ? Math.hypot(at.x - kid.x, at.z - kid.z) : 1e9, was = this.far; this.far = d;
+    return i.text === this.last && !!at && (d < 25 || d < was - 25);
   }
   private done(bye: string) {
     this.idea = null;

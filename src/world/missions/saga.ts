@@ -10,6 +10,7 @@ import { Cast, pick, PI, PIC, Stage, STOP, V, type StageTools } from '../tales/s
 import { TV_POS } from '../mission';
 import { decoMat } from '../year/deco';
 import type { Usable } from '../interiors';
+import type { Quest } from '../../ui/missionButton';
 import { BABIES, pages, type Parade } from './babies';
 import { HOMES, LINES } from './crew';
 import { MISSIONS, type MissionId, type MissionInfo } from './list';
@@ -85,6 +86,15 @@ export class Saga {
     return null;
   }
   /** the mission goes on after a rest */ resume() { this.rest = false; this.wait = 0; }
+  /** the child wants to start (or go on with) the mission right now: the news comes to them, wherever they are */ private hurry = false;
+  begin() { this.resume(); this.hurry = !!this.next && !this.step(this.next.id); }
+  /** for the mission button */
+  quest(): Quest | null {
+    const s = this.stage, m = this.next; if (s.on) { const q = s.quest(); return q && m && this.now === m && !this.step(m.id) ? { icon: m.icon, text: m.name, waits: true, go: () => this.begin() } : q; }
+    return m && !s.paused ? { icon: m.icon, text: m.name, waits: true, go: () => this.begin() } : null;
+  }
+  /** what Boo says about a mission that waits */
+  idea(): { text: string; how: string; at: (() => THREE.Vector3) | null; waits?: boolean } | null { const m = this.next; if (this.stage.on) return this.stage.idea(); return m && (this.rest || this.wait > 6) ? { text: this.step(m.id) ? `Remember "${m.name}"? Shall we go on?` : `A new mission is waiting: "${m.name}"!`, how: '', at: null, waits: true } : null; }
   get resting() { return this.rest && !!this.next; }
 
   private async play(m: MissionInfo, from?: number) {
@@ -98,7 +108,7 @@ export class Saga {
   }
   /** the shapes of the three babies are worked out one by one, long before they are needed */ private async ready(id: MissionId) { for (const b of BABIES[id]) { await this.stage.wait(3); pages(b); } }
   private async news(S: Stage, m: MissionInfo, q: Mission) {
-    this.T.tv(q.tv); S.aim('There is new news on the town TV!', '📺', TV_POS.clone(), 'Walk up to the big TV by the fountain and press the button.'); await S.press(V(TV_POS.x, TV_POS.y, TV_POS.z), 'Watch the news', { reach: 4.5, arrow: 0, tall: 2.6 });
+    this.T.tv(q.tv); S.aim('There is new news on the town TV!', '📺', TV_POS.clone(), 'Press N to hear it right here, or follow the arrows to the big TV.'); await S.other(Promise.race([S.press(V(TV_POS.x, TV_POS.y, TV_POS.z), 'Watch the news', { reach: 4.5, arrow: 0, tall: 2.6 }), S.until(() => this.hurry)])); this.hurry = false;
     await S.other(this.k.ui.story(m.icon, `<p class="news">NEWS</p><p style="font-size:30px;font-weight:700;margin:4px 0">${m.name}</p><p style="font-size:22px;margin:4px 0">${q.news}</p>`, [{ text: q.go }], `${m.name}! ${q.news}`)); this.T.tv(['LIVE', `${m.icon}🧒`, 'The hero is on it!']);
   }
   /** Everybody cheers, and three babies come: one of them moves in. */

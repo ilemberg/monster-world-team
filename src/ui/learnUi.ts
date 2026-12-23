@@ -137,9 +137,10 @@ const css = `
 #mw-splat.zap i { background: radial-gradient(circle at 38% 32%, #fff 0 12%, #e0c8ffcc 45%, #a36bffaa); border-radius: 50% !important; }
 #mw-splat.mud i { background: radial-gradient(circle at 38% 32%, #c9a27a 0 10%, #8a5a32ee 45%, #5e3a1ccc); }
 #mw-splat.fire i { background: radial-gradient(circle at 38% 32%, #fff6c0 0 12%, #ffb02ecc 45%, #ff5a1faa); border-radius: 50% !important; }
-#mw-mission { position: fixed; top: 66px; left: 14px; max-width: 46vw; z-index: 12; background: #23305aee; color: #fff; font: 600 19px Fredoka, system-ui, sans-serif; padding: 8px 12px; border-radius: 999px; box-shadow: 0 4px 14px #0004; display: none; align-items: center; gap: 10px; cursor: pointer; }
-#mw-mission i { display: none; font-style: normal; } #mw-mission.full i { display: inline; }
-#mw-mission b { background: #ffd23f; color: #23305a; border-radius: 999px; padding: 2px 10px; font-size: 15px; }
+#mw-mission { position: fixed; top: 66px; left: 14px; width: 50px; height: 50px; z-index: 12; background: #23305aee; color: #fff; font: 600 25px Fredoka, system-ui, sans-serif; padding: 0; border: 0; border-radius: 50%; box-shadow: 0 4px 14px #0004; display: none; align-items: center; justify-content: center; cursor: pointer; }
+#mw-mission.waits { background: #ff5ca8; box-shadow: 0 0 0 4px #ffd23f, 0 4px 14px #0004; animation: mwcall 2.4s ease-in-out infinite; }
+#mw-mission b { position: absolute; right: -10px; bottom: -8px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; background: #fff; color: #23305a; border-radius: 8px; font-size: 15px; line-height: 24px; box-shadow: 0 2px 0 #0003; }
+@keyframes mwcall { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-7px) rotate(-8deg); } 80% { transform: none; } 88% { transform: translateY(-4px) rotate(8deg); } }
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
 #mw-card .row2.lines { display: grid; grid-template-columns: 1fr; gap: 8px; } #mw-card .row2.lines .mw-b { width: 100%; text-align: left; line-height: 1.25; padding: 10px 18px; }
@@ -351,7 +352,8 @@ export class LearnUi {
   }
   endDuel() { this.duel.classList.remove('on'); this.top.innerHTML = ''; this.onQuit = null; this.splatEl.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; stopVoice(); }
   meter(v: number) { const i = this.top.querySelector<HTMLElement>('#mw-meter i'); if (i) i.style.width = `${Math.round(Math.min(1, v) * 100)}%`; }
-  hideCard() { this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
+  /** when the last card went away: the key that closed it does nothing else */ closedAt = -1e9;
+  hideCard() { this.closedAt = performance.now(); this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
 
   private showCard(html: string) {
     this.card.style.display = 'block'; this.card.classList.remove('shake'); this.card.innerHTML = html;

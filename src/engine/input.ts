@@ -29,6 +29,8 @@ export interface Actions {
   scope: boolean;
   /** car buttons 1-4 (keys 1-4, d-pad, or a click on the panel); 0 when none */
   tool: number;
+  /** pressed this frame: start the next mission, or be led to this one (N, or the d-pad's left) */
+  mission: boolean;
   /** camera: turn (radians this frame) and zoom steps (>0 out), from mouse drag, wheel or the right stick */
   lookX: number;
   lookY: number;
@@ -38,7 +40,7 @@ export interface Actions {
 // Pads the browser knows (PS4, PS5, Xbox) all work the same with no setup:
 // ✕ jump and choose · □ use · △ hint · ○ back · Options pet care · Share or touchpad map ·
 // L1 R1 zoom · R2 run, or gas in a car · L2 binoculars, or the brake in a car · right stick looks, pressed in: rain ·
-// d-pad: clothes, backpack, Boo, music (in a car: lights, wipers, honk, bounce).
+// d-pad: clothes, backpack, mission, music (in a car: lights, wipers, mission, bounce; the left stick pressed in honks).
 // In a car ✕ or R1 is turbo and △ puts a flying car's wings out.
 // Unknown pads (many PS3 ones) number their buttons differently, so the setup screen (G)
 // asks for each button once and remembers it for that pad.
@@ -84,7 +86,7 @@ export class Input {
   private padId = '';
   /** a pad with the usual layout: ✕ (A) chooses in menus */
   usualPad = true;
-  private sony = true;
+  /** a PlayStation pad */ sony = true;
   /** true in a car, a boat or a plane on the runway: R2 and L2 are the pedals */
   pedals = false;
 
@@ -130,6 +132,7 @@ export class Input {
     let pause = this.p('Escape');
     let map = this.p('Tab');
     let tool = this.p('Digit1', 'Numpad1') ? 1 : this.p('Digit2', 'Numpad2') ? 2 : this.p('Digit3', 'Numpad3') ? 3 : this.p('Digit4', 'Numpad4') ? 4 : this.queued;
+    let mission = this.p('KeyN');
     if (this.pressed.size) this.usingPad = false;
     const wingsKey = this.p('KeyF'); let scope = this.p('KeyZ');
     this.pressed.clear(); this.queued = 0;
@@ -165,6 +168,7 @@ export class Input {
       rain = edge(11); if (!this.pedals && edge(6)) scope = true;
       // d-pad: up, down, left, right
       if (!tool) tool = edge(12) ? 1 : edge(13) ? 2 : edge(14) ? 3 : edge(15) ? 4 : 0;
+      if (edge(14)) mission = true; else if (this.pedals && edge(10)) tool = 3; // left is the mission, also in a car; there the horn is a push on the left stick
       // right stick turns the camera, shoulder buttons zoom
       const rx = dz(rest(2, pad.ax[2] ?? 0)), ry = dz(rest(3, pad.ax[3] ?? 0));
       lookX += rx * 2.6 * dt; lookY += ry * 1.6 * dt;
@@ -178,6 +182,6 @@ export class Input {
     }
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
-    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, fire, wings, scope, map, tool, lookX, lookY, zoom };
+    return { moveX: x, moveY: y, run, jump, action, help, pause, back, rain, turbo, boost, hold, fire, wings, scope, map, tool, mission, lookX, lookY, zoom };
   }
 }

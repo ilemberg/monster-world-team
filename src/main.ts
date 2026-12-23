@@ -51,6 +51,7 @@ import { CarFun } from './world/carFun';
 import { Lots } from './world/lots';
 import { FIRES } from './world/lots/jobs';
 import { buildLook, forget, type CarLook } from './world/carLook';
+import { MissionButton } from './ui/missionButton';
 import { LearnUi } from './ui/learnUi';
 import { buildWindows } from './world/windows';
 import { INSIDE } from './world/inside';
@@ -281,6 +282,8 @@ async function main() {
   const padSetup = new PadSetup(input);
   const hud = new Hud(input);
   const toggleBoo = () => learnUi.toast(ghost.toggle() ? '👻 Boo is back!' : '👻 Boo is off.', 2.2);
+  /** what is written for the keyboard, in the signs of the pad that is used */
+  const padWords = (s: string, aloud: boolean) => { if (!input.usingPad) return s; const so = input.sony, w = (a: string, b: string, c: string) => (so ? (aloud ? a : b) : c); return s.replace(/\bE\b/g, w('square', input.useSign, input.useSign)).replace(/\bN\b/g, aloud ? 'left on the D pad' : '◀ on the d-pad').replace(/\bEsc\b/g, w('circle', '○', 'B')).replace(/\bF\b/g, w('triangle', '△', 'Y')).replace(/\bSpace\b/g, w('the cross', '✕', 'A')).replace(/\bTab\b/g, so ? 'the touchpad' : 'View'); };
   const dbg = document.getElementById('debug')!;
   addEventListener('keydown', (e) => { if (e.code === 'Backquote') dbg.style.display = dbg.style.display === 'block' ? 'none' : 'block'; });
   addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
@@ -409,7 +412,7 @@ async function main() {
   async function choose() {
     let k = await learnUi.pickKid(); while (k === 'code') { await typeCode(learnUi); k = await learnUi.pickKid(); }
     setWho(k); learner = new Learner(k); dress();
-    mission?.load(); mission2?.load(); saga?.load(); base.load();
+    mission?.load(); mission2?.load(); saga?.load(); base.load(); ghost.soon();
     await ensurePet();
   }
   await fresh;
@@ -1307,14 +1310,16 @@ async function main() {
   }
 
   // ---------- Boo the helper ghost: ideas for what to do next ----------
-  const ghost = new Ghost(scene, sparkles);
+  const ghost = new Ghost(scene, sparkles); ghost.words = padWords; ghost.line = (s) => learnUi.toast(`👻 ${s}`, 4);
+  let missionTurn = 0;
   /** the train stop right by a place on the map */
   const stopNear = (p: THREE.Vector3) => { let b: typeof train.stations[0] | null = null, bd = 240; for (const t of train.stations) { const d = Math.hypot(t.lift.x - p.x, t.lift.z - p.z); if (d < bd) { bd = d; b = t; } } return b; };
   function ghostIdeas(): Idea[] {
     const p = player.position, out: Idea[] = [];
-    const job = lots!.jobs.hint(); if (job) { out.push({ text: job.text, how: job.how, at: () => job.at }); return out; }
-    if (tales?.stage.on) { const g = tales.stage.idea(); if (g) out.push(g); return out; }
-    const mi = mission?.idea() ?? mission2?.idea() ?? saga?.stage.idea(); if (mi) { out.push(mi); return out; } // the mission comes first while it is on
+    const job = lots!.jobs.hint(); if (job) { out.push({ text: job.text, how: job.how, at: () => job.at, again: true }); return out; }
+    if (tales?.stage.on) { const g = tales.stage.idea(); if (g) out.push({ ...g, again: true }); return out; }
+    // the mission comes first; while it only waits, every other idea is about something else
+    const mi: (Idea & { waits?: boolean }) | null = mission?.idea() ?? mission2?.idea() ?? saga?.idea() ?? null; if (mi && (!mi.waits || missionTurn++ % 2 === 0)) { out.push({ ...mi, how: mi.how || 'Press N and off we go!', again: true }); return out; }
     const near = <T,>(list: T[], at: (x: T) => THREE.Vector3) => { let b: T | null = null, bd = Infinity; for (const x of list) { const q = at(x), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = x; } } return b; };
     const st = near(train.stations, (s) => s.lift);
     if (st) out.push({ text: 'Let\'s take the sky train out to the jungle and the mountains!', how: 'Go up the glass lift with E, get on, and ride all the way out west.', at: () => st.lift });
@@ -1830,7 +1835,7 @@ async function main() {
     groundAt: (x, z) => groundBelow(x, player.position.y + 2.6, z), free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z),
   });
   drakes.onRide = rideDragon;
-  rides.more = () => [...(suits!.on ? [{ text: '👕 Take the robot suit off', use: () => suits!.wear(null) }] : []), { text: '🏆 My trophies', use: () => void awards?.open() }, ...(hasHopper() ? [{ text: '🌀 The Hopper', use: () => worldMap.toggle(true) }] : []), ...(magic.own.length ? [{ text: '✨ My magic', use: () => void magic.choose() }] : []), ...(toys!.own.length ? [{ text: '🧸 My toys', use: () => void toys!.choose() }] : []), ...(fishing.kinds ? [{ text: '🐟 My fish', use: () => void fishing.openBook() }] : []), ...(learner?.p.owned.includes('pocket') ? [{ text: '🎮 Pocket game', use: () => void arcade.pocket() }] : []), ...(learner?.p.horses?.length ? [{ text: '🐴 Horse whistle', use: () => void horses!.whistle() }] : []), ...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
+  rides.more = () => [...(input.usingPad ? [{ text: ghost.on ? '👻 Boo: off' : '👻 Boo: on', use: toggleBoo }] : []), ...(suits!.on ? [{ text: '👕 Take the robot suit off', use: () => suits!.wear(null) }] : []), { text: '🏆 My trophies', use: () => void awards?.open() }, ...(hasHopper() ? [{ text: '🌀 The Hopper', use: () => worldMap.toggle(true) }] : []), ...(magic.own.length ? [{ text: '✨ My magic', use: () => void magic.choose() }] : []), ...(toys!.own.length ? [{ text: '🧸 My toys', use: () => void toys!.choose() }] : []), ...(fishing.kinds ? [{ text: '🐟 My fish', use: () => void fishing.openBook() }] : []), ...(learner?.p.owned.includes('pocket') ? [{ text: '🎮 Pocket game', use: () => void arcade.pocket() }] : []), ...(learner?.p.horses?.length ? [{ text: '🐴 Horse whistle', use: () => void horses!.whistle() }] : []), ...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
   /** the silly snack carts: where, which way they look, colour, which monster */
   const SNACK_CARTS: [number, number, number, number, number][] = [[16, 14, -2.3, 0xff5ca8, 0], [-16, 112, 0, 0x3d8bff, 1], [-6, 398, 0, 0x2ec4b6, 2], [PARTY_ROAD.x + 11, PARTY_ROAD.z1 + 6, 0, 0xff8a3c, 3], [SKI_BASE.x + 14, SKI_BASE.z + 6, 0, 0x7a5cff, 4], [262, -214, -Math.PI / 2, 0xe0304a, 5], [ZOO.x - 59.5, ZOO.z + 10.5, -2.4, 0xff8a3c, 0]];
   // Robot Island, the suits its robots give away, and the planes that go to the islands
@@ -1968,6 +1973,16 @@ async function main() {
   saga = new Saga({ ...stageTools, map: lead('mission') }, tales.cast, { tv: (l) => mission!.tv(l), ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE && !!mission2 && mission2.st.phase >= STEP2.DONE, free: () => !busy && !duel.active && !learnUi.open && !care.active && !trouble.busy && !friends.busy && !fests.on && !lots!.jobs.cur && !race?.phase && !base.fly, power: (k) => { city.S.power = k; }, park: (k) => park.power(k), dark: (k) => { city.dark = k; }, light: (p, c) => { night.own = p; night.ownC = c ?? [1, 0.8, 0.46]; }, noBoo: (on) => { ghost.away = on; if (on) ghost.dismiss(); }, medal: (on) => ghost.honour(on), jail: (out, open) => mission!.letOut(out, open), wave: (x, z) => night.wave(x, z), sky, dino, giants: giantI, music, ocean, whales: giants, carousel: park.rides[1] as Carousel, fade: (on) => hud.setFade(on), indoors: (on) => { sheltered = on; }, weather, year, wheel, drakes, race: () => race!, paper: city.paper, desert, square: (e) => { fests.hush = e; year.air.away = e ? { x: 0, z: 10, r: 24 } : null; },
     vehicle: (style, home, yaw) => { let c = drive && partsOf(drive.car).style === style ? drive.car : null, d = 90; if (!c) for (const q of cars.cars) { const e = q.g.visible && q.g.position.y > -5 && partsOf(q).style === style ? Math.hypot(q.g.position.x - home.x, q.g.position.z - home.z) : 1e9; if (e < d) { c = q; d = e; } } const k = c ?? newCar({ style, acc: 0 }, home.x, home.y, home.z, yaw); const mine = () => (drive && partsOf(drive.car).style === style ? drive : null); return { get g() { return mine()?.car.g ?? k.g; }, get p() { return mine()?.position ?? k.g.position; }, get on() { return !!mine(); }, get speed() { return mine()?.speed ?? 0; } }; } }, parade); dino.king.friend = () => !!saga?.done('tooth'); saga.load();
   saga.house.lights((kind, x, y, z, c, w) => night.put(kind, x, y, z, c, w));
+  // the one button for all missions: start the next one from anywhere, or be led to where this one goes on
+  const missionButton = new MissionButton({
+    ui: learnUi, key: () => (input.usingPad ? '◀' : 'N'), leave: () => leave(),
+    now: () => {
+      const q = tales!.stage.on ? tales!.stage.quest() : mission?.quest() ?? mission2?.quest() ?? saga!.quest(); if (q || tales!.stage.on || saga!.stage.on || saga!.next || !learner || (mission?.st.phase ?? 0) < PHASE.DONE || mission2 && mission2.st.phase < STEP2.DONE) return q ?? null;
+      const n = tales!.near(player.position, 1e9); return n ? { icon: '⭐', text: `${n.a.name} needs help!`, go: () => lead('hint').go({ name: n.a.name, icon: '⭐', p: n.a.at }) } : null; // all missions are done: a monster with a star
+    },
+    blocked: () => busy || room ? 'out' : tales!.stage.on || fests.on || lots!.jobs.cur || race?.phase || trouble.busy || friends.busy || onRide() || base.fly || duel.active || care.active ? 'First we finish this!' : null,
+    onGo: () => { guide.clear('pick'); ghost.soon(1.5); },
+  });
   tales.stage.onEnd = () => { if (mission && mission.idea()) mission.remind(); else if (mission2?.idea()) mission2.remind(); };
   await step('ground');
   // something to ride at every train stop, pier and gate outside the town
@@ -2032,7 +2047,7 @@ async function main() {
     if (worldMap.open) {
       if (actions.pause || actions.back) worldMap.back();
       else if (input.usingPad) worldMap.nav({ ...actions, action: actions.action || (input.usualPad && actions.jump) }, dt);
-      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, back: false, rain: false, tool: 0, lookX: 0, lookY: 0, zoom: 0 };
+      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, back: false, rain: false, tool: 0, mission: false, lookX: 0, lookY: 0, zoom: 0 };
     }
     actions = { ...actions, map: false };
     if (hopNext) { hopWait -= dt; const how = stageTools.how(); if (!busy && !drive && !boat && !mounted && !player.seat && (how === 'foot' || how === 'swim')) { const pl = hopNext; hopNext = null; hop(pl); } else if (hopWait <= 0) hopNext = null; }
@@ -2065,13 +2080,14 @@ async function main() {
     else if (actions.pause && room?.shot?.()) room.skip?.();
     else if (actions.pause && room && !input.usingPad) leave(); // Esc in a room: straight back outside
     else if (actions.pause && base.fly) base.skip(); // Esc: on to space at once
-    else if (actions.pause && tales?.stage.on && !busy && !room) void tales.stage.menu(); // what was I doing? or stop it
+    else if (actions.pause && tales?.stage.on && !busy && !room) void missionButton.open(); // what was I doing? or stop it
     else if (actions.pause) openCare();
     if (learnUi.open) {
       if (dressing?.on) dressing.turn(actions.lookX);
       if (input.usingPad) learnUi.nav(actions, input.usualPad);
-      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0 };
+      actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, tool: 0, mission: false };
     }
+    if (actions.mission) { if (!busy && !duel.active && !care.active && performance.now() - learnUi.closedAt > 250) void missionButton.open(); actions = { ...actions, mission: false, tool: 0 }; }
     // the binoculars: Z or L2 holds them up; the same, E, ○ or Esc puts them away
     if (binoc.on) {
       if (actions.scope || actions.action || actions.back || actions.pause || !canLook()) { binoc.close(); player.mesh.visible = true; actions = { ...actions, action: false, back: false, pause: false }; }
@@ -2087,7 +2103,7 @@ async function main() {
     // the action button and the car buttons
     if (!busy && !duel.active && !care.active) {
       if (actions.action) { usable = current(); if (usable && (rides.on === 'board' || rides.on === 'skates' || rides.on === 'hover' || (rides.jet && !player.jetFlying))) rides.stop(); usable?.use(); }
-      if (!drive && input.usingPad && actions.tool) [openCloset, openPack, toggleBoo, () => music.toggle()][actions.tool - 1]();
+      if (!drive && input.usingPad && actions.tool) [openCloset, openPack, () => {}, () => music.toggle()][actions.tool - 1]();
       if (drive) {
         if (actions.tool) drive.tool(actions.tool);
         if (actions.wings && !carFun.spray(drive)) { if (!drive.wings()) { drive.hop(); learnUi.toast('This car has no wings. Look for one with little wings on its sides!', 3); } else if (drive.flying && !drive.landing) { hud.title('Wings out!'); sparkles.burst(drive.position.add(new THREE.Vector3(0, 1, 0)), 30, undefined, 4, 0.1, -1); } }
@@ -2174,9 +2190,8 @@ async function main() {
     if (pet2 && !(duel.active && pet2.mode === 'free')) pet2.update(dt, player, !!deepRoom()?.noPets() || !!player.sky || !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || petsAway);
     { const p = parade!; p.moveTo(room ? room.scene : scene); p.away = !!room && !room.big || !!deepRoom()?.noPets() || !!player.sky || !!drive || onTrain || !!mounted || !!flight || jetRide || !!boat || player.swimming || onRide() || petsAway || !!player.seat; p.update(dt, player, camera.position, !!room); }
     if (mission) {
-      mission.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open || !!tales?.stage.on;
       if (!room) mission.update(dt, player.position, duel.active || learnUi.open);
-      if (mission2) { mission2.hidden = mission.hidden; mission2.how = boat ? 'boat' : flight?.plane ? 'plane' : drive ? 'car' : onTrain || flight || jetRide || mounted || onRide() || busy ? 'other' : 'foot'; if (!room) mission2.update(dt, duel.active || learnUi.open); }
+      if (mission2) { mission2.how = boat ? 'boat' : flight?.plane ? 'plane' : drive ? 'car' : onTrain || flight || jetRide || mounted || onRide() || busy ? 'other' : 'foot'; if (!room) mission2.update(dt, duel.active || learnUi.open); }
       if (mission.partying || mission2?.partying) for (const w of crowd.all) if (!w.silly && !w.duel) w.silly = { kind: 'dance', t: 0, dur: 2.4 };
     }
     home.update(dt, !room && Math.hypot(focus.x + 66, focus.z - 66) < 420);
@@ -2295,8 +2310,10 @@ async function main() {
       const picture = tales?.stage.on || saga?.stage.on ? seaside?.S.hold?.shot?.() : null; // in a story the trees step out of the picture too
       if (giantI) giantI.view = picture ?? null; if (picture) seeThrough.update(dt, picture.at.clone(), camera.position, true, picture.wide); else seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && (!flight || flight.landing || flight.ground || !!flight.heli) && (!mounted || !!horses!.mine) && (!onRide() || !!horses!.race.phase) && !ski.sleigh.on);
     }
+    missionButton.hidden = !learner || binoc.on || duel.active || learnUi.open || care.active || worldMap.open || !!base.fly || !(saga?.stage.on || tales?.stage.on) && (!!race?.phase || fishing.on || !!fests.on || onRide()); missionButton.update(dt);
     ghost.hidden = !!room || binoc.on;
-    ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !onRide() && !learnUi.open && !!learner, ghostIdeas);
+    ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !onRide() && !learnUi.open && !!learner, ghostIdeas,
+      !!learner && !busy && !room && !duel.active && !care.active && !learnUi.open && !onRide() && !race?.phase && !fishing.on && !base.fly && (!!drive || boat || !!mounted || !!flight || onTrain || player.swimming));
     deco.update(dt, drive ? drive.position : player.position, city.S.skyK?.night ?? 0, !room, drive ? 0 : Math.hypot(player.vel.x, player.vel.z));
     year.update(dt, drive ? drive.position : player.position, drive ? (drive.flying ? 0 : Math.abs(drive.speed)) : player.grounded ? Math.hypot(player.vel.x, player.vel.z) : 0, camera.position, { out: !room && !sheltered && !lots!.under(camera.position) && !race!.covered && park.high.k < 0.2, night: city.S.skyK?.night ?? 0, landed: player.landed > 2, dry: isDry(player.position.x, player.position.z) || player.position.y < -4 || inDrake(player.position.x, player.position.z) || player.position.z > 470 });
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || !!saga?.away || lots!.under(camera.position) || seaside!.inside || race!.covered || sheltered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
@@ -2349,9 +2366,9 @@ async function main() {
     padSetup.update();
     input.pedals = !!drive || boat && !subNow() || !!flight?.ground || !!race?.driving;
     const a = input.read();
-    if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = false; a.tool = 0; a.lookX = a.lookY = a.zoom = 0; }
+    if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = a.mission = false; a.tool = 0; a.lookX = a.lookY = a.zoom = 0; }
     // keep one-shot presses alive until a physics step consumes them
-    actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action, tool: a.tool || actions.tool, wings: a.wings || actions.wings, back: a.back || actions.back, rain: a.rain || actions.rain, lookX: a.lookX + actions.lookX, lookY: a.lookY + actions.lookY, zoom: a.zoom + actions.zoom };
+    actions = { ...a, jump: a.jump || actions.jump, action: a.action || actions.action, tool: a.tool || actions.tool, mission: a.mission || actions.mission, wings: a.wings || actions.wings, back: a.back || actions.back, rain: a.rain || actions.rain, lookX: a.lookX + actions.lookX, lookY: a.lookY + actions.lookY, zoom: a.zoom + actions.zoom };
     simulate(dt);
     drawUi();
     renderer.info.reset();

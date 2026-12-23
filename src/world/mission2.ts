@@ -6,6 +6,7 @@
 // brought you there, and get away before the whole island blows up. Back home the gold is shared
 // with the town, and one of three new babies becomes a pet. Nobody loses; if the child stops in
 // the middle of the eruption, the island is calm again next time. Saved per kid.
+import type { Quest } from '../ui/missionButton';
 import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -55,7 +56,7 @@ export class Mission2 {
   how = 'foot';
   private group = new THREE.Group();
   get root() { return this.group; }
-  private pill: HTMLDivElement; private hide = false; private lastGoal = '';
+  private lastGoal = '';
   private old: any; private pos = new THREE.Vector3(); private yaw = 0; private walk = 0; private lineIn = 4; private talkT = 0;
   private chest: THREE.Group; private inRide: Ride2 | null = null;
   private t = 0; private danceT = 0; private partyT = 0; private wakeT = 0; private shout = 0; private onIsle = false;
@@ -65,7 +66,6 @@ export class Mission2 {
 
   constructor(scene: THREE.Scene, private k: Mission2Tools) {
     scene.add(this.group); this.group.name = 'mission2';
-    this.pill = document.createElement('div'); this.pill.id = 'mw-mission'; document.body.appendChild(this.pill); this.pill.addEventListener('click', () => this.pill.classList.toggle('full'));
     this.uTv = { p: k.tvPos.clone().add(new THREE.Vector3(0, 2.6, 0)), reach: 4.5, verb: () => 'Watch the news', name: 'Town TV', use: () => { void this.news(); } };
     // ---------- the oldest monster: moss, a very long beard, a stick ----------
     this.old = makeMonster({ color: 0x5f7d48, shape: 'pear', eyes: 2, iris: 0x8a6a2a, top: 'horns', hornSize: 1.3, teeth: 'one', fur: true, brows: true, tail: 'dino', size: 1.15 });
@@ -114,7 +114,7 @@ export class Mission2 {
   private goal(): { text: string; at: THREE.Vector3; name: string; icon: string; idea: string; how: string } | null {
     const v = (x: number, z: number) => new THREE.Vector3(x, heightAt(x, z), z), away = this.how === 'boat' || this.how === 'plane';
     switch (this.st.phase) {
-      case STEP2.NEWS: return { text: 'There is new news on the town TV', at: this.k.tvPos, name: 'Town TV', icon: '📺', idea: 'The TV is talking about a treasure! Let\'s watch!', how: 'Walk up to the big TV by the fountain and press E.' };
+      case STEP2.NEWS: return { text: 'There is new news on the town TV', at: this.k.tvPos, name: 'Town TV', icon: '📺', idea: 'The TV is talking about a treasure! Let\'s watch!', how: 'Press N to hear it right here, or follow the arrows to the big TV.' };
       case STEP2.TOWER: return { text: 'Get the secret map from the top of Monster Tower', at: this.k.tower, name: 'Monster Tower', icon: '🏢', idea: 'The president hides the map at the top of the tallest building!', how: 'Follow the arrows to Monster Tower and go in. Jump over the lasers and watch out for the traps!' };
       case STEP2.FOREST: return { text: `Find ${OLD}, the oldest monster, in the forest`, at: v(HERMIT.x + 1.5, HERMIT.z + 5), name: OLD, icon: '🧓', idea: 'Only the oldest monster can read the map. He lives all alone in the forest.', how: 'Take the sky train to the Jungle, or drive, and follow the arrows.' };
       case STEP2.PARTY: return { text: `Take ${OLD} to the party in the desert and dance`, at: v(PARTY.x, PARTY.z + 16), name: 'Desert party', icon: '🕺', idea: `${OLD} wants to dance! Let's take him to the desert party!`, how: 'He comes along by himself. Go to the dance floor and press E to dance with him.' };
@@ -126,12 +126,12 @@ export class Mission2 {
     } return null;
   }
   private objective(force = false) {
-    const g = this.on ? this.goal() : null, show = !!g && !this.hide; this.pill.style.display = show ? 'flex' : 'none';
-    if (g && show && (force || g.name !== this.lastGoal || !this.pill.innerHTML)) this.pill.innerHTML = `<span>${g.icon}</span><i>${g.text}</i>`;
-    if (g && this.st.phase > 0 && (force || g.name !== this.lastGoal)) this.k.map.go({ name: g.name, icon: g.icon, p: g.at }); if (g) this.lastGoal = g.name;
+    const g = this.on ? this.goal() : null;
+    if (g && (force || g.name !== this.lastGoal)) this.k.map.go({ name: g.name, icon: g.icon, p: g.at }); if (g) this.lastGoal = g.name;
   }
   /** lead the way again (a little adventure was in between) */ remind() { this.objective(true); }
-  set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.objective(); } }
+  /** for the mission button: the news right here, or what to do now */
+  quest(): Quest | null { const g = this.on && !this.busy ? this.goal() : null; return !g ? null : this.st.phase === STEP2.NEWS ? { icon: g.icon, text: g.text, waits: true, go: () => { void this.news(); } } : { icon: g.icon, text: g.text, go: () => this.remind(), later: () => this.k.map.clear() }; }
   idea(): { text: string; how: string; at: (() => THREE.Vector3) | null } | null { const g = this.on ? this.goal() : null; return g ? { text: g.idea, how: g.how, at: () => g.at } : null; }
   private nearRide(max: number): Ride2 | null { const p = this.k.player.position; let b: Ride2 | null = null, bd = max; for (const r of this.k.rides()) { const d = Math.hypot(r.g.position.x - p.x, r.g.position.z - p.z); if (d < bd && (max > 1e6 || d < r.reach)) { bd = d; b = r; } } return b; }
 

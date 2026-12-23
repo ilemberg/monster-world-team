@@ -17,7 +17,8 @@ import type { Air } from '../year/air';
 import type { Film, Hold } from '../beach/house';
 import { askOne } from '../../learn/quick';
 import { thin } from '../../engine/thin';
-import { say, monsterVoice, stopVoice, type VoiceStyle } from '../../audio/voice';
+import { say, monsterVoice, type VoiceStyle } from '../../audio/voice';
+import type { Quest } from '../../ui/missionButton';
 import { decoMat } from '../year/deco';
 import { PIC } from '../year/months';
 import { Mold } from '../year/shapes';
@@ -117,10 +118,10 @@ export class Stage {
   /** the monster the story belongs to: talking to it says the goal again */ host: Actor | null = null;
   private tok = 0; private waits: { f: (dt: number) => boolean; r: () => void }[] = []; private each: ((dt: number) => void)[] = []; private own: { o: THREE.Object3D; keep: boolean }[] = []; private solids: any[] = []; private ends: (() => void)[] = []; private actors = new Set<Actor>();
   /** a game here: the button does nothing else while the child is this close */ alone: { at: THREE.Vector3; r: number } | null = null;
-  private pill: HTMLDivElement; private card: HTMLDivElement; private hide = false; private arrows: THREE.InstancedMesh; private m4 = new THREE.Matrix4(); readonly group = new THREE.Group(); private thingU: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} }; private hostU: Usable = { p: V(), reach: 3.4, verb: () => 'Talk', use: () => {} };
+  private card: HTMLDivElement; private hide = false; private arrows: THREE.InstancedMesh; private m4 = new THREE.Matrix4(); readonly group = new THREE.Group(); private thingU: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} }; private hostU: Usable = { p: V(), reach: 3.4, verb: () => 'Talk', use: () => {} };
   constructor(readonly k: StageTools, readonly cast: Cast, readonly kind: string) {
     if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = css; document.head.append(st); }
-    this.pill = document.createElement('div'); this.pill.id = 'mw-mission'; document.body.append(this.pill); this.pill.addEventListener('click', () => { void this.menu(); }); this.card = document.createElement('div'); this.card.id = 'mw-tale'; document.body.append(this.card);
+    this.card = document.createElement('div'); this.card.id = 'mw-tale'; document.body.append(this.card);
     this.group.name = 'stage-' + kind; k.scene.add(this.group); this.arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 0.62, 4).rotateX(PI).translate(0, 0.31, 0), new THREE.MeshBasicMaterial({ color: 0xffd23f }), 24); this.arrows.count = 0; this.arrows.frustumCulled = false; this.arrows.layers.set(1); this.arrows.userData.noCollide = true; this.group.add(this.arrows);
   }
   get L() { return this.k.learner()!; } /** the older child, with more maths; the younger one is learning to read */ get math() { return this.k.learner()?.track !== 'reading'; } get kid() { return this.k.player.position; }
@@ -223,11 +224,12 @@ export class Stage {
     if (!this.k.held()) this.k.player.carry = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
-  /** What is to be done, and a way to stop. */
-  async menu() {
-    const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }
+  /** for the mission button: what is to be done, and a way to stop */
+  quest(): Quest | null {
+    const g = this.goal; if (!this.on || !g || this.paused) return null;
+    return { icon: g.icon, text: g.text, go: () => this.lead(), later: () => { this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
   }
-  private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (this.paused || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
+  private paint() { if (this.paused || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }
   pause(v: boolean) { if (v === this.paused) return; this.paused = v; this.group.visible = !v; for (const a of this.actors) if (a.stage === this) a.show = v ? 0 : 1; this.paint(); if (!v) this.lead(); }
   idea() { const g = this.goal; return g && !this.paused ? { text: g.text, how: g.how || 'Follow the arrows.', at: g.at ? () => g.at! : null } : null; }
