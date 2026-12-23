@@ -213,7 +213,7 @@ export class SpaceBase {
       // up goes the ship, the ground opens, and out comes the giant
       const n = t, UP = 28.4, ON = TOP + 0.6 - 2.7; emo(t > 5.4 ? 'laugh' : 'wow', t > 10.4 ? 1 : 0); this.tilt = ease((n - 0.7) / 2.1); this.h = ease((n - 1.9) / 3.5) * UP - ease((n - 9.3) / 1.0) * (UP - ON); this.by = n < 4.4 ? -60 : -35 + 35.6 * ease((n - 4.6) / 4.2);
       S.hold[1] = (n - 0.1) / 1.0; S.claw = 8.8 + Math.max(0, this.h + 2.7 + 5.4 - 8.8) * ease((n - 1.9) / 1.2); S.doors = (n - 2.4) / 1.7; S.tower = (n - 1.9) / 4.6; S.hold[0] = (n - 8.6) / 1.2; S.joy = 0.35 + 0.65 * ease((n - 5) / 3);
-      if (n > 2.5 && n < 9.4) for (let i = this.chance(n > 4.6 ? 34 : 16, dt); i--;) { const a = R() * 6.28, r = 7.6 + R() * 1.4; this.smoke.add(V(PAD.x + Math.cos(a) * r, 0.5, PAD.z + Math.sin(a) * r), V(Math.cos(a) * (3 + R() * 4), 2.5 + R() * 4, Math.sin(a) * (3 + R() * 4)), 1.5 + R() * 1.5, 1.7, 0, 1.4); }
+      if (n > 2.5 && n < 9.4) for (let i = this.chance(n > 6.2 ? 14 : n > 4.6 ? 30 : 16, dt); i--;) { const a = R() * 6.28, r = 7.6 + R() * 1.4; this.smoke.add(V(PAD.x + Math.cos(a) * r, 0.5, PAD.z + Math.sin(a) * r), V(Math.cos(a) * (3 + R() * 4), 2.5 + R() * 4, Math.sin(a) * (3 + R() * 4)), 1.5 + R() * 1.5, 1.7, 0, 1.4); }
       this.mood = n < 7.3 ? -2 : n < 10.2 ? 0 : 1; this.once(2.4, 1, () => this.k.cam.kick(0.1, 0.4)); this.once(7.5, 2, () => this.boom(pick(['Good morning! I am BIG BOOMER!', 'Yaaawn! Is it rocket time?', 'Hello up there! BOOMER is awake!']))); this.once(10.25, 3, () => { this.k.cam.kick(0.25, 0.4); this.k.sp.burst(V(PAD.x, TOP + 1, PAD.z), 60, [0xffd23f, 0xffffff], 5, 0.14, -4); this.boom(pick(['Hee hee! That tickles!', 'A tiny hat! I love it!', 'You are so light!'])); for (let i = 0; i < 12; i++) { const a = R() * 6.28; this.smoke.add(V(PAD.x + Math.cos(a) * 2.4, TOP + 0.6, PAD.z + Math.sin(a) * 2.4), V(Math.cos(a) * 5, 0.4, Math.sin(a) * 5), 0.8, 1, 0, 2); } });
       if (t > 13.2 || (tap && t > 1)) { this.tilt = 1; this.h = ON; this.by = 0.6; S.doors = S.tower = S.hold[0] = S.hold[1] = 1; S.claw = 8.8 + this.h + 2.7 + 5.4 - 8.8; S.joy = 1; this.go('poll'); }
     } else if (this.stage === 'poll') {
@@ -247,7 +247,7 @@ export class SpaceBase {
       if (y > 250) for (let i = this.chance(26, dt); i--;) { const a = R() * 6.28, d = 12 + R() * 42; this.smoke.add(V(PAD.x + Math.cos(a) * d, y + 80 + R() * 50, PAD.z + Math.sin(a) * d), V(0, 0, 0), 9 + R() * 9, 5, 0); }
       whiteOut((y - 380) / 60); if (y > 442) { this.away(); return; }
     } else if (this.stage === 'drop') {
-      const u = Math.min(1, t / 6.2); this.h = Math.pow(1 - u, 2.1) * 280; this.power = 0.55 + 0.4 * Math.sin(u * Math.PI); this.shake = 0.03 + u * 0.05; emo('happy'); if (this.h < 26) this.billow(this.chance(40, dt), 0.8, 0.55); if (u >= 1) { this.go('tip'); this.k.cam.kick(0.2, 0.4); }
+      const u = Math.min(1, t / 6.2); this.h = Math.pow(1 - u, 2.1) * 280; this.power = 0.55 + 0.4 * Math.sin(u * Math.PI); this.shake = 0.03 + u * 0.05; emo('happy'); if (this.h < 26) this.billow(this.chance(20, dt), 0.8, 0.4); if (u >= 1) { this.go('tip'); this.k.cam.kick(0.2, 0.4); }
     } else { this.power = Math.max(0, 0.5 - t * 0.3); this.shake = 0; this.tilt = 1 - ease((t - 0.3) / 2.0); emo('laugh', t > 2 ? 1 : 0); if (t > 3.1) { this.down(); return; } }
     this.seat();
     // the fire: the little ones first, then all

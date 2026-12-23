@@ -3,6 +3,7 @@
 // is the ground?" question can both use it. (The volcano island has its own file, islandShape.ts.)
 import { RACE, groundAt } from './race/plan';
 import { DINO, dinoGround } from './dino/plan';
+import { BIG, bigGround } from './dino/big/plan';
 import { GIANT, giantGround } from './giant/plan';
 import { BOX, RUN, coast, type Gear } from './robo/plan';
 const SEA_Y = -1.25;
@@ -61,9 +62,12 @@ export const raceIsle = new IsleShape(RACE.x, RACE.z, 262, 3.5, groundAt);
 /** Dinosaur Island's plan is in dino/plan.ts */
 export const dinoIsle = new IsleShape(DINO.x, DINO.z, DINO.reach, 2.6, dinoGround);
 
+/** Thunder Valley, its second footprint (dino/big/plan.ts) */
+export const bigIsle = new IsleShape(BIG.x, BIG.z, BIG.reach, 2.6, bigGround);
+
 /** Giants' Island's plan is in giant/plan.ts */
 export const giantIsle = new IsleShape(GIANT.x, GIANT.z, GIANT.reach, 2.6, giantGround);
 
-export const ISLES = [roboIsle, boxIsle, runIsle, libraryIsle, raceIsle, dinoIsle, giantIsle];
+export const ISLES = [roboIsle, boxIsle, runIsle, libraryIsle, raceIsle, dinoIsle, bigIsle, giantIsle];
 /** Ground of any of these islands at (x, z), or null away from them. Where two reach the same water the higher one counts. */
 export function isleAt(x: number, z: number): number | null { let h: number | null = null; for (const s of ISLES) { const y = s.at(x, z); if (y != null && (h == null || y > h)) h = y; } return h; }

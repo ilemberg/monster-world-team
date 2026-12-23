@@ -113,9 +113,23 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const w of waters) {
       let b = spheres.get(w); if (!b) { if (!w.geometry.boundingBox) w.geometry.computeBoundingBox(); w.updateWorldMatrix(true, false); const bx = w.geometry.boundingBox!.clone().applyMatrix4(w.matrixWorld); boxes.set(w, bx); b = bx.getBoundingSphere(new THREE.Sphere()); spheres.set(w, b); }
-      if (boxes.get(w)!.distanceToPoint(camera.position) < 60 && frustum.intersectsSphere(ball.copy(b))) return true;
+      if (boxes.get(w)!.distanceToPoint(camera.position) >= 60 || !frustum.intersectsSphere(ball.copy(b))) continue;
+      // a river winds through a box as big as half the city: look at its pieces
+      let bits = pieces.get(w); if (bits === undefined) pieces.set(w, bits = piecesOf(w, b)); if (!bits) return true;
+      for (const c of bits) if (c.center.distanceTo(camera.position) - c.radius < 60 && frustum.intersectsSphere(c)) return true;
     }
     return false;
+  }
+  const pieces = new Map<THREE.Mesh, THREE.Sphere[] | null>();
+  /** a long water mesh as balls of about 24 m, null when it is small or made of a few big triangles */
+  function piecesOf(w: THREE.Mesh, whole: THREE.Sphere) {
+    if (whole.radius < 80) return null;
+    const p = w.geometry.attributes.position, ix = w.geometry.index, n = ix ? ix.count : p.count, cells = new Map<string, THREE.Box3>(), t = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let i = 0; i + 2 < n; i += 3) {
+      t.forEach((v, k) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k).applyMatrix4(w.matrixWorld)); if (t[0].distanceTo(t[1]) > 60 || t[1].distanceTo(t[2]) > 60) return null;
+      const key = `${Math.floor(t[0].x / 24)},${Math.floor(t[0].z / 24)}`; let b = cells.get(key); if (!b) cells.set(key, b = new THREE.Box3()); for (const v of t) b.expandByPoint(v);
+    }
+    return [...cells.values()].map((b) => b.getBoundingSphere(new THREE.Sphere()));
   }
   const boxes = new Map<THREE.Mesh, THREE.Box3>();
   function reflect() {
