@@ -176,7 +176,7 @@ export class Stage {
   /** what holds the child for this story */ private mine: Hold | null = null;
   film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; if (this.shooting === h) this.shooting = null; if (this.mine === h) this.mine = null; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); this.shooting = this.mine = h; return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
   /** Something holds the child until `step` says false (or the child gets off, where `verb` is not empty). */
-  held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; if (this.mine === n) this.mine = null; h.off?.(); }, n: Hold = { ...h, get verb() { return h.verb ?? ''; }, get how() { return h.how; }, off, step: (dt, x, y, push, fire) => { if (over) return false; if (h.step(dt, x, y, push, fire)) return true; off(); return false; } }; this.k.hold(n); this.mine = n; return this.until(() => over); }
+  held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; if (this.mine === n) this.mine = null; h.off?.(); }, n: Hold = { ...h, stay: true, get verb() { return h.verb ?? ''; }, get how() { return h.how; }, off, step: (dt, x, y, push, fire) => { if (over) return false; if (h.step(dt, x, y, push, fire)) return true; off(); return false; } }; this.k.hold(n); this.mine = n; return this.until(() => over); }
   /** The child flies along `path` (0 to 1), turning over `turns` times. */
   fly(secs: number, path: (u: number) => THREE.Vector3, turns = 1, shot?: (u: number, p: THREE.Vector3) => Film) {
     const kid = this.k.player, q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'); let t = 0, p = path(0); const done = () => { kid.carry = kid.seat = kid.orient = null; kid.act = null; const z = path(1); kid.teleport(z.x, z.y + 0.1, z.z, e.y); };
@@ -229,6 +229,11 @@ export class Stage {
   quest(): Quest | null {
     const g = this.goal; if (!this.on || !g || this.paused) return null;
     return { icon: g.icon, text: g.text, go: () => this.lead(), later: () => { this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
+  }
+  /** Esc or ○ in the middle of a game: go on, or do it another time */
+  halt(): Quest | null {
+    if (!this.on || this.paused) return null; const q = this.quest(); if (q) return q;
+    return { icon: '🎮', text: 'Do you want to go on?', go: () => {}, later: () => { this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
   }
   private paint() { if (this.paused || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }

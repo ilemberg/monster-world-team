@@ -2068,7 +2068,7 @@ async function main() {
     }
     if (learnUi.escUsed || hud.escUsed) { learnUi.escUsed = hud.escUsed = false; actions = { ...actions, pause: false }; }
     if ((actions.pause || actions.back) && park.busy && !learnUi.open) { park.bail(); actions = { ...actions, pause: false, back: false, action: false }; }
-    if ((actions.pause || actions.back) && seaside?.held && !learnUi.open) { seaside.bail(); actions = { ...actions, pause: false, back: false, action: false }; }
+    if ((actions.pause || actions.back) && seaside?.held && !learnUi.open) { const st = seaside.stays ? (tales?.stage.on ? tales.stage : saga?.stage)?.halt() : null; if (st) void missionButton.open(st); else seaside.bail(); actions = { ...actions, pause: false, back: false, action: false }; }
     if ((actions.pause || actions.back) && race?.phase && !learnUi.open) { race.bail(); actions = { ...actions, pause: false, back: false, action: false }; }
     // in a race the controls belong to the car, the look and the zoom too
     raceHands = { x: actions.moveX, y: actions.moveY, turbo: actions.turbo, lookX: actions.lookX, lookY: actions.lookY, zoom: actions.zoom, act: actions.action };

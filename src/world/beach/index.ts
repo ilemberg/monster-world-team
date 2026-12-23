@@ -40,6 +40,7 @@ export class Seaside {
   /** something here holds the child */ get held() { return !!this.S.hold; }
   /** in one of the houses: no rain on the camera */ get inside() { return this.houses.some((h) => h.in); }
   get flipped() { return this.S.flipK > 0.5; } get how() { return this.S.hold?.how ?? null; }
+  /** Esc must not end it: the story behind it would wait for ever */ get stays() { return !!this.S.hold?.stay; }
   bail() { const h = this.S.hold; if (!h) return; this.S.hold = null; h.off(); }
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (this.S.hold) { if (!this.S.hold.verb) return null; { const g = this.S.hold.tag?.(); if (g) this.offU.p.copy(g); else this.offU.p.copy(p).setY(p.y + (this.S.hold.lift ?? 2.3)); } return { u: this.offU, d: 0 }; } for (const m of this.more) { const b = m.best(p); if (b) return b; } if (p.x < WALK.x0 - 10 || p.x > WALK.x1 + 20 || p.z < 330 || p.z > 415) return null;
