@@ -24,7 +24,7 @@ export interface TrackSpec {
   lay: Layout; look: TrackLook; ground: (x: number, z: number) => number;
   /** names of loops, and of rolls with how many turns: both have a second mark, name + '1' */ loops?: string[]; rolls?: [string, number][];
   /** the chain or motor: from mark a to mark b the train is taken to this speed (m/s), gaining `acc` a second */ pulls: [string, string, number, number?][];
-  /** how far apart the posts stand, and where none may */ every?: number; clear?: (x: number, z: number) => boolean;
+  /** how far apart the posts stand, how tall they get at most, and where none may */ every?: number; tall?: number; clear?: (x: number, z: number) => boolean;
   /** each car: the front one first */ cars: THREE.Object3D[]; gap: number; seat: THREE.Vector3; top?: number; low?: number; drag?: number; rest?: number;
 }
 export interface Frame { p: THREE.Vector3; T: THREE.Vector3; U: THREE.Vector3; S: THREE.Vector3 }
@@ -38,6 +38,7 @@ export class RideTrack {
   private M = new THREE.Matrix4(); private qa = new THREE.Quaternion();
   /** the child sits in the front car */ kid = false; onHome: () => void = () => {};
   readonly at: (name: string) => number;
+  /** 0..1: the child holds the button, so the motor gives a bit extra where it shoots the train off */ boost = 0;
 
   constructor(parent: THREE.Object3D, private o: TrackSpec) {
     parent.add(this.group); const { pts, marks } = o.lay, curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), true, 'centripetal'); curve.arcLengthDivisions = 5000;
@@ -90,7 +91,7 @@ export class RideTrack {
   private posts() {
     const { ground, clear, every = 16, look } = this.o, list: { x: number; z: number; a: number; b: number }[] = [], m = this.M; let last = -99;
     for (let i = 0; i < this.n; i++) {
-      const p = this.P[i], gy = ground(p.x, p.z); if (i - last < every || p.y - gy < 2.2 || Math.abs(this.T[i].y) > 0.8 || this.U[i].y < 0.5 || clear && !clear(p.x, p.z)) continue;
+      const p = this.P[i], gy = ground(p.x, p.z); if (i - last < every || p.y - gy < 2.2 || p.y - gy > (this.o.tall ?? 1e9) || Math.abs(this.T[i].y) > 0.8 || this.U[i].y < 0.5 || clear && !clear(p.x, p.z)) continue;
       if (this.P.some((q, j) => j % 2 === 0 && q.y < p.y - 3 && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 9)) continue; // it would stand on the track below
       list.push({ x: p.x, z: p.z, a: gy - 0.4, b: p.y - 0.6 }); last = i;
     }
@@ -106,19 +107,29 @@ export class RideTrack {
       if (!k) { this.q.copy(c.quaternion); this.seat.copy(this.o.seat).applyQuaternion(this.q).add(c.position); this.facing = Math.atan2(T.x, T.z); }
     });
   }
+  /** a place `back` metres behind the front car, over the track */
+  behind(back: number) { const s = ((this.s - back) % this.n + this.n) % this.n, i = Math.floor(s), f = s - i, a = this.frame(i), b = this.frame(i + 1); return a.p.clone().lerp(b.p, f).addScaledVector(a.U.clone().lerp(b.U, f), this.o.seat.y + 0.42 * back); }
   get height() { return this.P[Math.floor(this.s) % this.n].y; }
   /** sitting in the station with the doors open */ get home() { return !this.running && this.s < 0.5; }
   start() { this.running = true; this.speed = 0; this.fired.clear(); this.wait = 0; }
   /** the child is waiting: the train comes round the last bend at once */
   call() { if (!this.running) { this.wait = Math.max(this.wait, 1.5); return; } if (this.n - this.s > 45) { this.s = this.n - 45; this.speed = 11; } }
   private wait = 3;
+  /** the motor that has hold of the train at metre s */
+  private pull(s: number) { return this.pulls.find((p) => s >= p.a && s < p.b); }
+  /** the motor shoots it off right now: time for fire */ get burning() { const p = this.running ? this.pull(this.s) : undefined; return !!p && p.v > 28 && this.speed < p.v * (1 + 0.14 * this.boost) + 4; }
+  private faster(s: number, v: number, dt: number, boost: number) {
+    const o = this.o, pull = this.pull(s), left = this.n - s;
+    if (pull) { const want = pull.v * (pull.v > 28 ? 1 + 0.14 * boost : 1); v += THREE.MathUtils.clamp(want - v, -pull.acc * dt * 1.6, pull.acc * dt); }
+    else v = THREE.MathUtils.clamp(v - (9.81 * this.T[Math.floor(s) % this.n].y * 0.92 + v * v * (o.drag ?? 0.0016) + 0.12) * dt, o.low ?? 8, o.top ?? 60);
+    return Math.min(v, Math.sqrt(2 * 7 * left) + 0.6);
+  }
+  /** when the train gets to each metre, in seconds from the start */
+  times() { const out: number[] = []; let s = 0, v = 0, t = 0; const dt = 1 / 60; while (out.length < this.n) { while (out.length <= s && out.length < this.n) out.push(t); if (s >= this.n - 0.05 || t > 400) break; v = this.faster(s, v, dt, 0); s += v * dt; t += dt; } while (out.length < this.n) out.push(t); return out; }
   /** `idle`: the monsters go for rides by themselves */
   step(dt: number, idle: boolean) {
     if (!this.running) { if (idle && !this.kid && (this.wait -= dt) < 0) this.start(); return; }
-    const o = this.o, i = Math.floor(this.s) % this.n, left = this.n - this.s, pull = this.pulls.find((p) => this.s >= p.a && this.s < p.b);
-    if (pull) this.speed += THREE.MathUtils.clamp(pull.v - this.speed, -pull.acc * dt * 1.6, pull.acc * dt);
-    else this.speed = THREE.MathUtils.clamp(this.speed - (9.81 * this.T[i].y * 0.92 + this.speed * this.speed * (o.drag ?? 0.0016) + 0.12) * dt, o.low ?? 8, o.top ?? 60);
-    this.speed = Math.min(this.speed, Math.sqrt(2 * 7 * left) + 0.6); this.s += this.speed * dt;
+    this.speed = this.faster(this.s, this.speed, dt, this.boost); this.s += this.speed * dt;
     for (const e of this.events) if (this.s >= e.i && !this.fired.has(e.i)) { this.fired.add(e.i); e.f(); }
     if (this.s >= this.n - 0.05) { this.s = 0; this.running = false; this.speed = 0; this.wait = this.rest; this.place(); this.onHome(); return; }
     this.place();

@@ -4,7 +4,10 @@
 import * as THREE from 'three';
 import { Kit, signTex } from '../kit';
 import { Layout, RideTrack, type TrackSpec } from './track';
-import { LAND, PAVE, bulbs, shine, type ParkRide, type ParkTools, type Riders, type Seat, type View } from './ride';
+import { makeFire, tickFire, type Fire } from '../../fx/rocket';
+import { SPACE } from './high';
+import { Stars } from './stars';
+import { LAND, PAVE, bulbs, shine, type Hands, type ParkRide, type ParkTools, type Riders, type Seat, type View } from './ride';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 
@@ -19,11 +22,18 @@ export function peakAt(x: number, z: number) {
 const polar = (a: number, r: number, y: number): [number, number, number] => [PEAK.x + Math.sin(a) * r, y, PEAK.z + Math.cos(a) * r];
 
 // ---------- the layouts ----------
+/** Shot out of the station and straight up, through the clouds, once round the moon at the edge of space, and all the way down. */
 export function screamer() {
-  const l = new Layout(), z = -440;
-  l.mark('home').go([-1664, 0.95, z], [-1676, 0.95, z], [-1690, 0.95, z], [-1704, 0.95, z]).mark('lift').go([-1716, 1.8, z], [-1734, 13, z], [-1760, 42, z], [-1790, 80, z], [-1818, 118, z], [-1838, 146, z - 1], [-1849, 158, z - 2]).mark('top').go([-1858, 163, z - 3], [-1866, 163.5, z - 4])
-    .mark('drop').go([-1873, 157, z - 5], [-1877, 142, z - 6], [-1879, 112, z - 7], [-1881, 76, z - 8], [-1885, 44, z - 10], [-1895, 20, z - 13], [-1912, 7, z - 17]).mark('low').go([-1934, 4, z - 24], [-1960, 11, z - 35], [-1984, 27, z - 54], [-1994, 42, z - 80], [-1982, 52, z - 106], [-1954, 50, z - 121], [-1922, 36, z - 124], [-1892, 18, z - 122])
-    .go([-1862, 12, z - 119], [-1834, 28, z - 117], [-1806, 38, z - 116], [-1780, 27, z - 115], [-1758, 10, z - 114]).loop('loop', -1736, 6, z - 112, Math.PI / 2, 21, -7)
+  const l = new Layout(), z = -440, z2 = -560, D = Math.PI / 180, H = 584;
+  l.mark('home').go([-1664, 0.95, z], [-1676, 0.95, z], [-1690, 0.95, z], [-1704, 0.95, z]).mark('lift').go([-1716, 0.95, z], [-1760, 0.95, z], [-1810, 0.95, z], [-1860, 0.98, z], [-1894, 1.4, z]);
+  for (let a = 15; a <= 75; a += 15) l.go([-1895 - 65 * Math.sin(a * D), 1.6 + 65 * (1 - Math.cos(a * D)), z]);
+  l.mark('up'); for (const y of [68, 110, 160, 210, 260, 310, 360, 410]) l.go([-1960, y, z]); l.mark('coast'); for (const y of [460, 510, H - 31]) l.go([-1960, y, z]);
+  for (let a = 22; a <= 90; a += 22.6) l.go([-1990 + 30 * Math.cos(a * D), H - 30 + 30 * Math.sin(a * D), z]);
+  l.mark('top').go([-2005, H + 1, z], [-2025, H + 4, z]); for (let a = 0; a <= 180; a += 22.5) l.go([SPACE.x - 60 * Math.sin(a * D), H + 5 + 7 * Math.sin(a * D * 2), -500 + 60 * Math.cos(a * D)]);
+  l.go([-2028, H + 3, z2]).mark('edge').go([-2020, H + 2, z2]); for (let a = 18; a <= 90; a += 18) { if (a === 54) l.mark('tip'); l.go([-2016 + 21 * Math.sin(a * D), H - 19 + 21 * Math.cos(a * D), z2]); }
+  l.mark('dive').go([-1995, 530, z2], [-1995, 500, z2]).mark('spin').go([-1995, 470, z2], [-1995, 430, z2], [-1995, 390, z2]).mark('spin1').go([-1995, 350, z2], [-1995, 300, z2], [-1995, 250, z2], [-1995, 200, z2], [-1995, 150, z2], [-1995, 112, z2]).mark('pull').go([-1995, 84, z2]);
+  for (let a = 15; a <= 90; a += 15) l.go([-1915 - 80 * Math.cos(a * D), 83.2 - 80 * Math.sin(a * D), z2]);
+  l.mark('low').go([-1900, 3.0, z2], [-1880, 3.0, z2]).mark('dry').go([-1862, 3.2, z2], [-1846, 4.4, z2 + 1], [-1832, 10, z2 + 2], [-1818, 26, z2 + 3], [-1804, 41, z2 + 4]).mark('hill').go([-1792, 46, z2 + 5], [-1780, 40, z2 + 5], [-1768, 25, z2 + 6], [-1757, 11, z2 + 7]).loop('loop', -1738, 6, z2 + 8, Math.PI / 2, 21, -7)
     .go([-1712, 7, z - 104], [-1688, 12, z - 101], [-1664, 20, z - 92], [-1650, 26, z - 72], [-1654, 27, z - 50], [-1674, 23, z - 36], [-1700, 19, z - 32]).mark('roll').go([-1722, 19, z - 34], [-1748, 22, z - 38], [-1772, 22, z - 42]).mark('roll1').go([-1795, 20, z - 47], [-1811, 17.5, z - 62], [-1804, 15, z - 80], [-1780, 13, z - 87], [-1750, 11, z - 83], [-1722, 9, z - 73], [-1694, 8, z - 66]).mark('mid')
     .go([-1668, 7, z - 60], [-1644, 6, z - 48], [-1630, 5, z - 28], [-1630, 3.4, z - 10]).mark('brake').go([-1638, 1.6, z - 1.5], [-1650, 0.95, z]);
   return l;
@@ -63,7 +73,7 @@ export function logs() {
 const car = (k: Kit, o: THREE.MeshStandardMaterialParameters = {}) => { const g = new THREE.Group(); shine(k.mesh(g, { roughness: 0.4, metalness: 0.1, ...o }), 0.4); return g; };
 function benches(k: Kit, col: number, rows: number[]) { for (const z of rows) k.box(1.7, 0.14, 0.6, col, 0, 0.62, z).box(1.7, 0.75, 0.14, col, 0, 1.0, z - 0.36).cyl(0.05, 0.05, 1.7, 0xffe14d, 0, 0.98, z + 0.42, { rz: Math.PI / 2 }, 6); }
 const rocket = (i: number, last: number) => { const k = new Kit(), c = i % 2 ? 0x5b2bd6 : 0xff3d6e; k.box(1.9, 0.5, 3, c, 0, 0.32, 0).box(0.14, 0.62, 3, 0xffc928, -0.98, 0.72, 0).box(0.14, 0.62, 3, 0xffc928, 0.98, 0.72, 0); benches(k, 0x2a1f4a, [0.55, -0.85]);
-  if (!i) { k.ball(0.98, 0xff3d6e, 0, 0.5, 1.6, { sy: 0.66, sz: 1.7 }).cone(0.3, 0.9, 0xffc928, 0, 0.5, 3.5, { rx: Math.PI / 2 }); for (const s of [-1, 1]) k.ball(0.34, 0xffffff, s * 0.45, 0.98, 2.2).ball(0.16, 0x1b1b2f, s * 0.45, 1.0, 2.5).cone(0.18, 0.7, 0xffc928, s * 0.6, 1.35, 1.6, { rz: -s * 0.4 }); for (let q = -2; q <= 2; q++) k.cone(0.11, 0.3, 0xffffff, q * 0.24, 0.18, 2.95 - Math.abs(q) * 0.12, { rx: Math.PI }); }
+  if (!i) { k.ball(0.98, 0xff3d6e, 0, 0.5, 1.6, { sy: 0.66, sz: 1.7 }).cone(0.3, 0.9, 0xffc928, 0, 0.5, 3.5, { rx: Math.PI / 2 }); for (const s of [-1, 1]) k.ball(0.34, 0xffffff, s * 0.45, 0.98, 2.2).ball(0.16, 0x1b1b2f, s * 0.45, 1.0, 2.5).cone(0.18, 0.7, 0xffc928, s * 0.6, 1.35, 1.6, { rz: -s * 0.4 }); for (let q = -2; q <= 2; q++) k.cone(0.11, 0.3, 0xffffff, q * 0.24, 0.18, 2.95 - Math.abs(q) * 0.12, { rx: Math.PI }); for (const s of [-1, 1]) k.cyl(0.3, 0.3, 1.7, 0xe8ecff, s * 1.38, 0.5, 0.1, { rx: Math.PI / 2 }, 14).cone(0.3, 0.7, 0xffc928, s * 1.38, 0.5, 1.3, { rx: Math.PI / 2 }, 14).cyl(0.24, 0.36, 0.4, 0x5b6480, s * 1.38, 0.5, -0.9, { rx: Math.PI / 2 }, 14); }
   if (i === last) for (const s of [-1, 0, 1]) k.cone(0.34, 1.2, s ? 0xffc928 : 0xff8a3c, s * 0.55, 0.5, -2.0, { rx: -Math.PI / 2 }); return car(k); };
 const reptile = (i: number, last: number) => { const k = new Kit(), c = 0x58c86a, d = 0x2f9e55; k.ball(1.12, i % 2 ? c : 0x6fdc7c, 0, 0.3, 0, { sy: 0.52, sz: 1.42 }); benches(k, 0xffc928, [0.5, -0.75]); for (const s of [-1, 1]) for (const z of [0.8, -0.8]) k.cyl(0.14, 0.2, 0.6, d, s * 1.12, 0, z, { rz: s * 0.7 }).ball(0.2, d, s * 1.35, -0.2, z + 0.1, { sy: 0.5 });
   for (const s of [-1, 1]) for (let q = 0; q < 4; q++) k.cone(0.13, 0.34, 0xff8a3c, s * 0.98, 0.9, -1 + q * 0.6);
@@ -77,14 +87,28 @@ const log = () => { const k = new Kit(), b = 0x9a6236, d = 0x7a4a26, n = 0xe8c08
 // ---------- a ride on a track ----------
 export class TrackRide implements ParkRide {
   done = false; readonly track: RideTrack; readonly group = new THREE.Group(); private p = new THREE.Vector3(); fast = 14; /** hears the big moments: 'top', 'drop', 'splash' */ onMoment: (m: string) => void = () => {};
+  /** leaning, -1 left .. 1 right, and hands in the air 0..1 */ lean = 0; up = 0; stars: Stars | null = null; private fires: Fire[] = []; private q = new THREE.Quaternion(); private roll = new THREE.Quaternion(); private S = new THREE.Vector3();
   constructor(parent: THREE.Object3D, public name: string, public verb: string, public at: THREE.Vector3, public out: THREE.Vector3, private o: TrackSpec, private rows: number[], private look: number) { parent.add(this.group); this.track = new RideTrack(this.group, o); this.track.onHome = () => { if (this.track.kid) this.done = true; }; }
-  moment(name: string, m = name) { this.track.events.push({ i: this.track.at(name), f: () => { if (this.track.kid) this.onMoment(m); } }); return this; }
+  moment(name: string, m = name, off = 0) { this.track.events.push({ i: this.track.at(name) + off, f: () => { if (this.track.kid) this.onMoment(m); } }); return this; }
+  /** rockets that burn while the train is shot off: where they sit on a car (0 is the front one), how wide, how long */
+  burners(l: [number, number, number, number, number, number][]) { for (const [c, x, y, z, r, len] of l) { const f = makeFire(r, len, true); f.g.position.set(x, y, z); this.o.cars[c].add(f.g); this.fires.push(f); } return this; }
   ready() { this.track.call(); return this.track.home; }
-  begin() { this.done = false; this.track.kid = true; this.track.start(); }
-  seat(o: Seat) { o.p.copy(this.track.seat); o.h = this.track.facing; o.q = this.track.q; }
-  view(): View { return { p: this.track.seat, h: this.track.facing, v: this.track.speed, far: 0, q: this.track.q, fast: THREE.MathUtils.clamp((this.track.speed - this.fast) / 42, 0, 1) }; }
-  step(dt: number, on: boolean) { this.track.kid = on; this.track.step(dt, !on); if (this.track.water) this.track.water.offset.y -= dt * 0.55; }
-  draw(_dt: number, r: Riders) { this.o.cars.forEach((c, i) => this.rows.forEach((z, j) => { for (const s of [-0.42, 0.42]) { if (!i && !j && s < 0) continue; r.ride(this.look + i * 3 + j * 2 + (s > 0 ? 1 : 0), this.p.set(s, 0.62, z).applyQuaternion(c.quaternion).add(c.position), c.quaternion, 0.78); } })); }
+  begin() { this.done = false; this.lean = this.up = 0; this.stars?.reset(); this.track.kid = true; this.track.start(); }
+  seat(o: Seat) {
+    o.p.copy(this.track.seat); o.h = this.track.facing; o.q = this.track.q; if (!this.stars || !this.track.running) return; const q = this.q.copy(this.track.q);
+    o.p.add(this.S.set(-this.lean * 0.5, this.up * 0.34 - Math.abs(this.lean) * 0.06, 0).applyQuaternion(q)); o.q = q.multiply(this.roll.setFromAxisAngle(this.S.set(0, 0, 1), this.lean * 0.5));
+  }
+  view(): View { return { p: this.track.seat, h: this.track.facing, v: this.track.speed, far: 0, q: this.track.q, fast: THREE.MathUtils.clamp((this.track.speed - this.fast) / 42, 0, 1), rail: this.rail }; }
+  private rail = (b: number) => this.track.behind(b);
+  step(dt: number, on: boolean, hands?: Hands) {
+    const T = this.track, was = T.s; T.kid = on; const e = Math.min(1, dt * 11); this.lean += ((on && hands ? THREE.MathUtils.clamp(hands.x * 1.3, -1, 1) : 0) - this.lean) * e; this.up += ((on && hands?.push ? 1 : 0) - this.up) * e; T.boost = this.up;
+    T.step(dt, !on); if (on && this.stars && T.running) this.stars.pass(was, T.s, this.lean, this.up); if (T.water) T.water.offset.y -= dt * 0.55;
+  }
+  draw(dt: number, r: Riders) {
+    this.o.cars.forEach((c, i) => this.rows.forEach((z, j) => { for (const s of [-0.42, 0.42]) { if (!i && !j && s < 0) continue; r.ride(this.look + i * 3 + j * 2 + (s > 0 ? 1 : 0), this.p.set(s, 0.62, z).applyQuaternion(c.quaternion).add(c.position), c.quaternion, 0.78); } }));
+    this.stars?.draw(dt, this.track.kid && this.track.running); if (this.fires.length) { this.heat += ((this.track.burning ? 0.8 + this.up * 0.5 : 0) - this.heat) * Math.min(1, dt * 7); if (this.heat < 0.01) this.heat = 0; if (this.heat) tickFire(dt); for (const f of this.fires) f.set(this.heat); }
+  }
+  private heat = 0;
 }
 
 /** A little station: a roof on posts over the track, gates, and a sign with the ride's name. `face`: the way the crowd comes from. */
@@ -98,8 +122,9 @@ function station(parent: THREE.Object3D, k: ParkTools, x: number, z: number, alo
 
 export function buildCoasters(parent: THREE.Object3D, k: ParkTools, glow: (m: THREE.MeshStandardMaterial, v: number) => void) {
   const sign = (l: THREE.MeshStandardMaterial[]) => l.forEach((m) => glow(m, 1.3)), street = (x: number, z: number) => Math.abs(x + 1760) < 8 && z > -430 && z < -140 || Math.abs(z + 290) < 9;
-  const A = new TrackRide(parent, 'SKY SCREAMER', 'Ride SKY SCREAMER', V(-1690, PAVE, -436.2), V(-1690, PAVE, -433.5), { lay: screamer(), look: { rail: 0xff3d6e, spine: 0x5b2bd6, post: 0xcfcbe2, tie: 0xffc928 }, ground: () => LAND, loops: ['loop'], rolls: [['roll', 1]], pulls: [['home', 'lift', 6], ['lift', 'top', 24, 6], ['top', 'drop', 5, 14], ['roll1', 'mid', 21, 9]], every: 20, clear: (x, z) => Math.abs(z + 440) > 4 || x < -1712, cars: [0, 1, 2, 3].map((i) => rocket(i, 3)), gap: 3.6, seat: V(-0.42, 1.12, 0.55), drag: 0.00042, low: 11, top: 62 }, [0.55, -0.85], 0)
-    .moment('top').moment('drop').moment('low').moment('loop').moment('roll');
+  const A = new TrackRide(parent, 'SKY SCREAMER', 'Ride SKY SCREAMER', V(-1690, PAVE, -436.2), V(-1690, PAVE, -433.5), { lay: screamer(), look: { rail: 0xff3d6e, spine: 0x5b2bd6, post: 0xcfcbe2, tie: 0xffc928 }, ground: () => LAND, loops: ['loop'], rolls: [['spin', 1], ['roll', 1]], pulls: [['home', 'lift', 6], ['lift', 'coast', 66, 15], ['top', 'edge', 17, 12], ['edge', 'tip', 4.5, 16], ['low', 'dry', 43, 26], ['roll1', 'mid', 21, 9]], every: 20, tall: 90, clear: (x, z) => Math.abs(z + 440) > 4 || x < -1712, cars: [0, 1, 2, 3].map((i) => rocket(i, 3)), gap: 3.6, seat: V(-0.42, 1.12, 0.55), drag: 0.00036, low: 11, top: 98 }, [0.55, -0.85], 0)
+    .moment('lift', '3', -19).moment('lift', '2', -13).moment('lift', '1', -7).moment('lift', 'go').moment('up', 'sky', 170).moment('top', 'top', 24).moment('edge').moment('dive', 'drop', -14).moment('low').moment('loop').moment('roll').burners([[0, 1.38, 0.5, -1.1, 0.46, 5.4], [0, -1.38, 0.5, -1.1, 0.46, 5.4], [3, 0, 0.5, -2.4, 0.9, 8]]);
+  { const T = A.track, t = T.at; A.stars = new Stars(A.group, T, [[0, t('lift') + 60], [t('edge') - 12, t('dive') + 40], [t('pull') + 40, t('dry') + 6], [t('brake') - 10, T.length]]); }
   sign(station(parent, k, -1687, -440, true, 1, 24, 'SKY SCREAMER', '#5b2bd6', '#ffe14d', 0xff3d6e));
   const B = new TrackRide(parent, 'LOOPY LIZARD', 'Ride LOOPY LIZARD', V(-1861, PAVE, -398.2), V(-1861, PAVE, -395.4), { lay: lizard(), look: { rail: 0xffc928, spine: 0x2f9e55, post: 0x9be15d, tie: 0xff8a3c }, ground: () => LAND, loops: ['loop', 'loop2'], rolls: [['roll', 1]], pulls: [['home', 'go', 6], ['go', 'gone', 31, 17], ['roll1', 'brake', 15, 3]], every: 15, cars: [0, 1, 2].map((i) => reptile(i, 2)), gap: 3.3, seat: V(-0.42, 1.12, 0.5), drag: 0.0005, low: 12, top: 40 }, [0.5, -0.75], 7)
     .moment('go').moment('loop').moment('loop2').moment('roll');
