@@ -45,6 +45,7 @@ import { FIRES } from './world/lots/jobs';
 import { buildLook, forget, type CarLook } from './world/carLook';
 import { LearnUi } from './ui/learnUi';
 import { buildWindows } from './world/windows';
+import { INSIDE } from './world/inside';
 import { Music } from './audio/music';
 import { Pet } from './actors/pet';
 import { Care } from './learn/care';
@@ -448,7 +449,8 @@ async function main() {
       fade(true),
       doIt(() => {
         const i = b === cabin.b ? 950 : buildings.indexOf(b);
-        room = b.own ? OWN[b.own.kind]() : b === towerB ? buildHall(RAPIER, world, scene.environment as THREE.Texture, towerTools) : buildRoom(RAPIER, world, b, i, scene.environment as THREE.Texture); if (!b.own && b !== towerB) deco.room(room.scene, ROOM_ORIGIN);
+        const inside = !b.own && b !== towerB ? INSIDE[b.name] : null;
+        room = b.own ? OWN[b.own.kind]() : b === towerB ? buildHall(RAPIER, world, scene.environment as THREE.Texture, towerTools) : inside ? inside(RAPIER, world, scene.environment as THREE.Texture, hallTools, i) : buildRoom(RAPIER, world, b, i, scene.environment as THREE.Texture); if (!b.own && b !== towerB && !inside) deco.room(room.scene, ROOM_ORIGIN);
         roomDoor = b;
         room.onExit = () => leave();
         room.scene.add(player.mesh);
@@ -1966,7 +1968,7 @@ async function main() {
   function drawUi() {
     usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
     hud.prompt(usable && !usable.quiet ? usable.p : null, usable && !usable.quiet ? usable.verb() : '', camera, learnUi.toastEnd);
-    hud.how(fishing.on ? fishing.how() : seaside!.how ? seaside!.how : deepRoom() ? deepRoom()!.how() : race?.driving ? (race.free ? 'freerace' : 'race') : drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : HOW_CAR[drive.parts.style] ?? 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : express!.held ? 'isleplane' : player.jetFlying && !suits!.live && !heroes!.live ? 'jet' : snacks!.on ? snacks!.how : toys!.live ? toys!.how : suits!.live && !rides.on ? suits!.how : heroes!.live && !rides.on ? heroes!.how : rides.on ? rides.on : boat ? (subNow() ? 'sub' : ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.dragon ? 'dragon' : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? (horses!.mine ? 'horse' : 'animal') : player.swimming && !player.seat ? (player.diving ? 'dive' : 'swim') : null);
+    hud.how(room?.how?.() ? room.how() : fishing.on ? fishing.how() : seaside!.how ? seaside!.how : deepRoom() ? deepRoom()!.how() : race?.driving ? (race.free ? 'freerace' : 'race') : drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : HOW_CAR[drive.parts.style] ?? 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : express!.held ? 'isleplane' : player.jetFlying && !suits!.live && !heroes!.live ? 'jet' : snacks!.on ? snacks!.how : toys!.live ? toys!.how : suits!.live && !rides.on ? suits!.how : heroes!.live && !rides.on ? heroes!.how : rides.on ? rides.on : boat ? (subNow() ? 'sub' : ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.dragon ? 'dragon' : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? (horses!.mine ? 'horse' : 'animal') : player.swimming && !player.seat ? (player.diving ? 'dive' : 'swim') : null);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
       drive.parts.siren ? { id: 2, icon: '🚨', label: 'Siren', on: drive.siren } : { id: 2, icon: '🌧️', label: 'Wipers', on: drive.wipers },
