@@ -44,7 +44,7 @@ export const BABIES2: { name: string; blurb: string; color: string; face: string
   { name: 'Coco', blurb: 'Brown, super fluffy', color: '#c08a5a', face: '🥥', spec: { color: 0x9a6a42, shape: 'round', eyes: 3, iris: 0x2f9e44, top: 'tuft', fur: true, tail: 'fluff', teeth: 'under', size: 0.62 } },
   { name: 'Bubbles', blurb: 'Pink, loves the sea', color: '#ff9ecb', face: '🫧', spec: { color: 0xff8fc7, shape: 'bean', eyes: 1, iris: 0x1c7ed6, top: 'fin', gloss: true, pattern: 'spots', patColor: 0xffffff, tail: 'fish', size: 0.62 } },
 ];
-const OLD = 'Old Mossbeard', VOICE = { pitch: 0.35, rate: 0.82 };
+const OLD = 'Old Mossbeard', VOICE = { pitch: 0.35, rate: 0.82, who: 'oldman' };
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 const wait = (s: number) => new Promise<void>((r) => setTimeout(r, s * 1000));
 

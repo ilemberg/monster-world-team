@@ -6,7 +6,7 @@
 // and the child eats the snacks out of the air. The rocket stays where it is, all else moves.
 import * as THREE from 'three';
 import type { Player } from '../../actors/player';
-import { monsterVoice, say } from '../../audio/voice';
+import { isSpeaking, monsterVoice, say } from '../../audio/voice';
 import { bakeMonster } from '../../actors/bake';
 import { Smoke, bigText, whiteOut, type Shot } from '../../fx/rocket';
 import { Kit } from '../kit';
@@ -39,7 +39,7 @@ const ez = (u: number) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 -
 function chute(r: number, a: number, b: number) { const k = new Kit(), g = new THREE.Group(); for (let i = 0; i < 10; i++) k.add(new THREE.SphereGeometry(r, 5, 8, (i / 10) * Math.PI * 2, Math.PI / 5, 0, Math.PI * 0.42), i % 2 ? a : b, 0, r * 0.75, 0, { sy: 0.8 }); for (let i = 0; i < 10; i++) { const w = (i / 10) * Math.PI * 2, x = Math.cos(w) * r * 0.96, z = Math.sin(w) * r * 0.96, h = r * 0.95; k.cyl(0.03 * r * 0.3 + 0.02, 0.03 * r * 0.3 + 0.02, Math.hypot(x, h, z), 0xf4f4ff, x / 2, h / 2, z / 2, { rz: -Math.atan2(Math.hypot(x, z), h), ry: -w }, 5); } k.mesh(g, { side: THREE.DoubleSide, roughness: 0.6 }); g.visible = false; return g; }
 
 export function buildClimb(o: { root: THREE.Group; O: THREE.Vector3; ship: Ship; sun: THREE.DirectionalLight; stars: THREE.PointsMaterial[]; T: SpaceTools; done(): void }) {
-  const { root, O, ship, sun, T } = o, upG = new THREE.Group(); root.add(upG); const air = { value: 0 }, robot = monsterVoice(71, 0.5), deep = { pitch: 0.35, rate: 0.95 }, R = Math.random, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const { root, O, ship, sun, T } = o, upG = new THREE.Group(); root.add(upG); const air = { value: 0 }, robot = { who: 'robot' }, deep = { pitch: 0.35, rate: 0.95 }, R = Math.random, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const ball = worldBall(RE, air); upG.add(ball.g);
   const airDome = new THREE.Mesh(new THREE.SphereGeometry(5200, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: { k: air }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 p; uniform float k; void main(){ float y = normalize(p).y; vec3 c = mix(vec3(0.42, 0.70, 0.96), vec3(0.06, 0.28, 0.80), smoothstep(-0.2, 0.6, y)); c = mix(c, c * vec3(0.25, 0.32, 0.6), smoothstep(0.1, 0.7, k)); gl_FragColor = vec4(c, 1.0 - smoothstep(0.35, 1.0, k + max(0.0, y) * 0.25)); }' })); airDome.renderOrder = -1; upG.add(airDome);
   // northern lights hang at the edge of space
@@ -95,7 +95,7 @@ export function buildClimb(o: { root: THREE.Group; O: THREE.Vector3; ship: Ship;
       // rings
       for (const r of rings) { const y = r.s - s + NOSE; r.m.visible = part < 4 && y < 75 && y > -95 && (r.i < HALF ? part < 2 : part === 3) && r.got !== 1; if (!r.m.visible) continue; r.m.position.set(r.x, y, Z); r.m.rotation.set(0, t, 0); const near = Math.max(0, 1 - Math.abs(y - NOSE - 14) / 26); if (near && Math.abs(r.x - px) < 13) px += (r.x - px) * near * dt * 1.5; if (!r.got && y < NOSE) { if (Math.abs(r.x - px) < (r.i < HALF ? 8.4 : 6.6)) { r.got = 1; got++; row++; kick = 1; pop.geometry = r.m.geometry; pop.position.copy(r.m.position); popT = 0.6; T.cam.kick(0.08, 0.25); T.sp.burst(V(O.x + r.x, O.y + y, O.z + Z), 26, [0xffd23f, 0xffffff], 14, 0.5, 0); if (row % 5 === 0) { spin = 1; T.ui.toast(['Wheeee!', 'Super!', 'Rocket hero!', 'Amazing!', 'WOW!'][(row / 5 - 1) % 5], 1.4); } } else { r.got = 2; row = 0; } } }
       popT -= dt; pop.visible = popT > 0; if (pop.visible) { pop.position.y -= v * dt * 0.6; pop.scale.setScalar(1 + (0.6 - popT) * 1.6); popM.opacity = popT * 1.4; }
-      for (const q of seen) { const y = 62 - (s - q.s) * (0.55 + q.k * 0.45), on = part < 4 && y > -75 && s > q.s; q.g.visible = on; if (!on) continue; q.g.position.set(q.x, y, q.z); q.move?.(t, q.g); if (!q.said && y < 34 && q.line) { q.said = true; if (!window.speechSynthesis?.speaking || talk < 0) say(q.line, q.v); } }
+      for (const q of seen) { const y = 62 - (s - q.s) * (0.55 + q.k * 0.45), on = part < 4 && y > -75 && s > q.s; q.g.visible = on; if (!on) continue; q.g.position.set(q.x, y, q.z); q.move?.(t, q.g); if (!q.said && y < 34 && q.line) { q.said = true; if (!isSpeaking() || talk < 0) say(q.line, q.v); } }
       // ---------- one thing after the other ----------
       if (part === 0 && s > rings[HALF - 1].s + 14) { next(); press('drop them!'); say('The little boosters are empty. Drop them!', robot); was = true; }
       else if (part === 1 && ((tap && pt > 0.3) || pt > 6)) {

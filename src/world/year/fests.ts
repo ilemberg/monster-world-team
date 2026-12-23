@@ -17,7 +17,7 @@ import type { Usable } from '../interiors';
 import { Fireworks } from '../../fx/fireworks';
 import { askOne } from '../../learn/quick';
 import { gateQuestion, type GateQ } from '../isles/race/gates';
-import { say, monsterVoice } from '../../audio/voice';
+import { say, monsterVoice, type VoiceStyle } from '../../audio/voice';
 import { DOOR_COLORS } from '../../ui/raceUi';
 import { decoMat, hatG } from './deco';
 import { MONTHS, type FestId, type Month } from './months';
@@ -37,7 +37,7 @@ export interface FestTools {
 }
 /** something to walk to: with a verb it needs the button, without one touching it is enough */
 export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** how high the yellow arrow floats (0 = none) */ arrow?: number; done?: boolean; on(t: Thing): void | Promise<void> }
-export interface Guest { m: any; g: THREE.Group; hat: THREE.Mesh; pose: any; at: THREE.Vector3; look: number | null; show: number; up: number; walk: THREE.Vector3 | null }
+export interface Guest { m: any; /** not the voice every monster of its size has */ voice?: VoiceStyle; g: THREE.Group; hat: THREE.Mesh; pose: any; at: THREE.Vector3; look: number | null; show: number; up: number; walk: THREE.Vector3 | null }
 /** one holiday: its big thing (built the first time the game loads), what moves in it, and the game */
 export interface Scene { /** what the button says */ verb: string; host: { name: string; spec: any; x: number; z: number }; build(g: THREE.Group, F: Fests): void; update?(dt: number, F: Fests): void; play(F: Fests): Promise<void>; /** back to how it was before */ reset(F: Fests): void }
 const STOP = Symbol('stop');
@@ -58,7 +58,7 @@ export class Fests {
     const st = document.createElement('style'); st.textContent = css; document.head.append(st); this.card = document.createElement('div'); this.card.id = 'mw-fest'; document.body.append(this.card);
     MONTHS.forEach((mo, i) => {
       const g = (this.sets[mo.fest] = new THREE.Group()), s = SCENES[mo.fest]; g.position.copy(CENTRE); g.rotation.y = CENTRE_YAW; g.visible = mo.fest === this.now; this.group.add(g); this.place = this.places[mo.fest] = new THREE.Group(); this.place.visible = g.visible; this.group.add(this.place); s.build(g, this);
-      const h = (this.hosts[mo.fest] = this.guest(s.host.spec, hatG(mo.fest))); h.at.copy(this.w(s.host.x, 0, s.host.z)); h.look = null; h.show = mo.fest === this.now ? 1 : 0; h.g.rotation.y = CENTRE_YAW; void i;
+      const h = (this.hosts[mo.fest] = this.guest(s.host.spec, hatG(mo.fest))); if (s.host.name === 'Santa Claws') h.voice = { who: 'santa' }; h.at.copy(this.w(s.host.x, 0, s.host.z)); h.look = null; h.show = mo.fest === this.now ? 1 : 0; h.g.rotation.y = CENTRE_YAW; void i;
     });
     // four more monsters who play whoever is needed
     const G = [{ color: 0xff8a3c, shape: 'round', eyes: 1, top: 'horns', teeth: 'grin', size: 0.95 }, { color: 0x3dc8b8, shape: 'egg', eyes: 3, top: 'antenna', teeth: 'one', size: 0.9 }, { color: 0xb388ff, shape: 'pear', eyes: 2, top: 'ears', teeth: 'under', fur: true, size: 0.95 }, { color: 0xff6fa8, shape: 'bean', eyes: 2, top: 'tuft', teeth: 'fang', size: 0.9 }];
@@ -87,7 +87,7 @@ export class Fests {
   wait(s: number) { return this.live(new Promise<void>((r) => setTimeout(r, s * 1000))); }
   /** wait until something is so */
   until(f: () => boolean) { return this.live(new Promise<void>((r) => { this.waits.push({ f, r }); })); } private waits: { f: () => boolean; r: () => void }[] = [];
-  says(text: string, g: Guest = this.host) { this.talk = Math.min(4, 1 + text.length * 0.06); this.talker = g; void say(text, monsterVoice(g.m.seed, g.m.size)); } private talker: Guest | null = null;
+  says(text: string, g: Guest = this.host) { this.talk = Math.min(4, 1 + text.length * 0.06); this.talker = g; void say(text, g.voice ?? monsterVoice(g.m.seed, g.m.size)); } private talker: Guest | null = null;
   /** a card from the monster of the month */
   async tell(pic: string, text: string, buttons: string[] = ["Let's go!"]) { this.says(text); return this.live(this.k.ui.story(pic, `<p style="font-size:28px;font-weight:700;margin:6px 0">${text}</p>`, buttons.map((t) => ({ text: t })))); }
   /** Questions until one is right (the game stops when the child quits). */

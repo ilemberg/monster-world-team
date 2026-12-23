@@ -123,7 +123,7 @@ export function houses(U: Under, doors: Door[], ring: () => void, own?: Set2) {
   const BUILD: ((L: Tools) => void)[] = [
     // ---------- 0: Granny Truffle's kitchen: throw four things into the pot, stir, taste ----------
     (L) => {
-      const { k, lit, g, b } = L, voice = monsterVoice(801, 0.8), soup = new THREE.Color(0xd8a050), aim = soup.clone(), fire = 0xff8a3c;
+      const { k, lit, g, b } = L, voice: VoiceStyle = { who: 'granny', rate: 1 }, soup = new THREE.Color(0xd8a050), aim = soup.clone(), fire = 0xff8a3c;
       k.cyl(1.25, 1.35, 0.7, 0x8a5a4a, 0, 0.35, -2.7, {}, 20); for (let n = 0; n < 14; n++) { const a = (n / 14) * TAU; k.box(0.5, 0.3, 0.12, n % 2 ? 0x9a6a58 : 0x7a4e42, Math.sin(a) * 1.3, 0.2 + (n % 3) * 0.18, -2.7 + Math.cos(a) * 1.3, { ry: a }); } for (let n = 0; n < 7; n++) lit.cone(0.12, 0.4, n % 2 ? fire : 0xffd23f, Math.sin(n * 0.9) * 1.36, 0.25, -2.7 + Math.cos(n * 0.9) * 1.36, {}, 7);
       k.add(new THREE.SphereGeometry(1.05, 26, 12, 0, TAU, Math.PI * 0.42, Math.PI * 0.5), 0x3a3e4a, 0, 1.55, -2.7).add(new THREE.TorusGeometry(1.03, 0.09, 8, 30), 0x4a5060, 0, 1.8, -2.7, { rx: Math.PI / 2 }); for (const s of [-1, 1]) k.add(new THREE.TorusGeometry(0.18, 0.05, 6, 14), 0x4a5060, s * 1.12, 1.7, -2.7, { ry: Math.PI / 2 }); L.round(0, 0.9, -2.7, 1.3, 0.95);
       const soupM = new THREE.MeshStandardMaterial({ color: soup, emissive: soup, emissiveIntensity: 0.45, roughness: 0.3 }), top = new THREE.Mesh(new THREE.CircleGeometry(0.98, 28).rotateX(-Math.PI / 2), soupM); top.position.set(0, 1.74, -2.7); g.add(top);

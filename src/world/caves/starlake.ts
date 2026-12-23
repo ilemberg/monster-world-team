@@ -10,7 +10,7 @@ import { LAKE, cave, cell, floorAt, roofAt } from './shape';
 import { sized, type Hold } from './hold';
 import type { Torches } from './torch';
 
-const N = 4600, PW = 24, PH = 12, WL = LAKE.y, NANA = { pitch: 0.7, rate: 0.84 };
+const N = 4600, PW = 24, PH = 12, WL = LAKE.y, NANA = { who: 'granny' as const, pitch: 0.7, rate: 0.84 };
 /** where the boat lies and the way it goes: once round the lake */
 const DOCK = V(LAKE.x + 19.6, WL, LAKE.z + 1), R0 = 16.5;
 type Pic = { p: Float32Array; c: Float32Array; n: number };

@@ -174,7 +174,7 @@ export class Duel {
   private async talk(text: string, wait = this.reading) {
     const p = say(text, this.voice);
     if (!wait) return;
-    const t = this.anim(2.2); t.catch(() => {});
+    const t = this.anim(5); t.catch(() => {});
     await Promise.race([p, t]);
   }
   /** The pet acts out the sentence the child just read. */

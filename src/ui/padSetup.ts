@@ -1,4 +1,5 @@
 import { readPad, type Input, type PadMap } from '../engine/input';
+import { say } from '../audio/voice';
 
 // PS4, PS5 and Xbox pads need no setup. Pads the browser doesn't know (many PS3 ones) report
 // buttons in an unusual order, so the child presses each once: shown when such a pad first
@@ -11,13 +12,7 @@ const STEPS: { key: keyof PadMap; label: string; say: string; icon: string }[] =
   { key: 'pause', label: 'PAUSE', say: 'Press the button you want for pause', icon: '⏸️' },
 ];
 
-function speak(text: string) {
-  if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.rate = 0.95;
-  speechSynthesis.speak(u);
-}
+const speak = (text: string) => void say(text);
 
 export class PadSetup {
   active = false;

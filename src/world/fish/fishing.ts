@@ -264,7 +264,7 @@ export class Fishing {
   // ---------- Grandpa Gill and the fish book ----------
   private talkT = 0;
   private gift(): 'hat' | 'rod' | 'all' | null { if (!this.L) return null; const n = this.kinds; return n >= GIFTS.hat && !this.has('hat') ? 'hat' : n >= GIFTS.rod && !this.has('rod') ? 'rod' : n >= TOTAL && !this.has('all') ? 'all' : null; }
-  private says(t: string) { this.talkT = 1 + t.length * 0.06; say(t, { pitch: 0.55, rate: 0.92 }); }
+  private says(t: string) { this.talkT = 1 + t.length * 0.06; say(t, { pitch: 0.55, rate: 0.92, who: 'oldman' }); }
   private async talk() {
     const L = this.L; if (!L) return; const ui = this.k.ui, g = this.gift();
     if (g) {
