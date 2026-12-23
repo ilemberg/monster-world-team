@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 import type { Area } from '../world/areas';
 import type { Guide } from '../world/guide';
 
-export interface Place { name: string; icon: string; readonly p: THREE.Vector3; /** where its picture sits on the map, if not right there */ at?: THREE.Vector3; /** how near counts as there (12) */ r?: number; /** its height matters */ high?: boolean; /** not on the big page: its part has a map of its own */ tucked?: boolean }
+export interface Place { name: string; icon: string; readonly p: THREE.Vector3; /** where its picture sits on the map, if not right there */ at?: THREE.Vector3; /** how near counts as there (12) */ r?: number; /** its height matters */ high?: boolean; /** somebody stands there: arrive this many metres away, looking at them */ off?: number; /** not on the big page: its part has a map of its own */ tucked?: boolean }
 const spot = (pl: Place) => pl.at ?? pl.p;
 
 const W = 1900, H = 1069;   // the picture's own size
@@ -117,6 +117,10 @@ export class WorldMap {
 #mw-map .pl:hover span, #mw-map .pl.sel span { display:block; }
 #mw-map .you { position:absolute; width:calc(4% / var(--z)); aspect-ratio:1; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
 #mw-map .you svg { overflow:visible; border-radius:0; }
+#mw-map .ask { position:absolute; inset:0; z-index:6; display:flex; align-items:center; justify-content:center; border-radius:28px; background:#23305a77; }
+#mw-map .ask > div { display:flex; flex-direction:column; gap:14px; background:#fffbef; border-radius:28px; padding:22px 30px 26px; box-shadow:0 10px 30px #0006; text-align:center; font-size:28px; color:#23305a; }
+#mw-map .ask button { font:700 26px Fredoka,system-ui,sans-serif; color:#23305a; background:#fff; border:4px solid #d8dced; border-radius:18px; padding:12px 26px; cursor:pointer; }
+#mw-map .ask button:first-of-type { background:#e8e2ff; } #mw-map .ask button.sel, #mw-map .ask button:hover { border-color:#ffc928; background:#fff3c4; }
 #mw-map .x { position:absolute; right:-10px; top:-10px; width:56px; height:56px; border-radius:50%; border:0; background:#ff5d73; color:#fff; font-size:24px; cursor:pointer; z-index:4; }`;
     document.head.appendChild(st);
     // ---------- the corner map ----------
@@ -160,10 +164,23 @@ export class WorldMap {
   }
 
   /** Pick a place, or pick it again to forget it. */
-  private choose(pl: Place) { if (this.guide.picked?.name === pl.name) this.guide.clear('pick'); else { this.guide.go(pl, 'pick'); this.toggle(false); } }
+  private choose(pl: Place) { if (this.canHop?.(pl)) this.ask(pl); else this.lead(pl); }
+  /** the Hopper (mission 5): can it bring the child there, and do it */ canHop: ((pl: Place) => boolean) | null = null; onHop: (pl: Place) => void = () => {};
+  private card: HTMLDivElement | null = null; private cardSel = 0;
+  /** with the Hopper there are two ways to get to a place */
+  private ask(pl: Place) {
+    this.shut(); const c = this.card = document.createElement('div'), on = this.guide.picked?.name === pl.name; c.className = 'ask'; const box = document.createElement('div'), h = document.createElement('b'); h.textContent = `${pl.icon} ${pl.name}`; box.appendChild(h);
+    for (const [text, use] of [['🌀 Hop!', () => { this.toggle(false); this.onHop(pl); }], [on ? '✖ Forget the way' : '🧭 Show me the way', () => this.lead(pl)]] as const) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { this.shut(); use(); }); box.appendChild(b); }
+    c.addEventListener('click', (e) => { if (e.target === c) this.shut(); }); c.appendChild(box); this.sheet.appendChild(c); this.cardSel = 0; this.mark(); this.navT = 0.25;
+  }
+  private mark() { this.card?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === this.cardSel)); }
+  private shut() { this.card?.remove(); this.card = null; }
+  /** Esc or the pad's back button: first the question goes away, then the map */
+  back() { if (this.card) this.shut(); else this.toggle(false); }
+  private lead(pl: Place) { if (this.guide.picked?.name === pl.name) this.guide.clear('pick'); else { this.guide.go(pl, 'pick'); this.toggle(false); } }
 
   toggle(on = !this.open) {
-    this.open = on; this.big.style.display = on ? 'block' : 'none';
+    this.open = on; this.big.style.display = on ? 'block' : 'none'; this.shut();
     if (on) { this.land.style.transition = 'none'; this.page(this.here ?? (inCity(this.me) ? 'city' : 'world')); void this.land.offsetWidth; this.land.style.transition = ''; }
   }
 
@@ -200,6 +217,7 @@ export class WorldMap {
   nav(a: { moveX: number; moveY: number; action: boolean }, dt: number) {
     this.navT -= dt;
     const l = Math.hypot(a.moveX, a.moveY);
+    if (this.card) { if (l > 0.55 && this.navT <= 0) { this.cardSel = 1 - this.cardSel; this.mark(); this.navT = 0.3; } if (l < 0.4 && this.navT < 0.1) this.navT = 0; if (a.action) this.card.querySelectorAll('button')[this.cardSel]?.click(); return; }
     if (l < 0.4) this.navT = 0;
     if (l > 0.55 && this.navT <= 0) {
       const from = this.sel >= 0 ? this.items[this.sel] : typeof this.at === 'string' ? { x: PX(this.me.x) / W, y: PZ(this.me.z) / H } : WorldMap.on(this.at, this.meIn); let b = -1, bs = Infinity;

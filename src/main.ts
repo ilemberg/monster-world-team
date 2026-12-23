@@ -1443,7 +1443,7 @@ async function main() {
     if (rest) { restUp.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return restUp; }
     if (boat) { const gi = seaside?.held ? null : giants.best(player.position); if (gi && Math.abs(ocean.boat.speed) < 6) return gi.u; const big = bigBoat(); if (ashoreT <= 0 && !subNow()) lookAshore(); boatOut.verb = () => ashore && !subNow() ? 'Get off' : big ? 'Let go of the wheel' : ocean.boat.len < 2 ? 'Get off' : 'Get out'; boatOut.quiet = !!big && Math.abs(ocean.boat.speed) > 9; boatOut.p.copy(ocean.boat.pos).add(new THREE.Vector3(0, big?.high ?? 2.6, 0)); return boatOut; }
     if (desert.playing) return desert.best(p)!.u;
-    if (player.swimming && !room) {
+    if (player.swimming && !room && !(seaside?.held && (tales!.stage.on || saga!.stage.on))) {
       const me = player.mesh.position;
       const te = player.diving ? null : tales!.best(p) ?? saga!.best(p); if (te) return te.u;
       if (sea.riding && player.diving) return sea.best();
@@ -1678,6 +1678,41 @@ async function main() {
   };
   const guide = new Guide(scene, RAPIER, world, { route, cars: carsNear, sail: (a, b) => (boat ? sail.way(a, b) : [b]), ground: (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y), wet: (x, z, y) => x < 3000 && (oceanAt(x, z) && y < OCEAN_Y + 0.6 || waterAt(x, z) != null || wildWater(x, z) != null), land: (x, z) => (x > 3000 ? null : oceanAt(x, z) ? OCEAN_Y : heightAt(x, z)) });
   const worldMap = new WorldMap(mapPlaces, guide); guide.onChange = () => worldMap.paint();
+  // ---------- the Hopper (won in mission 5): from here to any place on the map at once ----------
+  const hasHopper = () => !!learner?.p.found?.includes('hopper');
+  /** can the Hopper bring the child there? Places inside a room only while they are in that room. */
+  const canHop = (pl: Place) => hasHopper() && (pl.p.x < 3000 || !!room && Math.hypot(pl.p.x - player.position.x, pl.p.z - player.position.z) < 900);
+  let hopNext: Place | null = null, hopWait = 0;
+  function hop(pl: Place) {
+    const why = saga?.noHop ? 'First we have to finish this!' : (room as { exit?: unknown } | null)?.exit && pl.p.x < 3000 ? 'I can not hop out of here. Go back up first!' : flight || jetRide || player.sky || player.jetFlying ? 'Land first, then we hop!' : onTrain ? 'Get off the train first, then we hop!' : base.fly || busy || seaside?.held || onRide() || duel.active || fests.on || lots!.jobs.cur ? 'First we have to finish this!' : null;
+    if (why) { learnUi.toast(`🌀 Hic: ${why}`, 2.6); void speak(why, HIC); return; }
+    // out of the car, off the boat or the horse first: the hop comes right after
+    if (drive || boat || mounted || rest || player.seat) { hopNext = pl; hopWait = 5; if (drive) getOut(); else if (boat) getOutOfBoat(); else if (mounted) getOffAnimal(); else restUp.use(); return; }
+    const from = player.position.clone(), q = pl.p.clone(), inside = q.x > 3000, wet = !inside && !!oceanAt(q.x, q.z), to = new THREE.Vector3(); let t = 0;
+    let turn: number | null = null;
+    /** a spot with room for the child, as near to the place as it gets (or `off` metres from whoever stands there) */
+    const floor = () => {
+      const top = (x: number, z: number) => { const y0 = pl.high || inside ? q.y + 3 : Math.max(0, heightAt(x, z)) + 6; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 14, true, undefined, undefined, player.collider); return h ? y0 - h.timeOfImpact : wet ? OCEAN_Y - 1 : null; };
+      const ok = (x: number, z: number) => { const y = top(x, z); if (y == null || !inside && inWall(x, z)) return null; if (wet ? false : pl.high || inside ? Math.abs(y - q.y) > 1.6 : waterAt(x, z) != null || !!oceanAt(x, z) || y > Math.max(heightAt(x, z), q.y) + 2.4) return null; const yy = wet ? Math.max(y, OCEAN_Y) + 0.3 : y + 0.1; return world.intersectionWithShape({ x, y: yy + 0.95, z }, { x: 0, y: 0, z: 0, w: 1 }, HOP_ROOM, undefined, undefined, player.collider) ? null : yy; };
+      const off = pl.off ?? 0; if (!off) { const y = ok(q.x, q.z); if (y != null) return to.set(q.x, y, q.z); }
+      for (let r = off || 1.2; r < off + 14; r += 1.2) for (let i = 0; i < 12; i++) { const a = i * 0.5236, x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r, y = ok(x, z); if (y != null) { turn = Math.atan2(q.x - x, q.z - z); return to.set(x, y, z); } }
+      return to.set(q.x, pl.high || inside ? q.y + 0.4 : wet ? OCEAN_Y + 0.4 : stageTools.ground(q.x, q.z) + 0.2, q.z);
+    };
+    const rings = (at: THREE.Vector3) => { for (let i = 0; i < 3; i++) for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2 + i; sparkles.burst(new THREE.Vector3(at.x + Math.sin(a) * (0.7 + i * 0.25), at.y + 0.3 + i * 0.7, at.z + Math.cos(a) * (0.7 + i * 0.25)), 1, [0x8a7bff, 0x5ce1ff, 0xff8ad8, 0xffe14d], 0.8, 0.16, 1.4); } };
+    play(
+      { begin: () => { if (room?.held) room.throwHeld(player); player.script = null; void speak(['Hic!', 'Hop!', 'Hold on!', 'Hic! And hop!', 'Whee!'][Math.floor(Math.random() * 5)], HIC); rings(from); }, tick: (dt) => { t += dt; const u = Math.min(1, t / 0.6); player.carry = { x: from.x, y: from.y + u * u * 1.1, z: from.z, facing: player.facing + dt * 22 * u, vx: 0, vz: 0 }; player.act = { emo: 'wow', cheer: 1, scale: 1 - u * u * 0.8 }; return u >= 1; } },
+      fade(true),
+      doIt(() => {
+        player.carry = null; player.act = null; if (room && !inside) { room.dispose(); room = null; player.seat = null; scene.add(player.mesh); pet?.moveTo(scene); pet2?.moveTo(scene); pet3?.moveTo(scene); sparkles.moveTo(scene); city.show(null); cam.setIndoor(false); player.home.set(0, 3, 16); }
+        floor(); player.teleport(to.x, to.y, to.z, turn ?? player.facing); player.vel.set(0, 0, 0); cam.snap(to, (turn ?? player.facing) + Math.PI); t = 0; if (guide.picked && guide.picked.name === pl.name) guide.clear('pick');
+      }),
+      // the ground out there needs a moment before it holds the child
+      { begin: () => {}, tick: (dt) => { t += dt; player.vel.set(0, 0, 0); if (t > 0.24) { floor(); player.teleport(to.x, to.y, to.z, turn ?? player.facing); if (turn != null) cam.snap(to, turn + Math.PI); return true; } return false; } },
+      doIt(() => { rings(to); player.bounce(4); hud.title(`${pl.icon} ${pl.name}`); }),
+      fade(false),
+    );
+  }
+  const HIC = { pitch: 1.95, rate: 1.15 }, HOP_ROOM = new RAPIER.Capsule(0.45, 0.32); worldMap.canHop = canHop; worldMap.onHop = (pl) => hop(pl);
   const lead = (why: 'job' | 'pick' | 'hint' | 'mission') => ({ go: (g: Goal) => guide.go(g, why), clear: () => guide.clear(why) });
   // ---- a long way comes in legs: which part of the world is a spot in, and how does one get from part to part?
   type Part = 'main' | 'robot' | 'library' | 'race' | 'dino' | 'giants' | 'secret' | 'funpark' | 'dragon' | 'ski' | 'sea' | 'room' | 'under' | 'caves' | 'deep' | 'aqua';
@@ -1790,7 +1825,7 @@ async function main() {
     groundAt: (x, z) => groundBelow(x, player.position.y + 2.6, z), free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z),
   });
   drakes.onRide = rideDragon;
-  rides.more = () => [...(suits!.on ? [{ text: '👕 Take the robot suit off', use: () => suits!.wear(null) }] : []), { text: '🏆 My trophies', use: () => void awards?.open() }, ...(magic.own.length ? [{ text: '✨ My magic', use: () => void magic.choose() }] : []), ...(toys!.own.length ? [{ text: '🧸 My toys', use: () => void toys!.choose() }] : []), ...(fishing.kinds ? [{ text: '🐟 My fish', use: () => void fishing.openBook() }] : []), ...(learner?.p.owned.includes('pocket') ? [{ text: '🎮 Pocket game', use: () => void arcade.pocket() }] : []), ...(learner?.p.horses?.length ? [{ text: '🐴 Horse whistle', use: () => void horses!.whistle() }] : []), ...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
+  rides.more = () => [...(suits!.on ? [{ text: '👕 Take the robot suit off', use: () => suits!.wear(null) }] : []), { text: '🏆 My trophies', use: () => void awards?.open() }, ...(hasHopper() ? [{ text: '🌀 The Hopper', use: () => worldMap.toggle(true) }] : []), ...(magic.own.length ? [{ text: '✨ My magic', use: () => void magic.choose() }] : []), ...(toys!.own.length ? [{ text: '🧸 My toys', use: () => void toys!.choose() }] : []), ...(fishing.kinds ? [{ text: '🐟 My fish', use: () => void fishing.openBook() }] : []), ...(learner?.p.owned.includes('pocket') ? [{ text: '🎮 Pocket game', use: () => void arcade.pocket() }] : []), ...(learner?.p.horses?.length ? [{ text: '🐴 Horse whistle', use: () => void horses!.whistle() }] : []), ...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
   /** the silly snack carts: where, which way they look, colour, which monster */
   const SNACK_CARTS: [number, number, number, number, number][] = [[16, 14, -2.3, 0xff5ca8, 0], [-16, 112, 0, 0x3d8bff, 1], [-6, 398, 0, 0x2ec4b6, 2], [PARTY_ROAD.x + 11, PARTY_ROAD.z1 + 6, 0, 0xff8a3c, 3], [SKI_BASE.x + 14, SKI_BASE.z + 6, 0, 0x7a5cff, 4], [262, -214, -Math.PI / 2, 0xe0304a, 5], [ZOO.x - 59.5, ZOO.z + 10.5, -2.4, 0xff8a3c, 0]];
   // Robot Island, the suits its robots give away, and the planes that go to the islands
@@ -1925,7 +1960,7 @@ async function main() {
   tales = new Tales(stageTools); fillCrew(tales.cast);
   // the big missions from the third on, and the babies who came with them
   parade = new Parade(scene, { sp: sparkles, ground: stageTools.ground, free: stageTools.free });
-  saga = new Saga({ ...stageTools, map: lead('mission') }, tales.cast, { tv: (l) => mission!.tv(l), ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE && !!mission2 && mission2.st.phase >= STEP2.DONE, free: () => !busy && !duel.active && !learnUi.open && !care.active && !trouble.busy && !friends.busy && !fests.on && !lots!.jobs.cur && !race?.phase && !base.fly, power: (k) => { city.S.power = k; }, dark: (k) => { city.dark = k; }, light: (p) => { night.own = p; }, wave: (x, z) => night.wave(x, z), sky, dino, fade: (on) => hud.setFade(on), indoors: (on) => { sheltered = on; },
+  saga = new Saga({ ...stageTools, map: lead('mission') }, tales.cast, { tv: (l) => mission!.tv(l), ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE && !!mission2 && mission2.st.phase >= STEP2.DONE, free: () => !busy && !duel.active && !learnUi.open && !care.active && !trouble.busy && !friends.busy && !fests.on && !lots!.jobs.cur && !race?.phase && !base.fly, power: (k) => { city.S.power = k; }, dark: (k) => { city.dark = k; }, light: (p) => { night.own = p; }, wave: (x, z) => night.wave(x, z), sky, dino, giants: giantI, fade: (on) => hud.setFade(on), indoors: (on) => { sheltered = on; },
     vehicle: (style, home, yaw) => { let c = drive && partsOf(drive.car).style === style ? drive.car : null, d = 90; if (!c) for (const q of cars.cars) { const e = q.g.visible && q.g.position.y > -5 && partsOf(q).style === style ? Math.hypot(q.g.position.x - home.x, q.g.position.z - home.z) : 1e9; if (e < d) { c = q; d = e; } } const k = c ?? newCar({ style, acc: 0 }, home.x, home.y, home.z, yaw); const mine = () => (drive && partsOf(drive.car).style === style ? drive : null); return { get g() { return mine()?.car.g ?? k.g; }, get p() { return mine()?.position ?? k.g.position; }, get on() { return !!mine(); }, get speed() { return mine()?.speed ?? 0; } }; } }, parade); dino.king.friend = () => !!saga?.done('tooth'); saga.load();
   tales.stage.onEnd = () => { if (mission && mission.idea()) mission.remind(); else if (mission2?.idea()) mission2.remind(); };
   await step('ground');
@@ -1986,7 +2021,7 @@ async function main() {
     // the world map: Tab or Select opens and closes it; Esc closes it too
     if (actions.map && !learnUi.open && !duel.active) worldMap.toggle();
     if (worldMap.open) {
-      if (actions.pause || actions.back) worldMap.toggle(false);
+      if (actions.pause || actions.back) worldMap.back();
       else if (input.usingPad) worldMap.nav({ ...actions, action: actions.action || (input.usualPad && actions.jump) }, dt);
       actions = { ...actions, moveX: 0, moveY: 0, run: false, jump: false, action: false, help: false, pause: false, back: false, rain: false, tool: 0, lookX: 0, lookY: 0, zoom: 0 };
     }
@@ -2257,6 +2292,7 @@ async function main() {
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || lots!.under(camera.position) || seaside!.inside || race!.covered || sheltered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
     if (!room) drakes!.land.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, camera.position, city.S.skyK?.night ?? 0);
     if (!room) park.high.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, city.S.starMat, city.S.skyK?.night ?? 0, [city.S.rain, weather.flakes]);
+    if (!room) saga?.veil?.(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, city.S.starMat, camera.position);
     underwater();
     raceHi?.update(dt, camera.position);
     // on an island, however the child got there: the way to the best thing on it
@@ -2343,7 +2379,7 @@ async function main() {
   (window as any).game = {
     windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, dressKid, CATALOG, get awards() { return awards; }, tales, saga, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
-    fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
+    hop, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     input,

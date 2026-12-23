@@ -51,6 +51,8 @@ export const HOW: Record<string, [string, string]> = {
   inkyslide: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
   brush: ['A and D to steer, hold Space to go FASTER', 'Stick to steer, hold ✕ to go FASTER'],
   breathe: ['Hold Space to breathe IN, let go to breathe OUT', 'Hold ✕ to breathe IN, let go to breathe OUT'],
+  tall: ['W to walk, A and D to steer, hold Space to go FASTER', 'Stick to walk and steer, hold ✕ to go FASTER'],
+  sort: ['A, W or D: into the left, the middle or the right ring', 'Stick left, up or right: into that ring'],
   pull: ['Press Space to PULL!', 'Press ✕ to PULL!'],
   wires: ['Arrow keys choose a wire, Space turns it', 'Stick chooses a wire, ✕ turns it'],
   race: ['A and D to steer, W for faster, Space for TURBO', 'Stick to steer, R2 for faster, ✕ for TURBO'],

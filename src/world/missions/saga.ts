@@ -15,6 +15,8 @@ import { HOMES, LINES } from './crew';
 import { MISSIONS, type MissionId, type MissionInfo } from './list';
 import { M03 } from './m03';
 import { M04 } from './m04';
+import { M05 } from './m05';
+import type { GiantIsle } from '../isles/giant/giantIsle';
 import type { DinoIsle } from '../isles/dino/dinoIsle';
 import type { CarStyle } from '../carModel';
 
@@ -22,14 +24,16 @@ export interface Wheels { readonly g: THREE.Object3D; readonly p: THREE.Vector3;
 export interface SagaTools {
   /** three lines on the town TV */ tv(l: [string, string, string]): void; /** the first two missions are done */ ready(): boolean; /** nothing else is going on */ free(): boolean;
   /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a night darker than others (1) or like others (0) */ dark(k: number): void; /** a lamp the child has with them */ light(p: THREE.Vector3 | null): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
-  readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
+  readonly giants: GiantIsle; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
   sky: { readonly top: THREE.Vector3; readonly end: THREE.Vector3; readonly door: THREE.Vector3; readonly ride: string | null; ahead(m: number): THREE.Vector3 };
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
 export interface Mission { /** what the town TV shows and tells */ tv: [string, string, string]; news: string; go: string; acts: Act[]; /** what is said when it is over */ win: string; /** for a child who stops in the middle, or a world left half changed: everything back to normal */ calm?(M: Saga): void }
-const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04 };
+const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05 };
 
 export class Saga {
+  /** the Hopper has to wait: this part of a mission is in a place one cannot leave */ noHop = false;
+  /** a mission is in a place with a sky of its own: it changes the haze and the sky after everybody else did */ veil: ((fog: THREE.FogExp2, sky: Record<string, { value: any }>, stars: { opacity: number }, eye: THREE.Vector3) => void) | null = null;
   readonly stage: Stage; private rest = false; private wait = 5; /** a new baby moved in */ onBaby: (id: string) => void = () => {}; /** a mission is done */ onWin: (m: MissionInfo) => void = () => {}; private now: MissionInfo | null = null; private again = false;
   constructor(readonly k: StageTools, readonly cast: Cast, readonly T: SagaTools, readonly parade: Parade) {
     this.stage = new Stage(k, cast, 'mission'); this.stage.onLater = () => { this.rest = true; }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); };
