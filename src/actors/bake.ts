@@ -70,17 +70,32 @@ export function bakeMonster(spec: Record<string, unknown>, pose: Record<string, 
   return bakeObject(m.g);
 }
 
+/** The same shape with far fewer corners: all that lie in one little cube become one. */
+export function coarse(g: THREE.BufferGeometry, cell: number) {
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, ids = new Map<string, number>(), sum: number[][] = [], of: number[] = [];
+  for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v / cell)).join(); let n = ids.get(k); if (n === undefined) { ids.set(k, n = sum.length); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); } const s = sum[n]; [P, N, C].forEach((a, q) => { s[q * 3] += a.getX(i); s[q * 3 + 1] += a.getY(i); s[q * 3 + 2] += a.getZ(i); }); s[9]++; of.push(n); }
+  const idx: number[] = [], seen = new Set<string>(), n = g.index ? g.index.count : P.count; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((q) => of[g.index ? g.index.getX(i + q) : i + q]); if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const k = [...t].sort((a, b) => a - b).join(); if (seen.has(k)) continue; seen.add(k); idx.push(...t); }
+  const o = new THREE.BufferGeometry(), put = (name: string, q: number) => o.setAttribute(name, new THREE.Float32BufferAttribute(sum.flatMap((s) => { const v = new THREE.Vector3(s[q], s[q + 1], s[q + 2]); if (q === 3) v.normalize(); else v.divideScalar(s[9]); return [v.x, v.y, v.z]; }), 3)); put('position', 0); put('normal', 3); put('color', 6); o.setIndex(idx); return o;
+}
+
 /** How each one of a crowd stands: place, turn, and a stretch for bounces. */
 export class Flock {
-  readonly mesh: THREE.InstancedMesh;
+  /** where the camera is (main.ts keeps it) */ static readonly eye = new THREE.Vector3();
+  readonly mesh: THREE.InstancedMesh; private far: THREE.InstancedMesh | null = null; private all: Float32Array | null = null; private from = 0;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private s = new THREE.Vector3(); private p = new THREE.Vector3();
   constructor(geo: THREE.BufferGeometry, public n: number, parent: THREE.Object3D, mat?: THREE.Material) {
     this.mesh = new THREE.InstancedMesh(geo, mat ?? flockM, n); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(this.mesh);
   }
+  /** from `dist` metres away each one gets a simple shape (corners closer than `cell` become one); then `set` and `done` every frame */
+  light(dist = 34, cell = 0.07) { const o = this.mesh, f = this.far = new THREE.InstancedMesh(coarse(o.geometry, cell), o.material, this.n); f.castShadow = o.castShadow; f.receiveShadow = true; f.frustumCulled = false; f.count = 0; f.layers.mask = o.layers.mask; Object.assign(f.userData, o.userData); f.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.parent!.add(f); this.all = new Float32Array(this.n * 16); this.from = dist * dist; return this; }
   /** Turn is [pitch, yaw, roll]; `squash` above 0 is flatter, below 0 is taller. */
   set(i: number, x: number, y: number, z: number, pitch: number, yaw: number, roll: number, size = 1, squash = 0) {
-    this.q.setFromEuler(this.e.set(pitch, yaw, roll)); this.mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q, this.s.set(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5))));
+    this.q.setFromEuler(this.e.set(pitch, yaw, roll)); this.m.compose(this.p.set(x, y, z), this.q, this.s.set(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5))); if (this.all) this.m.toArray(this.all, i * 16); else this.mesh.setMatrixAt(i, this.m);
   }
-  done() { this.mesh.instanceMatrix.needsUpdate = true; }
+  /** the places are set: `count` of them (all of them when left out) */
+  done(count = this.n) {
+    const o = this.mesh, f = this.far, A = this.all; if (f && A) { let a = 0, b = 0; const e = Flock.eye; for (let i = 0; i < count; i++) { const k = i * 16, w = (A[k + 12] - e.x) ** 2 + (A[k + 13] - e.y) ** 2 + (A[k + 14] - e.z) ** 2 > this.from, to = (w ? f : o).instanceMatrix.array, at = (w ? b++ : a++) * 16; for (let q = 0; q < 16; q++) to[at + q] = A[k + q]; } o.count = a; f.count = b; o.visible = a > 0; f.visible = b > 0; f.instanceMatrix.needsUpdate = true; }
+    o.instanceMatrix.needsUpdate = true;
+  }
 }
 const flockM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });

@@ -302,7 +302,7 @@ export class Desert {
     this.balloons.visible = h.balloons && (foot || inRoom); this.balloons.rotation.set(Math.sin(this.t * 1.7) * 0.06 + Math.min(0.5, Math.hypot(p.vel.x, p.vel.z) * 0.05) * -1, 0, Math.sin(this.t * 1.3) * 0.08);
     this.sticks.forEach((s, i) => { const hand = p.kid.elbows[i]; if (s.parent !== hand) hand.add(s); s.visible = h.stick && (foot || inRoom) && !this.playing && !p.holding; }); if (h.stick) this.stickM.color.setHSL((this.t * 0.12) % 1, 1, 0.6);
     const show = d < 620; this.group.visible = d < 1500; this.works.update(dt, show); const vis = d < 420;
-    this.beams.visible = vis; for (const c of this.crowd) c.visible = d < 300; for (const m of [this.dj, this.seller, ...this.dancers.map((x) => x.m), ...this.band.map((x) => x.m)]) m.g.visible = d < 130;
+    this.beams.visible = vis; for (const c of this.crowd) c.visible = d < 210; for (const m of [this.dj, this.seller, ...this.dancers.map((x) => x.m), ...this.band.map((x) => x.m)]) m.g.visible = d < 130;
     if (this.playing && (inRoom || d > 90)) this.giveBack(); if (this.dancing && (d > 60 || moving)) this.dance(false);
     if (!show) return;
     const b = this.uB.value = this.k.music.beat(this.t), pulse = this.uP.value = Math.exp(-(b % 1) * 3.2), n = Math.floor(b), tick = n !== this.beatN; this.beatN = n;
