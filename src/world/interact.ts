@@ -2,7 +2,7 @@
 // palms that sway. (Cars live in cars.ts.)
 import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
-import { RIVER, RIVER_W, riverDist, ribbon } from './v2/geo.js';
+import { RIVER, RIVER_MOUTH, RIVER_W, inMouth, riverDist, ribbon } from './v2/geo.js';
 import type { R } from '../engine/physics';
 import { wildWater } from './terrain';
 
@@ -16,14 +16,14 @@ const RIVER_BED_Y = -2.0;
 /** Water surface height under (x, z), or null when there is no water there. */
 export function waterAt(x: number, z: number): number | null {
   if (Math.hypot(x, z) < FOUNTAIN_R) return FOUNTAIN_WATER_Y;
-  if (riverDist(x, z) < RIVER_W / 2 + 2) return RIVER_WATER_Y;
+  if (riverDist(x, z) < RIVER_W / 2 + 2 || inMouth(x, z, 2)) return RIVER_WATER_Y;
   return wildWater(x, z);
 }
 
 export function buildInteract(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
-  // a river bed to wade on, so nobody falls through the water
+  // a river bed to wade on, so nobody falls through the water; it goes on all the way to the sea floor
   {
-    const g = ribbon(RIVER, RIVER_W + 8, { y: RIVER_BED_Y }) as THREE.BufferGeometry;
+    const g = ribbon([...RIVER, ...RIVER_MOUTH.slice(1).filter((p: number[]) => p[1] < 412)], RIVER_W + 8, { y: RIVER_BED_Y }) as THREE.BufferGeometry;
     const verts = new Float32Array(g.attributes.position.array as ArrayLike<number>);
     const idx = new Uint32Array(g.index!.array as ArrayLike<number>);
     world.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx)!);

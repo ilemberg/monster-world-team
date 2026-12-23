@@ -3,6 +3,10 @@ import * as THREE from 'three';
 export function spline(pts, n) { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], 0, p[1]))); return c.getSpacedPoints(n).map(v => [v.x, v.z]); }
 export const RIVER = spline([[130, -262], [100, -190], [74, -120], [64, -60], [62, 0], [66, 60], [84, 120], [120, 180], [180, 240], [300, 340]], 170);
 export const RIVER_W = 16;
+/** GAME: the river runs on past its last point, out over the beach into the sea (as far as z = 440) */
+export const RIVER_MOUTH = (() => { const a = RIVER[RIVER.length - 2], b = RIVER[RIVER.length - 1], out = []; for (let k = 0; k <= 60 && b[1] + (b[1] - a[1]) * k * 2.5 < 440; k++) out.push([b[0] + (b[0] - a[0]) * k * 2.5, b[1] + (b[1] - a[1]) * k * 2.5]); return out; })();
+/** is this in the last stretch of the river, between the city and the sea (or within `pad` of it)? */
+export function inMouth(x, z, pad = 0) { if (z < 336 || z > 440) return false; const a = RIVER_MOUTH[0], b = RIVER_MOUTH[RIVER_MOUTH.length - 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / l < RIVER_W / 2 + pad; }
 export function riverDist(x, z) { let d = 1e9; for (const p of RIVER) { const q = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (q < d) d = q; } return Math.sqrt(d); }
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const ROAD_Y = -0.2;

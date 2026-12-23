@@ -1010,6 +1010,7 @@ async function main() {
     player.vel.set(fw.x * Math.min(v, 32), 3, fw.z * Math.min(v, 32)); player.sky = { open: false, t: 0, openT: 0, bank: 0, h: 99 };
     hud.title('Geronimoooo!'); speak('Geronimoooo!', monsterVoice(71, 0.6)); if (from.y - g.y > 90) cam.pitch = 0.75;
   }
+  player.onCaught = () => { const p = player.position; cam.snap(p, player.facing + Math.PI); fx.dust(p, 0.8); sparkles.burst(p.clone().add(new THREE.Vector3(0, 0.8, 0)), 30, undefined, 3, 0.12, -1); };
   player.onSky = (w) => {
     if (w === 'open') { cam.kick(0.12, 0.35); hud.title('POOF!'); sparkles.burst(player.position.add(new THREE.Vector3(0, 5, 0)), 40, undefined, 5, 0.14, 0); cam.pitch = 0.42; return; }
     cam.pitch = 0.36; if (w === 'splash') { fx.splash(player.position, OCEAN_Y, 1.3); hud.title('Splashdown!'); } else { fx.dust(player.position, 0.8); hud.title('Soft landing!'); crowd.startle(player.position, 9); }

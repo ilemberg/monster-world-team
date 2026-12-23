@@ -379,7 +379,7 @@ export class Drive {
     const wasGrounded = this.grounded;
     this.grounded = this.ctrl.computedGrounded();
     if (this.grounded && this.vy < 0) { if (!wasGrounded && this.vy < -4) this.squash = Math.min(1, -this.vy / 8); this.vy = -1; }
-    if (t.y < -30) { this.body.setNextKinematicTranslation({ x: this.car.home.x || 0, y: 3, z: this.car.home.z || 16 }); this.vy = 0; }
+    if (t.y < -30) { this.goBack(); this.vy = 0; return 0; }
     // rubbing along something: keep the speed we really made
     const along = Math.abs(mv.x * fx + mv.z * fz) / dt, now = Math.abs(this.speed);
     let hit = 0;
