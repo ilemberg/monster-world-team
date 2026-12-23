@@ -77,6 +77,10 @@ export class GroundDetail {
     for (const m of [this.tufts, this.flowers, flowerStems, this.clover, this.pebbles]) { m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.detail = true; scene.add(m); }
   }
 
+  private mown: { x: number; z: number; r: number }[] = [];
+  /** no grass here until the function given back is called */
+  mow(x: number, z: number, r: number) { const m = { x, z, r }; this.mown.push(m); this.cx = 1e9; return () => { this.mown = this.mown.filter((q) => q !== m); this.cx = 1e9; }; }
+
   update(dt: number, at: THREE.Vector3, show: boolean) {
     this.sway.value += dt;
     for (const m of [this.tufts, this.flowers, this.flowers.userData.stems, this.clover, this.pebbles]) m.visible = show;
@@ -96,6 +100,7 @@ export class GroundDetail {
       for (let k = 0; k < PER; k++) {
         if (hash(gx, gz, k + 50) < far * 0.6) continue;
         const x = (gx + hash(gx, gz, k) - 0.5) * CELL, z = (gz + hash(gx, gz, k + 20) - 0.5) * CELL, y = heightAt(x, z) - 0.02;
+        if (this.mown.length && this.mown.some((m) => (m.x - x) ** 2 + (m.z - z) ** 2 < m.r * m.r)) continue;
         const r = hash(gx, gz, k + 90), sc = 0.7 + hash(gx, gz, k + 7) * 0.9;
         m4.compose(p.set(x, y, z), q.setFromEuler(e.set(0, r * 6.28, 0)), s.set(sc, sc * (0.8 + r * 0.6), sc));
         if (r < 0.72 && nt < this.tufts.instanceMatrix.count) this.tufts.setMatrixAt(nt++, m4);

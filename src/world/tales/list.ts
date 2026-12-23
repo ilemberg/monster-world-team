@@ -4,9 +4,9 @@ export type TaleId = 'cookie' | 'mail' | 'pup' | 'penguins' | 'troll' | 'hide' |
 export interface TaleInfo { id: TaleId; name: string; icon: string; /** where to look for it, for a trophy that is still missing */ hint: string }
 export const TALES: TaleInfo[] = [
   { id: 'cookie', name: 'The cookie thief', icon: '🍪', hint: 'A baker by the park is very upset.' },
-  { id: 'mail', name: 'Monster mail', icon: '📬', hint: 'The mail monster on the north street needs help.' },
-  { id: 'pup', name: 'The lost puddle pup', icon: '🐶', hint: 'Somebody in the park has lost a pet.' },
-  { id: 'penguins', name: 'Penguin parade', icon: '🐧', hint: 'Something is wrong at the zoo gate.' },
+  { id: 'mail', name: 'Monster mail', icon: '📬', hint: 'The mail monster near the park station needs help.' },
+  { id: 'pup', name: 'The lost puppy', icon: '🐶', hint: 'Somebody in the park has lost a pet.' },
+  { id: 'penguins', name: 'Penguin parade', icon: '🐧', hint: 'Something is wrong by the aquarium.' },
   { id: 'troll', name: 'The bridge troll', icon: '🌉', hint: 'Who is grumbling at the river bridge?' },
   { id: 'hide', name: 'Invisible Ivy', icon: '👣', hint: 'There are footprints on the beach, but nobody is there!' },
   { id: 'pizza', name: 'The giant pizza', icon: '🍕', hint: 'A cook is making a very big pizza south of the city.' },
