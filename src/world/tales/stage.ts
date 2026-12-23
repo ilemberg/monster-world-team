@@ -112,7 +112,7 @@ const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: transl
 let styled = false;
 
 export class Stage {
-  /** the story that is on */ on: string | null = null; /** another story goes first: this one waits */ paused = false; goal: Goal | null = null; things: Thing[] = []; t = 0; /** the right button of the question on screen (for tests) */ quizNow: number | null = null; /** where to go or jump now (for tests) */ spotNow: THREE.Vector3 | null = null; /** how far to the side the child flies (for tests) */ latNow = 0; /** what the child carries */ load: THREE.Object3D | null = null; loadR = 0.4;
+  /** the story that is on */ on: string | null = null; /** another story goes first: this one waits */ paused = false; goal: Goal | null = null; things: Thing[] = []; t = 0; /** the right button of the question on screen (for tests) */ quizNow: number | null = null; /** where to go or jump now (for tests) */ spotNow: THREE.Vector3 | null = null; /** how far to the side the child flies (for tests) */ latNow = 0; /** how full something is (for tests) */ fullNow = 0; /** what the child carries */ load: THREE.Object3D | null = null; loadR = 0.4;
   /** a story is over */ onEnd: () => void = () => {};
   /** the monster the story belongs to: talking to it says the goal again */ host: Actor | null = null;
   private tok = 0; private waits: { f: (dt: number) => boolean; r: () => void }[] = []; private each: ((dt: number) => void)[] = []; private own: { o: THREE.Object3D; keep: boolean }[] = []; private solids: any[] = []; private ends: (() => void)[] = []; private actors = new Set<Actor>();

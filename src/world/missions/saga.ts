@@ -17,6 +17,9 @@ import { M03 } from './m03';
 import { M04 } from './m04';
 import { M05 } from './m05';
 import { M06 } from './m06';
+import { M07 } from './m07';
+import { Dumpling } from './dumpling';
+import { GIANT } from '../isles/giant/plan';
 import type { GiantIsle } from '../isles/giant/giantIsle';
 import type { DinoIsle } from '../isles/dino/dinoIsle';
 import type { CarStyle } from '../carModel';
@@ -32,14 +35,15 @@ export interface SagaTools {
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
 export interface Mission { /** what the town TV shows and tells */ tv: [string, string, string]; news: string; go: string; acts: Act[]; /** what is said when it is over */ win: string; /** for a child who stops in the middle, or a world left half changed: everything back to normal */ calm?(M: Saga): void }
-const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06 };
+const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06, baby: M07 };
 
 export class Saga {
   /** the child is in a story place outside the world: no weather, no small map, and the Hopper has to wait */ away = false;
   /** a mission is in a place with a sky of its own: it changes the haze and the sky after everybody else did */ veil: ((fog: THREE.FogExp2, sky: Record<string, { value: any }>, stars: { opacity: number }, eye: THREE.Vector3) => void) | null = null;
+  /** the giant baby of mission 7: he lives on Giants' Island afterwards */ readonly dump = new Dumpling();
   readonly stage: Stage; private rest = false; private wait = 5; /** a new baby moved in */ onBaby: (id: string) => void = () => {}; /** a mission is done */ onWin: (m: MissionInfo) => void = () => {}; private now: MissionInfo | null = null; private again = false;
   constructor(readonly k: StageTools, readonly cast: Cast, readonly T: SagaTools, readonly parade: Parade) {
-    this.stage = new Stage(k, cast, 'mission'); this.stage.onLater = () => { this.rest = true; }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); };
+    this.stage = new Stage(k, cast, 'mission'); k.scene.add(this.dump.g); this.dump.floor = (x, z) => k.ground(x, z); this.stage.onLater = () => { this.rest = true; }; this.stage.onEnd = () => { if (this.now) PLAYS[this.now.id].calm?.(this); };
   }
   private get p() { return this.k.learner()?.p ?? null; }
   step(id: MissionId) { return this.p?.story?.[id] ?? 0; }
@@ -48,10 +52,12 @@ export class Saga {
   /** a story, a card or a film of a mission is going on right now */ get busy() { const s = this.stage; return !!s.on && !s.paused && !!s.goal && (this.k.held() || s.dist < 34); }
   private save(id: MissionId, n: number) { const L = this.k.learner(); if (!L) return; (L.p.story ??= {})[id] = n; L.save(); }
 
+  /** Dumpling is where he belongs: at home when his mission is done, nowhere before that */
+  home() { const D = this.dump; D.g.visible = false; if (this.done('baby')) { const x = GIANT.x + 17, z = GIANT.z + 3; D.put(x, this.k.ground(x, z), z, PI, 'sit'); } }
   /** another child, or the same one again */
   load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set(this.p?.pets ?? []); this.settle(); }
   /** the friends of the missions that are done live in the world from now on */
-  private settle() { this.T.dino.king.golden(this.done('tooth')); for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
+  private settle() { this.home(); this.T.dino.king.golden(this.done('tooth')); for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
   private u: Usable = { p: V(), reach: 4, verb: () => '', use: () => {} };
   /** what the button does here: something of the mission, a word with an old friend, or going on after a rest */
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
@@ -98,7 +104,7 @@ export class Saga {
   /** `other`: a mini adventure is played, so the mission waits */
   update(dt: number, out: boolean, other: boolean) {
     const s = this.stage; if (s.on && other !== s.paused) { if (!other && s.robbed) this.calm(); else s.pause(other); } if (!s.on && !this.rest && !other && out && this.T.free() && this.next) { this.wait -= dt; if (this.wait <= 0) { this.wait = 2; void this.play(this.next); } }
-    s.update(dt, out);
+    s.update(dt, out); this.dump.update(dt);
   }
 }
 export { STOP };
