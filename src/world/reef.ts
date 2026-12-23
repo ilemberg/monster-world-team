@@ -22,17 +22,19 @@ const rr = (a: number, b: number) => a + (b - a) * rnd(), pick = <T,>(a: T[]) =>
 const REEF = [0xff5ca8, 0xff7a3d, 0xffc928, 0xa77bff, 0x36e0d0, 0xff5470, 0x8fe04a, 0x4aa8ff];
 
 const uT = { value: 0 };
+/** every school of fish knows these two: where the child swims (they dart aside) and where there is food (they all come); w = how strong */
+export const uKid = { value: new THREE.Vector4(0, -900, 0, 0) }, uFood = { value: new THREE.Vector4(0, -900, 0, 0) };
 /** Sun ripples on everything below the waves; `sway` bends tall soft things, `glow` lets them shine by themselves. */
-export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?: number } = {}) {
+export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?: number; /** a fish that wags its tail */ wag?: number } = {}) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = uT; sh.uniforms.uBend = { value: o.sway ?? 0 }; sh.uniforms.uOwn = { value: o.glow ?? 0.12 }; // numbers, not text: one program for all of them
-    sh.vertexShader = 'uniform float uT, uBend; varying vec3 vSea;\n' + sh.vertexShader
+    sh.uniforms.uT = uT; sh.uniforms.uBend = { value: o.sway ?? 0 }; sh.uniforms.uOwn = { value: o.glow ?? 0.12 }; sh.uniforms.uWag = { value: o.wag ?? 0 }; // numbers, not text: one program for all of them
+    sh.vertexShader = 'uniform float uT, uBend, uWag; varying vec3 vSea;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${o.sway ? `{ float h = max(0.0, position.y); vec3 at = vec3(0.0);
           #ifdef USE_INSTANCING
           at = instanceMatrix[3].xyz;
           #endif
-          float ph = at.x * 0.5 + at.z * 0.3; transformed.x += sin(uT * 1.1 + ph + h * 0.5) * uBend * h; transformed.z += cos(uT * 0.8 + ph + h * 0.4) * uBend * 0.7 * h; }` : ''}`)
+          float ph = at.x * 0.5 + at.z * 0.3; transformed.x += sin(uT * 1.1 + ph + h * 0.5) * uBend * h; transformed.z += cos(uT * 0.8 + ph + h * 0.4) * uBend * 0.7 * h; }` : ''}${o.wag ? 'transformed.x += sin(uT * 8.0 + modelMatrix[3].x * 0.6 + modelMatrix[3].z * 0.4 + position.z * 3.2) * uWag * max(0.0, 0.22 - position.z);' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 w = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -45,7 +47,7 @@ export function seaLit(m: THREE.MeshStandardMaterial, o: { sway?: number; glow?:
       { float d = -1.3 - vSea.y; if (d > 0.0) { vec2 q = mod(vSea.xz * 0.9, 6.28318) - 250.0; float r = min(1.6, seaRip(q)); vec3 up = normalize(cross(dFdx(vSea), dFdy(vSea)));
         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.75, 1.0, 0.95) * r * smoothstep(0.0, 1.0, d) * exp(-d * 0.05) * (0.25 + 0.75 * abs(up.y)) * 2.4 + diffuseColor.rgb * uOwn; } }`);
   };
-  m.customProgramCacheKey = () => `sea|${o.sway ? 1 : 0}`;
+  m.customProgramCacheKey = () => `sea|${o.sway ? 1 : 0}${o.wag ? 'w' : ''}`;
   return m;
 }
 const mat = (o: THREE.MeshStandardMaterialParameters = {}, s: { sway?: number; glow?: number } = {}) => seaLit(new THREE.MeshStandardMaterial({ roughness: 0.7, ...o }), s);
@@ -56,13 +58,18 @@ export function swarm(parent: THREE.Object3D, geo: THREE.BufferGeometry, list: {
   list.forEach((f, i) => { A.set([f.c.x, f.c.y, f.c.z, f.r], i * 4); B.set([f.sp, f.ph, f.dy, f.s], i * 4); im.setMatrixAt(i, id); im.setColorAt(i, c.set(f.col)); });
   geo.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); geo.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4));
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = uT;
-    sh.vertexShader = 'uniform float uT; attribute vec4 aA; attribute vec4 aB;\n' + sh.vertexShader
+    sh.uniforms.uT = uT; sh.uniforms.uKid = uKid; sh.uniforms.uFood = uFood;
+    sh.vertexShader = 'uniform float uT; uniform vec4 uKid, uFood; attribute vec4 aA; attribute vec4 aB;\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `float an = uT * aB.x / max(aA.w, 1.0) + aB.y, dr = sign(aB.x), rad = aA.w * (0.8 + 0.2 * sin(uT * 0.37 + aB.y * 3.0));
-        vec2 fw = vec2(-sin(an), cos(an)) * dr; mat3 tn = mat3(fw.y, 0.0, -fw.x, 0.0, 1.0, 0.0, fw.x, 0.0, fw.y);
+        vec2 fw = vec2(-sin(an), cos(an)) * dr; vec3 fp = aA.xyz + vec3(cos(an) * rad, sin(uT * 0.8 + aB.y * 5.0) * aB.z, sin(an) * rad);
+        { float go = uFood.w * step(aA.w, 10.0) * smoothstep(24.0, 12.0, distance(fp, uFood.xyz)), q = uT * (1.5 + fract(aB.y * 3.7)) * dr + aB.y * 5.0, w = 0.8 + 2.4 * fract(aB.y * 7.13);
+          fp = mix(fp, uFood.xyz + vec3(cos(q) * w, (fract(aB.y * 11.3) - 0.5) * 2.2, sin(q) * w), go); fw = normalize(mix(fw, vec2(-sin(q), cos(q)) * dr, go) + 1e-4);
+          vec3 aw = fp - uKid.xyz; float kd = max(0.2, length(aw)), kp = uKid.w * smoothstep(3.4, 0.7, kd); fp += aw / kd * kp * 2.0; fw = normalize(mix(fw, aw.xz / kd, kp * 0.8) + 1e-4); }
+        mat3 tn = mat3(fw.y, 0.0, -fw.x, 0.0, 1.0, 0.0, fw.x, 0.0, fw.y);
         vec3 objectNormal = tn * vec3(normal);`)
-      .replace('#include <begin_vertex>', `vec3 pq = position * aB.w; pq.x += sin(uT * 9.0 + aB.y * 7.0 + position.z * 3.0) * ${wag.toFixed(2)} * aB.w * max(0.0, 0.3 - position.z);
-        vec3 transformed = tn * pq + aA.xyz + vec3(cos(an) * rad, sin(uT * 0.8 + aB.y * 5.0) * aB.z, sin(an) * rad);`);
+      .replace('#include <begin_vertex>', `vec3 pq = position * aB.w * smoothstep(1.2 + aB.w * 0.3, 3.0 + aB.w * 1.6, distance(fp, cameraPosition)); // a fish right in front of the camera makes itself small
+        pq.x += sin(uT * 9.0 + aB.y * 7.0 + position.z * 3.0) * ${wag.toFixed(2)} * aB.w * max(0.0, 0.3 - position.z);
+        vec3 transformed = tn * pq + fp;`);
   };
   im.frustumCulled = false; parent.add(im); return im;
 }
@@ -75,6 +82,9 @@ export function fishGeo(light = false) {
   const eyes = [-1, 1].flatMap((s) => [tint(new THREE.SphereGeometry(0.055, light ? 5 : 8, light ? 4 : 6).translate(s * 0.075, 0.05, 0.2), () => 0xffffff), tint(new THREE.SphereGeometry(0.032, light ? 4 : 6, light ? 3 : 5).translate(s * 0.108, 0.05, 0.215), () => 0x0a0a18)]);
   return mergeGeometries([body, ...eyes, tint(new THREE.ConeGeometry(0.19, 0.28, 3).scale(0.2, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -0.42), () => 0xffe9b8), tint(new THREE.ConeGeometry(0.12, 0.22, 3).scale(0.25, 1, 1.3).translate(0, 0.27, -0.02), () => 0xffe9b8)])!;
 }
+
+/** thin, shiny and rainbow coloured */
+export const soapBubble = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT }, vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position, 1.0); vV = normalize(-m.xyz); vP = position; gl_Position = projectionMatrix * m; }', fragmentShader: 'uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); vec3 c = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + vP.y * 0.7 + vP.x * 0.3 + uT * 0.6); gl_FragColor = vec4(mix(vec3(0.4, 0.9, 1.0), c, 0.5) * (f * 0.9 + 0.05), 1.0); }' });
 
 export class Reef {
   readonly group = new THREE.Group();
@@ -201,7 +211,7 @@ for (let i = 0; i < 26; i++) { const a = 0.15 + rnd() * (Math.PI - 0.3), q = i %
   private town(F: (x: number, z: number) => number, block: (r: number, h: number, x: number, y: number, z: number) => void) {
     const k = new Kit(), gl = new Kit(), { x: X, z: Z } = TOWN, y0 = F(X, Z);
     // the bubble with a coral stage and a pearl fountain in it
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(6.2, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT }, vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position, 1.0); vV = normalize(-m.xyz); vP = position; gl_Position = projectionMatrix * m; }', fragmentShader: 'uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); vec3 c = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + vP.y * 0.7 + vP.x * 0.3 + uT * 0.6); gl_FragColor = vec4(mix(vec3(0.4, 0.9, 1.0), c, 0.5) * (f * 0.9 + 0.05), 1.0); }' }));
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(6.2, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), soapBubble());
     this.dome.position.set(X, y0 - 0.6, Z); this.dome.renderOrder = 5; this.group.add(this.dome);
     k.origin(X, y0, Z); gl.origin(X, y0, Z);
     k.cyl(5.6, 6.2, 0.35, 0xe8c98a, 0, 0.1, 0, {}, 32); k.cyl(1.7, 2.1, 0.5, 0xff8fc7, 0, 0.5, 0, {}, 20); k.cyl(0.3, 0.55, 1.6, 0xffe0f0, 0, 1.4, 0, {}, 12); k.cyl(1.0, 0.3, 0.35, 0xff8fc7, 0, 2.2, 0, {}, 16); gl.ball(0.62, 0xfff0ff, 0, 2.85, 0);

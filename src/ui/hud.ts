@@ -89,8 +89,10 @@ export const HOW: Record<string, [string, string]> = {
   bird: ['Press Space to flap, A and D to turn, E to land, F to JUMP OFF', 'Press ✕ to flap, stick to turn, □ to land, △ to JUMP OFF'],
   dragon: ['Hold F to BREATHE FIRE! Space to flap, Shift to go fast, E to land', 'Hold △ to BREATHE FIRE! ✕ to flap, R2 to go fast, □ to land'],
   animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
-  swim: ['Press E to dive', 'Press □ to dive'],
+  swim: ['Press F to FEED THE FISH', 'Press △ to FEED THE FISH'],
   dive: ['Hold Space to swim up', 'Hold ✕ to swim up'],
+  seadive: ['Hold Space to swim up, press F to FEED THE FISH', 'Hold ✕ to swim up, press △ to FEED THE FISH'],
+  tubby: ['Space at the top to LEAP, Shift for TURBO, E to dive', '✕ at the top to LEAP, R2 for TURBO, □ to dive'],
 };
 
 export type Tool = { id: number; icon: string; label: string; on?: boolean };

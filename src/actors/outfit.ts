@@ -78,7 +78,7 @@ export const CATALOG: ShopItem[] = [
   { id: 'suit-robot', slot: 'suit', name: 'Robot', price: 70, icon: '🤖' }, { id: 'suit-astro', slot: 'suit', name: 'Astronaut', price: 80, icon: '🧑‍🚀' }, { id: 'suit-pirate', slot: 'suit', name: 'Pirate', price: 55, icon: '🏴‍☠️' }, { id: 'suit-bee', slot: 'suit', name: 'Bumblebee', price: 55, icon: '🐝' }, { id: 'suit-gold', slot: 'suit', name: 'King of gold', price: 150, icon: '🤴' },
   ...GOODS,
   ...RANKS,
-  { id: 'suit-cave', slot: 'suit', name: 'Cave kid', price: 60, icon: '🍖', shop: 'cave' }, { id: 'suit-rex', slot: 'suit', name: 'King T. rex', price: 150, icon: '👑', shop: 'dino' }, { id: 'suit-yeti', slot: 'suit', name: 'Yeti', price: 120, icon: '❄️', shop: 'cave' },
+  { id: 'suit-cave', slot: 'suit', name: 'Cave kid', price: 60, icon: '🍖', shop: 'cave' }, { id: 'suit-rex', slot: 'suit', name: 'King T. rex', price: 150, icon: '👑', shop: 'dino' }, { id: 'suit-fish', slot: 'suit', name: 'Silly fish', price: 90, icon: '🐠', shop: 'sea' }, { id: 'suit-yeti', slot: 'suit', name: 'Yeti', price: 120, icon: '❄️', shop: 'cave' },
   // HERO HQ
   ...HEROES.map((h): ShopItem => ({ id: `hero-${h.id}`, slot: 'suit', name: h.name, price: h.price, icon: h.icon, shop: 'hero' })),
   ...([['paper', 'Toilet paper cape', 12, '🧻'], ['goo', 'Slime cape', 25, '🟢'], ['zip', 'Lightning cape', 30, '⚡'], ['fire', 'Flame cape', 30, '🔥'], ['ice', 'Snow cape', 30, '❄️'], ['bat', 'Bat cape', 35, '🦇']] as const).map(([id, name, price, icon]): ShopItem => ({ id: `cape-${id}`, slot: 'back', name, price, icon, shop: 'hero' })),
