@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube } from './core.js';
 import { T } from './tex.js';
 import { inDriveway } from './city.js';
+import { buildSignals } from '../signals';
 import { arcPts, makePath, roadY, RIVER } from './geo.js';
 
 const PI = Math.PI;
@@ -13,6 +14,7 @@ const smooth = (pts, n) => new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vec
 export function buildLife(scene, S, R, C) {
   const rr = (a, b) => lerp(a, b, R()), L = {};
   // ---------- monster cars ----------
+  const signals = L.signals = buildSignals(scene); // GAME: traffic lights and stop signs
   S.nightMats.push([lampM, 1.6]);
   const makeCar = (i, moving) => { const g = carModel(i, moving); scene.add(g); return g; }; // GAME: the cars are built in carModel.ts
   const ln = 2.35, turn = (list) => makePath(smooth(list, Math.round(list.length * 3)));
@@ -119,10 +121,13 @@ export function buildLife(scene, S, R, C) {
   for (const im of [fL, fR]) { im.frustumCulled = false; scene.add(im); for (let i = 0; i < NF; i++) im.setColorAt(i, bc.set([0xff5d9e, 0xffd23f, 0x7fd8ff, 0xc59bff, 0xff9a4d][i % 5])); }
   const fseed = Array.from({ length: NF }, (_, i) => [i < 16 ? (R() < 0.5 ? -1 : 1) * rr(5.5, 15) : rr(-9, 9), i < 16 ? rr(102, 118) : rr(8, 15), R() * 9, R() * 9, rr(0.7, 1.3)]);
 
+  /** GAME: another street's car in the same lane, going the same way (some routes share a street) */
+  const lane = (o, c, fx, fz) => { const dx = o.g.position.x - c.g.position.x, dz = o.g.position.z - c.g.position.z; return Math.abs(dx) + Math.abs(dz) < 26 && Math.abs(dx * fz - dz * fx) < 1.5 && Math.cos(o.g.rotation.y - c.g.rotation.y) > 0.8; };
   L.update = (wt, night, camera) => {
     // GAME: each car keeps its own distance along its route and brakes for the child
     // (L.player) or for a stopped car ahead on the same route
     const dtw = L.lastWt === undefined ? 0 : Math.max(0, Math.min(0.1, wt - L.lastWt)); L.lastWt = wt;
+    signals.step(wt, S.power ?? 1);
     for (const c of L.cars) { if (c.s === undefined) { c.s = c.s0 + c.sp * wt; c.go = 1; } }
     for (const c of L.cars) {
       if (c.taken) continue; // GAME: the child is driving it, or left it somewhere
@@ -134,7 +139,8 @@ export function buildLife(scene, S, R, C) {
       if (!block && L.blockers) for (const q of L.blockers) if (near(q, 1.2)) { block = true; break; }
       c.waiting = block ? (c.waiting || 0) + dtw : 0;
       // GAME: behind a slower car on the same street: keep a gap, go as fast as it goes
-      let most = 1; if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path !== c.path) continue; const gap = o.s - c.s - c.g.userData.car.half.z - o.g.userData.car.half.z; if (o.s <= c.s || gap > 12) continue; if (gap < 1.8 && o.go < 0.6) { block = true; break; } most = Math.min(most, Math.max(0.1, (o.sp * o.go * (gap < 4 ? 0.8 : 1) + Math.max(0, gap - 5)) / c.sp)); }
+      let most = 1; if (!block) for (const o of L.cars) { if (o === c || o.taken || (o.path !== c.path && !lane(o, c, fx, fz))) continue; const ds = o.path === c.path ? o.s - c.s : (o.g.position.x - c.g.position.x) * fx + (o.g.position.z - c.g.position.z) * fz, gap = ds - c.g.userData.car.half.z - o.g.userData.car.half.z; if (ds <= 0 || gap > 12) continue; if (gap < 1.8 && o.go < 0.6) { block = true; break; } most = Math.min(most, Math.max(0.1, (o.sp * o.go * (gap < 4 ? 0.8 : 1) + Math.max(0, gap - 5)) / c.sp)); }
+      if (!block) most = Math.max(0, signals.limit(c.sig ??= {}, c.g.position.x, c.g.position.z, ry, c.g.userData.car.half.z, c.sp * c.go, c.sp * most, dtw) / c.sp);
       // GAME: a car crossing right in front goes first; whoever has waited longest goes when both are stuck
       if (!block) for (const o of L.cars) { if (o === c || o.taken || o.path === c.path) continue; const dx = o.g.position.x - c.g.position.x, dz = o.g.position.z - c.g.position.z; if (dx * dx + dz * dz > 150) continue; const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx), turn = Math.abs(Math.sin(o.g.rotation.y - ry)); if (turn > 0.3 && along > 0.5 && along < 5.4 + c.g.userData.car.half.z + o.g.userData.car.half.z * turn && lat < 4.6 + o.go * 2.5 && (c.stuck || 0) < 2.4) { block = true; c.stuck = (c.stuck || 0) + dtw * (o.go < 0.3 ? 1 : 0.4); break; } }
       if (!block) c.stuck = Math.max(0, (c.stuck || 0) - dtw * 0.8);

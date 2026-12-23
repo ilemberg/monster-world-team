@@ -36,7 +36,7 @@ export class MegaYacht {
   readonly prop = new THREE.Group();
   readonly pos: THREE.Vector3; yaw = 0; speed = 0; driven = false; anchor = false; readonly home = BERTH; mooring = false; readonly turbo = 36; readonly flames: THREE.Object3D[];
   readonly seat = new THREE.Vector3(0, TD + 0.68, 6.2);
-  readonly len = 33.5; readonly max = 18; readonly turn = 0.68; readonly draft = 2.0; readonly half = 5.6;
+  readonly len = 33.5; readonly max = 15; readonly turn = 0.68; readonly draft = 2.0; readonly half = 5.6;
   readonly big = true; readonly title = 'golden yacht'; readonly camUp = 10; readonly camFar = 44; readonly high = 16;
   readonly handles = new Set<number>();
   hooks: YachtHooks | null = null;

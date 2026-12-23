@@ -16,6 +16,7 @@ import { flame } from './planeModel';
 import { standIn } from '../actors/bake';
 import { helmet } from '../actors/helmet';
 import type { Gather } from '../actors/crowd';
+import { signals, type Mover } from './signals';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -28,18 +29,19 @@ const stands = (k: string | null): k is Stand => k === 'bike' || k === 'moto' ||
 /** four tyres or a wide track: it does not lean on a stand */ const flat = (k: Stand) => k === 'quad' || k === 'sled';
 /** what the child has in the backpack too */
 const packs = (k: Kind): k is 'board' | 'jet' | 'hover' => !stands(k);
+/** max and fast were made about a fifth slower for ilya (2026-12-23), in every car, boat and submarine too; the turbo stayed as it was, and so did everything that flies */
 export const WHEELS: Record<RideKind, Wheels> = {
   snowboard: { kind: 'snowboard', snow: true, max: 7, fast: 7, turbo: 34, acc: 7, turn: 2.6, glide: 1, jump: 8.5, up: 0.12 },
   skis: { kind: 'skis', snow: true, max: 8, fast: 8, turbo: 37, acc: 8, turn: 2.3, glide: 1, jump: 7.5, up: 0.08 },
-  board: { kind: 'board', max: 10, fast: 15, turbo: 27, acc: 11, turn: 3.4, glide: 2.2, jump: 8, up: 0.2 },
-  skates: { kind: 'skates', max: 9.5, fast: 14, turbo: 25, acc: 13, turn: 4.2, glide: 3, jump: 7.6, up: 0.12 },
-  bike: { kind: 'bike', max: 12.5, fast: 18, turbo: 26, acc: 10, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
-  ebike: { kind: 'ebike', max: 16.5, fast: 24, turbo: 36, acc: 15, turn: 2.7, glide: 4, jump: 7.5, up: 0.07 },
-  scooter: { kind: 'scooter', max: 14, fast: 20, turbo: 31, acc: 17, turn: 3.7, glide: 5, jump: 7, up: 0.22 },
-  hover: { kind: 'hover', hover: true, max: 14, fast: 21, turbo: 36, acc: 10, turn: 3.0, glide: 1.4, jump: 10, up: 0.42 },
-  moto: { kind: 'moto', max: 21, fast: 32, turbo: 46, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
-  quad: { kind: 'quad', max: 20, fast: 29, turbo: 43, acc: 17, turn: 2.8, glide: 7, jump: 8.5, up: 0.05 },
-  sled: { kind: 'sled', track: true, max: 23, fast: 33, turbo: 47, acc: 17, turn: 2.5, glide: 5, jump: 8.5, up: -0.12 },
+  board: { kind: 'board', max: 8.2, fast: 12.3, turbo: 27, acc: 11, turn: 3.4, glide: 2.2, jump: 8, up: 0.2 },
+  skates: { kind: 'skates', max: 7.8, fast: 11.5, turbo: 25, acc: 13, turn: 4.2, glide: 3, jump: 7.6, up: 0.12 },
+  bike: { kind: 'bike', max: 10.2, fast: 14.8, turbo: 26, acc: 10, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
+  ebike: { kind: 'ebike', max: 13.5, fast: 19.7, turbo: 36, acc: 15, turn: 2.7, glide: 4, jump: 7.5, up: 0.07 },
+  scooter: { kind: 'scooter', max: 11.5, fast: 16.4, turbo: 31, acc: 17, turn: 3.7, glide: 5, jump: 7, up: 0.22 },
+  hover: { kind: 'hover', hover: true, max: 11.5, fast: 17.2, turbo: 36, acc: 10, turn: 3.0, glide: 1.4, jump: 10, up: 0.42 },
+  moto: { kind: 'moto', max: 17.2, fast: 26.2, turbo: 46, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
+  quad: { kind: 'quad', max: 16.4, fast: 23.8, turbo: 43, acc: 17, turn: 2.8, glide: 7, jump: 8.5, up: 0.05 },
+  sled: { kind: 'sled', track: true, max: 18.9, fast: 27.1, turbo: 47, acc: 17, turn: 2.5, glide: 5, jump: 8.5, up: -0.12 },
 };
 const NAME: Record<string, string> = { board: 'skateboard', skates: 'roller skates', jet: 'jetpack', snowboard: 'snowboard', skis: 'skis', bike: 'bike', moto: 'motorcycle', ebike: 'e-bike', scooter: 'e-scooter', hover: 'hoverboard', quad: 'quad bike', sled: 'snowmobile' };
 /** what is in every backpack, in this order (ilya, 2026-12-23: never lost, never to be earned) */
@@ -68,7 +70,7 @@ export interface RideTools {
 }
 /** A bike, motorcycle or scooter standing somewhere. */
 export interface Parked { /** getabout.ts looks for its place */ spot?: boolean; kind: Stand; color: number; m: RideModel; home: THREE.Vector3; homeYaw: number; pos: THREE.Vector3; yaw: number; ready: boolean; used: boolean; awayT: number; owner: Rider | null }
-interface Rider { kind: Kind; name: string; m: any; v: RideModel; color: number; pts: THREE.Vector3[]; i: number; sp: number; now: number; pos: THREE.Vector3; yaw: number; lean: number; ph: number; /** its ride is with the child: it waits here */ lent: boolean; lentT: number; hi: number; hop: number; /** goes round some blocks of the town: comes to where the child is */ town: boolean; /** how far it has moved over for a car */ side: number }
+interface Rider { kind: Kind; name: string; m: any; v: RideModel; color: number; pts: THREE.Vector3[]; i: number; sp: number; now: number; pos: THREE.Vector3; yaw: number; lean: number; ph: number; /** its ride is with the child: it waits here */ lent: boolean; lentT: number; hi: number; hop: number; /** goes round some blocks of the town: comes to where the child is */ town: boolean; /** how far it has moved over for a car */ side: number; /** its place at a traffic light or a stop sign */ sig?: Mover }
 
 /** the middle of a street, and how far out from it bikes keep (close to the kerb) */
 const ST = (k: number) => k * 44, KERB = 3.1;
@@ -305,7 +307,8 @@ export class Rides {
       if (dd < (fly ? 6 : 1.2)) r.i = (r.i + 1) % r.pts.length;
       // it stops for a child on foot who comes close (the jetpack monster floats down to say hello)
       const near = out && !this.on && !this.jet && d < (fly ? 16 : 6.5) && !(packs(r.kind) && this.lentBefore.includes(r.kind));
-      r.now += ((near ? 0 : r.sp) - r.now) * Math.min(1, dt * (near ? 5 : 1.5));
+      const top = near ? 0 : r.town && signals ? signals.limit(r.sig ??= {}, r.pos.x, r.pos.z, r.yaw, 0.9, r.now, r.sp, dt) : r.sp; // red lights and stop signs
+      r.now += (top - r.now) * Math.min(1, dt * (top < r.now ? 5 : 1.5));
       const want = near && r.now < 1.5 ? Math.atan2(kid.x - r.pos.x, kid.z - r.pos.z) : Math.atan2(dx, dz), a = Math.atan2(Math.sin(want - r.yaw), Math.cos(want - r.yaw)), st = a * Math.min(1, dt * (fly ? 2 : 4.5));
       if (!near || r.now > 1.5 || packs(r.kind)) r.yaw += st;
       r.lean += (Math.max(-0.4, Math.min(0.4, (st / Math.max(dt, 1e-3)) * r.now * 0.03)) - r.lean) * Math.min(1, dt * 6);

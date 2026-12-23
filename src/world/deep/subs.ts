@@ -40,7 +40,7 @@ export class Sub {
   }
   /** one step of driving; W S go and stop, A D turn, up and down are buttons */
   drive(dt: number, a: Stick, w: Water) {
-    const max = a.turbo ? 27 : 14, f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.bumped = Math.max(0, this.bumped - dt);
+    const max = a.turbo ? 27 : 11.5, f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.bumped = Math.max(0, this.bumped - dt);
     if (a.turbo || a.moveY > 0.15) { const top = a.turbo ? max : max * a.moveY; this.speed += THREE.MathUtils.clamp(top - this.speed, -10 * dt, (a.turbo ? 18 : 10) * dt); } else if (a.moveY < -0.15) this.speed = Math.max(-5, this.speed - 14 * dt); else this.speed *= Math.exp(-0.9 * dt);
     this.yaw -= a.moveX * (1.35 - Math.min(0.45, Math.abs(this.speed) * 0.016)) * dt * (this.speed < -0.5 ? -1 : 1);
     const wantV = (a.up ? 8.5 : 0) - (a.down ? 8.5 : 0); this.vy += (wantV - this.vy) * Math.min(1, dt * 2.6);

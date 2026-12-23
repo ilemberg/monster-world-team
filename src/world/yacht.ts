@@ -27,7 +27,7 @@ export class Yacht {
   readonly prop = new THREE.Group();
   readonly pos: THREE.Vector3; yaw: number; speed = 0; driven = false; anchor = false; /** where it belongs; `mooring`: it slides back in there */ readonly home: THREE.Vector3; mooring = false; readonly turbo = 44; readonly flames: THREE.Object3D[] = [-1.5, 1.5].map((x) => flame(this.g, x, 0.7, -10.6, 0.55, 5));
   readonly seat = new THREE.Vector3(0, TOP + 0.62, 2.0);
-  readonly len = 11; readonly max = 22; readonly turn = 1.05; readonly draft = 1.3; readonly half = 2.6;
+  readonly len = 11; readonly max = 18; readonly turn = 1.05; readonly draft = 1.3; readonly half = 2.6;
   /** what the driving, the camera and the prompts need to know about a boat you walk about on */
   readonly big = true; readonly title = 'yacht'; readonly camUp = 5; readonly camFar = 16; readonly high = 8;
   readonly handles = new Set<number>();

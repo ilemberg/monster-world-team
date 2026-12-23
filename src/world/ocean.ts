@@ -210,10 +210,10 @@ export class Ocean {
     this.beach(RAPIER, world);
     this.dock(RAPIER, world);
     const b = makeBoat();
-    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), home: new THREE.Vector3(47, OCEAN_Y, 538), homeYaw: Math.PI / 2, speed: 0, driven: false, turbo: 27, flames: [-0.45, 0.45].map((x) => flame(b.g, x, 0.35, -2.5, 0.24, 2.6)), len: 3.4, max: 12, turn: 1.5, draft: 0.4, half: 0, called: 'boat' });
+    this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), home: new THREE.Vector3(47, OCEAN_Y, 538), homeYaw: Math.PI / 2, speed: 0, driven: false, turbo: 27, flames: [-0.45, 0.45].map((x) => flame(b.g, x, 0.35, -2.5, 0.24, 2.6)), len: 3.4, max: 10, turn: 1.5, draft: 0.4, half: 0, called: 'boat' });
     this.littles.push(this.small as Ocean['littles'][0]); this.addBoat(143.6, 470, 0, 0xff5ca8, 0xffc928);
-    this.skis = SKIS.map(([x, z, yaw, c, t]) => { const s = makeJetSki(c, t); this.group.add(s.g); return Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 }); });
-    { const s = makeJetSki(0xffc928, 0xff5ca8); s.g.visible = false; s.g.userData.noHide = true; this.group.add(s.g); this.mine = Object.assign(s, { yaw: 0, pos: new THREE.Vector3(0, OCEAN_Y, 0), speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 }); }
+    this.skis = SKIS.map(([x, z, yaw, c, t]) => { const s = makeJetSki(c, t); this.group.add(s.g); return Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 15.5, turn: 2.1, draft: 0.3, half: 0 }); });
+    { const s = makeJetSki(0xffc928, 0xff5ca8); s.g.visible = false; s.g.userData.noHide = true; this.group.add(s.g); this.mine = Object.assign(s, { yaw: 0, pos: new THREE.Vector3(0, OCEAN_Y, 0), speed: 0, driven: false, turbo: 40, len: 1.5, max: 15.5, turn: 2.1, draft: 0.3, half: 0 }); }
     [[0x9be15d, 'round', 262, 545, 46, 13], [0xffc44d, 'pear', -70, 560, 60, -11]].forEach(([c, shape, cx, cz, r, sp], i) => { const s = makeJetSki(i ? 0xff4d5e : 0x5ce1e6, 0xffe14d), m = makeMonster({ color: c, shape, eyes: 2 - i, top: i ? 'antenna' : 'horns', acc: 'cap', accColor: 0xff4d5e, teeth: 'grin', size: 0.7 }); m.g.position.set(0, 0.62, -0.4); s.g.add(m.g); this.group.add(s.g); this.racers.push({ g: s.g, m, a: i * 2, r: r as number, cx: cx as number, cz: cz as number, sp: sp as number }); });
     this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0); buildPier(this.group, RAPIER, world); this.mega = new MegaYacht(this.group, RAPIER, world, OCEAN_Y);
     // the medium yacht, next to the golden one
@@ -445,10 +445,10 @@ export class Ocean {
 
   /** One more speedboat, waiting here for the child. */
   addBoat(x: number, z: number, yaw: number, color: number, trim: number) {
-    const s = makeSpeedBoat(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 38, len: 3.7, max: 17, turn: 1.6, draft: 0.5, half: 0, called: 'speedboat' }); this.littles.push(b); return b;
+    const s = makeSpeedBoat(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 38, len: 3.7, max: 14, turn: 1.6, draft: 0.5, half: 0, called: 'speedboat' }); this.littles.push(b); return b;
   }
   /** One more jet ski, waiting here. */
-  addSki(x: number, z: number, yaw: number, color: number, trim: number) { const s = makeJetSki(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 }); this.skis.push(b); return b; }
+  addSki(x: number, z: number, yaw: number, color: number, trim: number) { const s = makeJetSki(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 15.5, turn: 2.1, draft: 0.3, half: 0 }); this.skis.push(b); return b; }
   /** Left far away: it is back home when nobody looks. */
   private drift(s: Boat, focus: THREE.Vector3) { const h = s.home!, far = s === this.boat ? 420 : 160; if (s.pos.distanceToSquared(h) > 100 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > far && Math.hypot(h.x - focus.x, h.z - focus.z) > 60) { s.pos.copy(h); s.yaw = s.homeYaw!; } }
   private awayT = new Map<object, number>();
