@@ -8,7 +8,7 @@ import { say } from '../audio/voice';
 import type { Sparkles } from '../fx/sparkles';
 
 export interface Idea { text: string; how: string; at: (() => THREE.Vector3) | null }
-const VOICE = { pitch: 1.6, rate: 1.0 };
+const VOICE = { pitch: 1.6, rate: 1.0, who: 'boo' };
 
 function bubble() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 384;

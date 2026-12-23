@@ -3,7 +3,7 @@
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
 import { LOOKS, itemOf, keyOf, type CarLook, type LookSlot } from '../world/carLook';
 import { readSave } from '../learn/save';
-import { say as speak } from '../audio/voice';
+import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
 import { KIDS, progressOf, type Learner } from '../learn/engine';
@@ -347,7 +347,7 @@ export class LearnUi {
     this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>${icon}</span><button class="mw-b quit">✕ Quit <small>(Esc)</small></button>`; this.card.style.display = 'none';
     this.top.querySelector('.quit')!.addEventListener('click', () => this.onQuit?.());
   }
-  endDuel() { this.duel.classList.remove('on'); this.top.innerHTML = ''; this.onQuit = null; this.splatEl.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; window.speechSynthesis?.cancel(); }
+  endDuel() { this.duel.classList.remove('on'); this.top.innerHTML = ''; this.onQuit = null; this.splatEl.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; stopVoice(); }
   meter(v: number) { const i = this.top.querySelector<HTMLElement>('#mw-meter i'); if (i) i.style.width = `${Math.round(Math.min(1, v) * 100)}%`; }
   hideCard() { this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
 

@@ -1,0 +1,2 @@
+/** the name of a line that was said in advance (the same in the game and in tools/voice) */
+export function packKey(text: string, mix: string, speed: number) { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of `${mix}|${speed}|${text}`) { const c = ch.codePointAt(0)!; a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return ((b >>> 0) * 2097152 + (a >>> 11)).toString(36); }

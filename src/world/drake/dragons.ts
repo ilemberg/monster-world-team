@@ -84,7 +84,7 @@ export class Drakes {
   private stand(D: Drake) { D.d.g.position.copy(D.pos); D.d.g.rotation.set(0, D.yaw, 0); D.body.setTranslation(D.pos, false); D.body.setRotation({ x: 0, y: Math.sin(D.yaw / 2), z: 0, w: Math.cos(D.yaw / 2) }, false); D.body.setEnabled(true); }
   private goHome(D: Drake) { D.mode = 'home'; D.pos.copy(D.home); D.yaw = D.homeYaw; D.away = 0; D.pose = { fly: 0, flap: 0 }; this.stand(D); }
   private parkPuff(at: 'town' | 'gate') { this.pAt = at; const p = at === 'town' ? PUFF_TOWN : PUFF_GATE; this.pYaw = at === 'town' ? 2.2 : -0.85; this.puff.g.position.copy(p); this.puff.g.rotation.set(0, this.pYaw, 0); this.pBody.setTranslation(p, false); this.pBody.setRotation({ x: 0, y: Math.sin(this.pYaw / 2), z: 0, w: Math.cos(this.pYaw / 2) }, false); this.pBody.setEnabled(true); this.s = at === 'town' ? 0 : this.len; this.v = 0; }
-  private voice(id: DrakeId) { return monsterVoice(id.length * 7 + 3, WHO[id].voice); }
+  private voice(id: DrakeId) { return { ...monsterVoice(id.length * 7 + 3, WHO[id].voice), who: id === 'king' ? 'king' : id === 'ember' || id === 'zapp' ? 'he' : 'she' }; }
 
   // ---------- the action button ----------
   best(p: THREE.Vector3): { u: Usable; d: number } | null {

@@ -8,7 +8,7 @@ import { cell, floorAt } from './shape';
 import { O, TAU, V, dice, ease, glowMat, rockMat, turnTo, type Under } from './base';
 import type { Goal } from './lamps';
 
-const COLS: [string, number][] = [['red', 0xff4a5e], ['yellow', 0xffd040], ['green', 0x5ae07a], ['blue', 0x4a9aff], ['purple', 0xb46aff]], VOICE = { pitch: 0.2, rate: 0.72 };
+const COLS: [string, number][] = [['red', 0xff4a5e], ['yellow', 0xffd040], ['green', 0x5ae07a], ['blue', 0x4a9aff], ['purple', 0xb46aff]], VOICE = { pitch: 0.2, rate: 0.72, who: 'giant' };
 export function giant(U: Under, goals: Goal[]) {
   const C = cell('giant'), R = dice(17), T = U.T, F = V(C.x, C.y + 7.2, -152.6), stone = rockMat(true), g = new THREE.Group(), lit = U.zone('giant').lit; g.position.copy(F); U.root.add(g);
   const STONE = 0xc4d6c6, DARK = 0x86a092, MOSS = 0x6cbb5c;

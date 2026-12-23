@@ -35,7 +35,7 @@ const DEN_AT = 352;
 const CAVE_AT = 200, CAVE_SIDE = 11;
 export const TV_POS = new THREE.Vector3(17, 0, -17);
 export const JAIL_POS = new THREE.Vector3(-22, 0, -22);
-const VILLAIN = 'Grumbo';
+const VILLAIN = 'Grumbo', GRUMBO = { who: 'grumbo', rate: 1 };
 
 export const CREW: { name: string; spec: any; attack: 'mud' | 'sneeze' | 'goo'; line: string[] }[] = [
   { name: 'Snarf', spec: { color: 0x5d6b7a, shape: 'bean', eyes: 2, iris: 0xe8590c, top: 'spikes', teeth: 'fang', brows: true, tail: 'devil', size: 1.0 }, attack: 'mud', line: ['Nobody gets past Snarf!', 'Mud ball time!'] },
@@ -215,7 +215,7 @@ export class Mission {
       g.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
       g.visible = false;
       this.group.add(g); this.jail = g;
-      this.jailU = { p: JAIL_POS.clone().add(new THREE.Vector3(0, 3.4, 0)), reach: 4.2, verb: () => 'Talk', name: VILLAIN, use: () => { say(pick(['Sorry for taking the babies! I just wanted friends.', 'This jail is so silly. Polka dots!', 'Will you play with me next time?', 'I promise to only use my fire breath for toasting marshmallows!']), monsterVoice(this.boss.m.seed, this.boss.m.size)); this.bossTalkT = 2.5; } };
+      this.jailU = { p: JAIL_POS.clone().add(new THREE.Vector3(0, 3.4, 0)), reach: 4.2, verb: () => 'Talk', name: VILLAIN, use: () => { say(pick(['Sorry for taking the babies! I just wanted friends.', 'This jail is so silly. Polka dots!', 'Will you play with me next time?', 'I promise to only use my fire breath for toasting marshmallows!']), GRUMBO); this.bossTalkT = 2.5; } };
     }
   }
 
@@ -399,7 +399,7 @@ export class Mission {
         }
         this.ui.hideCard();
         const s = Promise.race([this.ui.splat(a, ans.given, reading, 'mud', VILLAIN), quitP]);
-        say(pick(['Ha ha! Try again!', 'Nope! My lock is tricky!']), monsterVoice(this.boss.m.seed, this.boss.m.size));
+        say(pick(['Ha ha! Try again!', 'Nope! My lock is tricky!']), GRUMBO);
         await s;
         note = 'Try another one!';
       }
@@ -416,7 +416,7 @@ export class Mission {
     this.sp.burst(g.u.p.clone(), 40, [0xffc928, 0xffffff, 0xff9ecb], 4, 0.1, -2);
     this.st.gates++; this.save();
     const last = this.st.gates >= 3;
-    say(last ? 'No! My den! Okay, fine... duel me if you dare!' : pick(['You will never catch me!', 'Grr! Another gate!', 'Nyah nyah!']), monsterVoice(this.boss.m.seed, this.boss.m.size));
+    say(last ? 'No! My den! Okay, fine... duel me if you dare!' : pick(['You will never catch me!', 'Grr! Another gate!', 'Nyah nyah!']), GRUMBO);
     this.bossRun = last ? DEN_AT : GATE_AT[this.st.gates] + 12;
     if (last) { this.st.phase = PHASE.BOSS; this.save(); this.setTv(); }
     this.objective(true);
@@ -425,7 +425,7 @@ export class Mission {
   private async bossDuel() {
     if (this.busy || this.duel.active) return;
     this.busy = true;
-    say(`So you made it to my den! Let's see how you handle my fire breath!`, monsterVoice(this.boss.m.seed, this.boss.m.size));
+    say(`So you made it to my den! Let's see how you handle my fire breath!`, GRUMBO);
     const go = await this.ui.story('🔥', `<p style="font-size:30px;font-weight:700">${VILLAIN}'s big fire-breath duel!</p><p style="font-size:22px">A long one, with a bit of everything you've practised. Win it to free the baby monsters!</p>`, [{ text: 'Let\'s go! 💪' }, { text: 'Not yet' }]);
     if (go !== 0) { this.busy = false; return; }
     const done = await this.duel.start(this.boss, 'duel', { rights: 10, maxQ: 12, mixed: true, noInvite: true, attacks: ['fire'], coins: 20, icon: '🔥', windup: ['Here comes my fire breath!', 'Hot hot hot!', 'Whoosh!'], winText: ['🎉', 'is all giggled out! The babies are free!'], winLine: 'Okay, okay, you win! I only wanted friends to play with.' });
@@ -533,7 +533,7 @@ export class Mission {
       this.bossTalkT -= dt;
       if (this.bossTalkT <= 0 && near(b.pos, 30) && this.bossRun == null) {
         this.bossTalkT = 7;
-        say(pick(ph === PHASE.MUD ? ['Mud balls! Ha ha ha!', 'You can\'t get past my mud!', 'Squelchy squelch!'] : ph === PHASE.GATES ? ['My gates are locked tight!', 'Nyah nyah, can\'t catch me!'] : ['Come and duel me if you dare!', 'My fire breath is super tickly!']), monsterVoice(b.m.seed, b.m.size));
+        say(pick(ph === PHASE.MUD ? ['Mud balls! Ha ha ha!', 'You can\'t get past my mud!', 'Squelchy squelch!'] : ph === PHASE.GATES ? ['My gates are locked tight!', 'Nyah nyah, can\'t catch me!'] : ['Come and duel me if you dare!', 'My fire breath is super tickly!']), GRUMBO);
       }
     }
 
@@ -552,7 +552,7 @@ export class Mission {
       if (tk.s >= MUD_TOP - 6) {
         // made it to the top
         this.mud.forEach((m) => { m.alive = false; m.m.visible = false; });
-        say('Grr! Fine! But you\'ll never get through my gates!', monsterVoice(b.m.seed, b.m.size));
+        say('Grr! Fine! But you\'ll never get through my gates!', GRUMBO);
         this.ui.toast('💪 You dodged the mud! Now chase Grumbo!', 3);
         this.st.phase = PHASE.GATES; this.st.gates = 0; this.save(); this.setTv();
         this.bossRun = GATE_AT[0] + 12; this.objective(true);

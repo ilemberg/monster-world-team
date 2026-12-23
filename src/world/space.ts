@@ -140,7 +140,7 @@ void main(){
   /** 0 out of the cloud, 1 "drop the boosters", 2 they fall away, 3 look how round the world is, 4 engines off: floating, 5 tip over and go */
   function next() { part++; pt = 0; }
   function rise(dt: number, player: Player) {
-    if (T.ui.open) return; pt += dt; const push = !!room.push, robot = monsterVoice(71, 0.5), ez = (u: number) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+    if (T.ui.open) return; pt += dt; const push = !!room.push, robot = { who: 'robot' }, ez = (u: number) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
     boost += ((push && part < 4 ? 1 : 0) - boost) * Math.min(1, dt * 4); climb += ((part >= 4 ? 14 : 62 + boost * 70 + Math.min(1, t / 6) * 60) - climb) * Math.min(1, dt * 1.4); alt += climb * dt;
     whiteOut(1 - t / 1.1); air.value = ez((alt - 120) / 900); starsM.forEach((m) => { m.opacity = m.userData.full * ez((alt - 420) / 520); }); earthM.uniforms.t.value = t; earth.position.y = halo.position.y = -(RE + alt); earth.rotation.set(0.5, t * 0.004, 0.2);
     flame = part >= 4 ? Math.max(0, 0.9 - pt * 2.2) : 0.9 + boost * 0.5; glide += stick[0] * dt * 1.6; if (part >= 5) { tilt = 1 - ez(pt / 1.5); glide = Math.atan2(Math.sin(glide), Math.cos(glide)) * (1 - Math.min(1, dt * 4)); flame = ez((pt - 0.5) / 0.8) * 0.8; }
