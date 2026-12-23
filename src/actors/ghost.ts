@@ -56,7 +56,7 @@ export class Ghost {
 
   constructor(scene: THREE.Scene, private sp: Sparkles | null) {
     this.body = new THREE.Group(); this.g.add(this.body);
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xf4f0ff, roughness: 0.35, transparent: true, opacity: 0.85, emissive: 0xb9a6ff, emissiveIntensity: 0.35, sheen: 1 });
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xb4aecb /* not white: in the sun his face was lost in the glare */, roughness: 0.35, transparent: true, opacity: 0.88, emissive: 0xb9a6ff, emissiveIntensity: 0.35, sheen: 0.3 });
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 16), m); head.position.y = 0.25; this.body.add(head);
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.55, 24, 3, true), m); skirt.position.y = -0.02; this.body.add(skirt);
     // the wavy hem
