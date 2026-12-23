@@ -9,13 +9,15 @@ import { STORY_DONE } from '../../learn/awards';
 import { Cast, pick, PI, PIC, Stage, STOP, V, type StageTools } from '../tales/stage';
 import { TV_POS } from '../mission';
 import { decoMat } from '../year/deco';
+import type { Usable } from '../interiors';
 import { BABIES, pages, type Parade } from './babies';
+import { HOMES, LINES } from './crew';
 import { MISSIONS, type MissionId, type MissionInfo } from './list';
 import { M03 } from './m03';
 
 export interface SagaTools {
   /** three lines on the town TV */ tv(l: [string, string, string]): void; /** the first two missions are done */ ready(): boolean; /** nothing else is going on */ free(): boolean;
-  /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
+  /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a night darker than others (1) or like others (0) */ dark(k: number): void; /** a lamp the child has with them */ light(p: THREE.Vector3 | null): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
   sky: { readonly top: THREE.Vector3; readonly end: THREE.Vector3; readonly door: THREE.Vector3; readonly ride: string | null; ahead(m: number): THREE.Vector3 };
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
@@ -31,11 +33,21 @@ export class Saga {
   step(id: MissionId) { return this.p?.story?.[id] ?? 0; }
   done(id: MissionId) { return this.step(id) >= STORY_DONE; }
   /** the mission the child is on */ get next() { return this.p && this.T.ready() ? MISSIONS.find((m) => !this.done(m.id)) ?? null : null; }
-  /** a story, a card or a film of a mission is going on right now */ get busy() { return !!this.stage.on && this.k.held(); }
+  /** a story, a card or a film of a mission is going on right now */ get busy() { const s = this.stage; return !!s.on && !s.paused && !!s.goal && (this.k.held() || s.dist < 34); }
   private save(id: MissionId, n: number) { const L = this.k.learner(); if (!L) return; (L.p.story ??= {})[id] = n; L.save(); }
 
   /** another child, or the same one again */
-  load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set(this.p?.pets ?? []); }
+  load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set(this.p?.pets ?? []); this.settle(); }
+  /** the friends of the missions that are done live in the world from now on */
+  private settle() { for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
+  private u: Usable = { p: V(), reach: 4, verb: () => '', use: () => {} };
+  /** what the button does here: something of the mission, a word with an old friend, or going on after a rest */
+  best(p: THREE.Vector3): { u: Usable; d: number } | null {
+    const s = this.stage.best(p); if (s) return s; const u = this.u;
+    if (this.resting && !this.stage.on) { const d = Math.hypot(p.x - TV_POS.x, p.z - TV_POS.z); if (d < 5) { u.p.set(TV_POS.x, TV_POS.y + 2.6, TV_POS.z); u.verb = () => 'Go on with the mission'; u.use = () => this.resume(); return { u, d: d - 2 }; } }
+    if (this.k.how() !== 'foot') return null; for (const who in LINES) { const a = this.cast.get(who), d = Math.hypot(a.at.x - p.x, a.at.z - p.z); if (!a.home || a.stage || !a.show || a.talkT > 0 || d > 3.4 || Math.abs(a.at.y - p.y) > 4) continue; u.p.set(a.at.x, a.at.y + a.tall + 0.9, a.at.z); u.verb = () => 'Talk'; u.name = a.name; u.use = () => { const t = pick(LINES[who]); a.talkT = 1 + t.length * 0.06; a.feel('laugh', 3); void say(t, a.voice); this.k.ui.toast(`${a.name}: ${t}`, 1.6 + t.length * 0.06); }; return { u, d: d - 1.4 }; }
+    return null;
+  }
   /** the mission goes on after a rest */ resume() { this.rest = false; this.wait = 0; }
   get resting() { return this.rest && !!this.next; }
 
@@ -54,7 +66,7 @@ export class Saga {
   }
   /** Everybody cheers, and three babies come: one of them moves in. */
   private async reward(S: Stage, m: MissionInfo, q: Mission) {
-    S.scene(); S.quiet(); const k = this.k, pl = k.player, L = S.L; await S.until(() => k.how() === 'foot' && pl.grounded); const p = pl.position.clone(), f = pl.facing, dir = V(Math.sin(f), 0, Math.cos(f)), side = V(dir.z, 0, -dir.x); pl.act = { emo: 'laugh', cheer: 1 };
+    S.scene(); S.quiet(); this.k.stay(false); const k = this.k, pl = k.player, L = S.L; await S.until(() => k.how() === 'foot' && pl.grounded); const p = pl.position.clone(), f = pl.facing, dir = V(Math.sin(f), 0, Math.cos(f)), side = V(dir.z, 0, -dir.x); pl.act = { emo: 'laugh', cheer: 1 };
     k.title('MISSION COMPLETE!'); for (let i = 0; i < 6; i++) void S.wait(i * 0.45).then(() => k.rocket(V(p.x + (Math.random() - 0.5) * 24, p.y, p.z + (Math.random() - 0.5) * 24)), () => {}); S.confetti(V(p.x, p.y + 3.4, p.z), 130, 7); S.cheer(5); this.parade.party = 9; void S.film(3.6, (t) => ({ eye: V(p.x + Math.sin(f + 0.6 - t * 0.2) * 6.4, p.y + 2.4, p.z + Math.cos(f + 0.6 - t * 0.2) * 6.4), at: V(p.x, p.y + 1.5, p.z) })).catch(() => {}); await S.wait(3.4);
     S.coins(50); await S.tell(null, `<b style="font-size:32px">Mission complete!</b><br>${q.win}`, ['Woo hoo! 🎉'], m.icon, `Mission complete! ${q.win}`);
     // three babies hop out of nowhere
@@ -62,7 +74,7 @@ export class Saga {
     let joy = 0, chosen = -1; S.every((dt) => { joy += dt; for (const q2 of ms) { const h = Math.abs(Math.sin(joy * 5 + q2.i * 1.1)); q2.o.geometry = q2.g[h > 0.6 || chosen === q2.i ? 3 : 0]; q2.o.position.y = at[q2.i].y + h * (chosen === q2.i ? 0.7 : 0.28); q2.o.scale.setScalar(Math.min(1, joy * 3) * 0.95 * (chosen >= 0 && chosen !== q2.i ? Math.max(0.01, 1 - (joy - when) * 2) : 1)); } }); let when = 0;
     void S.film(600, () => ({ eye: V(p.x - dir.x * 1.6 + side.x * 1.5, p.y + 2.5, p.z - dir.z * 1.6 + side.z * 1.5), at: V(p.x + dir.x * 3, p.y + 0.4, p.z + dir.z * 3), fov: 58 })).catch(() => {}); say('Hello! Hello! Pick me!', monsterVoice(12, 0.4)); await S.wait(1.7);
     const b = await S.other(k.ui.story('', `<p style="font-size:30px;font-weight:700;margin:4px 0">Who will come home with you?</p>`, l.map((x) => ({ text: `${x.name}<small style="display:block;font-size:15px;opacity:.8">${x.blurb}</small>`, face: x.face, color: x.color })), `One of them wants to live with you. ${l.map((x) => x.name).join(', ')}! Who will it be?`));
-    chosen = b; when = joy; const c = l[b]; (L.p.pets ??= []).includes(c.id) || L.p.pets.push(c.id); this.save(m.id, STORY_DONE); k.ui.toast(`💖 ${c.name} is your new pet!`, 3.4); say(pick(['Yay! I love you!', 'Hooray! My new home!', 'Me! Me! Yippee!']), monsterVoice(20 + b, 0.35)); S.sparkle(V(at[b].x, at[b].y + 1, at[b].z), 60, [0xff5ca8, 0xffffff, 0xffe14d], 5); S.confetti(V(at[b].x, at[b].y + 2, at[b].z), 60, 5, [PIC.heartP, PIC.heartP, PIC.star]); await S.wait(2.2);
+    chosen = b; when = joy; const c = l[b]; (L.p.pets ??= []).includes(c.id) || L.p.pets.push(c.id); this.save(m.id, STORY_DONE); this.settle(); k.ui.toast(`💖 ${c.name} is your new pet!`, 3.4); say(pick(['Yay! I love you!', 'Hooray! My new home!', 'Me! Me! Yippee!']), monsterVoice(20 + b, 0.35)); S.sparkle(V(at[b].x, at[b].y + 1, at[b].z), 60, [0xff5ca8, 0xffffff, 0xffe14d], 5); S.confetti(V(at[b].x, at[b].y + 2, at[b].z), 60, 5, [PIC.heartP, PIC.heartP, PIC.star]); await S.wait(2.2);
     k.hold(null); this.parade.add(c.id, at[b]); this.onBaby(c.id); pl.act = null;
   }
   /** a mini adventure borrowed somebody of this mission: the act starts again from its beginning */
@@ -70,8 +82,9 @@ export class Saga {
   /** for tests: this mission, at this act (1 is the first) */
   start(id: MissionId, act = 1) { const m = MISSIONS.find((q) => q.id === id)!; this.stage.end(); this.rest = false; void this.play(m, act); }
 
-  update(dt: number, out: boolean) {
-    const s = this.stage; if (!s.on && !this.rest && out && this.T.free() && this.next) { this.wait -= dt; if (this.wait <= 0) { this.wait = 2; void this.play(this.next); } }
+  /** `other`: a mini adventure is played, so the mission waits */
+  update(dt: number, out: boolean, other: boolean) {
+    const s = this.stage; if (s.on && other !== s.paused) { if (!other && s.robbed) this.calm(); else s.pause(other); } if (!s.on && !this.rest && !other && out && this.T.free() && this.next) { this.wait -= dt; if (this.wait <= 0) { this.wait = 2; void this.play(this.next); } }
     s.update(dt, out);
   }
 }

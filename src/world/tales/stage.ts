@@ -34,7 +34,7 @@ export const near = (right: number, n = 3, by = 6, least = 0) => { const s = new
 export interface StageTools {
   scene: THREE.Scene; RAPIER: R; world: InstanceType<R['World']>; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; air: Air; map: Lead; /** the child wants to go there */ pick: Lead; learner(): Learner | null; onCoins(): void;
   /** the street or the land here */ ground(x: number, z: number): number; free(x: number, z: number): boolean; title(t: string): void; startle(at: THREE.Vector3, r: number): void;
-  night(): number; skip(secs: number): void; /** how the child is moving */ how(): 'foot' | 'boat' | 'plane' | 'car' | 'swim' | 'other'; /** where the child is, also in a car, boat or plane */ where(): THREE.Vector3;
+  night(): number; skip(secs: number): void; /** the time of day stands still */ stay(on: boolean): void; /** how the child is moving */ how(): 'foot' | 'boat' | 'plane' | 'car' | 'swim' | 'other'; /** where the child is, also in a car, boat or plane */ where(): THREE.Vector3;
   hold(h: Hold | null): void; held(): boolean; /** is this the open sea? */ sea(x: number, z: number): boolean; /** no grass here until the function given back is called */ mow(x: number, z: number, r: number): () => void; rocket(at: THREE.Vector3): void; /** the prompt's button, for texts */ key(): string;
 }
 
@@ -233,12 +233,12 @@ export class Stage {
     if (b) { const t = b; this.thingU.p.set(t.p.x, Math.max(t.p.y, p.y) + (t.tall ?? 2.6), t.p.z); this.thingU.verb = () => t.verb!; this.thingU.use = () => { t.done = true; void t.on?.(t); }; return { u: this.thingU, d: bd - 1.8 }; }
     const h = this.host; if (h && h.show && h.talkT <= 0 && h.side == null && h.chain == null && this.goal && !this.things.length) { const d = Math.hypot(h.at.x - p.x, h.at.z - p.z); if (d < 3) { this.hostU.p.set(h.at.x, h.at.y + h.tall + 0.9, h.at.z); this.hostU.use = () => { void this.say(h, this.goal!.text).catch(() => {}); }; return { u: this.hostU, d: d - 1 }; } } return null;
   }
-  private farT = 0; private nearest = 1e9; private off = false;
+  private farT = 0; private nearest = 1e9; private off = false; /** how far the child is from what there is to do */ dist = 1e9;
   /** The child walked off to do something else: the card goes, and after a while the story ends by itself (it can be started again). */
   private gone(dt: number) {
     const q = this.k.where(), to = this.goal?.at; let d = to ? Math.hypot(to.x - q.x, to.z - q.z) : 1e9; for (const t of this.things) if (!t.done) d = Math.min(d, Math.hypot(t.p.x - q.x, t.p.z - q.z));
     if (d > 1e8) for (const a of this.actors) if (a.stage === this) d = Math.min(d, Math.hypot(a.at.x - q.x, a.at.z - q.z));
-    if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
+    this.dist = d; if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
     const off = this.farT > (to ? 25 : 4); if (off !== this.off) { this.off = off; this.paint(); }
     if (this.farT > (to ? 180 : 45) && this.kind !== 'mission' && !this.k.ui.open) { const h = this.host; this.farT = 0; this.end(); if (h) this.k.ui.toast(`👋 ${h.name}: Come back any time!`, 2.6); }
   }

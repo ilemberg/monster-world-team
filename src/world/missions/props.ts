@@ -1,11 +1,14 @@
 // Small things the missions share: night that comes at once, clocks to read, shadows to guess.
 import * as THREE from 'three';
-import { PI, TAU, V, type Stage } from '../tales/stage';
+import { Mold, PI, TAU, V, type Stage } from '../tales/stage';
+import type { Saga } from './saga';
 
 /** The sun goes down (or comes up) in a few seconds. */
 export async function makeNight(S: Stage, day = false) {
-  const ok = () => (day ? S.k.night() < 0.05 : S.k.night() >= 0.93); let t = 0; if (ok()) return;
+  const ok = () => (day ? S.k.night() < 0.05 : S.k.night() >= 0.93); let t = 0; await S.wait(0.05);
   const go = S.every((dt) => { t += dt; if (!ok()) S.k.skip(dt * 95); }); await S.until(() => ok() || t > 11); go();
+  // and it stays like this for this act (12 minutes at most, for a child who does something else)
+  if (!day) { let s = 0; S.k.stay(true); S.after(() => S.k.stay(false)); S.every((dt) => { s += dt; if (s > 720 && s - dt <= 720) S.k.stay(false); }); }
 }
 /** a picture that belongs to one sign and goes away with it */
 function sign(w: number, h: number, draw: (x: CanvasRenderingContext2D, W: number, H: number) => void, W = 256, glow = true) {
@@ -32,3 +35,13 @@ export const picture = (pic: string, w: number) => sign(w, w, (x, W) => { x.font
 export const facing = (S: Stage, o: THREE.Object3D) => S.every(() => { const c = S.k.cam.camera.position; o.rotation.y = Math.atan2(c.x - o.position.x, c.z - o.position.z); });
 /** halfway between two places, `up` metres high in the middle */
 export const hopTo = (a: THREE.Vector3, b: THREE.Vector3, up: number, u: number) => V(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u + Math.sin(u * PI) * up, a.z + (b.z - a.z) * u);
+
+/** Snoop's flying lamp: it floats beside the child's head and shines on everything round them (not while riding). */
+export function flyLamp(S: Stage, M: Saga, from?: THREE.Vector3) {
+  const y0 = 2.35, side = 0.95, body = new Mold().ball(0.17, 0xfff0a8, 0, 0, 0, { g: 1.8, seg: 14 }).cyl(0.13, 0.19, 0.07, 0x7a5236, 0, 0.19, 0, { seg: 12 }).cyl(0.17, 0.13, 0.06, 0x7a5236, 0, -0.19, 0, { seg: 12 }).tor(0.07, 0.018, 0xffc928, 0, 0.28, 0, { n: 12 }), wing = () => new Mold().ball(0.2, 0xbfeaff, 0.2, 0.04, 0, { sy: 0.18, sz: 0.62, g: 0.6, seg: 10 }); for (let i = 0; i < 4; i++) body.cyl(0.014, 0.014, 0.36, 0x7a5236, Math.sin(i * PI / 2 + 0.78) * 0.17, 0, Math.cos(i * PI / 2 + 0.78) * 0.17, { seg: 4 });
+  const g = new THREE.Group(); S.group.add(g); S.mesh(body, 0, 0, 0, 0, g); const l = S.mesh(wing(), 0.1, 0.05, 0, 0, g), r = S.mesh(wing(), -0.1, 0.05, 0, 0, g), kid = S.k.player, at = from ? V(from.x, from.y + 2, from.z) : V(S.kid.x, S.kid.y + y0, S.kid.z), to = V(); r.rotation.y = PI; S.after(() => { g.removeFromParent(); M.T.light(null); });
+  S.every((dt) => {
+    const on = (S.k.how() === 'foot' || S.k.held()) && !kid.seat && S.k.night() > 0.25, f = kid.facing; g.visible = on; M.T.light(on ? at : null); if (!on) return; to.set(S.kid.x + Math.cos(f) * side - Math.sin(f) * 0.15, S.kid.y + y0 + Math.sin(S.t * 2.3) * 0.13, S.kid.z - Math.sin(f) * side - Math.cos(f) * 0.15);
+    if (at.distanceTo(to) > 14) at.copy(to); else at.lerp(to, Math.min(1, dt * 5)); g.position.copy(at); g.rotation.y = f; l.rotation.z = Math.sin(S.t * 26) * 0.5; r.rotation.z = Math.sin(S.t * 26) * 0.5;
+  });
+}

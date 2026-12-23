@@ -259,11 +259,13 @@ export class NightGlow {
     P.needsUpdate = C.needsUpdate = true; this.dots.geometry.setDrawRange(0, d);
   }
   /** The nearest lights shine on the ground; the farthest of them fade so none ever pops in. */
+  /** a lamp the child has with them: it shines also when nothing else does */ own: THREE.Vector3 | null = null; private lampN = 1;
   private lamps(at: THREE.Vector3, n: number) {
-    glow.k.value = n; if (n < 0.01 || at.distanceToSquared(this.lampAt) < 0.5) return; this.lampAt.copy(at);
-    const l = this.near.map((s) => ({ s, d: Math.hypot(s.x - at.x, s.z - at.z, (s.y - at.y) * 0.7) - this.kinds[s.k].reach * 0.5 })).sort((a, b) => a.d - b.d), end = Math.min(34, l[LAMPS]?.d ?? 34), A = glow.at.value; glow.all.value.set(at.x, at.y, at.z, end + 12);
-    for (let i = 0; i < LAMPS; i++) { const q = l[i], o = i * 8; if (!q) { A[o + 3] = 0.001; A[o + 4] = A[o + 5] = A[o + 6] = 0; A[o] = 1e6; continue; }
-      const K = this.kinds[q.s.k], k = THREE.MathUtils.clamp((end - q.d) / 7, 0, 1) * 1.25, z = q.s.k === 'spiral' ? 1 : q.s.s; this.c.set(q.s.c);
+    const own = this.own; glow.k.value = own ? 1 : n; if (own) { const A = glow.at.value, o = (LAMPS - 1) * 8; A[o] = own.x; A[o + 1] = own.y; A[o + 2] = own.z; A[o + 3] = 11; A[o + 4] = 1.0; A[o + 5] = 0.8; A[o + 6] = 0.46; if (n < 0.01) glow.all.value.set(at.x, at.y, at.z, 40); }
+    if (own ? n === this.lampN && at.distanceToSquared(this.lampAt) < 0.5 : this.lampN === 1 && (n < 0.01 || at.distanceToSquared(this.lampAt) < 0.5)) return; this.lampAt.copy(at); this.lampN = own ? n : 1; const N = own ? LAMPS - 1 : LAMPS, dim = own ? n : 1;
+    const l = this.near.map((s) => ({ s, d: Math.hypot(s.x - at.x, s.z - at.z, (s.y - at.y) * 0.7) - this.kinds[s.k].reach * 0.5 })).sort((a, b) => a.d - b.d), end = Math.min(34, l[N]?.d ?? 34), A = glow.at.value; glow.all.value.set(at.x, at.y, at.z, end + 12);
+    for (let i = 0; i < N; i++) { const q = l[i], o = i * 8; if (!q) { A[o + 3] = 0.001; A[o + 4] = A[o + 5] = A[o + 6] = 0; A[o] = 1e6; continue; }
+      const K = this.kinds[q.s.k], k = THREE.MathUtils.clamp((end - q.d) / 7, 0, 1) * 1.25 * dim, z = q.s.k === 'spiral' ? 1 : q.s.s; this.c.set(q.s.c);
       A[o] = q.s.x; A[o + 1] = q.s.y + K.h * z; A[o + 2] = q.s.z; A[o + 3] = K.reach * (0.6 + z * 0.4); A[o + 4] = this.c.r * k; A[o + 5] = this.c.g * k; A[o + 6] = this.c.b * k; }
   }
   private sky(dt: number, t: number, at: THREE.Vector3, cam: THREE.Camera, n: number, under: boolean) {

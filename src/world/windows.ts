@@ -21,7 +21,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const frag = /* glsl */ `
-uniform sampler2D map; uniform float ready; uniform float night;
+uniform sampler2D map; uniform float ready; uniform float night; uniform float power;
 varying vec2 vUv; varying vec3 vView; varying vec4 vRect; varying float vAspect;
 void main() {
   // look a little to the side as the viewer moves: the room seems to sit behind the glass
@@ -29,7 +29,7 @@ void main() {
   vec2 uv = 0.5 + (vUv - 0.5) * vec2(0.86, 0.8) - off * vec2(0.05 / vAspect, 0.05);
   uv = clamp(uv, 0.0, 1.0);
   vec3 room = ready > 0.5 && vRect.z > vRect.x ? texture2D(map, mix(vRect.xy, vRect.zw, uv)).rgb : mix(vec3(0.16, 0.22, 0.34), vec3(0.42, 0.36, 0.34), vUv.y);
-  room *= mix(0.66, 1.25, night);
+  room *= mix(mix(0.66, 1.25, night), 0.1, night * (1.0 - power));
   // glass: a cool sheen stronger at the top, a soft dark rim at the frame
   float sheen = (0.05 + 0.08 * vUv.y) * (1.0 - night * 0.8);
   float rim = smoothstep(0.0, 0.06, vUv.x) * smoothstep(0.0, 0.06, 1.0 - vUv.x) * smoothstep(0.0, 0.08, vUv.y) * smoothstep(0.0, 0.08, 1.0 - vUv.y);
@@ -63,12 +63,12 @@ export function buildWindows(scene: THREE.Scene, buildings: any[], renderer: THR
       sills.push(new THREE.BoxGeometry(ww + 0.5, 0.12, 0.35).translate(0, -hh / 2 - 0.16, 0.12).applyMatrix4(fr));
     }
   });
-  const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: { map: { value: null }, ready: { value: 0 }, night: { value: 0 } } });
+  const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: { map: { value: null }, ready: { value: 0 }, night: { value: 0 }, power: { value: 1 } } });
   group.add(new THREE.Mesh(mergeGeometries(panes)!, m), new THREE.Mesh(mergeGeometries(frames)!, frameM), new THREE.Mesh(mergeGeometries(sills)!, sillM));
 
   /** hang the pictures up; ready once they are on the graphics card */
   const load = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY' }).loadAsync(`${import.meta.env.BASE_URL}windows.webp`).then((im) => {
     const t = new THREE.Texture(im); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); m.uniforms.map.value = t; m.uniforms.ready.value = 1;
   }).catch((e) => console.warn('no window pictures', e));
-  return { load, shots, group, /** each frame */ update: (night: number) => { m.uniforms.night.value = night; } };
+  return { load, shots, group, /** each frame */ update: (night: number, power = 1) => { m.uniforms.night.value = night; m.uniforms.power.value = power; } };
 }
