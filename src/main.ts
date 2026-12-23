@@ -486,7 +486,7 @@ async function main() {
         city.show(room.scene);
         door!.remove(); door = null;
         cam.setIndoor(!room.big); cam.snap(s, 0);
-        hud.title(b.name);
+        hud.title(inside ? room.name : b.name);
       }),
       fade(false),
       { begin: () => { const s = room!.spawn; player.walkTo(s.x, s.z, 3.2); }, tick: () => !player.script },
