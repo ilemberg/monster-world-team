@@ -71,7 +71,7 @@ export interface Lamp { p: THREE.Vector3; c: THREE.Color; k: number }
 export interface Zone { k: Kit; lit: Kit }
 /** a world like this one but with a shape of its own (the deep sea) */
 export interface World2 {
-  name: string; /** what the things found here start with */ id: string; fog: [number, number]; back: number; /** sky and ground colour of the soft light, and its strength */ hemi: [number, number, number]; sun: [number, number]; env: number; /** no light from above, so nothing casts a shadow from there */ dark?: boolean;
+  name: string; /** what the things found here start with */ id: string; fog: [number, number]; back: number; /** sky and ground colour of the soft light, and its strength */ hemi: [number, number, number]; sun: [number, number]; env: number; /** no light from above, so nothing casts a shadow from there */ dark?: boolean; /** dark, but somewhere the sun falls in: there `sun.shadow.autoUpdate` goes on */ beam?: boolean;
   /** puts the ground there */ ground(U: Under): void;
 }
 export class Under {
@@ -79,7 +79,7 @@ export class Under {
   /** once a frame, with the child's place in the cave; and once a physics step */
   readonly steps: ((dt: number, t: number, me: THREE.Vector3) => void)[] = []; readonly ticks: ((p: Player, me: THREE.Vector3) => void)[] = [];
   readonly me = V(); t = 0; private zones = new Map<string, Zone>(); readonly body; private lamps: Lamp[] = []; private pool: { l: THREE.PointLight; on: Lamp | null; k: number }[] = [];
-  readonly head = new THREE.PointLight(0xffd2a0, 26, 19, 1.6); private hemi = new THREE.HemisphereLight(0x9fb0ff, 0x4a3560, 1.15); private sun = new THREE.DirectionalLight(0xc2d2ff, 1.05);
+  readonly head = new THREE.PointLight(0xffd2a0, 26, 19, 1.6); readonly hemi = new THREE.HemisphereLight(0x9fb0ff, 0x4a3560, 1.15); readonly sun = new THREE.DirectionalLight(0xc2d2ff, 1.05);
   /** the film the camera shows now, or none */ film: (() => Shot) | null = null; skipFilm: () => void = () => {};
   /** riding: where the camera looks */ view: Room['view'] | null = null;
   /** where the child's own light hangs, from just above the head */ readonly ahead = V();
@@ -91,7 +91,7 @@ export class Under {
     if (own) { this.hemi.color.set(own.hemi[0]); this.hemi.groundColor.set(own.hemi[1]); this.sun.color.set(own.sun[0]); own.ground(this); }
     else { const G = shell(), rock = rockMat(); for (const g of [G.floor, G.walls, G.roof]) { const m = new THREE.Mesh(g, rock); m.receiveShadow = g !== G.roof; m.userData.keep = true; this.root.add(m); } thin.add(world.createCollider(RAPIER.ColliderDesc.trimesh(G.hard.v, G.hard.i), this.body).handle); }
     this.root.add(this.hanging);
-    S.add(this.hemi, this.sun, this.sun.target, this.head); this.sun.castShadow = !own?.dark; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 70; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
+    S.add(this.hemi, this.sun, this.sun.target, this.head); this.sun.castShadow = !own?.dark || !!own.beam; if (own?.beam) { this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = true; } this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 70; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffffff, 0, 22, 1.7); S.add(l); this.pool.push({ l, on: null, k: 0 }); }
     this.room = {
       scene: S, name: own?.name ?? 'THE UNDERGROUND', theme: 'lobby', big: true, spawn: V(O.x, O.y, O.z), usables: this.usables, items: [], held: null, grab() {}, throwHeld() {}, step() {}, camera() {}, onExit() {},

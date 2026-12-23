@@ -9,31 +9,43 @@ import type { HallTools } from '../halls/hall';
 import type { Room } from '../interiors';
 import { O, TAU, Under, V, dice, rockMat } from '../under/base';
 import { crystals, mushroom } from '../under/decor';
+import { abyss } from './abyss';
 import { bats } from './bats';
 import { bones } from './bones';
 import { dark } from './dark';
+import { cathedral } from './cathedral';
 import { den } from './den';
+import type { Hold } from './hold';
 import { ice } from './ice';
 import { paint } from './paint';
 import { CELLS, CRACK, DOOR, cave, cell, floorAt, roofAt, shell } from './shape';
+import { starlake } from './starlake';
 import { Torches } from './torch';
+import { vale } from './vale';
 
 type World = InstanceType<R['World']>;
 /** what the closet calls the prizes */
-const PRIZE: Record<string, string> = { batears: 'cave-bats', gloomy: 'cave-gloomy', bone: 'cave-bone', 'suit-cave': 'suit-cave', 'suit-yeti': 'suit-yeti' };
+const PRIZE: Record<string, string> = { batears: 'cave-bats', gloomy: 'cave-gloomy', bone: 'cave-bone', crystal: 'cave-crystal', 'suit-cave': 'suit-cave', 'suit-yeti': 'suit-yeti' };
 /** torches on the walls: from a spot on the way towards a side */
 const TORCH: [number, number, number, number][] = [[-1, -6, -1, -0.25], [0.5, -16, 1, 0], [-3, -46, -1, -0.3], [4, -30, 1, 0.5], [-34, -25, 0.2, 1], [22, -35, 0.1, 1], [0, -69, 1, 0], [-1, -83, -0.7, -1], [-22, -77.5, 0.1, 1], [21, -77, 0.2, 1], [-41, -101, -1, -0.4], [4, -133, 1, -0.5], [0.5, -143, 1, 0], [23, -177.5, 0.2, 1]];
 const HELLO: Record<string, [string, string]> = {
   paint: ['THE PAINTED CAVE', 'Look! Somebody painted on the rocks. Hold me close to a picture!'], gems: ['THE CRYSTAL ROOM', 'Ooooh! Sparkly!'], bones: ['THE BONE YARD', 'Those are BIG bones. Somebody fell apart here!'], fork: ['', 'Three ways! Left I hear flapping. Right it is freezing. And straight on... brrr, so dark!'],
-  bats: ['THE BAT HALL', 'Shh! Bats! Light all the bowls. I think they want a party!'], ice: ['THE ICE CAVE', 'Brrr! Do not drip on me! Hey, is somebody INSIDE that ice?'], dark: ['THE DARK HALL', 'Do you see the eyes? Go close with me. I am sure they are nice!'], den: ['THE YETI\'S DEN', ''], geyser: ['THE HOT SPRING', 'Warm water! It goes all the way UP! I bet it could carry you.'],
+  bats: ['THE BAT HALL', 'Shh! Bats! Light all the bowls. I think they want a party!'], ice: ['THE ICE CAVE', 'Brrr! Do not drip on me! Hey, is somebody INSIDE that ice?'], dark: ['THE DARK HALL', 'Do you see the eyes? Go close with me. I am sure they are nice!'], den: ['THE YETI\'S DEN', ''], abyss: ['THE GREAT DEEP', ''], stars: ['THE LAKE OF STARS', 'Shh... look up. Is that... the SKY?'], geyser: ['THE HOT SPRING', 'Warm water! It goes all the way UP! I bet it could carry you.'],
 };
 export function buildCaves(RAPIER: R, world: World, env: THREE.Texture | null, T: HallTools, out: { top(): void }): Room {
   const U = new Under(RAPIER, world, env, T, {
-    name: 'MONSTER CAVES', id: 'cave:', fog: [0x0c0a14, 0.014], back: 0x07060c, hemi: [0x6a7ab8, 0x3a2a30, 0.62], sun: [0x000000, 0], env: 0.05, dark: true,
+    name: 'MONSTER CAVES', id: 'cave:', fog: [0x0c0a14, 0.014], back: 0x07060c, hemi: [0x6a7ab8, 0x3a2a30, 0.62], sun: [0x000000, 0], env: 0.05, dark: true, beam: true,
     ground(u) { const G = shell(), rock = rockMat(false, 0.22); for (const g of [G.floor, G.walls, G.roof]) { const m = new THREE.Mesh(g, rock); m.receiveShadow = g !== G.roof; m.castShadow = g === G.walls; m.userData.keep = true; u.root.add(m); } thin.add(world.createCollider(RAPIER.ColliderDesc.trimesh(G.hard.v, G.hard.i), u.body).handle); },
   });
   const F = new Torches(U), { k, lit } = U.zone('root'), R = dice(77), gift = (id: string) => { const L = T.learner(), p = PRIZE[id] ?? id; if (!L) return false; if (L.p.owned.includes(p)) return false; L.p.owned.push(p); L.save(); return true; };
   const P = paint(U, F), B = bats(U, F, gift), I = ice(U, F, gift), D = dark(U, F, gift), N = den(U, F, gift, out), K = bones(U, F, gift);
+  // the soft light has the colour of the place: lilac among the crystals, violet from the deep below, almost none under the stars
+  { const base = [new THREE.Color(0x6a7ab8), new THREE.Color(0x3a2a30)], S: [(me: THREE.Vector3) => number, THREE.Color, THREE.Color, number][] = [
+    [(me) => 1 - THREE.MathUtils.smoothstep(Math.hypot(me.x - cell('crystal').x, me.z - cell('crystal').z), 24, 34), new THREE.Color(0xb8a4ff), new THREE.Color(0x7a48b0), 1.25],
+    [(me) => THREE.MathUtils.smoothstep(-me.z, 192, 204), new THREE.Color(0x4a5ab8), new THREE.Color(0x9a58f0), 1.15],
+    [(me) => 1 - THREE.MathUtils.smoothstep(Math.hypot(me.x - cell('stars').x, me.z - cell('stars').z), 28, 38), new THREE.Color(0x4a6ab8), new THREE.Color(0x1a2a4a), 0.4]], k = [0, 0, 0];
+  U.steps.push((dt, _t, me) => { U.hemi.color.copy(base[0]); U.hemi.groundColor.copy(base[1]); S.forEach(([f, a, b, i], n) => { k[n] += (f(me) - k[n]) * Math.min(1, dt * 2); if (k[n] < 0.004) return; U.hemi.color.lerp(a, k[n]); U.hemi.groundColor.lerp(b, k[n]); U.hemi.intensity += (i - U.hemi.intensity) * k[n]; }); }); }
+  const L = starlake(U, F), H = cathedral(U, F, gift), A = abyss(U, F), G = vale(U, F, out), HOLDS: Hold[] = [L, H, A, G], held = () => HOLDS.find((h) => h.on);
   U.room.spawn = V(O.x, O.y + floorAt(0, 4.6) + 0.05, O.z + 4.6);
 
   // ================= the hall behind the mouth =================
@@ -67,13 +79,17 @@ export function buildCaves(RAPIER: R, world: World, env: THREE.Texture | null, T
     if (!F.has) { nag -= dt; if (t - start > 2.5 && nag <= 0 && me.z < 3.4) { nag = 24; F.says(me.z < -8 ? 'Hey! Come back! It is dark without me!' : 'Psst! Over here! Take a fire stick! It is dark in there.'); } }
     for (const [name, [title, words]] of Object.entries(HELLO)) if (!been.has(name)) { const c = cell(name); if (Math.hypot(me.x - c.x, me.z - c.z) < c.r + 1.5) { been.add(name); if (title) T.title?.(title); if (words && F.has && F.lit && U.find('in-' + name)) setTimeout(() => F.says(words), 900); } }
   });
-  const room = U.finish(), end = room.dispose.bind(room);
+  const room = U.finish(), end = room.dispose.bind(room), each = room.update.bind(room), local = (f: (x: number, z: number) => number | null) => (x: number, z: number) => { const y = f(x - O.x, z - O.z); return y == null ? null : O.y + y; };
   Object.assign(room, {
-    dispose: () => { F.drop(); T.player.act = null; end(); },
-    getOff: () => { if (I.riding) { I.off(); return true; } return N.going; },
-    riding: () => (I.riding || N.going ? null : undefined),
+    update: (dt: number, p: typeof T.player, sky: THREE.Color, night: number) => { G.night = night; each(dt, p, sky, night); },
+    waterAt: local((x, z) => L.water(x, z) ?? G.water(x, z)), seaBed: local((x, z) => (L.water(x, z) != null ? L.bed(x, z) : G.water(x, z) != null ? G.bed(x, z) : null)),
+    dispose: () => { held()?.off(); U.skipFilm(); F.drop(); T.player.act = null; T.player.carry = null; end(); },
+    getOff: () => { const h = held(); if (h) { h.off(); return true; } if (I.riding) { I.off(); return true; } if (U.film) { U.skipFilm(); return true; } return N.going; },
+    riding: () => { const h = held(); return h ? h.use : I.riding || N.going ? null : undefined; },
+    steer: (x: number, y: number) => held()?.steer?.(x, y),
+    skip: () => { const h = held(); if (h) h.off(); else U.skipFilm(); }, // Esc gets out of the star boat too, whose camera is a film
     slip: (x: number, z: number) => I.slip(x - O.x, z - O.z),
-    parts: { floor: floorAt, F, paint: P, bats: B, ice: I, dark: D, den: N, bones: K, spots },
+    parts: { floor: floorAt, F, paint: P, bats: B, ice: I, dark: D, den: N, bones: K, stars: L, crystal: H, abyss: A, vale: G, spots },
   });
   void TAU; return room;
 }
