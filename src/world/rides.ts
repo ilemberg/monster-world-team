@@ -12,6 +12,8 @@ import type { Learner } from '../learn/engine';
 import type { Sparkles } from '../fx/sparkles';
 import { boardModel, skateModel, bikeModel, motoModel, jetModel, snowboardModel, skisModel, poleModel, ebikeModel, scooterModel, hoverModel, dockModel, type RideModel } from './rideModel';
 import { flame } from './planeModel';
+import { standIn } from '../actors/bake';
+import type { Gather } from '../actors/crowd';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -55,7 +57,7 @@ export interface RideTools {
 }
 /** A bike, motorcycle or scooter standing somewhere. */
 interface Parked { kind: Stand; color: number; m: RideModel; home: THREE.Vector3; homeYaw: number; pos: THREE.Vector3; yaw: number; ready: boolean; used: boolean; awayT: number; owner: Rider | null }
-interface Rider { kind: Kind; name: string; m: any; v: RideModel; color: number; pts: THREE.Vector3[]; i: number; sp: number; now: number; pos: THREE.Vector3; yaw: number; lean: number; ph: number; /** its ride is with the child: it waits here */ lent: boolean; lentT: number; hi: number; hop: number }
+interface Rider { kind: Kind; name: string; m: any; v: RideModel; color: number; pts: THREE.Vector3[]; i: number; sp: number; now: number; pos: THREE.Vector3; yaw: number; lean: number; ph: number; /** its ride is with the child: it waits here */ lent: boolean; lentT: number; hi: number; hop: number; /** goes round some blocks of the town: comes to where the child is */ town: boolean; /** how far it has moved over for a car */ side: number }
 
 /** the middle of a street, and how far out from it bikes keep (close to the kerb) */
 const ST = (k: number) => k * 44, KERB = 3.1;
@@ -82,6 +84,12 @@ const PARKED: [Stand, number, number, number][] = [
 /** places with a row of e-scooters: [x, z, which way they face] */
 const DOCKS: [number, number, number][] = [[38.6, 30, Math.PI / 2], [-82.7, 69, -Math.PI / 2], [6.3, -97.6, -Math.PI / 2], [49.4, 102, -Math.PI / 2], [-137.3, -22, Math.PI / 2]];
 const PER_DOCK = 3;
+/** and all over the town, at the kerb, so there is always something to take: [x, z, which way they face] */
+const KERBS: [number, number, number][] = [
+  [-203, -180.8, 0], [127.2, -203, 1.57], [203, 180.8, 3.14], [-127.2, 203, -1.57], [136.8, -30, -1.57], [-105, -127.2, 3.14], [-5.8, 203, 1.57], [203, 48.9, 3.14], [-61, -48.9, 0], [92.8, -118, -1.57], [92.8, 193, -1.57],
+  [-171.2, 58, -1.57], [39.1, -190, 1.57], [-193, -92.8, 0], [27, -39.1, 3.14], [-146, 127.2, 0], [203, -171.2, 3.14], [-127.2, -203, -1.57], [171.2, 115, 1.57], [-39.1, -159, -1.57], [118, 39.1, 0], [162, -92.8, 0],
+];
+const PAIRS: Stand[][] = [['moto', 'bike'], ['ebike', 'bike'], ['moto', 'ebike']];
 
 export class Rides {
   group = new THREE.Group();
@@ -104,15 +112,36 @@ export class Rides {
     RIDERS.forEach(([kind, name, pts], n) => {
       const m = makeMonster({ color: cols[n % 6], shape: shapes[(n * 2 + 1) % 6], eyes: 1 + (n % 3), top: tops[(n * 5) % 6], acc: 'cap', accColor: [0xff4d5e, 0x3d8bff, 0xffe14d][n % 3], teeth: 'grin', size: 0.72 }), color = TINT[kind][n % TINT[kind].length], v = make(kind, color);
       this.group.add(m.g, v.g);
-      this.riders.push({ kind, name, m, v, color, pts, i: 1, sp: PACE[kind], now: 0, pos: pts[0].clone(), yaw: 0, lean: 0, ph: n * 1.7, lent: false, lentT: 0, hi: 0, hop: 0 });
+      this.riders.push({ kind, name, m, v, color, pts, i: 1, sp: PACE[kind], now: 0, pos: pts[0].clone(), yaw: 0, lean: 0, ph: n * 1.7, lent: false, lentT: 0, hi: 0, hop: 0, town: kind !== 'jet' && name !== 'Kickflip', side: 0 }); this.fars.set(m.g, standIn(m));
     });
     PARKED.forEach(([kind, x, z, yaw], n) => this.park(kind, TINT[kind][n % 4], new THREE.Vector3(x, 0, z), yaw));
     DOCKS.forEach(([x, z, yaw], n) => {
       const d = dockModel(PER_DOCK), c = Math.cos(yaw), s = Math.sin(yaw); d.position.set(x, 0.03, z); d.rotation.y = yaw; this.group.add(d); this.docks.push(d);
       for (let i = 0; i < PER_DOCK; i++) { const o = (i - (PER_DOCK - 1) / 2) * 0.95; this.park('scooter', TINT.scooter[(n + i) % 4], new THREE.Vector3(x + c * o, 0, z - s * o), yaw); }
     });
+    KERBS.forEach(([x, z, yaw], n) => {
+      const c = Math.cos(yaw), s = Math.sin(yaw), at = (o: number) => new THREE.Vector3(x + c * o, 0, z - s * o);
+      if (n % 3 === 0) { const d = dockModel(PER_DOCK); d.position.set(x, 0.03, z); d.rotation.y = yaw; this.group.add(d); this.docks.push(d); for (let i = 0; i < PER_DOCK; i++) this.park('scooter', TINT.scooter[(n + i) % 4], at((i - 1) * 0.95), yaw); }
+      else PAIRS[(n >> 1) % 3].forEach((kind, i) => this.park(kind, TINT[kind][(n + i) % 4], at(i ? 0.75 : -0.75), yaw));
+    });
   }
   private docks: THREE.Group[] = [];
+  /** each rider as one plain shape, for the culler */ readonly fars = new Map<THREE.Object3D, THREE.Mesh>();
+  /** is a car standing here? */ carAt: (x: number, z: number) => boolean = () => false;
+  private turn = 0;
+  /** Riders who are far away come and ride round the blocks where the child is. */
+  gather(k: Gather) {
+    if (Math.max(Math.abs(k.x), Math.abs(k.z)) > 320) return;
+    for (let q = 0; q < (k.fresh ? this.riders.length : 1); q++) {
+      const r = this.riders[this.turn++ % this.riders.length]; if (!r.town || r.lent || Math.hypot(r.pos.x - k.x, r.pos.z - k.z) < 136) continue;
+      for (let n = 0; n < 12; n++) {
+        const R = (a: number) => Math.floor(Math.random() * a), i0 = Math.floor(k.x / 44) - R(3), j0 = Math.floor(k.z / 44) - R(3), i1 = i0 + 1 + R(3), j1 = j0 + 1 + R(3); if (i0 < -5 || j0 < -5 || i1 > 5 || j1 > 5 || (i0 < 1 && i1 > -1 && j0 < 1 && j1 > -1 && (i0 === 0 || i1 === 0 || j0 === 0 || j1 === 0))) continue; // not across the square
+        const pts = loop(i0, j0, i1, j1, Math.random() < 0.5), i = R(8), a = pts[i], b = pts[(i + 1) % 8], u = Math.random(), x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, d = Math.hypot(x - k.x, z - k.z);
+        if (d > 128 || d < (k.fresh ? 18 : 40) || (!k.fresh && d < 110 && !k.unseen(x, 1, z)) || this.riders.some((o) => o !== r && Math.hypot(o.pos.x - x, o.pos.z - z) < 14)) continue;
+        r.pts = pts; r.i = (i + 1) % 8; r.pos.set(x, 0, z); r.yaw = Math.atan2(b.x - a.x, b.z - a.z); r.side = 0; r.now = r.sp; break;
+      }
+    }
+  }
   /** Leave a bike or motorcycle standing here from now on. */
   park(kind: Stand, color: number, at: THREE.Vector3, yaw: number, owner: Rider | null = null, ready = false) {
     const m = make(kind, color); m.g.position.copy(at); m.g.rotation.set(0, yaw, ready ? 0.14 : 0); m.g.visible = ready; this.group.add(m.g);
@@ -252,6 +281,10 @@ export class Rides {
       if (!near || r.now > 1.5 || packs(r.kind)) r.yaw += st;
       r.lean += (Math.max(-0.4, Math.min(0.4, (st / Math.max(dt, 1e-3)) * r.now * 0.03)) - r.lean) * Math.min(1, dt * 6);
       r.pos.x += (dx / (dd || 1)) * r.now * dt; r.pos.z += (dz / (dd || 1)) * r.now * dt;
+      if (r.town) { // a parked car in the way: over to the middle of the street and back again
+        const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), mid = r.pts[0], opp = r.pts[4], sg = Math.sign(((mid.x + opp.x) / 2 - r.pos.x) * fz - ((mid.z + opp.z) / 2 - r.pos.z) * fx) || 1; let block = false; for (let q = 1; q < 9 && !block; q += 2) block = this.carAt(r.pos.x + fx * q + sg * fz * r.side, r.pos.z + fz * q - sg * fx * r.side);
+        const to2 = block ? 2.5 : 0, st2 = Math.max(-1.6 * dt, Math.min(3.4 * dt, to2 - r.side)); r.side += st2; r.pos.x -= sg * fz * st2; r.pos.z += sg * fx * st2;
+      }
       if (fly) { const gy = near ? kid.y + 0.7 : to.y; r.pos.y += Math.max(-9 * dt, Math.min(9 * dt, gy - r.pos.y)); }
       if (near && r.hi <= 0 && d < 9) { r.hi = 45; say(r.kind === 'jet' ? 'Hi down there! Want to fly?' : 'Hi! Want a turn?', monsterVoice(r.m.seed, r.m.size)); }
     }

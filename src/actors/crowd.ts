@@ -8,6 +8,10 @@ import { rng, lerp, faceTo } from '../world/v2/core.js';
 import type { R } from '../engine/physics';
 import { TOYS } from '../world/cityFun';
 import { dressFor, actPose, animateProp } from './life';
+import { standIn } from './bake';
+
+/** Where the child is, for everything that gathers round it (`unseen`: nobody is looking there just now). */
+export interface Gather { x: number; z: number; /** just arrived from far away: everything may move at once */ fresh: boolean; unseen: (x: number, y: number, z: number) => boolean }
 
 type World = InstanceType<R['World']>;
 
@@ -23,11 +27,12 @@ export interface Walker {
   body: InstanceType<R['RigidBody']>;
   pos: THREE.Vector3; yaw: number; go: number; bump: number; hop: number; ph: number;
   /** route walkers go round their block's sidewalk and now and then stop to do their thing */
-  route?: { pts: [number, number][]; i: number; sp: number; doing: number; next: number };
+  route?: { pts: [number, number][]; i: number; sp: number; doing: number; next: number; /** a sidewalk with something in the way on one side: there and back again */ open?: boolean; dir?: number; loop?: Loop };
   /** spot monsters stay put doing their thing (chatting, juggling, music, painting, playing catch) */
   spot?: { x: number; y: number; z: number; yaw: number };
   /** what this monster does (life.ts props and poses) */
   act?: Act; prop?: THREE.Group; buddy?: Walker; dog?: { m: any; pos: THREE.Vector3; yaw: number };
+  /** the whole monster as one shape, for when it is far away */ far?: THREE.Mesh;
   /** a silly moment in progress (fart, dance, wobble, flop, bounce), and seconds until the next one */
   /** floating up in the spaceship's beam (metres) */
   lift?: number;
@@ -35,6 +40,8 @@ export interface Walker {
   snow?: { t: number; back: boolean; arm: number; /** it was water: no snow on its nose */ wet?: boolean } | null;
   silly?: { kind: Silly; t: number; dur: number; puffed?: boolean } | null; sillyIn?: number;
 }
+/** a way round a block's sidewalk */
+interface Loop { pts: [number, number][]; x: number; z: number; most: number; open?: boolean; bad?: boolean }
 export type Silly = 'fart' | 'dance' | 'wobble' | 'flop' | 'bounce';
 export type Act = 'broom' | 'paper' | 'phone' | 'window' | 'icecream' | 'bags' | 'jog' | 'skate' | 'dog' | 'balloon' | 'chat' | 'juggle' | 'guitar' | 'paint' | 'catch';
 const PAUSES: Act[] = ['broom', 'paper', 'phone', 'window', 'icecream', 'bags', 'dog', 'balloon'];
@@ -50,7 +57,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
   const randomMonster = (c: number, i: number, sz: number): any => makeMonster({ color: c, shape: shapes[i % 6], eyes: 1 + (i % 3), top: tops[(i * 3 + 1) % 8], pattern: pats[i % 5], tail: tails[(i * 2) % 5], acc: tops[(i * 3 + 1) % 8] === 'stalks' ? 'bowtie' : accs[i % 7], fur: i % 3 === 0, gloss: i % 3 === 1, teeth: teeth[i % 5], iris: iris[i % 5], size: sz });
 
   const NAMES = ['Bloop', 'Wobble', 'Fizz', 'Snorkel', 'Muffin', 'Pickle', 'Noodle', 'Zuzu', 'Bonk', 'Jelly', 'Mumble', 'Squish', 'Doodle', 'Puddles', 'Gloop', 'Waffle', 'Biscuit', 'Sprout', 'Tumble', 'Boing', 'Nibbles', 'Gumdrop', 'Fuzzle'];
-  const all: Walker[] = [];
+  const all: Walker[] = [], loops: Loop[] = [];
   const add = (m: any, w: Partial<Walker>) => {
     scene.add(m.g);
     const r = 0.62 * m.size;
@@ -76,6 +83,9 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     for (const b of buildings) { const i = Math.floor((b.x0 + b.x1) / 2 / 44), j = Math.floor((b.z0 + b.z1) / 2 / 44); if (i >= -5 && i < 5 && j >= -5 && j < 5 && !((i === -1 || i === 0) && (j === -1 || j === 0))) blocks.set(i + ',' + j, [i, j]); }
     // one block near the middle, then always the block furthest from the ones already chosen: the whole town gets its share
     const rest = [...blocks.values()].filter(([i, j]) => !TOYS.some((t) => t[1] === i && t[2] === j)), list: [number, number][] = [rest.splice(rest.findIndex(([i, j]) => i === -2 && j === 0), 1)[0]];
+    for (const [i, j] of [...list, ...rest]) loops.push({ pts: [[i * 44 + hw(i) + 2, j * 44 + hw(j) + 2], [(i + 1) * 44 - hw(i + 1) - 2, j * 44 + hw(j) + 2], [(i + 1) * 44 - hw(i + 1) - 2, (j + 1) * 44 - hw(j + 1) - 2], [i * 44 + hw(i) + 2, (j + 1) * 44 - hw(j + 1) - 2]], x: i * 44 + 22, z: j * 44 + 22, most: 4 });
+    for (const a of [1, -1]) for (const b of [1, -1]) loops.push({ pts: ([[28, 7.6], [37.6, 7.6], [37.6, 37.6], [7.6, 37.6], [7.6, 28], [20, 20]] as [number, number][]).map(([x, z]) => [x * a, z * b]), x: 22 * a, z: 22 * b, most: 2 }); // the four corners of the square
+    for (let j = -5; j < 5; j++) for (const x of [50.2, 81.8]) loops.push({ pts: [[x, j * 44 + hw(j) + 3], [x, (j + 1) * 44 - hw(j + 1) - 3]], x, z: j * 44 + 22, most: 2, open: true }); // both banks of the river
     while (list.length < 16 && rest.length) { let bi = 0, bd = -1; rest.forEach((q, n) => { const d = Math.min(...list.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1]))); if (d > bd) { bd = d; bi = n; } }); list.push(rest.splice(bi, 1)[0]); }
     const acts: Act[] = ['broom', 'jog', 'dog', 'paper', 'skate', 'phone', 'bags', 'icecream', 'window', 'balloon', 'jog', 'dog', 'skate', 'broom', 'phone', 'paper', 'balloon', 'icecream'];
     list.forEach(([i, j], k) => {
@@ -87,6 +97,9 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
       add(m, { kind: 'route', act, route: { pts, i: (start + 1) % 4, sp: ACT_SPEED[act] ?? lerp(1.2, 1.6, cr()), doing: 0, next: 4 + cr() * 14 } });
       const w = all[all.length - 1]; w.pos.set(pts[start][0], 0, pts[start][1]);
     });
+    // and more who have no block of their own: they walk wherever the child is (see `gather`)
+    const more: Act[] = ['phone', 'jog', 'bags', 'skate', 'icecream', 'paper', 'balloon', 'dog', 'broom', 'jog', 'window', 'skate', 'phone', 'icecream', 'balloon', 'bags', 'paper', 'dog'];
+    more.forEach((act, k) => { const L = loops[(k * 7 + 3) % loops.length], at = k % L.pts.length; add(randomMonster(cols[(k * 4 + 2) % cols.length], k + 52, lerp(0.72, 1.12, cr())), { kind: 'route', act, route: { pts: L.pts, i: (at + 1) % L.pts.length, sp: ACT_SPEED[act] ?? lerp(1.2, 1.6, cr()), doing: 0, next: 4 + cr() * 14, loop: L } }); all[all.length - 1].pos.set(L.pts[at][0], 0, L.pts[at][1]); });
     // busy spots: chatting pairs, a juggler and a musician on the park stage, a painter, two playing catch
     // near the street toys and at the three new parks, so there is somebody to play with everywhere
     const at = (n: number, dx = 6): [number, number] => { const [, i, j] = TOYS[n]; return [i * 44 + hw(i) + 2 + dx, j * 44 + hw(j) + 1.6]; };
@@ -106,6 +119,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     const pairUp = (a: Act) => { const ws = all.filter((w) => w.act === a); for (let q = 0; q + 1 < ws.length; q += 2) { ws[q].buddy = ws[q + 1]; ws[q + 1].buddy = ws[q]; } };
     pairUp('chat'); pairUp('catch');
     for (const w of all) if (w.act) dressFor(scene, w);
+    for (const w of all) w.far = standIn(w.m);
   }
 
   const tmp = new THREE.Vector3();
@@ -162,7 +176,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
         w.pos.set(Math.cos(g.a) * g.r, 0, Math.sin(g.a) * g.r);
       } else if (w.kind === 'route') {
         const R2 = w.route!, [tx, tz] = R2.pts[R2.i], ddx = tx - w.pos.x, ddz = tz - w.pos.z, dd = Math.hypot(ddx, ddz), st = R2.sp * dt * w.go;
-        if (dd <= st + 0.05) { w.pos.set(tx, 0, tz); R2.i = (R2.i + 1) % R2.pts.length; } else w.pos.set(w.pos.x + (ddx / dd) * st, 0, w.pos.z + (ddz / dd) * st);
+        if (dd <= st + 0.05) { w.pos.set(tx, 0, tz); const n = R2.pts.length; if (R2.open) { R2.dir ??= 1; if (R2.i + R2.dir < 0 || R2.i + R2.dir >= n) R2.dir = -R2.dir; R2.i += R2.dir; } else R2.i = (R2.i + 1) % n; } else w.pos.set(w.pos.x + (ddx / dd) * st, 0, w.pos.z + (ddz / dd) * st);
       } else if (w.kind === 'spot') {
         w.pos.set(w.spot!.x, w.spot!.y, w.spot!.z);
       } else {
@@ -224,9 +238,38 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     }
     void tmp;
   }
+  // ---------- the town is busy wherever the child is ----------
+  let checked = false, turn = 0;
+  /** a sidewalk with a wall across one side is walked there and back; one with more in the way is left alone */
+  function check() {
+    checked = true;
+    const clear = (a: [number, number], b: [number, number]) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ray = new RAPIER.Ray({ x: a[0], y: 0.9, z: a[1] }, { x: (b[0] - a[0]) / L, y: 0, z: (b[1] - a[1]) / L }); return !world.castRay(ray, L, true, RAPIER.QueryFilterFlags.ONLY_FIXED); };
+    for (const L of loops) { const n = L.pts.length, bad = L.pts.map((p, i) => i).filter((i) => !clear(L.pts[i], L.pts[(i + 1) % n])); if (bad.length > 1) L.bad = true; else if (bad.length) { L.pts = [...L.pts.slice(bad[0] + 1), ...L.pts.slice(0, bad[0] + 1)]; L.open = true; } }
+  }
+  /** Walkers who are far from the child come and walk near it instead, where nobody sees them turn up. */
+  function gather(k: Gather) {
+    if (!checked) check(); if (Math.max(Math.abs(k.x), Math.abs(k.z)) > 320) return;
+    const ws = all.filter((w) => w.kind === 'route'), away = (w: Walker) => Math.hypot(w.pos.x - k.x, w.pos.z - k.z); let moved = 0;
+    for (let q = 0; q < ws.length && moved < (k.fresh ? 99 : 2); q++) {
+      const w = ws[(turn + q) % ws.length]; if (w.duel || w.silly || w.snow || w.lift || away(w) < 102) continue;
+      for (let n = 0; n < (k.fresh ? 30 : 8); n++) {
+        // more of them close by than far off
+        const r = (k.fresh ? 12 : 34) + Math.random() * (k.fresh ? 78 : 58), a = Math.random() * Math.PI * 2; let x = k.x + Math.sin(a) * r, z = k.z + Math.cos(a) * r;
+        if (Math.random() < 0.7) { const sx = Math.round(k.x / 44) * 44, sz = Math.round(k.z / 44) * 44, s = Math.random() < 0.5 ? 7 : -7; if (Math.abs(k.x - sx) < 11 && (Math.abs(k.z - sz) >= 11 || Math.random() < 0.5)) { x = sx + s; z = k.z + (Math.cos(a) < 0 ? -r : r); } else if (Math.abs(k.z - sz) < 11) { z = sz + s; x = k.x + (Math.cos(a) < 0 ? -r : r); } } // mostly along the street the child is in
+        let L: Loop | null = null, bd = 34; for (const o of loops) { const d = Math.max(Math.abs(o.x - x), Math.abs(o.z - z)); if (!o.bad && d < bd) { bd = d; L = o; } } if (!L || ws.filter((o) => o.route!.loop === L && o !== w).length >= L.most) continue;
+        const m = L.pts.length; let i = 0, u = 0.5, near = 1e9; for (let q = 0; q < (L.open ? m - 1 : m); q++) { const p = L.pts[q], e = L.pts[(q + 1) % m], ex = e[0] - p[0], ez = e[1] - p[1], v = Math.max(0.04, Math.min(0.96, ((x - p[0]) * ex + (z - p[1]) * ez) / (ex * ex + ez * ez))), d = Math.hypot(p[0] + ex * v - x, p[1] + ez * v - z); if (d < near) { near = d; i = q; u = v; } }
+        const p = L.pts[i], e = L.pts[(i + 1) % m], px = p[0] + (e[0] - p[0]) * u, pz = p[1] + (e[1] - p[1]) * u, d = Math.hypot(px - k.x, pz - k.z);
+        if (d < (k.fresh ? 9 : 30) || d > 94 || ws.some((o) => o !== w && Math.abs(o.pos.x - px) + Math.abs(o.pos.z - pz) < 4) || (!k.fresh && d < 86 && !k.unseen(px, 1, pz))) continue;
+        const R2 = w.route!, back = Math.random() < 0.5; R2.loop = L; R2.open = L.open; R2.doing = 0;
+        if (L.open) { R2.pts = L.pts; R2.dir = back ? -1 : 1; R2.i = back ? i : i + 1; } else { R2.pts = back ? [...L.pts].reverse() : L.pts; R2.i = back ? (m - 1 - i) : (i + 1) % m; }
+        w.pos.set(px, 0, pz); w.yaw = Math.atan2(R2.pts[R2.i][0] - px, R2.pts[R2.i][1] - pz); w.dog?.pos.copy(w.pos); w.m.g.position.copy(w.pos); w.body.setTranslation({ x: px, y: 0.35 * w.m.size + w.r, z: pz }, true); moved++; break;
+      }
+    }
+    turn = (turn + 5) % ws.length;
+  }
   /** Something startling nearby (a honk): everyone close jumps and looks. */
   function startle(at: THREE.Vector3, r: number) {
     for (const w of all) if (w.bump <= 0 && Math.hypot(w.pos.x - at.x, w.pos.z - at.z) < r) { w.bump = 1.1; w.hop = 0.3; }
   }
-  return { update, all, startle, fart, set onFart(f: ((w: Walker, at: THREE.Vector3) => void) | null) { onFart = f; } };
+  return { update, all, startle, fart, gather, set onFart(f: ((w: Walker, at: THREE.Vector3) => void) | null) { onFart = f; } };
 }

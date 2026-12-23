@@ -182,6 +182,7 @@ function leafGeo(len: number, wid: number, bend: number) {
 const tilt = (g: THREE.BufferGeometry, rx: number, ry: number, y = 0) => g.rotateX(rx).rotateY(ry).translate(0, y, 0);
 
 export class Wild {
+  /** where the round treetops are (year/air.ts lets leaves fall from them) */ readonly crowns: { x: number; y: number; z: number; r: number; h: number }[] = [];
   readonly group = new THREE.Group();
   readonly critters: Critter[] = [];
   readonly plants: PlantMon[] = [];
@@ -311,6 +312,8 @@ export class Wild {
         else if (r < 0.09 && m < 0.75 && y < 70 && flowers.length < 1600) { o.s = rr(0.7, 1.1); o.c = pick(FLOWER); flowers.push(o); }
       }
     }
+    // the crowns leaves fall from: the middle, how wide, how high over the ground
+    for (const [l, h, r] of [[trees, 12.4, 5], [umbs, 12.6, 5.6], [bushes, 4.6, 2.6]] as [Inst[], number, number][]) for (const o of l) { const up = h * o.s * (o.sy ?? 1); this.crowns.push({ x: o.x, y: o.y + up, z: o.z, r: r * o.s, h: up }); }
     const canM = std(0xffffff, { roughness: 0.8 });
     canM.userData.plant = leafA.userData.plant = leafB.userData.plant = fernM.userData.plant = 2; // they change with the seasons
     this.inst([[trunk, bark], [canopy, canM, true], [vines, leafA]], trees, 520);
