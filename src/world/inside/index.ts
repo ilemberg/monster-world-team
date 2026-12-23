@@ -9,9 +9,11 @@ import { piePalace, growlCafe, burpSoda, droolDiner } from './food';
 import { tickleGym, slimeWash, monsterBank, roarRadio } from './play';
 import { fuzzSalon, clawNails, scaleSpa, fangFloss, hornPolish } from './salons';
 import { hotelZzz, snoreInn } from './hotels';
+import { munchMart } from './market';
+import { tailTailor, booTique } from './wear';
 
 type Build = (RAPIER: R, world: World, env: THREE.Texture | null, T: HallTools, /** which building it is: homes differ */ index: number) => Room;
 export const INSIDE: Record<string, Build> = { 'PIE PALACE': piePalace, 'GROWL CAFE': growlCafe, 'BURP SODA': burpSoda, 'DROOL DINER': droolDiner,
   'TICKLE GYM': tickleGym, 'SLIME WASH': slimeWash, 'MONSTER BANK': monsterBank, 'ROAR RADIO': roarRadio,
   'FUZZ SALON': fuzzSalon, 'CLAW NAILS': clawNails, 'SCALE SPA': scaleSpa, 'FANG & FLOSS': fangFloss, 'HORN POLISH': hornPolish,
-  'HOTEL ZZZ': hotelZzz, 'SNORE INN': snoreInn };
+  'HOTEL ZZZ': hotelZzz, 'SNORE INN': snoreInn, 'MUNCH MART': munchMart, 'TAIL TAILOR': tailTailor, 'BOO-TIQUE': booTique };
