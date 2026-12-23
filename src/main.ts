@@ -1482,8 +1482,10 @@ async function main() {
     // outside: building doors and cars
     for (const b of doors) {
       if (Math.abs(b.door[0] - p.x) > 4 || Math.abs(b.door[1] - p.z) > 4 || Math.abs(p.y - (b.y ?? 0)) > 2) continue;
-      const q = new THREE.Vector3(b.door[0] + b.nx * 0.6, 0, b.door[1] + b.nz * 0.6), d = dist(q);
-      if (d < doorUsable.reach && d < bd) { doorUsable.p.set(b.door[0] + b.nx * 0.3, (b.y ?? 0) + 3.3, b.door[1] + b.nz * 0.3); doorUsable.name = b.name; doorUsable.use = () => enter(b); best = doorUsable; bd = d; }
+      const q = new THREE.Vector3(b.door[0] + b.nx * 0.6, 0, b.door[1] + b.nz * 0.6), far = dist(q);
+      // right in front of a door and looking at it: the door goes before a monster who happens to walk by
+      const d = far < 1.4 && -(fwdX * b.nx + fwdZ * b.nz) > 0.5 ? far - 1.4 : far;
+      if (far < doorUsable.reach && d < bd) { doorUsable.p.set(b.door[0] + b.nx * 0.3, (b.y ?? 0) + 3.3, b.door[1] + b.nz * 0.3); doorUsable.name = b.name; doorUsable.use = () => enter(b); best = doorUsable; bd = d; }
     }
     { const d = dist(new THREE.Vector3(-13, 0, -5.0)); if (learner && d < stallUsable.reach && d < bd) { best = stallUsable; bd = d; } }
     // monsters on the street: challenge one to a game
