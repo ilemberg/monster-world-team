@@ -84,7 +84,7 @@ export function buildCaves(RAPIER: R, world: World, env: THREE.Texture | null, T
     update: (dt: number, p: typeof T.player, sky: THREE.Color, night: number) => { G.night = night; each(dt, p, sky, night); },
     waterAt: local((x, z) => L.water(x, z) ?? G.water(x, z)), seaBed: local((x, z) => (L.water(x, z) != null ? L.bed(x, z) : G.water(x, z) != null ? G.bed(x, z) : null)),
     dispose: () => { held()?.off(); U.skipFilm(); F.drop(); T.player.act = null; T.player.carry = null; end(); },
-    getOff: () => { const h = held(); if (h) { h.off(); return true; } if (I.riding) { I.off(); return true; } if (U.film) { U.skipFilm(); return true; } return N.going; },
+    getOff: () => { const h = held(); if (h) { h.off(); return true; } if (I.riding) { I.off(); return true; } if (U.film) { U.skipFilm(); if (!U.film) return true; } return N.going; },
     riding: () => { const h = held(); return h ? h.use : I.riding || N.going ? null : undefined; },
     steer: (x: number, y: number) => held()?.steer?.(x, y),
     skip: () => { const h = held(); if (h) h.off(); else U.skipFilm(); }, // Esc gets out of the star boat too, whose camera is a film

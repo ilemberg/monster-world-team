@@ -17,11 +17,13 @@ export class Walkway {
   private wide: InstanceType<R['Capsule']>; private slim: InstanceType<R['Capsule']>; private ray: InstanceType<R['Ray']>; private side: InstanceType<R['Ray']>; private rot = { x: 0, y: 0, z: 0, w: 1 }; private at = { x: 0, y: 0, z: 0 }; private flags: number;
 
   /** land: how high the ground (or the water) is where there is nothing to stand on for the physics; null = nothing there. wet: more tiring to go through */
-  constructor(RAPIER: R, private world: World, private land: (x: number, z: number, y: number) => number | null, private wet: (x: number, z: number) => boolean) {
+  constructor(RAPIER: R, private world: World, private land: (x: number, z: number, y: number) => number | null, private wet: (x: number, z: number, y: number) => boolean) {
     this.wide = new RAPIER.Capsule(0.3, 0.85); this.slim = new RAPIER.Capsule(0.36, 0.34); this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }); this.side = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this.flags = RAPIER.QueryFilterFlags.ONLY_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
   }
 
+  /** something movable stands here (a parked car): go round it */ full: ((x: number, z: number) => boolean) | null = null;
+  private taken(x: number, z: number) { return !!this.full && this.full(x, z) && Math.hypot(x - this.a.x, z - this.a.z) > 2.4 && Math.hypot(x - this.b.x, z - this.b.z) > 3; }
   /** loose: how high b lies is not known for sure */
   begin(a: P3, b: P3, reach = 2, loose = false) {
     this.a = { ...a }; this.b = { ...b }; this.reach = reach; this.high = loose ? 9 : 3.2; this.all.clear(); this.heap.length = 0; this.found = false; this.busy = true; this.raw = [];
@@ -44,7 +46,7 @@ export class Walkway {
         const i = n.i + di, j = n.j + dj, X = this.a.x + i * c, Z = this.a.z + j * c, k0 = this.key(i, j, n.y), seen = this.all.get(k0); if (seen === null || seen?.done) continue;
         let y: number, dear: number;
         if (seen) { y = seen.y; dear = seen.dear; }
-        else { const f = this.floor(X, n.y, Z); if (f === null) { this.all.set(k0, null); continue; } dear = this.free(X, f, Z); if (!dear) { this.all.set(k0, null); continue; } y = f; if (this.wet(X, Z)) dear *= 2.5; }
+        else { const f = this.taken(X, Z) ? null : this.floor(X, n.y, Z); if (f === null) { this.all.set(k0, null); continue; } dear = this.free(X, f, Z); if (!dear) { this.all.set(k0, null); continue; } y = f; if (this.wet(X, Z, y)) dear *= 2.5; }
         const up = y - n.y; if (up > c * 0.95 || up < -2.4 || (up > 0.4 && this.kerb(this.a.x + n.i * c, n.y, this.a.z + n.j * c, X, y, Z))) continue; if (!seen && this.blocked(this.a.x + n.i * c, n.y, this.a.z + n.j * c, X, y, Z)) continue; const g = n.g + len * c * dear + Math.max(0, up) * 1.5 + Math.max(0, -up - 0.8) * 3;
         if (seen) { if (g >= seen.g) continue; seen.g = g; seen.from = n; this.push(seen, g + this.guess(X, y, Z)); continue; }
         const q = this.key(i, j, y), other = this.all.get(q); if (other === null || other && (other.done || other.g <= g)) continue;
@@ -82,5 +84,5 @@ export class Walkway {
     const pts = this.raw; while (this.i < pts.length - 1) { if (performance.now() > end) return false; const i = this.i; let j = Math.min(pts.length - 1, i + 16); while (j > i + 1 && !this.straight(pts[i], pts[j])) j = j - i > 6 ? j - 4 : j - 1; this.out.push(pts[j]); this.i = j; }
     this.path = this.out; this.raw = []; this.busy = false; return true;
   }
-  private straight(a: P3, b: P3) { const d = Math.hypot(a.x - b.x, a.z - b.z), n = Math.ceil(d / 0.9); let y = a.y; for (let k = 1; k <= n; k++) { const u = k / n, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, f = this.floor(x, y, z); if (f === null || f - y > 0.9 || f - y < -1.6 || (f - y > 0.4 && this.kerb(a.x + (b.x - a.x) * (k - 1) / n, y, a.z + (b.z - a.z) * (k - 1) / n, x, f, z)) || this.blocked(a.x + (b.x - a.x) * (k - 1) / n, y, a.z + (b.z - a.z) * (k - 1) / n, x, f, z) || this.free(x, f, z) !== 1 || this.wet(x, z)) return false; y = f; } return Math.abs(y - b.y) < 2; }
+  private straight(a: P3, b: P3) { const d = Math.hypot(a.x - b.x, a.z - b.z), n = Math.ceil(d / 0.9); let y = a.y; for (let k = 1; k <= n; k++) { const u = k / n, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, f = this.floor(x, y, z); if (f === null || f - y > 0.9 || f - y < -1.6 || (f - y > 0.4 && this.kerb(a.x + (b.x - a.x) * (k - 1) / n, y, a.z + (b.z - a.z) * (k - 1) / n, x, f, z)) || this.blocked(a.x + (b.x - a.x) * (k - 1) / n, y, a.z + (b.z - a.z) * (k - 1) / n, x, f, z) || this.free(x, f, z) !== 1 || this.wet(x, z, f) || this.taken(x, z)) return false; y = f; } return Math.abs(y - b.y) < 2; }
 }

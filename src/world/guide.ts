@@ -42,8 +42,8 @@ export class Guide {
   private way: P3[] = []; private cum: number[] = []; private s = 0; private rest: P2[] = []; private to = new THREE.Vector3(); private key = ''; private lost = 0; private saidLeg = ''; private t = 0; private whole = false; private legT = 0; private tries = 0;
 
   constructor(private scene: THREE.Object3D, RAPIER: R, private world: World, private k: {
-    /** the way along the streets (ui/map.ts) */ route: (a: P2, b: P2) => P2[];
-    /** ground or water, where the physics has nothing to stand on */ land: (x: number, z: number, y: number) => number | null; wet: (x: number, z: number) => boolean; ground: (x: number, z: number) => number;
+    /** the way along the streets (ui/map.ts) */ route: (a: P2, b: P2) => P2[]; /** is a parked car there (asked again for every new way) */ cars: (at: P2) => ((x: number, z: number) => boolean) | null; /** the way across the sea (sail.ts) */ sail: (a: P2, b: P2) => P2[];
+    /** ground or water, where the physics has nothing to stand on */ land: (x: number, z: number, y: number) => number | null; wet: (x: number, z: number, y: number) => boolean; ground: (x: number, z: number) => number;
   }) {
     this.walk = new Walkway(RAPIER, world, k.land, k.wet); this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }); this.fixed = RAPIER.QueryFilterFlags.ONLY_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
     const glow = (col: number, o: number) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
@@ -78,12 +78,12 @@ export class Guide {
     // there?
     const near = dist(at, goal);
     if (this.leg) { if (near < 9 && this.saidLeg !== this.leg.id && by !== 'ride') { this.saidLeg = this.leg.id; this.onLeg(this.leg); } else if (near > 45) this.saidLeg = ''; }
-    else if (near < (g.r ?? 12) && (y0 === null || Math.abs(at.y - y0) < 6) && !(by === 'air' && at.y - this.to.y > 40) && by !== 'ride') { const w = this.why!; this.goals[w] = null; this.fresh(); this.onArrive(g.name, w); return; }
+    else if (near < (g.r ?? 12) && (y0 === null || Math.abs(at.y - y0) < (by === 'air' ? 14 : 6)) && !(by === 'air' && at.y - this.to.y > 40) && by !== 'ride') { const w = this.why!; this.goals[w] = null; this.fresh(); this.onArrive(g.name, w); return; }
     if (dist(goal, this.to) > 3 || this.key === '') { this.key = this.leg?.id ?? g.name; this.to.copy(goal); if (y0 === null) this.to.y = inRoom ? goal.y : this.k.ground(goal.x, goal.z); this.plan(at, by); }
     else this.follow(dt, at, by);
     if (this.walk.busy && this.walk.step(this.way.length < 2 ? 3 : 1.6)) this.take();
     // the beam and the arrows
-    this.beam.visible = show && by !== 'ride' && by !== 'in'; this.beam.position.copy(this.to); const h = inRoom ? 7 : 160; this.beam.children[0].scale.y = this.beam.children[1].scale.y = h; const k = (1 + (this.t * 0.8 % 1) * 0.6) * (inRoom || (g.r ?? 12) < 6 ? 0.55 : 1); this.ring.scale.set(k, k, k);
+    this.beam.visible = show && by !== 'ride' && by !== 'in'; this.beam.position.copy(this.to); const h = inRoom && by !== 'air' ? 7 : 160; this.beam.children[0].scale.y = this.beam.children[1].scale.y = h; const k = (1 + (this.t * 0.8 % 1) * 0.6) * (inRoom || (g.r ?? 12) < 6 ? 0.55 : 1); this.ring.scale.set(k, k, k);
     this.lay(at, show && (by === 'foot' || by === 'car' || by === 'boat'), by);
     this.ahead.length = 0; for (let i = 0; i < this.way.length; i++) if (this.cum[i] > this.s + 1) this.ahead.push(this.way[i]); this.ahead.push(...this.rest); if (!this.ahead.length) this.ahead.push(this.to);
   }
@@ -93,16 +93,19 @@ export class Guide {
   private set(way: P3[]) { this.way = way; this.cum = [0]; for (let i = 1; i < way.length; i++) this.cum.push(this.cum[i - 1] + dist(way[i], way[i - 1])); this.s = 0; this.lost = 0; for (const m of this.arrows) m.userData.n = -1; }
   private from: P2 = { x: 0, z: 0 };
   private plan(at: THREE.Vector3, by: By) {
-    this.from = { x: at.x, z: at.z }; this.walk.stop(); const far = this.k.route(at, this.to), end = this.to;
+    this.from = { x: at.x, z: at.z }; this.walk.stop(); const far = by === 'boat' ? this.k.sail(at, this.to) : this.k.route(at, this.to), end = this.to;
     if (by === 'in' || by === 'ride') { this.set([]); return; }
     if (by !== 'foot') { this.rest = []; this.whole = true; this.set([{ x: at.x, y: NaN, z: at.z }, ...far.map((p) => ({ x: p.x, y: NaN, z: p.z }))]); return; }
     // on foot: look for a way round things, all the way if it is not too far, else up to the next corner
     let aim: P3 = { x: end.x, y: end.y, z: end.z }; this.whole = far.length === 1 && dist(at, end) < 430; this.rest = [];
     if (!this.whole) {
-      let left = VIEW, a: P2 = at; for (let i = 0; i < far.length; i++) { const l = dist(a, far[i]); if (l > left) { const u = left / l; aim = { x: a.x + (far[i].x - a.x) * u, y: at.y, z: a.z + (far[i].z - a.z) * u }; this.rest = far.slice(i); break; } left -= l; a = far[i]; if (i === far.length - 1) this.whole = true; }
-      if (this.rest.length) { const e = this.k.land(aim.x, aim.z, at.y); if (e !== null) aim.y = e; }
+      // a stretch never ends in the water: then it is a bit longer
+      for (let more = 0; more <= 96; more += 8) {
+        let left = VIEW + more, a: P2 = at; this.rest = []; aim = { x: end.x, y: end.y, z: end.z }; for (let i = 0; i < far.length; i++) { const l = dist(a, far[i]); if (l > left) { const u = left / l; aim = { x: a.x + (far[i].x - a.x) * u, y: at.y, z: a.z + (far[i].z - a.z) * u }; this.rest = far.slice(i); break; } left -= l; a = far[i]; }
+        this.whole = !this.rest.length; if (this.rest.length) { const e = this.k.land(aim.x, aim.z, at.y); if (e !== null) aim.y = e; } if (this.whole || !this.k.wet(aim.x, aim.z, aim.y)) break;
+      }
     }
-    this.walk.begin(at, aim, this.whole ? 1.6 : 4, !this.dest?.high || !this.whole);
+    this.walk.full = this.k.cars(at); this.walk.begin(at, aim, this.whole ? 1.6 : 4, !this.dest?.high || !this.whole);
   }
   /** a new way is ready */
   private take() {

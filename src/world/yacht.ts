@@ -35,6 +35,7 @@ export class Yacht {
   /** let go near its place: it slides back in by itself */
   moor() { this.mooring = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z) < 45; }
   private body: InstanceType<R['RigidBody']>;
+  /** its body, for whoever looks for things in the sea */ get hull() { return this.body.handle; }
   private captain: any; private bather: any;
   private t = 0; private talk = 0;
   private flag: THREE.Mesh; private bulbs: THREE.MeshBasicMaterial;

@@ -294,6 +294,8 @@ export class Ocean {
       world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, 0.125, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, d.y - 0.125, (z0 + z1) / 2));
     };
     plank(d.x0, d.x1, d.z0, d.tz0); plank(d.tx0, d.tx1, d.tz0, d.tz1);
+    // a ramp up from the sand
+    { const L = 5.6, t = 0.17, x = (d.x0 + d.x1) / 2, y = d.y - 0.125 - Math.sin(t) * L / 2, z = d.z0 + 0.06 - Math.cos(t) * L / 2, m = new THREE.Mesh(new THREE.BoxGeometry(d.x1 - d.x0, 0.25, L), wood); m.position.set(x, y, z); m.rotation.x = -t; m.receiveShadow = true; this.group.add(m); world.createCollider(RAPIER.ColliderDesc.cuboid((d.x1 - d.x0) / 2, 0.125, L / 2).setTranslation(x, y, z).setRotation({ x: Math.sin(-t / 2), y: 0, z: 0, w: Math.cos(t / 2) })); for (let k = 0.45; k < L; k += 0.9) { const l = new THREE.Mesh(new THREE.BoxGeometry(d.x1 - d.x0, 0.02, 0.05), post); l.position.set(0, 0.13, k - L / 2); m.add(l); } }
     // planks lines
     for (let z = d.z0; z < d.tz0; z += 0.9) { const l = new THREE.Mesh(new THREE.BoxGeometry(4, 0.02, 0.05), post); l.position.set(40, d.y + 0.005, z); this.group.add(l); }
     const pg = new THREE.CylinderGeometry(0.16, 0.18, 1, 8);

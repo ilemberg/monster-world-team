@@ -43,6 +43,7 @@ export class MegaYacht {
   /** more things to do on board, set by the game */
   onLook: () => void = () => {}; onBounce: () => void = () => {}; onDrink: () => void = () => {};
   private body: InstanceType<R['RigidBody']>;
+  /** its body, for whoever looks for things in the sea */ get hull() { return this.body.handle; }
   /** people, fish and lights that only show when you are close */
   private readonly inner = new THREE.Group();
   /** the child, while on foot */
