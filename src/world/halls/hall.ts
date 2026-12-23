@@ -52,6 +52,7 @@ export class Hall {
   readonly shows: Show[] = []; readonly steps: ((dt: number, t: number, p: THREE.Vector3) => void)[] = [];
   /** more monsters to draw each frame, besides the visitors */ readonly crew: ((r: Riders, t: number) => void)[] = []; /** what the lamp shines on (local): move it for a part of the room far away */ readonly mid = new THREE.Vector3();
   readonly riders: Riders; readonly RAPIER: R; readonly world: World; private body; private t = 0;
+  /** everything solid in here belongs to this */ get solidBody() { return this.body; }
   private hemi = new THREE.HemisphereLight(0xfff6e6, 0x8d86a8, 1.1); private sun = new THREE.DirectionalLight(0xfff2dc, 2.3);
   private spots: THREE.Vector3[] = []; private walls: { k: Kit; n: THREE.Vector3; at: number; sides: boolean }[] = [];
   private folk: { path: THREE.Vector3[]; i: number; p: THREE.Vector3; h: number; wait: number; look: number; v: number; ph: number }[] = [];
@@ -136,16 +137,16 @@ export class Hall {
   /** keep in the profile what was found; true the first time */
   find(id: string) { const L = this.T.learner(); if (!L) return false; const f = (L.p.found ??= []); if (f.includes(id)) return false; f.push(id); L.save(); return true; }
   // ---------- the guide and the hunt ----------
-  hunt: { list: Show[]; i: number; t: number } | null = null; private guide: any = null; private gp = new THREE.Vector3(); private busy = false; private joke = 0;
+  hunt: { list: Show[]; i: number; t: number } | null = null; private guide: any = null; private gp = new THREE.Vector3(); private asking = false; private joke = 0;
   addGuide(spec: Record<string, unknown>, at: [number, number, number], who: string, jokes: [string, string][], prize: { coins: number; text: string; onFirst?: () => void }) {
     this.guide = makeMonster(spec); this.root.add(this.guide.g); this.gp.set(...at); this.guide.g.position.copy(this.gp); this.round(at[0], at[1] + 1, at[2], 0.6, 1);
     this.prize = prize; this.usables.push({ p: new THREE.Vector3(O.x + at[0], O.y + at[1] + 2.6, O.z + at[2]), reach: 2.6, name: who, verb: () => (this.hunt ? 'Hear the clue' : `Talk to ${who}`), use: async () => {
-      if (this.busy) return; if (this.hunt) { this.clue(); return; } this.busy = true;
+      if (this.asking) return; if (this.hunt) { this.clue(); return; } this.asking = true;
       try {
         const hi = 'Hello! Want to play detective? I give you a clue. You find the exhibit!'; const i = await this.T.ui.story('🕵️', `<p style="font-size:30px;font-weight:700">${hi}</p>`, [{ text: 'Start the hunt', face: '🔎', color: '#ffd23f' }, { text: 'Tell me a joke', face: '😂', color: '#8fd8ff' }, { text: 'Just looking', face: '👋', color: '#b8f0a8' }], hi);
         if (i === 0) { const l = this.shows.filter((s) => s.clue).sort(() => Math.random() - 0.5).slice(0, 4); this.hunt = { list: l, i: 0, t: 0 }; this.clue(); }
         else if (i === 1) { const [q, a] = jokes[this.joke++ % jokes.length]; await this.T.ui.story('🤔', `<p style="font-size:30px;font-weight:700">${q}</p>`, [{ text: 'I give up!', face: '🤷', color: '#ffd23f' }], q); this.T.ui.toast(`😂 ${a}`, 5); say(a, GUIDE_VOICE); this.laugh = 2.5; }
-      } finally { this.busy = false; }
+      } finally { this.asking = false; }
     } });
   }
   private prize: { coins: number; text: string; onFirst?: () => void } = { coins: 10, text: '' }; private laugh = 0;
@@ -156,8 +157,8 @@ export class Hall {
     this.hunt = null; setTimeout(() => void this.win(), 4200);
   }
   private async win() {
-    if (this.busy) return; this.busy = true;
-    try { const r = await this.T.ask('Detective', '🕵️', 'You found all four! One last question.'); const n = r ? this.prize.coins : Math.round(this.prize.coins / 2); this.T.pay(n); const p = this.T.player.position; this.T.sp.rain(p, 80, 4); const first = this.find(`${this.key}:hunt`); if (first) this.prize.onFirst?.(); const t = first && this.prize.text ? this.prize.text : 'Great detective work!'; this.T.ui.toast(`🎉 ${t} 🪙 +${n}`, 5); say(t, GUIDE_VOICE); this.laugh = 3; } finally { this.busy = false; }
+    if (this.asking) return; this.asking = true;
+    try { const r = await this.T.ask('Detective', '🕵️', 'You found all four! One last question.'); const n = r ? this.prize.coins : Math.round(this.prize.coins / 2); this.T.pay(n); const p = this.T.player.position; this.T.sp.rain(p, 80, 4); const first = this.find(`${this.key}:hunt`); if (first) this.prize.onFirst?.(); const t = first && this.prize.text ? this.prize.text : 'Great detective work!'; this.T.ui.toast(`🎉 ${t} 🪙 +${n}`, 5); say(t, GUIDE_VOICE); this.laugh = 3; } finally { this.asking = false; }
   }
   /** visitors going round and round this path, stopping to look at things */
   stroll(path: [number, number, number][], n: number) { const P = path.map((q) => new THREE.Vector3(...q)); for (let i = 0; i < n; i++) { const at = Math.floor((i / n) * P.length), a = P[at], b = P[(at + 1) % P.length]; this.folk.push({ path: P, i: (at + 1) % P.length, p: a.clone().lerp(b, 0.2 + Math.random() * 0.6), h: 0, wait: Math.random() * 3, look: this.folk.length, v: 0.9 + Math.random() * 0.7, ph: Math.random() * 6 }); } }
@@ -191,7 +192,7 @@ export class Hall {
     R_.end();
     // the guide
     const g = this.guide; if (g) { this.laugh = Math.max(0, this.laugh - dt); const d = Math.hypot(me.x - this.gp.x, me.z - this.gp.z), h = d < 9 ? Math.atan2(me.x - this.gp.x, me.z - this.gp.z) : 0; g.g.rotation.y += Math.atan2(Math.sin(h - g.g.rotation.y), Math.cos(h - g.g.rotation.y)) * Math.min(1, dt * 4); poseMonster(g, t, this.laugh > 0 ? { emo: 'laugh', cheer: 1 } : { emo: 'happy', waveR: d < 9 && d > 3 ? Math.max(0, Math.sin(t * 3)) : 0, talk: d < 3.5 ? Math.max(0, Math.sin(t * 9)) * 0.3 : 0 }); }
-    const hn = this.hunt; if (hn && !this.busy) { hn.t += dt; if (hn.t > 28) this.clue(); }
+    const hn = this.hunt; if (hn && !this.asking) { hn.t += dt; if (hn.t > 28) this.clue(); }
   }
 }
 const V = new THREE.Vector3();

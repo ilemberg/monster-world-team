@@ -148,6 +148,8 @@ export interface Room {
   push?: boolean;
   /** the stick, while flying */
   steer?: (x: number, y: number) => void;
+  /** which line of buttons to show at the bottom (HOW in ui/hud.ts) */
+  how?: () => string | null;
   /** how slippery the floor is at a place, 0 to 1 */
   slip?: (x: number, z: number) => number;
   onExit: () => void;
