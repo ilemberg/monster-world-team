@@ -299,10 +299,10 @@ export class Player {
     if (this.body.translation().y < -30) { this.goBack(); return; } // safety net: never fall out of the world
     if (this.sky) { this.skyStep(dt, a, camYaw); return; }
     if (this.grinding) { if (this.wheels && !this.mount) { this.grindStep(dt, a); return; } this.grinding = null; }
-    const feet = this.position.y;
+    const feet = this.position.y, tall = (this.power?.size ?? 1) > 2.6 ? this.power!.size : 1; // as big as a giant: the sea is a puddle
     this.overWater = (this.iced || !!this.wheels?.hover) && this.waterY != null && (this.seaFloorY == null || this.waterY - this.seaFloorY < HOVER_DEEP);
-    this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
-    const swim = !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
+    this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, (this.waterY - feet) / tall));
+    const swim = tall === 1 && !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
     this.swimming = swim;
     if (!swim) this.diving = false;
     // movement relative to the camera
@@ -553,7 +553,7 @@ export class Player {
    */
   private climb(dt: number, a: Actions, wish: THREE.Vector3, amount: number): boolean {
     this.climbCD = Math.max(0, this.climbCD - dt);
-    if (!this.canClimb || this.mount || this.swimming || this.holding || this.wheels || this.jetFlying || this.flung || this.floatV != null) { this.climbing = null; return false; }
+    if (!this.canClimb || (this.power?.size ?? 1) > 2.6 || this.mount || this.swimming || this.holding || this.wheels || this.jetFlying || this.flung || this.floatV != null) { this.climbing = null; return false; }
     if (!this.climbing) {
       const p = this.position, moved = Math.hypot(p.x - this.lastP.x, p.y - this.lastP.y, p.z - this.lastP.z); this.lastP.copy(p);
       this.pushT = amount > 0.5 && moved < (this.climbEasy ? 0.02 : 0.03) ? this.pushT + dt : 0;
@@ -647,7 +647,7 @@ export class Player {
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);
     if (this.orient && this.seat) { this.mesh.quaternion.copy(this.orient); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orient); this.mesh.position.set(this.seat.x - up.x * 0.82, this.seat.y - up.y * 0.82, this.seat.z - up.z * 0.82); }
-    const hs = Math.hypot(this.vel.x, this.vel.z);
+    const hs = Math.hypot(this.vel.x, this.vel.z) / ((this.power?.size ?? 1) > 2.6 ? this.power!.size * 0.36 : 1); // long legs take slow steps
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
     const walk = Math.min(1, hs / 3) * (1 - run);
     this.stride += dt * hs * (run > 0.5 ? 1.55 : 2.3);

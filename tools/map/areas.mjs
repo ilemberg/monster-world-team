@@ -6,9 +6,9 @@ import { mkdirSync, writeFileSync } from 'fs';
 const pw = await import(process.env.PLAYWRIGHT ?? 'playwright'), chromium = (pw.default ?? pw).chromium;
 const DIR = process.argv[2], ONLY = process.argv[3]?.split(',');
 /** nothing higher than this is in the picture: roofs of caves, clouds */
-const CUT = { ski: 280, funpark: 170, dragons: 90, race: 75, dinos: 75, secret: 130, robots: 90, library: 90, under: 6.5, caves: 6, deep: 62, aqua: 15.5 };
+const CUT = { ski: 280, funpark: 170, dragons: 90, race: 75, dinos: 75, giants: 75, secret: 130, robots: 90, library: 90, under: 6.5, caves: 6, deep: 62, aqua: 15.5 };
 /** dark places get more light, islands a clear blue sea */
-const GAIN = { caves: 4, under: 2.1, deep: 1.7 }, SEA = ['beach', 'robots', 'library', 'race', 'dinos', 'secret'];
+const GAIN = { caves: 4, under: 2.1, deep: 1.7 }, SEA = ['beach', 'robots', 'library', 'race', 'dinos', 'giants', 'secret'];
 let p, b; if (process.env.CDP) { b = await chromium.connectOverCDP(process.env.CDP); p = b.contexts()[0].pages().find((q) => q.url().includes('4173')); } else {
   b = await chromium.launch(); p = await b.newPage({ viewport: { width: 640, height: 360 } });
   await p.addInitScript(() => { window.__noLoop = true; localStorage['mw.who'] = 'Logan'; localStorage['mw.profile.Logan'] = JSON.stringify({ name: 'Logan', coins: 0, pet: { name: 'Caleb', stage: 'baby', xp: 0 }, turn: 0, items: {}, levels: {}, wear: {} }); });

@@ -15,6 +15,7 @@ import { P as ranch, BARN, BUCKY, DUSTY, PEN, SALON, SHOP } from './horses/ranch
 import { GATE as ZOO_GATE, ZOO } from './zoo/site';
 import { HOUSE_Z, HOUSES, HOTEL, SHELL } from './beach/plan';
 import { BLUB, SHOW } from './aqua/outside';
+import { GIANT, KITCHEN, LANE, GARDEN, SWING, TOWN as BUTTONS, POND } from './isles/giant/plan';
 import { ISLE, LANDING, STRIP, TEMPLE } from './islandShape';
 import * as UN from './under/shape';
 import { LIFT } from './under/cave';
@@ -34,6 +35,7 @@ export interface AreaStuff {
   zoo: { usables: { p: THREE.Vector3; id?: string }[] }; animals: Record<string, { name: string; icon: string }>;
   robots: { bots: { id: string; p: THREE.Vector3 }[] }; /** on the two smaller gears of Robot Island */ robo: Record<'city' | 'run' | 'tube' | 'shop', THREE.Vector3>; who: Record<string, { name: string; icon: string }>;
   dino: { nana: THREE.Vector3; prof: THREE.Vector3; sling: THREE.Vector3; pier: THREE.Vector3; tank(): THREE.Vector3; terry(): THREE.Vector3; tag(): THREE.Vector3 };
+  giants: { who(id: string): THREE.Vector3; moe: THREE.Vector3 };
   dragons: { list: { id: string; name: string; home: THREE.Vector3; pos: THREE.Vector3 }[] }; puffGate: THREE.Vector3; egg: THREE.Vector3; mallow: THREE.Vector3; lift: THREE.Vector3;
   planes: { name: string; home: THREE.Vector3 }[]; helis: { name: string; home: THREE.Vector3 }[]; terminal: THREE.Vector3; gate: THREE.Vector3;
   lines: { id: string; isle: THREE.Vector3; beach: THREE.Vector3 }[]; dock: THREE.Vector3; boat: THREE.Vector3; subPier: THREE.Vector3; yacht: THREE.Vector3;
@@ -67,6 +69,10 @@ export function makeAreas(T: AreaStuff): Area[] {
     { id: 'dinos', name: 'Dinosaur Island', icon: '🦖', sea: true, x: DINO.x - 60, z: DINO.z - 4, w: 610, has: near(DINO.x, DINO.z, 200), places: [
       pl('Nana’s slide', '🦕', T.dino.nana, 7), pl('Pattern school', '🎨', T.dino.prof, 4), pl('Fly over the volcano', '🌋', T.dino.sling, 5), pl('Mabel’s nest', '🥚', V(DINO.x + MABEL.x + 8, DINO.z + MABEL.z), 5), pl('The King', '👑', V(DINO.x + KING.x, DINO.z + KING.z0 - 6), 6, V(DINO.x + KING.x, DINO.z + KING.z)),
       pl('Ride round the island', '🌊', T.dino.pier, 6), live('Ride Tank', '🛡️', T.dino.tank), live('Fly on Terry', '🪽', T.dino.terry), live('Play tag', '🏃', T.dino.tag, 7), home('dino'), pl('Captain Flap to fly', '🛩️', T.planes.find((p) => p.name === 'Captain Flap')!.home, 8),
+    ] },
+    { id: 'giants', name: 'Giants\' Island', icon: '🧁', sea: true, x: GIANT.x + 12, z: GIANT.z - 4, w: 590, has: near(GIANT.x, GIANT.z, 185), places: [
+      pl('Gramma’s kitchen', '🧁', V(GIANT.x + KITCHEN.x, GIANT.z + KITCHEN.z - 12), 6, V(GIANT.x + KITCHEN.x, GIANT.z + KITCHEN.z + 4)), pl('Boulder bowling', '🎳', V(GIANT.x + LANE.x0, GIANT.z + LANE.z0 + 1), 6, V(GIANT.x + (LANE.x0 + LANE.x1) / 2, GIANT.z + (LANE.z0 + LANE.z1) / 2)), pl('Cloud garden', '🌻', V(GIANT.x - 41, GIANT.z + 46), 6, V(GIANT.x + GARDEN.x, GIANT.z + GARDEN.z)), pl('Button Town', '🏘️', V(GIANT.x + BUTTONS.x - 12, GIANT.z + BUTTONS.z + 7), 7, V(GIANT.x + BUTTONS.x, GIANT.z + BUTTONS.z)),
+      pl('Tiny and Bean', '🙈', T.giants.who('tiny').add(V(0, -5)), 6), pl('Mossy Moe', '🤧', T.giants.moe.clone().add(V(5, 2)), 6, T.giants.moe), pl('Giant swing', '🎢', V(GIANT.x + SWING.x + 6, GIANT.z + SWING.z + 7), 6, V(GIANT.x + SWING.x, GIANT.z + SWING.z)), pl('Giant bath', '🦆', V(GIANT.x + POND.x + 1, GIANT.z + POND.z - 24), 6, V(GIANT.x + POND.x, GIANT.z + POND.z)), home('giants'), pl('Paper plane', '🛩️', T.planes.find((p) => p.name === 'Tiny\'s Homework')!.home, 8),
     ] },
     { id: 'dragons', name: 'Dragon Land', icon: '🐉', x: DRAKE.x + 8, z: DRAKE.z, w: 960, has: (p) => inDrake(p.x, p.z), places: [
       ...T.dragons.list.map((d): Place => ({ name: d.name, icon: DR[d.id] ?? '🐉', r: 9, high: true, get p() { return d.home; } })), pl('The egg', '🥚', T.egg, 6), pl('Giant marshmallow', '🍡', T.mallow, 6), pl('Cloud lift', '☁️', T.lift, 5), pl('Puff flies home', '🐲', T.puffGate, 7), pl('Cloud Mountain', '⛰️', V(DPATH[7][0], DPATH[7][1]), 7, V(CLOUD_MT.x + 60, CLOUD_MT.z + 40)),
