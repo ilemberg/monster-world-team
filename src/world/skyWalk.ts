@@ -255,6 +255,8 @@ export class SkyWalk {
   }
   /** where the slide's elevator is on the street, and the nearest way up to the walkways */
   readonly door = V(-59.4, 0, -51.4); readonly bubble = V(21.6, 0, -21.6);
+  /** where the giant slide starts, up on the roof */ get top() { return this.start; } /** the ball pit where it ends */ get end() { return this.pit; }
+  /** a place on the slide, so many metres in front of the child who is on it */ ahead(m: number) { return this.P[Math.min(this.P.length - 1, Math.floor(this.s + m))]; }
   /** up on a roof or a walkway of this place */
   up(p: THREE.Vector3) { return p.y > 20 && p.x > -82 && p.x < 40 && p.z > -82 && p.z < 52; }
   best(p: THREE.Vector3): { u: Usable; d: number } | null {

@@ -49,6 +49,7 @@ export const HOW: Record<string, [string, string]> = {
   inkyslap: ['Press Space to SLAP!', 'Press ✕ to SLAP!'],
   inkyflip: ['Press Space in the air for an extra FLIP!', 'Press ✕ in the air for an extra FLIP!'],
   inkyslide: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
+  wires: ['Arrow keys choose a wire, Space turns it', 'Stick chooses a wire, ✕ turns it'],
   race: ['A and D to steer, W for faster, Space for TURBO', 'Stick to steer, R2 for faster, ✕ for TURBO'],
   mini: ['W A S D to walk, Space to JUMP, F for a rocket PUNCH, Esc to climb out', 'Stick to walk, ✕ to JUMP, △ for a rocket PUNCH, ○ to climb out'],
   space: ['W A S D to fly, hold Space for TURBO, F to roll over', 'Stick to fly, hold ✕ for TURBO, △ to roll over'],
