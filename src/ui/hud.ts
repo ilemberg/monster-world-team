@@ -56,6 +56,7 @@ export const HOW: Record<string, [string, string]> = {
   race: ['A and D to steer, W for faster, Space for TURBO', 'Stick to steer, R2 for faster, ✕ for TURBO'],
   mini: ['W A S D to walk, Space to JUMP, F for a rocket PUNCH, Esc to climb out', 'Stick to walk, ✕ to JUMP, △ for a rocket PUNCH, ○ to climb out'],
   space: ['W A S D to fly, hold Space for TURBO, F to roll over', 'Stick to fly, hold ✕ for TURBO, △ to roll over'],
+  float: ['W A S D to float, hold Space to go UP, Shift to go DOWN, F to flip', 'Stick to float, hold ✕ to go UP, R2 to go DOWN, △ to flip'],
   round: ['W A S D to run, Space to JUMP, Esc to fly on', 'Stick to run, ✕ to JUMP, ○ to fly on'],
   roborun: ['W to run, Space to JUMP', 'Stick to run, ✕ to JUMP'],
   colossa: ['W A S D to walk, Space to STOMP, F to ROAR, E to slide down', 'Stick to walk, ✕ to STOMP, △ to ROAR, □ to slide down'],

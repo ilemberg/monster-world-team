@@ -23,11 +23,14 @@ import { SUN, groundMat, nebula, planetBall, saturnRings } from './space/balls';
 import { Flight, HOME, MOON } from './space/system';
 import { Mars } from './space/mars';
 import { Pluto } from './space/pluto';
+import { Station } from './space/station';
+import { RingSurf } from './space/rings';
+import type { Learner } from '../learn/engine';
 import type { Place, Sky } from './space/kit';
 import { NO_HANDS, type Hands } from './space/round';
 
 type World = InstanceType<R['World']>;
-export interface SpaceTools { ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; pay(n: number): void; ask(title: string, icon: string, note: string): Promise<boolean | null>; fade(on: boolean): void; suit(on: boolean): void; home(): void; /** things done and seen, kept for good */ has(id: string): boolean; find(id: string): boolean; usingPad(): boolean; lend(kind: 'quad', color: number): void; /** keep the best result of a game; true when it is a new best */ best(id: string, score: number): boolean }
+export interface SpaceTools { ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; pay(n: number): void; ask(title: string, icon: string, note: string): Promise<boolean | null>; fade(on: boolean): void; suit(on: boolean): void; home(): void; /** things done and seen, kept for good */ has(id: string): boolean; find(id: string): boolean; usingPad(): boolean; lend(kind: 'quad', color: number): void; /** keep the best result of a game; true when it is a new best */ best(id: string, score: number): boolean; learner(): Learner | null; /** something to wear, once: true when it is new */ gift(id: string): boolean }
 /** `begin`: the trip starts now (the place may have been built a while before) */
 export type SpaceRoom = Room & { gas: number; mode: string; tick(player: Player): void; begin(): void; /** what the hands do this frame */ hands(h: Omit<Hands, 'fire'> & { fire: boolean }): void; riding(): Usable | null | undefined; /** for tests */ climb: Climb; flight: Flight; places: Record<string, Place>; sky: Sky };
 export const SPACE = new THREE.Vector3(4000, 0, 1500);
@@ -84,7 +87,7 @@ export function buildSpace(RAPIER: R, world: World, env: THREE.Texture | null, T
   const flight = new Flight(sky), nearU: Usable = { p: new THREE.Vector3(), reach: 99, name: '', verb: () => flight.near?.verb ?? '', use: () => { if (flight.near) flight.landAt(flight.near); } };
   /** a place behind a dark screen: our own world, and the moon */
   const gate = (id: string, name: string, icon: string, color: number, at: THREE.Vector3, r: number, verb: string, go: () => void): Place => ({ id, name, icon, color, at, r, verb, land() { if (busy) return; busy = true; T.fade(true); setTimeout(go, 420); }, update() {} });
-  const mars = new Mars(sky), pluto = new Pluto(sky), home = gate('home', 'Monster World', '🌍', 0x3ec76a, HOME.at, HOME.r, 'Fly home', () => T.home()), moon = gate('moon', 'the moon', '🌙', 0xb9a0ff, MOON.at, MOON.r, 'Land', () => arrive()), places: Record<string, Place> = { home, moon, mars, pluto };
+  const mars = new Mars(sky), pluto = new Pluto(sky), station = new Station(sky), saturn = new RingSurf(sky), home = gate('home', 'Monster World', '🌍', 0x3ec76a, HOME.at, HOME.r, 'Fly home', () => T.home()), moon = gate('moon', 'the moon', '🌙', 0xb9a0ff, MOON.at, MOON.r, 'Land', () => arrive()), places: Record<string, Place> = { home, moon, station, mars, saturn, pluto };
   for (const q of Object.values(places)) flight.add(q); mars.g.visible = pluto.g.visible = false; const eye = new THREE.Vector3();
   const room: SpaceRoom = {
     climb,

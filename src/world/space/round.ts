@@ -43,7 +43,7 @@ export class RoundWalk {
       this.high = 9; if (u >= 1) { this.arc = null; this.on = a.body; this.ground = true; this.vy = 0; this.speed.set(0, 0, 0); this.thud = 12; this.high = 0; a.done?.(); } this.pose(); return;
     }
     // which ground pulls: the nearest, and the one we are on a little more
-    let best = this.on, bd = this.probe(this.on, this.p, up) - 0.8; if (!this.ground) this.bodies.forEach((_b, i) => { if (i === this.on) return; const d = this.probe(i, this.p, up); if (d < bd) { bd = d; best = i; } });
+    let best = this.on, bd = this.probe(this.on, this.p, up) - 0.8; this.bodies.forEach((_b, i) => { if (i === this.on) return; const d = this.probe(i, this.p, up); if (this.ground ? d < Math.min(-0.12, bd + 0.68) : d < bd) { bd = d; best = i; } }); // on foot: over the seam onto the next tube
     this.on = best; let hgt = this.probe(best, this.p, up); const ang = this.n.angleTo(up); if (ang > 1e-5) { const k = ang > 0.5 ? Math.min(1, dt * 5) : 1; this.tilt(up.lerpVectors(this.n, up, k).normalize().clone()); }
     const right = this.s.crossVectors(this.c, this.n).normalize().clone(), wish = V().addScaledVector(this.c, h.y).addScaledVector(right, h.x), amt = Math.min(1, wish.length()); if (amt > 0.05) wish.normalize(); else wish.set(0, 0, 0);
     const v = (h.run ? this.run : this.walk) * amt, grip = (this.ground ? 11 : 3) * (1 - this.slip * 0.88); this.speed.lerp(wish.clone().multiplyScalar(v), Math.min(1, dt * grip)); this.speed.addScaledVector(this.n, -this.speed.dot(this.n));
