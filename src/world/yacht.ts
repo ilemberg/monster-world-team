@@ -13,23 +13,27 @@ import { makeMonster, poseMonster } from './v2/actors.js';
 
 type World = InstanceType<R['World']>;
 const DECK = 2.0, TOP = 4.45, HALF = 3.0;
-const WHITE = 0xd4d0c6, NAVY = 0x2b3f7a, TEAK = 0xb98a58, PINK = 0xff5ca8, GOLD = 0xffc928, STEEL = 0xb4bcc9, CUSHION = 0xff8a5c, INK = 0x1f2338;
+const WHITE = 0xd4d0c6, TEAK = 0xb98a58, GOLD = 0xffc928, STEEL = 0xb4bcc9, INK = 0x1f2338;
+/** each yacht has a name and colours of its own */
+export interface YachtLook { name: string; navy: number; pink: number; cushion: number; captain: number; guest: number }
+const SEA_BURP: YachtLook = { name: 'SEA BURP', navy: 0x2b3f7a, pink: 0xff5ca8, cushion: 0xff8a5c, captain: 0x2ec4b6, guest: 0xffa53d };
 /** how wide the boat is at z */
 const wide = (z: number) => (z > 2 ? HALF * Math.sqrt(Math.max(0, 1 - ((z - 2) / 10.6) ** 2)) : HALF * (1 - Math.max(0, -z - 4) * 0.018));
 
-export interface YachtHooks { sit(p: THREE.Vector3, facing: number, name: string, camYaw: number): void; slide(curve: THREE.CatmullRomCurve3): void; drive(): void }
+export interface YachtHooks { sit(p: THREE.Vector3, facing: number, name: string, camYaw: number): void; slide(curve: THREE.CatmullRomCurve3): void }
 
 export class Yacht {
   readonly g = new THREE.Group();
   readonly prop = new THREE.Group();
-  readonly pos: THREE.Vector3; yaw: number; speed = 0; driven = false; readonly turbo = 44; readonly flames: THREE.Object3D[] = [-1.5, 1.5].map((x) => flame(this.g, x, 0.7, -10.6, 0.55, 5));
+  readonly pos: THREE.Vector3; yaw: number; speed = 0; driven = false; anchor = false; /** where it belongs; `mooring`: it slides back in there */ readonly home: THREE.Vector3; mooring = false; readonly turbo = 44; readonly flames: THREE.Object3D[] = [-1.5, 1.5].map((x) => flame(this.g, x, 0.7, -10.6, 0.55, 5));
   readonly seat = new THREE.Vector3(0, TOP + 0.62, 2.0);
-  readonly len = 11; readonly max = 22; readonly turn = 0.75; readonly draft = 1.3; readonly half = 2.6;
+  readonly len = 11; readonly max = 22; readonly turn = 1.05; readonly draft = 1.3; readonly half = 2.6;
   /** what the driving, the camera and the prompts need to know about a boat you walk about on */
   readonly big = true; readonly title = 'yacht'; readonly camUp = 5; readonly camFar = 16; readonly high = 8;
   readonly handles = new Set<number>();
   hooks: YachtHooks | null = null;
-  moor() { /* stays where you leave it */ }
+  /** let go near its place: it slides back in by itself */
+  moor() { this.mooring = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z) < 45; }
   private body: InstanceType<R['RigidBody']>;
   private captain: any; private bather: any;
   private t = 0; private talk = 0;
@@ -38,8 +42,8 @@ export class Yacht {
   private slideC: THREE.CatmullRomCurve3;
   private spots: { u: Usable; at: THREE.Vector3 }[] = [];
 
-  constructor(parent: THREE.Object3D, RAPIER: R, world: World, private water: number, x: number, z: number, yaw: number) {
-    this.pos = new THREE.Vector3(x, water, z); this.yaw = yaw; parent.add(this.g);
+  constructor(parent: THREE.Object3D, RAPIER: R, world: World, private water: number, x: number, z: number, yaw: number, look: YachtLook = SEA_BURP) {
+    const NAVY = look.navy, PINK = look.pink, CUSHION = look.cushion; this.home = new THREE.Vector3(x, water, z); this.pos = this.home.clone(); this.yaw = yaw; parent.add(this.g);
     const g = this.g, k = new Kit();
     // ---- the hull: a smooth skin over cross sections, navy below, white above, a pink line between
     {
@@ -116,13 +120,13 @@ k.cyl(0.04, 0.06, 3.4, STEEL, -2.2, TOP + 1.7, z0); k.ball(0.26, 0xffffff, -2.2,
     this.tub = new THREE.Mesh(new THREE.CircleGeometry(1.15, 30).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55d4f5, emissive: 0x0a6a9a, emissiveIntensity: 0.6, roughness: 0.1 })); (this.tub.material as THREE.Material).userData.water = true; this.tub.position.set(0, DECK + 0.5, 6.6); g.add(this.tub);
     this.bulbs = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     { const b = new Kit(), cs = [0xff5ca8, GOLD, 0x5ce1e6, 0x9be15d]; let i = 0; for (const s of [-1, 1]) for (let u = 0; u <= 1; u += 0.06) b.ball(0.06, cs[i++ % 4], s * 2.42, TOP + 0.86 - Math.abs(Math.sin(u * Math.PI * 5)) * 0.14, z0 + u * (z1 - z0 + 0.4)); for (let u = 0; u <= 1; u += 0.1) b.ball(0.06, cs[i++ % 4], -2.3 + u * 4.6, TOP + 0.86 - Math.abs(Math.sin(u * Math.PI * 3)) * 0.14, z1 + 0.57); const m = new THREE.Mesh(b.geo(), this.bulbs); g.add(m); }
-    { const c = document.createElement('canvas'); c.width = 128; c.height = 80; const q = c.getContext('2d')!; q.fillStyle = '#ff5ca8'; q.fillRect(0, 0, 128, 80); q.fillStyle = '#fff'; q.beginPath(); q.arc(64, 40, 26, 0, 7); q.fill(); q.fillStyle = '#1f2338'; q.beginPath(); q.arc(68, 40, 12, 0, 7); q.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.flag = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.62, 8, 1).translate(0.5, 0, 0), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide })); this.flag.position.set(-2.2, TOP + 3.05, z0); this.flag.rotation.y = Math.PI / 2; g.add(this.flag); }
-    { const c = document.createElement('canvas'); c.width = 512; c.height = 80; const q = c.getContext('2d')!; q.fillStyle = '#2b3f7a'; q.font = '700 62px Fredoka, system-ui'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText('SEA BURP', 256, 44); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const mt = new THREE.MeshStandardMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }); const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.53), mt); m.position.set(0, 1.45, -10.45); m.rotation.y = Math.PI; g.add(m); }
+    { const c = document.createElement('canvas'); c.width = 128; c.height = 80; const q = c.getContext('2d')!; q.fillStyle = '#' + PINK.toString(16).padStart(6, '0'); q.fillRect(0, 0, 128, 80); q.fillStyle = '#fff'; q.beginPath(); q.arc(64, 40, 26, 0, 7); q.fill(); q.fillStyle = '#1f2338'; q.beginPath(); q.arc(68, 40, 12, 0, 7); q.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.flag = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.62, 8, 1).translate(0.5, 0, 0), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide })); this.flag.position.set(-2.2, TOP + 3.05, z0); this.flag.rotation.y = Math.PI / 2; g.add(this.flag); }
+    { const c = document.createElement('canvas'); c.width = 512; c.height = 80; const q = c.getContext('2d')!; q.fillStyle = '#' + NAVY.toString(16).padStart(6, '0'); q.font = '700 62px Fredoka, system-ui'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(look.name, 256, 44); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const mt = new THREE.MeshStandardMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }); const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.53), mt); m.position.set(0, 1.45, -10.45); m.rotation.y = Math.PI; g.add(m); }
     this.prop.position.set(0, -0.8, -10.6); g.add(this.prop);
     // the captain on the top deck and a guest in the tub
-    this.captain = makeMonster({ color: 0x2ec4b6, shape: 'pear', eyes: 1, top: 'tuft', size: 0.62 }); this.captain.g.position.set(-1.4, TOP, 1.2); this.captain.g.rotation.y = 0.5; g.add(this.captain.g);
+    this.captain = makeMonster({ color: look.captain, shape: 'pear', eyes: 1, top: 'tuft', size: 0.62 }); this.captain.g.position.set(-1.4, TOP, 1.2); this.captain.g.rotation.y = 0.5; g.add(this.captain.g);
     { const h = new Kit(); h.cyl(0.42, 0.36, 0.22, 0xffffff, 0, 0.16, 0, {}, 20); h.cyl(0.38, 0.4, 0.1, INK, 0, 0.02, 0, {}, 20); h.box(0.5, 0.04, 0.3, INK, 0, 0, 0.36); h.ball(0.07, GOLD, 0, 0.12, 0.4); const m = h.mesh(g); m.position.set(-1.4, TOP + this.captain.top * 0.62 + 0.02, 1.2); m.rotation.y = 0.5; }
-    this.bather = makeMonster({ color: 0xffa53d, shape: 'round', eyes: 2, top: 'ears', size: 0.5 }); this.bather.g.position.set(-0.45, DECK + 0.12, 7.0); this.bather.g.rotation.y = 2.6; g.add(this.bather.g);
+    this.bather = makeMonster({ color: look.guest, shape: 'round', eyes: 2, top: 'ears', size: 0.5 }); this.bather.g.position.set(-0.45, DECK + 0.12, 7.0); this.bather.g.rotation.y = 2.6; g.add(this.bather.g);
 
     // ---- what is solid: one body that goes where the yacht goes
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -141,7 +145,6 @@ k.cyl(0.04, 0.06, 3.4, STEEL, -2.2, TOP + 1.7, z0); k.ball(0.26, 0xffffff, -2.2,
 
     // ---- what you can do on board
     const add = (at: [number, number, number], reach: number, verb: string, use: () => void) => this.spots.push({ at: new THREE.Vector3(...at), u: { p: new THREE.Vector3(), reach, verb: () => verb, use } });
-    add([0, TOP, 2.3], 1.7, 'Drive the yacht', () => this.hooks?.drive());
     add([-1.4, TOP, 1.2], 1.5, 'Talk to the captain', () => this.speak());
     add([1.9, TOP, -0.95], 1.3, 'Slide into the sea', () => { const m = this.g.matrixWorld; this.hooks?.slide(new THREE.CatmullRomCurve3(this.slideC.getPoints(24).map((p) => p.applyMatrix4(m)))); });
     for (const x of [-1.95, -0.75]) add([x, DECK, -7.9], 1.5, 'Lie in the sun', () => this.hooks?.sit(this.world(x, DECK + 0.42, -7.9), this.yaw, 'sun bed', this.yaw + Math.PI));

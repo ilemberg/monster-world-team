@@ -235,7 +235,7 @@ export class SkyWalk {
   // ---------- monsters out for a walk up here ----------
   private crowd() {
     const looks: Record<string, unknown>[] = [{ color: 0xff8a5c, shape: 'round', eyes: 1, top: 'horns', teeth: 'grin' }, { color: 0x58c8b8, shape: 'pear', eyes: 3, top: 'stalks', teeth: 'fang' }, { color: 0xc08cff, shape: 'egg', eyes: 2, top: 'ears', teeth: 'grin' }, { color: 0xffc44d, shape: 'bean', eyes: 2, top: 'antenna', teeth: 'grin' }];
-    looks.forEach((l, i) => this.flock.push(new Flock(bakeMonster({ ...l, size: 0.8, seed: 520 + i }, { emo: 'happy', waveR: i % 2 ? 0.7 : 0 }), 6, this.near)));
+    looks.forEach((l, i) => this.flock.push(new Flock(bakeMonster({ ...l, size: 0.8, seed: 520 + i }, { emo: 'happy', waveR: i % 2 ? 0.7 : 0 }), 6, this.near).light()));
     for (let i = 0; i < 16; i++) this.folk.push({ path: i % 9, u: (i * 0.37) % 1, v: (0.9 + (i % 4) * 0.25) * (i % 2 ? 1 : -1), side: i % 2 ? 0.55 : -0.55, look: i % 4, wait: 0 });
   }
   /** once a frame: `kid` is where the child is, `out` they are on foot outside */
@@ -250,7 +250,7 @@ export class SkyWalk {
       this.flock[w.look].set(n[w.look]++, x, y + hop, z, 0, h, near || w.wait > 0 ? 0 : Math.sin(this.t * 6 + i) * 0.06);
     });
     this.spots.forEach((p, i) => { const l = i % 4; if (n[l] < 6) this.flock[l].set(n[l]++, p.x, p.y, p.z, i > 5 ? -1.2 : 0, i > 5 ? Math.PI / 2 : i % 2 ? Math.PI / 2 : -Math.PI / 2, 0, 0.85, Math.sin(this.t * 2 + i) * 0.03); });
-    this.flock.forEach((f, i) => { f.mesh.count = n[i]; f.done(); });
+    this.flock.forEach((f, i) => f.done(n[i]));
     for (const p of this.pads) { p.t = Math.max(0, p.t - dt); p.m.position.y = 0.26 - Math.sin(p.t * 18) * p.t * 0.4; const P = this.k.player; if (out && P.grounded && Math.abs(kid.y - p.p.y) < 0.9 && Math.hypot(kid.x - p.p.x, kid.z - p.p.z) < p.r) { P.bounce(14); p.t = 0.5; this.k.sp.burst(V(kid.x, p.p.y + 0.5, kid.z), 10, undefined, 2.5, 0.08, -3); } }
   }
   /** where the slide's elevator is on the street, and the nearest way up to the walkways */

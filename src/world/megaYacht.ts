@@ -34,9 +34,9 @@ const LINES: Record<string, string[]> = {
 export class MegaYacht {
   readonly g = new THREE.Group();
   readonly prop = new THREE.Group();
-  readonly pos: THREE.Vector3; yaw = 0; speed = 0; driven = false; readonly turbo = 36; readonly flames: THREE.Object3D[];
+  readonly pos: THREE.Vector3; yaw = 0; speed = 0; driven = false; anchor = false; readonly home = BERTH; mooring = false; readonly turbo = 36; readonly flames: THREE.Object3D[];
   readonly seat = new THREE.Vector3(0, TD + 0.68, 6.2);
-  readonly len = 33.5; readonly max = 18; readonly turn = 0.42; readonly draft = 2.0; readonly half = 5.6;
+  readonly len = 33.5; readonly max = 18; readonly turn = 0.68; readonly draft = 2.0; readonly half = 5.6;
   readonly big = true; readonly title = 'golden yacht'; readonly camUp = 10; readonly camFar = 44; readonly high = 16;
   readonly handles = new Set<number>();
   hooks: YachtHooks | null = null;
@@ -48,7 +48,7 @@ export class MegaYacht {
   /** the child, while on foot */
   kid: { position: THREE.Vector3; grounded: boolean; bounce(v: number): void; act: any } | null = null;
   private folk: { id: string; m: any; at: THREE.Vector3; ry: number; ph: number; talk: number }[] = [];
-  private t = 0; private danceT = 0; private awayT = 0;
+  private t = 0; private danceT = 0;
   private tiles: THREE.InstancedMesh; private screen: { c: HTMLCanvasElement; t: THREE.CanvasTexture; last: number };
   private water: THREE.Mesh[] = []; private fish: THREE.InstancedMesh; private bar: THREE.Group; private donut: THREE.Group;
   private slideC: THREE.CatmullRomCurve3;
@@ -208,7 +208,6 @@ export class MegaYacht {
     // ---------- what you can do on board ----------
     const add = (at: [number, number, number], reach: number, verb: string, use: () => void) => this.spots.push({ at: new THREE.Vector3(...at), u: { p: new THREE.Vector3(), reach, verb: () => verb, use } });
     const sit = (at: [number, number, number], verb: string, s: [number, number, number], face: number, name: string, cam: number, reach = 1.3) => add(at, reach, verb, () => this.hooks?.sit(this.world(...s), this.yaw + face, name, this.yaw + cam));
-    add([0, TD, 6.7], 1.7, 'Drive the golden yacht', () => this.hooks?.drive());
     add([3.9, TD, -7.5], 1.5, 'Slide into the sea', () => { const m = this.g.matrixWorld; this.hooks?.slide(new THREE.CatmullRomCurve3(this.slideC.getPoints(44).map((p) => p.applyMatrix4(m)))); });
     sit([0, TD, -2.9], 'Get in the hot tub', [0.4, TD + 0.42, -4.4], 0.3, 'hot tub', 0, 1.6); sit([2.4, TD, 1.3], 'Lie in the sun', [2.4, TD + 0.52, 0.5], 0, 'sun bed', Math.PI); sit([-0.6, UD, -13.7], 'Lie in the sun', [-0.6, UD + 0.52, -14.5], 0, 'sun bed', Math.PI);
     for (const s of [-1, 1]) sit([s * 4.6, MD, -23.6], 'Lie in the sun', [s * 4.9, MD + 0.52, -23.6], -s * Math.PI / 2, 'sun bed', s * Math.PI / 2, 1.4);
@@ -232,10 +231,8 @@ export class MegaYacht {
   /** where you stand after letting go of the wheel, and where you climb on from the water */
   helm() { return this.world(1.2, TD + 0.05, 6.4); }
   stern() { return this.world(0.6, 0.6, AFT - 3); }
-  /** left far out at sea: after a minute the captain sails it home */
-  sailHome(dt: number, d: number) { if (this.driven || d < 420 || Math.hypot(this.pos.x - BERTH.x, this.pos.z - BERTH.z) < 45) { this.awayT = 0; return; } if ((this.awayT += dt) > 60) { this.pos.set(BERTH.x, this.sea, BERTH.z); this.yaw = 0; this.place(); } }
   /** let go near the pier: it slides back into its place by itself */
-  moor() { if (Math.hypot(this.pos.x - BERTH.x, this.pos.z - BERTH.z) < 45) { this.pos.set(BERTH.x, this.sea, BERTH.z); this.yaw = 0; } }
+  moor() { this.mooring = Math.hypot(this.pos.x - BERTH.x, this.pos.z - BERTH.z) < 70; }
   place() {
     const a = this.yaw / 2;
     // under way nobody stands on it, so its solid parts only have to keep up roughly
