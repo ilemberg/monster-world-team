@@ -96,6 +96,10 @@ export interface Profile {
   /** the child's superhero name, from the name machine at HERO HQ */ hero?: string;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
+  /** the level and the badges the child was already told about (learn/awards.ts): 1 bronze, 2 silver, 3 gold, 4 rainbow */
+  rank?: number; badges?: Record<string, number>;
+  /** the missions from the third on (world/tales): how far, 99 = done, and the pets given for them */
+  story?: Record<string, number>; pets?: string[];
   /** how often this child was started over: the save after a restart beats every older one (learn/save.ts) */
   era?: number;
   /** when each computer last saved this game: tells whether one save already holds everything of another */

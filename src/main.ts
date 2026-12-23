@@ -52,11 +52,12 @@ import { Learner, whoIsPlaying, setWho } from './learn/engine';
 import { freshen, setLive, startCloud } from './learn/cloud';
 import { guardSaves } from './learn/save';
 import { savedGame, startAgain, typeCode } from './ui/savedGame';
+import { Awards } from './ui/awards';
 import { Duel, GAME_VERB, type GameKind } from './learn/duel';
 import { makeQuestion, TOPIC } from './learn/skills';
 import { topicQueue } from './learn/topics';
 import { Mission, BABIES, CREW, TV_POS, PHASE } from './world/mission';
-import { CATALOG, DEFAULT_WEAR } from './actors/outfit';
+import { CATALOG, DEFAULT_WEAR, item } from './actors/outfit';
 import { DressingRoom } from './ui/dressing';
 import { filmMode } from './fx/rocket';
 import { buildFacades } from './world/facades';
@@ -256,6 +257,7 @@ async function main() {
   let pet: Pet | null = null;
   /** the baby rescued on the mission walks along as a second pet */
   let pet2: Pet | null = null;
+  let awards: Awards | null = null;
   let mission: Mission | null = null, mission2: Mission2 | null = null, pet3: Pet | null = null;
   let room: Room | null = null, roomDoor: any = null;
   const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins), () => pet, sparkles);
@@ -384,8 +386,8 @@ async function main() {
   // the name in the corner: change the look, or let the other kid play
   learnUi.badge.addEventListener('click', async () => {
     if (duel.active || learnUi.open || busy || !learner) return;
-    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'Change my look', face: '👕', color: '#ffd23f' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Saved game', face: '💾', color: '#d9c8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
-    if (i === 0) openCloset(); else if (i === 1) choose(); else if (i === 2) void savedGame(learnUi, learner.p.name);
+    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'My trophies', face: '🏆', color: '#ffe08a' }, { text: 'Change my look', face: '👕', color: '#ffb8d8' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Saved game', face: '💾', color: '#d9c8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
+    if (i === 0) void awards?.open(); else if (i === 1) openCloset(); else if (i === 2) choose(); else if (i === 3) void savedGame(learnUi, learner.p.name);
   });
   learnUi.onStartOver = (n) => { if (!busy && !duel.active) void startAgain(learnUi, n); };
 
@@ -1502,6 +1504,8 @@ async function main() {
     { id: 'funpark', x: FUN_GATE.x + 12, z: FUN_GATE.z + 16, act: 'poles' }, { id: 'island', x: LANDING.x + 14, z: LANDING.z + 10, act: 'poles' }, { id: 'space', x: BASE.x0 - 13, z: BASE.z + 14, act: 'crate' }, { id: 'lake', x: -436, z: 396, act: 'bush' }, { id: 'dragons', x: 664, z: -600, act: 'float' }, { id: 'robots', x: 34, z: 1050, act: 'crate' }, { id: 'library', x: LIBR.x + 22, z: LIBR.z + 34, act: 'stack' }, { id: 'dino', x: DINO.x + 27, z: DINO.z + 58, act: 'bush' }, { id: 'race', x: RACE.x - 26, z: RACE.z + PITS.z - 14, act: 'crate' }, { id: 'race', x: RACE.x - 66, z: RACE.z - 172, act: 'crate' }, { id: 'caves', x: CAVE.x + 21, z: CAVE.z + 17, act: 'float' }, { id: 'subs', x: SUB_PIER.x + 13, z: SUB_PIER.z0 - 3, act: 'stack' },
   ]);
   const worldMap = new WorldMap(scene, mapPlaces, (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
+  awards = new Awards({ ui: learnUi, learner: () => learner, onCoins: coinsShown, places: mapPlaces, inCity: (p) => Math.abs(p.x) < 232 && Math.abs(p.z) < 232, wear: (id) => { const it = item(id); if (learner && it) { learner.p.wear[it.slot] = id; learner.save(); dress(); } },
+    confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: () => {}, ready: () => false });
   /** a stop the train goes straight to once the child is on it */
   let trip: typeof funStop | null = null;
   /** where a job at the stations leads: getting there needs no cheers */ let jobGoal = '';
@@ -1533,7 +1537,7 @@ async function main() {
     groundAt: (x, z) => groundBelow(x, player.position.y + 2.6, z), free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z),
   });
   drakes.onRide = rideDragon;
-  rides.more = () => [...(toys!.own.length ? [{ text: '🧸 My toys', use: () => void toys!.choose() }] : []), ...(fishing.kinds ? [{ text: '🐟 My fish', use: () => void fishing.openBook() }] : []), ...(learner?.p.owned.includes('pocket') ? [{ text: '🎮 Pocket game', use: () => void arcade.pocket() }] : []), ...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
+  rides.more = () => [{ text: '🏆 My trophies', use: () => void awards?.open() }, ...(toys!.own.length ? [{ text: '🧸 My toys', use: () => void toys!.choose() }] : []), ...(fishing.kinds ? [{ text: '🐟 My fish', use: () => void fishing.openBook() }] : []), ...(learner?.p.owned.includes('pocket') ? [{ text: '🎮 Pocket game', use: () => void arcade.pocket() }] : []), ...(learner?.p.dragons?.length ? [{ text: '🐉 Dragon whistle', use: () => void drakes!.whistle() }] : []), ...(suits!.own.length ? [{ text: '🤖 Robot suits', use: () => void suits!.choose() }] : []), ...(shelves.own.length ? [{ text: '📚 My books', use: () => void shelves.mine() }] : [])];
   /** the silly snack carts: where, which way they look, colour, which monster */
   const SNACK_CARTS: [number, number, number, number, number][] = [[16, 14, -2.3, 0xff5ca8, 0], [-16, 112, 0, 0x3d8bff, 1], [-6, 398, 0, 0x2ec4b6, 2], [PARTY_ROAD.x + 11, PARTY_ROAD.z1 + 6, 0, 0xff8a3c, 3], [SKI_BASE.x + 14, SKI_BASE.z + 6, 0, 0x7a5cff, 4], [262, -214, -Math.PI / 2, 0xe0304a, 5], [ZOO.x - 59.5, ZOO.z + 10.5, -2.4, 0xff8a3c, 0]];
   // Robot Island, the suits its robots give away, and the planes that go to the islands
@@ -1841,6 +1845,7 @@ async function main() {
     seaside!.update(dt, performance.now() / 1000, room ? FAR : focus, city.S.skyK?.night ?? 0); if (!room) { aqua!.update(dt, performance.now() / 1000, focus); zoo!.update(dt, performance.now() / 1000, focus); }
     fests.update(dt, !room, duel.active || learnUi.open || !!busy); if (!room) wheel.update(dt);
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
+    awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !race?.phase, room ? null : player.position);
     fishing.update(dt, player.position, !!room); market.update(dt, player.position, !!room);
     if (!room) { wild.update(dt, focus); ocean.mega.kid = busy || boat || flight || player.seat ? null : player; ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < OCEAN_Y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); }
     {
@@ -1989,7 +1994,7 @@ async function main() {
   }
   (window as any).game = {
     night, newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
-    dressKid, CATALOG, drakes, year, deco, fests, wheel, aqua, zoo, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    dressKid, CATALOG, get awards() { return awards; }, drakes, year, deco, fests, wheel, aqua, zoo, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     fleet, fishing, market, FISH, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },

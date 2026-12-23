@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
 import { GOOD_COVERS, GOOD_TOPS, goodBack } from './goods';
+import { RANK_TOPS, rankBack } from './ranks';
 import { accessory, CATALOG, item, type Slot } from './outfit';
 import { BOTS, PAINT, botGeos, wearBot, type BotId } from './botSuit';
 // @ts-ignore preview code is plain JS
@@ -42,10 +43,13 @@ const SUITS: Record<string, Suit> = {
   'hero-stink': { arms: 0x9ab03a, hands: 0xe8d9a0, shirt: 0x9ab03a, pants: 0x6b5a34, shoes: 0x4a3c22, pack: 0x6b5a34, print: 'em-stink', face: 'mask-6b5a34', hood: 'cowl-stink', back: 'cape-paper' },
   'hero-bow': { arms: 0xf0c4e4, hands: 0x9b5cff, shirt: 0xe8e0f0, pants: 0xff8ad0, shoes: 0x9b5cff, pack: 0xff8ad0, print: 'em-bow', face: 'mask-9b5cff', hood: 'cowl-bow', back: 'back-rainbow' },
   'hero-nova': { arms: 0x5a2ac8, hands: 0xffd23f, shirt: 0x5a2ac8, pants: 0x2a1a6a, shoes: 0xffd23f, pack: 0x2a1a6a, print: 'em-nova', face: 'mask-2a1a6a', hood: 'cowl-nova', back: 'back-star' },
+  // presents for level 50 and level 100 (ranks.ts)
+  'suit-captain': { arms: 0x24388a, hands: 0xe8ecf4, shirt: 0x24388a, pants: 0x1a2660, shoes: 0xe0a92e, pack: 0xe0a92e, print: 'captain', hat: 'air-pilot', back: 'back-star' },
+  'suit-legend': { arms: 0xe8b030, hands: 0xf4f0ff, shirt: 0xf4f0ff, pants: 0xe8b030, shoes: 0xff4d8d, pack: 0xe8b030, print: 'legend', hat: 'rank-crystal', back: 'cape-legend' },
   'suit-gold': { arms: 0xb8203a, shirt: 0xe0a92e, pants: 0xb8203a, shoes: 0xe0a92e, pack: 0xb8203a, print: 'royal', hat: 'crown', back: 'cape-gold' },
 };
 /** hats that cover the top of the head, so tall hair must stay down */
-const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner', 'fisher', ...GOOD_COVERS], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova', 'yeti', 'rex'], TOP = ['crown', 'party', 'halo', 'tophat', 'pearls', 'coil', 'octopus', 'shell', ...GOOD_TOPS];
+const COVERS = ['cap', 'propeller', 'wizard', 'beanie', 'cowboy', 'pirate', 'astro', 'miner', 'fisher', ...GOOD_COVERS, ...RANK_TOPS], FULL = ['dino', 'shark', 'robot', 'ninja', 'bot', 'cowl-zip', 'cowl-fire', 'cowl-ice', 'cowl-cat', 'cowl-goo', 'cowl-stink', 'cowl-bow', 'cowl-nova', 'yeti', 'rex'], TOP = ['crown', 'party', 'halo', 'tophat', 'pearls', 'coil', 'octopus', 'shell', ...GOOD_TOPS];
 
 // ---------- shirts ----------
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -76,6 +80,8 @@ function shirtMap(print: string, color: number): THREE.CanvasTexture | undefined
     case 'em-zip': case 'em-fire': case 'em-ice': case 'em-cat': case 'em-goo': case 'em-stink': case 'em-bow': case 'em-nova': emblem(x, print.slice(3), fx, fy, W, H); break;
     case 'cave': for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) { x.fillStyle = (i + j) % 3 ? '#5a3418' : '#7a4a22'; x.beginPath(); x.ellipse(i * 57 + (j % 2) * 28 + (i * 7) % 13, j * 50 + 22 + (i * 11) % 17, 15 + (i * 5 + j) % 9, 11 + (i + j * 3) % 6, i + j, 0, 7); x.fill(); } x.fillStyle = '#e8d8b0'; for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(i * 20, 0); x.lineTo(i * 20 + 20, 0); x.lineTo(i * 20 + 10, 26); x.fill(); } break;
     case 'yeti': x.strokeStyle = '#b8cede'; x.lineWidth = 5; x.lineCap = 'round'; for (let j = 0; j < 9; j++) for (let i = 0; i < 18; i++) { const a = i * 29 + (j % 2) * 14, b = j * 40 + 8; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 4, b + 13, a + 11, b + 20); x.stroke(); } x.fillStyle = '#a8cbe2'; x.beginPath(); x.ellipse(fx, 190, 56, 84, 0, 0, 7); x.fill(); break;
+    case 'captain': for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(fx + s * 20, 84 + i * 40, 7, 0, 7); x.fill(); } x.fillStyle = '#ffd23f'; x.fillRect(0, 262, W, 24); star(fx + 44, 108, 20, '#ffffff'); for (const s of [-1, 1]) { x.fillStyle = '#ffd23f'; x.fillRect(fx + s * 66 - 22, 26, 44, 12); } break;
+    case 'legend': { const g = x.createLinearGradient(fx - 70, 0, fx + 70, 0); ['#ff4d6d', '#ff9a3c', '#ffe14d', '#4fd06a', '#3d8bff', '#9b5cff'].forEach((c, i) => g.addColorStop(i / 5, c)); x.fillStyle = g; x.fillRect(0, 226, W, 34); x.fillRect(fx - 60, fy - 60, 120, 120); star(fx, fy, 56, '#ffffff'); star(fx, fy, 36, '#ffd23f'); break; }
     case 'royal': x.fillStyle = '#b8203a'; x.fillRect(fx - 26, 0, 52, H); x.fillStyle = '#ffe9a8'; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(fx, 70 + i * 42, 8, 0, 7); x.fill(); } break;
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping; return t;
@@ -209,7 +215,9 @@ function backPiece(id: string): { g: THREE.Object3D; hips?: boolean } | null {
       else { for (let i = 0; i < 6; i++) { const u = i / 5; k.ball(0.18 * (1 - u * 0.7), 0x6f8fae, 0, -0.1 - u * 0.1, -0.05 - u * 0.5, { sz: 1.3 }); } for (const s of [-1, 1]) k.cone(0.13, 0.46, 0x5a7a9a, 0, -0.2 + s * 0.2, -0.68, { rx: s > 0 ? -0.6 : PI + 0.6, sx: 0.3 }, 12); }
       const m = k.mesh(p, { roughness: 0.85 }); moving(p, m, (t) => { p.rotation.y = Math.sin(t * 3.2) * 0.3; }); return { g, hips: true };
     }
-    default: return goodBack(id);
+    case 'rank-comet': cape((x) => { const q = x.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, '#1a2a7a'); q.addColorStop(1, '#5a2ac0'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); for (const [c, w] of [['#ff7a3c', 26], ['#ffc83a', 16], ['#ffffff', 6]] as const) { x.strokeStyle = c; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(100, 34); x.quadraticCurveTo(70, 60, 40, 92); x.stroke(); } x.fillStyle = '#fff6c8'; x.beginPath(); x.arc(40, 92, 15, 0, 7); x.fill(); for (let i = 0; i < 26; i++) { x.fillStyle = '#ffffff'; x.beginPath(); x.arc((i * 41) % 128, (i * 67) % 128, 1 + (i % 2), 0, 7); x.fill(); } }, 0xffc83a); break;
+    case 'cape-legend': cape((x) => { const q = x.createLinearGradient(0, 0, 128, 128); ['#ff4d6d', '#ff9a3c', '#ffe14d', '#4fd06a', '#3d8bff', '#9b5cff'].forEach((c, i) => q.addColorStop(i / 5, c)); x.fillStyle = q; x.fillRect(0, 0, 128, 128); x.fillStyle = '#ffffff'; x.beginPath(); for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2 - PI / 2, r = i % 2 ? 15 : 34; x.lineTo(64 + Math.cos(a) * r, 78 + Math.sin(a) * r); } x.fill(); }, 0xffe14d); break;
+    default: return goodBack(id) ?? rankBack(id);
   }
   return { g };
 }

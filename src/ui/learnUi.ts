@@ -331,10 +331,13 @@ export class LearnUi {
     });
   }
 
+  private lv = { n: 1, k: 0 };
+  /** the level on the badge, and how far it is to the next (0 to 1) */
+  setLevel(n: number, k: number) { this.lv = { n, k }; const r = this.badge.querySelector<HTMLElement>('.ring'); if (r) { r.style.setProperty('--k', String(k)); r.querySelector('b')!.textContent = String(n); } }
   setBadge(name: string, coins: number) {
     const k = KIDS.find((x) => x.name === name)!;
     this.badge.style.display = 'flex';
-    this.badge.innerHTML = `<span class="dot" style="background:${k.color}">${name[0]}</span><span>🪙 ${coins}</span>`;
+    this.badge.innerHTML = `<span class="ring" style="--k:${this.lv.k}"><span class="dot" style="background:${k.color}">${name[0]}</span><b>${this.lv.n}</b></span><span>🪙 ${coins}</span>`;
   }
 
   // ---------- duel ----------
@@ -356,7 +359,7 @@ export class LearnUi {
   /** A story card (mission news, finds, choices). Returns the button picked. Reading kids hear it. */
   story(pic: string, html: string, buttons: { text: string; face?: string; color?: string }[], speak = ''): Promise<number> {
     this.duel.classList.add('on'); this.top.innerHTML = '';
-    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2${buttons.length === 4 ? ' four' : ''}">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
+    this.showCard(`<div class="mw-story">${pic ? `<div class="pic">${pic}</div>` : ''}${html}<div class="row2${buttons.length >= 4 ? ' four' : ''}">${buttons.map((b, i) => `<button class="mw-b${buttons.length === 1 ? ' go' : ''}" data-i="${i}">${b.face ? `<span class="face" style="background:${b.color ?? '#ffd23f'}">${b.face}</span>` : ''}${b.text}</button>`).join('')}</div></div>`);
     this.card.classList.add('wide');
     if (speak) say(speak);
     this.onRepeat = () => { if (speak) say(speak); };
