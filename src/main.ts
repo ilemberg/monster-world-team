@@ -50,6 +50,7 @@ import { buildLook, forget, type CarLook } from './world/carLook';
 import { LearnUi } from './ui/learnUi';
 import { buildWindows } from './world/windows';
 import { INSIDE } from './world/inside';
+import { Flock } from './actors/bake';
 import { Music } from './audio/music';
 import { Pet } from './actors/pet';
 import { Care } from './learn/care';
@@ -1991,7 +1992,7 @@ async function main() {
     chute.update(dt);
     // through the binoculars everything is drawn round the place they look at
     const eye = binoc.on ? cam.camera.position.clone().addScaledVector(binoc.dir(), 75) : cam.camera.position;
-    facades.update(eye);
+    facades.update(eye); Flock.eye.copy(eye);
     culler.update(eye); wild.show(eye);
     windows.update(cam.camera.position, scene.environment as THREE.Texture, city.S.skyK ? city.S.skyK.night : 0);
     hud.update(dt); filmMode(!!base.fly || !!race?.phase || !!room?.shot?.());

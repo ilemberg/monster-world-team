@@ -7,7 +7,11 @@ import type { HallTools } from '../halls/hall';
 import type { World } from './place';
 import { piePalace, growlCafe, burpSoda, droolDiner } from './food';
 import { tickleGym, slimeWash, monsterBank, roarRadio } from './play';
+import { fuzzSalon, clawNails, scaleSpa, fangFloss, hornPolish } from './salons';
+import { hotelZzz, snoreInn } from './hotels';
 
 type Build = (RAPIER: R, world: World, env: THREE.Texture | null, T: HallTools, /** which building it is: homes differ */ index: number) => Room;
 export const INSIDE: Record<string, Build> = { 'PIE PALACE': piePalace, 'GROWL CAFE': growlCafe, 'BURP SODA': burpSoda, 'DROOL DINER': droolDiner,
-  'TICKLE GYM': tickleGym, 'SLIME WASH': slimeWash, 'MONSTER BANK': monsterBank, 'ROAR RADIO': roarRadio };
+  'TICKLE GYM': tickleGym, 'SLIME WASH': slimeWash, 'MONSTER BANK': monsterBank, 'ROAR RADIO': roarRadio,
+  'FUZZ SALON': fuzzSalon, 'CLAW NAILS': clawNails, 'SCALE SPA': scaleSpa, 'FANG & FLOSS': fangFloss, 'HORN POLISH': hornPolish,
+  'HOTEL ZZZ': hotelZzz, 'SNORE INN': snoreInn };
