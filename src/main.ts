@@ -32,7 +32,7 @@ import { Ocean, type Boat, OCEAN_Y, SEA, seaFloor, oceanAt } from './world/ocean
 import { Fleet, type SubBoat } from './world/deep/fleet';
 import { HOLE, SUB_PIER } from './world/deep/hole';
 import { buildDeep } from './world/deep/index';
-import { WorldMap, type Place } from './ui/map';
+import { WorldMap, detours, type Place } from './ui/map';
 import { MOUNTAIN_STATION, JUNGLE_STATION } from './world/terrain';
 import { Ghost, type Idea } from './actors/ghost';
 import { say as speak, monsterVoice } from './audio/voice';
@@ -126,7 +126,7 @@ import { Express, ISLE_PIER } from './world/isles/express';
 import { makeRobotPlane, makeFlapPlane, makeBookPlane, makePaperPlane, makeZoomPlane, makeRocketPlane } from './world/isles/planes';
 import { LibraryIsle } from './world/isles/libraryIsle';
 import { DinoIsle } from './world/isles/dino/dinoIsle';
-import { DINO, DPIER, KING, NEST } from './world/isles/dino/plan';
+import { DINO, DPIER, KING, NEST, dinoWay } from './world/isles/dino/plan';
 import { RaceIsle } from './world/isles/race/raceIsle';
 import { Race } from './world/isles/race/race';
 import { PITS, RACE, RPIER2, RUNWAY } from './world/isles/race/plan';
@@ -1299,6 +1299,7 @@ async function main() {
     if (desert.playing) return desert.best(p)!.u;
     if (player.swimming && !room) {
       const me = player.mesh.position;
+      const te = player.diving ? null : tales!.best(p); if (te) return te.u;
       const o = ocean.best(p); if (o) return o.u;
       if (!player.diving) for (const y of ocean.bigs) { const st = y.stern(); if (Math.hypot(st.x - p.x, st.z - p.z) < 4.5 || y.near(p, 1.2)) { climbUsable.p.copy(me).add(new THREE.Vector3(0, 2, 0)); climbUsable.name = y.title; climbUsable.use = () => { player.teleport(st.x, st.y + 0.05, st.z, y.yaw); }; return climbUsable; } }
       for (const s of ocean.skis) if (Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < 3.2) { skiUsable.p.copy(s.pos).add(new THREE.Vector3(0, 2.2, 0)); skiUsable.use = () => getInBoat(s); return skiUsable; }
@@ -1307,7 +1308,7 @@ async function main() {
       if (!player.diving) {
         const nd = ocean.nearDeck(p);
         if (nd.d < climbUsable.reach) { climbUsable.p.copy(nd.p).add(new THREE.Vector3(0, 1.6, 0)); climbUsable.use = () => { player.teleport(nd.p.x, nd.p.y + 0.05, nd.p.z, player.facing); hud.title('Up on the dock!'); }; return climbUsable; }
-        const f = player.seaFloorY; if (f != null && f < OCEAN_Y - 3.2) { diveUsable.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return diveUsable; }
+        const f = player.seaFloorY; if (f != null && f < OCEAN_Y - 3.2 && !tales!.stage.on) { diveUsable.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return diveUsable; }
         return null;
       }
       if (ocean.reef.riding) { turtleOff.p.copy(me).add(new THREE.Vector3(0, 1.8, 0)); return turtleOff; }
@@ -1584,6 +1585,7 @@ async function main() {
     free: () => !busy && !duel.active && !care.active && !learnUi.open && !drive && !flight && !boat && !mounted && !room && !player.seat && !player.sky && !player.script && !player.swimming && !rides.jet && !express!.held,
     gift: (id) => { if (!learner || learner.p.owned.includes(id)) return false; learner.p.owned.push(id); learner.save(); return true; }, coins: () => coinsShown(),
   });
+  detours.push(dinoWay); dino.king.lead = () => worldMap.go({ name: 'Mabel', icon: '🥚', p: V(DINO.x + NEST.x + 8, DINO.z + NEST.z).setY(DINO.top) });
   dino.onRide = (c) => wild.onRide!(c); dino.king.point = () => worldMap.go({ name: 'The King\'s bed', icon: '👑', p: V(DINO.x + KING.x, DINO.z + KING.z0 - 6).setY(DINO.top) });
   robots.onSuit = (id) => suits!.wear(id); robots.wearing = () => suits!.on;
   express = new Express(scene, RAPIER, world, { player, cam, sp: sparkles, title: (t) => hud.title(t), stop: () => rides.stop() }, [
@@ -1980,7 +1982,7 @@ async function main() {
   function drawUi() {
     usable = busy || drive || duel.active || care.active || learnUi.open ? null : current();
     hud.prompt(usable && !usable.quiet ? usable.p : null, usable && !usable.quiet ? usable.verb() : '', camera, learnUi.toastEnd);
-    hud.how(room?.how?.() ? room.how() : fishing.on ? fishing.how() : seaside!.how ? seaside!.how : deepRoom() ? deepRoom()!.how() : race?.driving ? (race.free ? 'freerace' : 'race') : drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : HOW_CAR[drive.parts.style] ?? 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : express!.held ? 'isleplane' : player.jetFlying && !suits!.live && !heroes!.live ? 'jet' : snacks!.on ? snacks!.how : toys!.live ? toys!.how : suits!.live && !rides.on ? suits!.how : heroes!.live && !rides.on ? heroes!.how : rides.on ? rides.on : boat ? (subNow() ? 'sub' : ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.dragon ? 'dragon' : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? (horses!.mine ? 'horse' : 'animal') : player.swimming && !player.seat ? (player.diving ? 'dive' : 'swim') : null);
+    hud.how(room?.how?.() ? room.how() : fishing.on ? fishing.how() : seaside!.how ? seaside!.how : deepRoom() ? deepRoom()!.how() : race?.driving ? (race.free ? 'freerace' : 'race') : drive ? (drive.flying ? 'flycar' : drive.car.wings ? 'wingcar' : HOW_CAR[drive.parts.style] ?? 'car') : player.sky ? (player.sky.open ? 'chute' : 'sky') : player.climbing ? 'climb' : express!.held ? 'isleplane' : player.jetFlying && !suits!.live && !heroes!.live ? 'jet' : snacks!.on ? snacks!.how : toys!.live ? toys!.how : suits!.live && !rides.on ? suits!.how : heroes!.live && !rides.on ? heroes!.how : rides.on ? rides.on : boat ? (subNow() ? 'sub' : ocean.boat.len < 2 ? 'jetski' : 'boat') : jetRide ? (airport.parked ? null : 'jetride') : flight ? (flight.plane ? (flight.ground ? 'plane' : 'planeair') : flight.dragon ? 'dragon' : flight.heli ? 'heli' : flight.ufo ? 'ufo' : 'bird') : park.riding && park.how ? park.how : sky.ride === 'slide' ? 'slide' : mounted ? (horses!.mine ? 'horse' : 'animal') : player.diving && !player.seat ? 'dive' : null);
     hud.carPanel(drive ? [
       { id: 1, icon: '💡', label: 'Lights', on: drive.lights },
       drive.parts.siren ? { id: 2, icon: '🚨', label: 'Siren', on: drive.siren } : { id: 2, icon: '🌧️', label: 'Wipers', on: drive.wipers },

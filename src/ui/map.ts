@@ -25,8 +25,11 @@ const inCity = (p: P2) => Math.abs(p.x) < EDGE && Math.abs(p.z) < EDGE;
 /** does the straight line between two points cut through the city's buildings? */
 function cuts(a: P2, b: P2) { for (let i = 0; i <= 24; i++) { const u = i / 24; if (inCity({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u })) return true; } return false; }
 
+/** places with something big in the middle know the way round it */
+export const detours: ((a: P2, b: P2) => P2[] | null)[] = [];
 /** Corners to walk by, from a to b: along the streets inside the city, straight outside it. */
 export function route(a: P2, b: P2): P2[] {
+  for (const f of detours) { const w = f(a, b); if (w) return w; }
   if (dist(a, b) < 40 || !cuts(a, b)) return [b];
   const nodes: P2[] = [], id = (i: number, j: number) => (i + N) * (2 * N + 1) + j + N;
   for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) nodes.push({ x: i * B, z: j * B });
