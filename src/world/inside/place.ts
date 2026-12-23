@@ -38,7 +38,7 @@ export class Place extends Hall {
     super(RAPIER, world, env, T, S.key, S.name, S.W, S.D, S.H); this.P = S.paint; const p = S.paint; this.shell(p); this.floor(-S.W / 2, -S.D / 2, S.W / 2, S.D / 2, 0.004, ...p.floor, 2);
     this.offU = { p: V(), reach: 9, verb: () => this.game?.verb ?? 'Stop', use: () => this.stop() };
     // a small bubble over the child: how many, how long
-    const c = document.createElement('canvas'); c.width = 320; c.height = 96; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.6), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false })); m.renderOrder = 50; m.position.y = -50; m.userData.noCollide = true; this.scene.add(m); this.bubble = { m, g: c.getContext('2d')!, t, text: '' };
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.6), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false })); m.renderOrder = 50; m.position.y = -50; m.userData.noCollide = true; this.scene.add(m); this.bubble = { m, g: c.getContext('2d')!, t, text: '' };
     Object.assign(this.room, {
       steer: (x: number, y: number) => { const push = !!this.room.push && !T.ui.open; this.hand = { x: T.ui.open ? 0 : x, y: T.ui.open ? 0 : y, push, tap: this.hand.tap || (push && !this.hand.push) }; },
       shot: () => this.game?.shot?.() ?? null, skip: () => { if (this.game) this.stop(); }, how: () => (this.game?.how ? 'inside' : null),
@@ -60,7 +60,7 @@ export class Place extends Hall {
   /** the bubble over the child's head; nothing takes it away */
   tag(text = '') {
     const b = this.bubble; if (text === b.text) return; b.text = text; if (!text) { b.m.position.y = -50; return; }
-    const g = b.g; g.clearRect(0, 0, 320, 96); g.font = '700 58px Fredoka, sans-serif'; const w = Math.min(310, g.measureText(text).width + 50), x = 160 - w / 2; g.fillStyle = '#fffbef'; g.beginPath(); g.roundRect(x, 6, w, 78, 36); g.fill(); g.strokeStyle = '#23305a'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#23305a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 160, 49, 280); b.t.needsUpdate = true;
+    const g = b.g; g.clearRect(0, 0, 512, 96); g.font = '700 58px Fredoka, sans-serif'; const w = Math.min(502, g.measureText(text).width + 50), x = 256 - w / 2; g.fillStyle = '#fffbef'; g.beginPath(); g.roundRect(x, 6, w, 78, 36); g.fill(); g.strokeStyle = '#23305a'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#23305a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 49, 466); b.t.needsUpdate = true;
   }
   // ---------- games ----------
   play(g: Game) { if (this.game) this.stop(); if (g.how) HOW.inside = g.free || g.verb === '' ? g.how : [`${g.how[0]} (E: stop)`, `${g.how[1]} (□: stop)`]; this.offU.quiet = !!g.how; this.game = g; this.busy = true; this.hand.tap = false; }
