@@ -179,7 +179,7 @@ export class SeaGiants {
     if (this.fly >= 0) { this.fly = Math.min(1, this.fly + dt / 1.6); const u = this.fly * this.fly * (3 - 2 * this.fly), to = this.kid(); this.orb.visible = true; this.orb.position.copy(this.from).lerp(to, u); this.orb.position.y += Math.sin(u * PI) * 2.6; this.orb.scale.setScalar(3 + Math.sin(this.t * 14) * 0.5); (this.orb.material as THREE.SpriteMaterial).color.setHSL((this.t * 0.6) % 1, 0.75, 0.75); this.k.sp.burst(this.orb.position, 5, RAIN, 1.4, 0.16, -0.6); }
   }
   /** the places for the big map */
-  get places() { const N: Record<MagicId, string> = { wave: 'Giant sea serpent', bubble: 'Turtle island', rainbow: 'Giant octopus', garden: 'Giant jellyfish', star: 'Giant lantern fish' }; return this.all.map((o) => ({ name: N[o.id], icon: o.icon, p: o.at, at: o.id === 'wave' ? V(120, 0, 700) : o.at.clone() })); }
+  get places() { const N: Record<MagicId, string> = { wave: 'Giant sea serpent', bubble: 'Turtle island', rainbow: 'Giant octopus', garden: 'Giant jellyfish', star: 'Giant lantern fish' }; return this.all.map((o) => ({ name: N[o.id], icon: o.icon, p: o.at, r: o.id === 'bubble' ? 18 : 12, at: o.id === 'wave' ? V(120, 0, 700) : o.at.clone() })); }
   /** for the binoculars */
   sights(): [string, THREE.Vector3, number, string][] { return this.all.filter((o) => o.g.visible && o.id !== 'star').map((o) => [`giant-${o.id}`, o.face, o.r, o.name]); }
 }

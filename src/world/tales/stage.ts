@@ -9,7 +9,7 @@ import type { Player } from '../../actors/player';
 import type { FollowCam } from '../../engine/camera';
 import type { Learner } from '../../learn/engine';
 import type { LearnUi } from '../../ui/learnUi';
-import type { WorldMap } from '../../ui/map';
+import type { Lead } from '../guide';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Usable } from '../interiors';
@@ -32,9 +32,9 @@ export const shuffle = <T,>(a: readonly T[]) => { const b = [...a]; for (let i =
 export const near = (right: number, n = 3, by = 6, least = 0) => { const s = new Set([right]); for (let i = 0; s.size < n && i < 200; i++) { const v = right + int(-by, by); if (v >= least) s.add(v); } return shuffle([...s]); };
 
 export interface StageTools {
-  scene: THREE.Scene; RAPIER: R; world: InstanceType<R['World']>; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; air: Air; map: WorldMap; learner(): Learner | null; onCoins(): void;
+  scene: THREE.Scene; RAPIER: R; world: InstanceType<R['World']>; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; air: Air; map: Lead; /** the child wants to go there */ pick: Lead; learner(): Learner | null; onCoins(): void;
   /** the street or the land here */ ground(x: number, z: number): number; free(x: number, z: number): boolean; title(t: string): void; startle(at: THREE.Vector3, r: number): void;
-  night(): number; skip(secs: number): void; /** how the child is moving */ how(): 'foot' | 'boat' | 'plane' | 'car' | 'swim' | 'other'; /** where the child is, also in a car, boat or plane */ where(): THREE.Vector3;
+  night(): number; skip(secs: number): void; /** the time of day stands still */ stay(on: boolean): void; /** how the child is moving */ how(): 'foot' | 'boat' | 'plane' | 'car' | 'swim' | 'other'; /** where the child is, also in a car, boat or plane */ where(): THREE.Vector3;
   hold(h: Hold | null): void; held(): boolean; /** is this the open sea? */ sea(x: number, z: number): boolean; /** no grass here until the function given back is called */ mow(x: number, z: number, r: number): () => void; rocket(at: THREE.Vector3): void; /** the prompt's button, for texts */ key(): string;
 }
 
@@ -108,14 +108,15 @@ export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** ho
 export interface Goal { text: string; icon: string; at: THREE.Vector3 | null; how: string }
 export interface Quiz { who?: string; pic?: string; text: string; choices: string[]; right: number; /** said after a wrong one */ hint: string; good?: string; /** not spoken, for words the child has to read */ mute?: boolean; big?: boolean }
 export const STOP = Symbol('stop');
-const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 12; display: none; font: 700 clamp(17px, 1.9vw, 34px)/1.15 Fredoka, system-ui, sans-serif; text-align: center; color: #23305a; pointer-events: none; max-width: 62vw; } #mw-tale .q { background: #fffbef; border-radius: 24px; padding: 10px 24px; box-shadow: 0 5px 0 #0003; display: inline-block; text-wrap: balance; } body.mw-telling #mw-toast { top: 112px; } #mw-tale .pic { font-size: 1.35em; vertical-align: middle; } #mw-tale b { color: #d6336c; } #mw-tale .off { opacity: .28; }`;
+const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 12; display: none; font: 700 clamp(17px, 1.9vw, 34px)/1.15 Fredoka, system-ui, sans-serif; text-align: center; color: #23305a; pointer-events: none; max-width: 62vw; } #mw-tale .q { background: #fffbef; border-radius: 24px; padding: 10px 24px; box-shadow: 0 5px 0 #0003; display: inline-block; text-wrap: balance; } body.mw-telling #mw-toast { top: max(112px, var(--tale, 0px)); } #mw-tale .pic { font-size: 1.35em; vertical-align: middle; } #mw-tale b { color: #d6336c; } #mw-tale .off { opacity: .28; }`;
 let styled = false;
 
 export class Stage {
-  /** the story that is on */ on: string | null = null; /** another story goes first: this one waits */ paused = false; goal: Goal | null = null; things: Thing[] = []; t = 0; /** the right button of the question on screen (for tests) */ quizNow: number | null = null; /** where to go or jump now (for tests) */ spotNow: THREE.Vector3 | null = null; /** what the child carries */ load: THREE.Object3D | null = null; loadR = 0.4;
+  /** the story that is on */ on: string | null = null; /** another story goes first: this one waits */ paused = false; goal: Goal | null = null; things: Thing[] = []; t = 0; /** the right button of the question on screen (for tests) */ quizNow: number | null = null; /** where to go or jump now (for tests) */ spotNow: THREE.Vector3 | null = null; /** how far to the side the child flies (for tests) */ latNow = 0; /** what the child carries */ load: THREE.Object3D | null = null; loadR = 0.4;
   /** a story is over */ onEnd: () => void = () => {};
   /** the monster the story belongs to: talking to it says the goal again */ host: Actor | null = null;
   private tok = 0; private waits: { f: (dt: number) => boolean; r: () => void }[] = []; private each: ((dt: number) => void)[] = []; private own: { o: THREE.Object3D; keep: boolean }[] = []; private solids: any[] = []; private ends: (() => void)[] = []; private actors = new Set<Actor>();
+  /** a game here: the button does nothing else while the child is this close */ alone: { at: THREE.Vector3; r: number } | null = null;
   private pill: HTMLDivElement; private card: HTMLDivElement; private hide = false; private arrows: THREE.InstancedMesh; private m4 = new THREE.Matrix4(); readonly group = new THREE.Group(); private thingU: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} }; private hostU: Usable = { p: V(), reach: 3.4, verb: () => 'Talk', use: () => {} };
   constructor(readonly k: StageTools, readonly cast: Cast, readonly kind: string) {
     if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = css; document.head.append(st); }
@@ -153,7 +154,7 @@ export class Stage {
   /** big words at the top of the screen while something is going on */
   show(html: string | null) { if (!html || this.on) this.note(html); } // (never after the story is over)
   /** the same card for others (the fish friends) */
-  note(html: string | null) { this.card.style.display = html ? 'block' : 'none'; document.body.classList.toggle('mw-telling', !!html); this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; }
+  note(html: string | null) { this.card.style.display = html ? 'block' : 'none'; document.body.classList.toggle('mw-telling', !!html); this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; if (html) document.body.style.setProperty('--tale', `${this.card.offsetHeight + 26}px`); }
 
   // ---------- going places ----------
   /** what to do now: the round picture top left, the way on the map, and Boo's idea */
@@ -169,7 +170,8 @@ export class Stage {
   reach(p: THREE.Vector3, r = 6) { return this.until(() => { const q = this.k.where(); return Math.hypot(q.x - p.x, q.z - p.z) < r; }); }
   walk(who: string | Actor, pts: THREE.Vector3[], speed?: number) { return this.live(this.a(who).walk(pts, speed)); }
   /** The camera is ours for a while: where it is and what it looks at, from the seconds gone by. */
-  film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
+  private shooting: Hold | null = null;
+  film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; if (this.shooting === h) this.shooting = null; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); this.shooting = h; return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
   /** Something holds the child until `step` says false (or the child gets off, where `verb` is not empty). */
   held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; h.off?.(); }; this.k.hold({ verb: '', ...h, off, step: (dt, x, y, push) => { if (over) return false; if (h.step(dt, x, y, push)) return true; off(); return false; } }); return this.until(() => over); }
   /** The child flies along `path` (0 to 1), turning over `turns` times. */
@@ -206,14 +208,22 @@ export class Stage {
     if (this.on) this.end(); this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
     try { await play(this); won = tok === this.tok; } catch (e) { if (e !== STOP) console.error(e); } if (tok === this.tok) this.end(); return won;
   }
+  /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
+  scene() {
+    this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    for (const a of [...this.actors]) if (a.stage === this && a.side == null && a.chain == null) { a.goHome(); this.actors.delete(a); } this.k.player.act = null;
+  }
+  /** nothing to do right now: no picture, no way */ quiet() { this.goal = null; this.k.map.clear(); this.paint(); }
+  /** somebody of this story was needed in another one and went home */ get robbed() { return [...this.actors].some((a) => a.stage !== this); }
+  /** the child wants to go on with it later */ onLater: () => void = () => {};
   /** it is over, or the child has had enough */
   end() {
-    if (!this.on) return; this.tok++; this.on = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.on) return; this.tok++; this.on = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
   /** What is to be done, and a way to stop. */
   async menu() {
-    const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.k.ui.toast('👋 Come back any time!', 2.2); }
+    const g = this.goal; if (!g || this.k.ui.open || this.paused) return; const i = await this.k.ui.story(g.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${g.text}</p>`, [{ text: "Let's go!" }, { text: this.kind === 'mission' ? 'Later' : 'Stop this' }], g.text); if (i === 1) { stopVoice(); this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }
   }
   private paint() { const g = this.goal, on = !!g && !this.hide && !this.paused; this.pill.style.display = on ? 'flex' : 'none'; if (on) this.pill.innerHTML = `<span>${g!.icon}</span><i>${g!.text}</i>`; if (!on || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }
@@ -225,19 +235,19 @@ export class Stage {
     if (b) { const t = b; this.thingU.p.set(t.p.x, Math.max(t.p.y, p.y) + (t.tall ?? 2.6), t.p.z); this.thingU.verb = () => t.verb!; this.thingU.use = () => { t.done = true; void t.on?.(t); }; return { u: this.thingU, d: bd - 1.8 }; }
     const h = this.host; if (h && h.show && h.talkT <= 0 && h.side == null && h.chain == null && this.goal && !this.things.length) { const d = Math.hypot(h.at.x - p.x, h.at.z - p.z); if (d < 3) { this.hostU.p.set(h.at.x, h.at.y + h.tall + 0.9, h.at.z); this.hostU.use = () => { void this.say(h, this.goal!.text).catch(() => {}); }; return { u: this.hostU, d: d - 1 }; } } return null;
   }
-  private farT = 0; private nearest = 1e9; private off = false;
+  private farT = 0; private nearest = 1e9; private off = false; /** how far the child is from what there is to do */ dist = 1e9;
   /** The child walked off to do something else: the card goes, and after a while the story ends by itself (it can be started again). */
   private gone(dt: number) {
     const q = this.k.where(), to = this.goal?.at; let d = to ? Math.hypot(to.x - q.x, to.z - q.z) : 1e9; for (const t of this.things) if (!t.done) d = Math.min(d, Math.hypot(t.p.x - q.x, t.p.z - q.z));
     if (d > 1e8) for (const a of this.actors) if (a.stage === this) d = Math.min(d, Math.hypot(a.at.x - q.x, a.at.z - q.z));
-    if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
+    this.dist = d; if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
     const off = this.farT > (to ? 25 : 4); if (off !== this.off) { this.off = off; this.paint(); }
     if (this.farT > (to ? 180 : 45) && this.kind !== 'mission' && !this.k.ui.open) { const h = this.host; this.farT = 0; this.end(); if (h) this.k.ui.toast(`👋 ${h.name}: Come back any time!`, 2.6); }
   }
   update(dt: number, out: boolean) {
     if (!this.on || this.paused) { if (this.arrows.count) this.arrows.count = 0; return; } this.t += dt; this.group.visible = out; const p = this.kid; this.gone(dt); if (!this.on) return;
     if (out) { for (const f of [...this.each]) f(dt); for (const w of [...this.waits]) if (w.f(dt)) { const i = this.waits.indexOf(w); if (i >= 0) this.waits.splice(i, 1); w.r(); } }
-    if (this.load) { const f = this.k.player.facing; this.load.position.set(p.x + Math.sin(f) * (0.3 + this.loadR), p.y + 1.0, p.z + Math.cos(f) * (0.3 + this.loadR)); this.load.rotation.set(0, f, 0); this.load.visible = this.k.how() === 'foot'; }
+    if (this.load) { const f = this.k.player.facing; this.load.position.set(p.x + Math.sin(f) * (0.3 + this.loadR), p.y + 1.0, p.z + Math.cos(f) * (0.3 + this.loadR)); this.load.rotation.set(0, f, 0); this.load.visible = (!!this.shooting && this.k.held()) || this.k.how() === 'foot'; }
     let n = 0; if (out) for (const t of this.things) { if (t.done) continue; if (!t.verb && Math.hypot(t.p.x - p.x, t.p.z - p.z) < (t.reach ?? 1.5) && Math.abs(t.p.y - p.y) < 2.8) { t.done = true; void t.on?.(t); continue; } if (t.arrow && n < 24) this.arrows.setMatrixAt(n++, this.m4.makeRotationY(this.t * 2).setPosition(t.p.x, t.p.y + t.arrow + Math.sin(this.t * 4) * 0.22, t.p.z)); }
     this.arrows.count = n; if (n) this.arrows.instanceMatrix.needsUpdate = true;
   }

@@ -20,8 +20,8 @@ import { dressKid, undress, type Wear } from './look';
 const HOVER_DEEP = 9;
 /** how a hoverboard floats up and down */
 export const hoverBob = (t: number) => Math.sin(t * 2.6) * 0.035;
-export type RideKind = 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis' | 'ebike' | 'scooter' | 'hover';
-export interface Wheels { kind: RideKind; /** slides on snow: slopes make it go */ snow?: boolean; /** floats over water too, where it is not too deep */ hover?: boolean; max: number; fast: number; /** top speed with the turbo held */ turbo: number; acc: number; turn: number; glide: number; jump: number; up: number }
+export type RideKind = 'board' | 'skates' | 'bike' | 'moto' | 'snowboard' | 'skis' | 'ebike' | 'scooter' | 'hover' | 'quad' | 'sled';
+export interface Wheels { kind: RideKind; /** slides on snow: slopes make it go */ snow?: boolean; /** floats over water too, where it is not too deep */ hover?: boolean; /** made for snow: anywhere else it only crawls */ track?: boolean; max: number; fast: number; /** top speed with the turbo held */ turbo: number; acc: number; turn: number; glide: number; jump: number; up: number }
 
 export class Player {
   mesh: THREE.Group;
@@ -42,6 +42,8 @@ export class Player {
   landed = 0;
   private push = new THREE.Vector3();
   /** squeezed flat for a moment (1 = most) */ squash = 0;
+  /** the floor under the feet moves this way (a belt); whoever owns the floor sets it every step */
+  drift = new THREE.Vector3();
   private stuck = 0;
   /** the way the stick points in the world (x, z) */ private aimDir = new THREE.Vector2(0, 1);
   private jumpBuf = 0;
@@ -82,7 +84,7 @@ export class Player {
   /** standing by something the action button is for (a door, a car): grab the wall only after a good long push */
   noGrab = false;
   /** the slope of what the child stands or climbs on: which way it leans, smoothed */
-  private ground = new THREE.Vector3(0, 1, 0);
+  readonly ground = new THREE.Vector3(0, 1, 0); private readonly up1 = new THREE.Vector3(0, 1, 0);
   /** which wall to hold on to once a hop round a corner ends */
   private after: THREE.Vector3 | null = null;
   /** there is snow under the feet (set by the game): a snowboard and skis slide on it */
@@ -122,6 +124,8 @@ export class Player {
   arms: ((kid: any, t: number) => void) | null = null;
   /** how big the carried thing is (radius), so the hands wrap round it */
   holdR = 0.25;
+  /** just been stamped on by something heavy: 1 = a pancake, goes back to 0 by itself */
+  flat = 0;
   /** scripted moves for walking through doors and climbing into cars */
   /** carried along by something that moves (the train, a lift): stands (or walks, with vx/vz) exactly here */
   carry: { x: number; y: number; z: number; facing: number; vx?: number; vz?: number } | null = null;
@@ -295,10 +299,10 @@ export class Player {
     if (this.body.translation().y < -30) { this.goBack(); return; } // safety net: never fall out of the world
     if (this.sky) { this.skyStep(dt, a, camYaw); return; }
     if (this.grinding) { if (this.wheels && !this.mount) { this.grindStep(dt, a); return; } this.grinding = null; }
-    const feet = this.position.y;
+    const feet = this.position.y, tall = (this.power?.size ?? 1) > 2.6 ? this.power!.size : 1; // as big as a giant: the sea is a puddle
     this.overWater = (this.iced || !!this.wheels?.hover) && this.waterY != null && (this.seaFloorY == null || this.waterY - this.seaFloorY < HOVER_DEEP);
-    this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, this.waterY - feet));
-    const swim = !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
+    this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, (this.waterY - feet) / tall));
+    const swim = tall === 1 && !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
     this.swimming = swim;
     if (!swim) this.diving = false;
     // movement relative to the camera
@@ -349,7 +353,7 @@ export class Player {
 
     // shoves decay quickly
     this.push.multiplyScalar(Math.exp(-8 * dt));
-    const desired = { x: (this.vel.x + this.push.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z) * dt };
+    const desired = { x: (this.vel.x + this.push.x + this.drift.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.push.z + this.drift.z) * dt };
     const fallSpeed = -this.vel.y;
     // the hoverboard rides on top of the water as if it were a floor
     const low = this.overWater ? this.waterY! + 0.04 - feet : -99, onWater = desired.y < low; if (onWater) desired.y = Math.min(low, 7 * dt);
@@ -416,7 +420,7 @@ export class Player {
       if (Math.abs(d) > 2.1 && this.roll > 3) { if (this.grounded) this.roll = Math.max(0, this.roll - 26 * dt); }
       else if (!this.stunt) {
         const rate = w.turn * (this.roll < 3 ? 2.2 : 1) * (this.grounded ? 1 : 0.6); turned = Math.max(-rate * dt, Math.min(rate * dt, d * Math.min(1, dt * 9))); this.facing += turned;
-        const top = (this.boosting ? w.turbo : a.run ? w.fast : w.max) * amount * (1 - Math.min(0.6, this.wade)); this.roll += Math.max(-9 * dt, Math.min(w.acc * (this.boosting ? 2.2 : 1) * dt, top - this.roll));
+        const top = (w.track && !this.onSnow ? 6 : this.boosting ? w.turbo : a.run ? w.fast : w.max) * amount * (1 - Math.min(0.6, this.wade)); this.roll += Math.max(-9 * dt, Math.min(w.acc * (this.boosting ? 2.2 : 1) * dt, top - this.roll));
       }
     } else this.roll = Math.max(0, this.roll - w.glide * dt);
     this.lean += (Math.max(-0.5, Math.min(0.5, (turned / dt) * this.roll * 0.018)) - this.lean) * Math.min(1, dt * 7);
@@ -549,7 +553,7 @@ export class Player {
    */
   private climb(dt: number, a: Actions, wish: THREE.Vector3, amount: number): boolean {
     this.climbCD = Math.max(0, this.climbCD - dt);
-    if (!this.canClimb || this.mount || this.swimming || this.holding || this.wheels || this.jetFlying || this.flung || this.floatV != null) { this.climbing = null; return false; }
+    if (!this.canClimb || (this.power?.size ?? 1) > 2.6 || this.mount || this.swimming || this.holding || this.wheels || this.jetFlying || this.flung || this.floatV != null) { this.climbing = null; return false; }
     if (!this.climbing) {
       const p = this.position, moved = Math.hypot(p.x - this.lastP.x, p.y - this.lastP.y, p.z - this.lastP.z); this.lastP.copy(p);
       this.pushT = amount > 0.5 && moved < (this.climbEasy ? 0.02 : 0.03) ? this.pushT + dt : 0;
@@ -638,11 +642,13 @@ export class Player {
     this.squash = Math.max(0, this.squash - dt * 4);
     const sq = Math.sin(Math.min(1, this.squash) * Math.PI * 0.5) * 0.18;
     const ks = this.act?.scale ?? this.power?.size ?? 1;
-    this.mesh.scale.set((1 + sq * 0.6) * ks, (1 - sq) * ks, (1 + sq * 0.6) * ks);
+    this.flat = Math.max(0, this.flat - dt * 0.9); const fl = Math.min(1, this.flat * 2.2); // as flat as a pancake, then it pops back up
+    this.mesh.scale.set((1 + sq * 0.6 + fl * 0.75) * ks, (1 - sq) * (1 - fl * 0.88) * ks, (1 + sq * 0.6 + fl * 0.75) * ks);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(0, this.facing + (this.act?.spin ?? 0), 0);
+    if (this.orient && this.carry) this.mesh.quaternion.copy(this.orient).multiply(new THREE.Quaternion().setFromAxisAngle(this.up1, this.act?.spin ?? 0)); // on a little planet: feet to the ground, wherever that is
     if (this.orient && this.seat) { this.mesh.quaternion.copy(this.orient); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orient); this.mesh.position.set(this.seat.x - up.x * 0.82, this.seat.y - up.y * 0.82, this.seat.z - up.z * 0.82); }
-    const hs = Math.hypot(this.vel.x, this.vel.z);
+    const hs = Math.hypot(this.vel.x, this.vel.z) / ((this.power?.size ?? 1) > 2.6 ? this.power!.size * 0.36 : 1); // long legs take slow steps
     const run = Math.min(1, Math.max(0, (hs - 4.5) / 3));
     const walk = Math.min(1, hs / 3) * (1 - run);
     this.stride += dt * hs * (run > 0.5 ? 1.55 : 2.3);
@@ -783,7 +789,7 @@ export class Player {
       // on the saddle: legs round the pedals (or on the foot rests), hands on the bar
       const e = w.kind === 'ebike', bike = w.kind === 'bike' || e, ph = e ? 1.2 : this.stride * 0.55; // the e-bike goes by itself: the feet rest
       poseKid(K, this.t, { emo: hs > 6 || air ? 'laugh' : 'happy' });
-      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1, c = bike ? Math.cos(ph + (i ? Math.PI : 0)) : 0.2; K.legs[i].rotation.set(bike ? -1.0 - c * 0.42 : -1.25, 0, q * (bike ? 0.1 : 0.3)); K.knees[i].rotation.x = bike ? 1.15 + c * 0.55 : 1.35; K.arms[i].rotation.set(bike ? -1.05 : -1.2, 0, q * 0.12); K.elbows[i].rotation.set(-0.25, 0, 0); }
+      for (let i = 0; i < 2; i++) { const q = i ? 1 : -1, c = bike ? Math.cos(ph + (i ? Math.PI : 0)) : 0.2; K.legs[i].rotation.set(bike ? -1.0 - c * 0.42 : -1.25, 0, q * (bike ? 0.1 : w.kind === 'quad' ? 0.5 : w.kind === 'sled' ? 0.4 : 0.3)); K.knees[i].rotation.x = bike ? 1.15 + c * 0.55 : 1.35; K.arms[i].rotation.set(bike ? -1.05 : -1.2, 0, q * 0.12); K.elbows[i].rotation.set(-0.25, 0, 0); }
       K.inner.position.y = w.up; K.inner.position.z = bike ? -0.22 : -0.3; K.torso.rotation.x = 0.32; K.head.rotation.x = -0.22;
     }
   }

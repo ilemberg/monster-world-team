@@ -15,7 +15,9 @@ export interface PlaneStats {
   nose: number; tail: number; wide: number; tip: [number, number, number];
 }
 export const SMALL_STATS: PlaneStats = { cruise: 28, turbo: 62, accel: 9, lift: 24, turn: 1.3, cam: 9, tall: 4.2, out: 3.5, nose: 2.9, tail: 3.4, wide: 1.1, tip: [4.9, 1.5, 0.4] };
-export interface Plane { stats: PlaneStats; /** more things that turn with the engine */ spin: THREE.Object3D[]; /** turbo fire */ flames: THREE.Object3D[]; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; home: THREE.Vector3; homeYaw: number; flying: boolean; name: string; flaps: Flaps }
+export interface Plane { stats: PlaneStats; /** more things that turn with the engine */ spin: THREE.Object3D[]; /** turbo fire */ flames: THREE.Object3D[]; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; home: THREE.Vector3; homeYaw: number; flying: boolean; name: string; flaps: Flaps; /** its own life (a timetable, a sleigh ride): `back` puts it there again when the child has left it far away */ host?: { back(): void; taken?(): void }; /** the child took it: it waits where they left it, until they are far away */ mine?: boolean; away?: number; /** eyes that blink, wings that flap */ live?(t: number, v: number): void }
+/** for things that fly but have no flaps to tilt */
+export const noFlaps = (): Flaps => ({ ailL: new THREE.Object3D(), ailR: new THREE.Object3D(), elev: new THREE.Object3D(), rud: new THREE.Object3D() });
 export type SmallStyle = 'racer' | 'biplane' | 'bee';
 
 export const INK = 0x23263a, STEEL = 0xaeb7c6, DARKSTEEL = 0x6b7283, RUBBER = 0x24242c, CREAM = 0xc9c3b6, GOLD = 0xffc928, SEAT = 0x7a4a32;
@@ -50,6 +52,15 @@ const fireG = new THREE.ConeGeometry(1, 1, 14, 1, true).translate(0, 0.5, 0).rot
 export function flame(parent: THREE.Object3D, x: number, y: number, z: number, r: number, len: number) {
   const f = new THREE.Group(); f.position.set(x, y, z); f.visible = false; parent.add(f);
   const a = new THREE.Mesh(fireG, fireA), b = new THREE.Mesh(fireG, fireB); a.scale.set(r, r, len); b.scale.set(r * 0.55, r * 0.55, len * 0.6); f.add(a, b); return f;
+}
+
+const PI = Math.PI;
+/** The pilot's place: a padded seat and a dashboard under a big clear bubble. */
+export function cockpit(g: THREE.Group, k: Kit, y: number, z: number, r: number) {
+  k.add(new THREE.TorusGeometry(r, 0.1, 8, 30), STEEL, 0, y, z, { rx: PI / 2, sy: 1.3 }); k.add(new THREE.CircleGeometry(r, 28), INK, 0, y + 0.01, z, { rx: -PI / 2, sy: 1.3 });
+  k.box(0.74, 0.75, 0.16, SEAT, 0, y + 0.36, z - 0.55, { rx: -0.12 });
+  k.box(1.0, 0.34, 0.12, 0x3a3550, 0, y + 0.2, z + 0.72, { rx: -0.35 }); for (const [x, c] of [[-0.3, 0xffffff], [0, GOLD], [0.3, 0x9fe0ff]] as const) k.cyl(0.1, 0.1, 0.04, c, x, y + 0.25, z + 0.65, { rx: PI / 2 - 0.35 }, 14);
+  const gl = new Kit(); gl.add(new THREE.SphereGeometry(r, 26, 12, 0, PI * 2, 0, PI / 2), 0xffffff, 0, y, z, { sz: 1.3, sy: 1.75 / r }); made(gl, g, glassM);
 }
 
 export function makeSmallPlane(color: number, trim: number, style: SmallStyle): Plane {
@@ -163,11 +174,13 @@ export function makeJet(sign: (text: string, w: number, h: number, bg?: string, 
   k.add(plate([[1.2, -12.2], [6.4, -16.4], [6.7, -17.3], [6.5, -18.2], [1.0, -17.3]], 0.34), PINK, 0, Y, 0, { rz: Math.PI / 2 }); k.add(plate([[4.9, -15.15], [5.6, -15.75], [5.6, -17.95], [4.9, -17.85]], 0.36), GOLD, 0, Y, 0, { rz: Math.PI / 2 });
   for (const s of [-1, 1]) { k.cyl(0.85, 0.85, 0.05, 0xffffff, s * 0.19, Y + 3.3, -15.9, { rz: Math.PI / 2 }, 28); k.cyl(0.42, 0.42, 0.06, 0x12b5a6, s * 0.2, Y + 3.3, -15.7, { rz: Math.PI / 2 }, 24); k.cyl(0.2, 0.2, 0.07, INK, s * 0.21, Y + 3.3, -15.65, { rz: Math.PI / 2 }, 18); }
   k.box(0.06, 0.5, 0.35, STEEL, 0, Y + R + 0.2, 5); k.box(0.06, 0.4, 0.3, STEEL, 0, Y + R + 0.15, -3);
+  cockpit(g, k, Y + R - 0.12, 10.2, 1.0); // the captain's bubble on top: here the child flies it
   made(k, g);
   const li = new Kit(); li.ball(0.16, 0xff3b3b, 14.4, 3.5, -4.0); li.ball(0.16, 0x3bff6e, -14.4, 3.5, -4.0); li.ball(0.15, 0xffffff, 0, Y, -20.3); li.ball(0.18, 0xff5050, 0, Y + R + 0.06, 1); made(li, g, lightM);
   // fans that turn
   const fans: THREE.Object3D[] = [];
   for (const s of [-1, 1]) { const f = new THREE.Group(); f.position.set(s * 5.6, 1.55, 2.75); g.add(f); const q = new Kit(); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; q.box(0.2, 0.62, 0.04, 0xc9d2de, Math.sin(a) * 0.45, Math.cos(a) * 0.45, 0, { rz: -a, ry: 0.5 }); } q.cone(0.2, 0.4, 0xffffff, 0, 0, 0.14, { rx: Math.PI / 2 }, 16); q.box(0.05, 0.16, 0.03, PINK, 0.08, 0, 0.2); made(q, f); fans.push(f); }
   for (const s of [-1, 1]) { const l = sign('MONSTER AIR', 8, 1.0, '#ff5ca8', '#ffffff'); l.position.set(s * (R * Math.cos(0.52) + 0.09), Y + 1.3, 1.2); l.rotation.set(0, s * Math.PI / 2, 0); l.rotateX(-0.62); g.add(l); }
-  return { g, fans, seat: new THREE.Vector3(-(R - 0.9), 2.95, 6), door: new THREE.Vector3(-(R + 0.3), 2.45, 9) };
+  const flames = [-1, 1].map((s) => flame(g, s * 5.6, 1.55, -1.5, 0.6, 6));
+  return { g, fans, flames, pilot: new THREE.Vector3(0, Y + R - 0.02, 10.0), seat: new THREE.Vector3(-(R - 0.9), 2.95, 6), door: new THREE.Vector3(-(R + 0.3), 2.45, 9) };
 }

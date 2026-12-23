@@ -3,7 +3,8 @@
 // cargo plane that is really a whale). The child sits under a glass bubble on top.
 import * as THREE from 'three';
 import { Kit } from './kit';
-import { made, tube, plate, mir, rod, wheel, eye, flame, glassM, lightM, INK, type Plane, type PlaneStats } from './planeModel';
+import { made, tube, plate, mir, rod, wheel, eye, flame, glassM, lightM, INK, cockpit, noFlaps, type Plane, type PlaneStats } from './planeModel';
+export { cockpit };
 
 const STEEL = 0xaeb7c6, DARK = 0x6b7283, GOLD = 0xffc928, GLASS = 0x263a66, CREAM = 0xa7a398, SEAT = 0x7a4a32, PI = Math.PI;
 type P2 = [number, number][];
@@ -11,13 +12,6 @@ const radius = (prof: P2) => (z: number) => { for (let i = 1; i < prof.length; i
 /** A painted patch that follows a round body: from z0 to z1, angles a0 to a1 (0 is down, PI is up). */
 const skin = (rAt: (z: number) => number, z0: number, z1: number, a0: number, a1: number, off: number) => { const n = 14, p: THREE.Vector2[] = []; for (let i = 0; i <= n; i++) { const z = z0 + ((z1 - z0) * i) / n; p.push(new THREE.Vector2(rAt(z) + off, z)); } return new THREE.LatheGeometry(p, 12, a0, a1 - a0).rotateX(PI / 2); };
 
-/** The pilot's place: a padded seat and a dashboard under a big clear bubble. */
-export function cockpit(g: THREE.Group, k: Kit, y: number, z: number, r: number) {
-  k.add(new THREE.TorusGeometry(r, 0.1, 8, 30), STEEL, 0, y, z, { rx: PI / 2, sy: 1.3 }); k.add(new THREE.CircleGeometry(r, 28), INK, 0, y + 0.01, z, { rx: -PI / 2, sy: 1.3 });
-  k.box(0.74, 0.75, 0.16, SEAT, 0, y + 0.36, z - 0.55, { rx: -0.12 });
-  k.box(1.0, 0.34, 0.12, 0x3a3550, 0, y + 0.2, z + 0.72, { rx: -0.35 }); for (const [x, c] of [[-0.3, 0xffffff], [0, GOLD], [0.3, 0x9fe0ff]] as const) k.cyl(0.1, 0.1, 0.04, c, x, y + 0.25, z + 0.65, { rx: PI / 2 - 0.35 }, 14);
-  const gl = new Kit(); gl.add(new THREE.SphereGeometry(r, 26, 12, 0, PI * 2, 0, PI / 2), 0xffffff, 0, y, z, { sz: 1.3, sy: 1.75 / r }); made(gl, g, glassM);
-}
 /** Flaps on the wings and the tail that tilt as it turns: [x, y, z, width, depth, sweep]. */
 export function flaps(g: THREE.Group, ail: number[], elev: number[], rud: number[], c: number, trim: number) {
   const make = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, ry = 0, rz = 0) => { const o = new THREE.Group(), i = new THREE.Group(); o.position.set(x, y, z); o.rotation.set(0, ry, rz); o.add(i); g.add(o); const q = new Kit(); q.box(w, h, d, col, 0, 0, -d / 2); made(q, i); return i; };
@@ -154,7 +148,7 @@ export function makeGulp(): Plane {
 }
 
 /** A chubby island hopper full of monsters on holiday: they look out of every window. The child does not fly this one. */
-export function makeHopper(color: number, trim: number, crowd: number[]): { g: THREE.Group; props: THREE.Object3D[]; door: THREE.Vector3; hatch: THREE.Group } {
+export function makeHopper(color: number, trim: number, crowd: number[]): { g: THREE.Group; props: THREE.Object3D[]; door: THREE.Vector3; hatch: THREE.Group; plane: Plane } {
   const g = new THREE.Group(), k = new Kit(), Y = 2.75;
   const prof: P2 = [[-9.4, 0.2], [-8.4, 0.62], [-6, 1.12], [-3.4, 1.62], [-1, 1.85], [3, 1.88], [5, 1.7], [6.6, 1.2], [7.5, 0.6], [7.8, 0]], r = radius(prof);
   k.add(tube(prof, 34), color, 0, Y, 0); k.add(skin(r, -8.2, 7.4, -1.0, 1.0, 0.04), CREAM, 0, Y, 0);
@@ -177,9 +171,11 @@ export function makeHopper(color: number, trim: number, crowd: number[]): { g: T
   k.add(plate([[0.2, -5.4], [2.6, -7.4], [2.9, -9.3], [0.2, -9.1]], 0.3), color, 0, Y, 0, { rz: PI / 2 });
   for (let i = 0; i <= 12; i++) { const a = -0.95 + (i / 12) * 1.9, z = 7.15; k.ball(0.075, INK, Math.sin(a) * r(z) * 1.05, Y - 0.05 - Math.cos(a) * r(z) * 0.8, z + 0.05); }
   rod(k, STEEL, [0, Y - 1, 5.2], [0, 0.5, 5.3], 0.1); wheel(k, 0, 0.45, 5.3, 0.45, 0.3);
+  cockpit(g, k, Y + 1.66, 4.55, 0.84);
   made(k, g); lights(g, 9.3, Y + 2.1, 1, 0.14, [Y + 2.9, -9.4]);
   // the door is a stair that folds down on the side
   const door = new THREE.Vector3(-1.75, Y - 0.6, 2.68), hatch = new THREE.Group(); hatch.position.set(-1.72, Y - 0.75, 2.68); g.add(hatch); { const q = new Kit(); q.box(0.12, 2.0, 1.0, color, 0, 1.0, 0); for (let i = 0; i < 6; i++) q.box(0.26, 0.08, 0.9, GOLD, 0.12, 0.25 + i * 0.3, 0); made(q, hatch); }
   const props = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(s * 4.2, Y + 1.66, 4.35); g.add(p); const q = new Kit(); q.cone(0.32, 0.6, trim, 0, 0, 0.15, { rx: PI / 2 }, 18); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; q.box(0.26, 1.5, 0.06, INK, -Math.sin(a) * 0.85, Math.cos(a) * 0.85, 0, { rz: a, ry: 0.3 }).box(0.27, 0.25, 0.07, GOLD, -Math.sin(a) * 1.5, Math.cos(a) * 1.5, 0, { rz: a, ry: 0.3 }); } made(q, p); return p; });
-  return { g, props, door, hatch };
+  const plane = base(g, 'Island Hopper', new THREE.Vector3(0, Y + 1.76, 4.4), { cruise: 36, turbo: 80, accel: 13, lift: 26, turn: 1.15, cam: 17, tall: 7, out: 5, nose: 7.8, tail: 9.4, wide: 2.1, tip: [9.3, Y + 2.1, 1] }, noFlaps(), [-1, 1].map((q) => flame(g, q * 4.2, Y + 1.66, -1.0, 0.45, 4.5)), props);
+  return { g, props, door, hatch, plane };
 }

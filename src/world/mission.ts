@@ -15,7 +15,7 @@ import type { Duel } from '../learn/duel';
 import type { LearnUi } from '../ui/learnUi';
 import type { Asked, Learner } from '../learn/engine';
 import type { Player } from '../actors/player';
-import type { WorldMap } from '../ui/map';
+import type { Lead } from './guide';
 import type { Sparkles } from '../fx/sparkles';
 import type { Particles } from '../fx/particles';
 import type { FollowCam } from '../engine/camera';
@@ -99,7 +99,7 @@ export class Mission {
   friends: { beaten(name: string, at: THREE.Vector3): Promise<boolean>; isWith(n: 'Bonkers' | 'Grizzle'): boolean; turnedAway(n: 'Bonkers' | 'Grizzle'): boolean } | null = null;
   private knocked = false;
 
-  constructor(private scene: THREE.Scene, private RAPIER: R, private world: World, private player: Player, private duel: Duel, private ui: LearnUi, private learner: () => Learner | null, private map: WorldMap, private sp: Sparkles, private fx: Particles, private cam: FollowCam, private onCoins: () => void) {
+  constructor(private scene: THREE.Scene, private RAPIER: R, private world: World, private player: Player, private duel: Duel, private ui: LearnUi, private learner: () => Learner | null, private map: Lead, private sp: Sparkles, private fx: Particles, private cam: FollowCam, private onCoins: () => void) {
     scene.add(this.group);
     this.pill = document.createElement('div'); this.pill.id = 'mw-mission'; document.body.appendChild(this.pill);
     this.pill.addEventListener('click', () => this.pill.classList.toggle('full')); // just an icon until it's clicked

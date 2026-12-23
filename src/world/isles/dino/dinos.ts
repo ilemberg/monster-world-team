@@ -188,7 +188,7 @@ export class Dino {
     // wings: folded up on the ground, spread and beating in the air
     for (const { a, b, s: q } of this.wings) { const d = Math.sin(this.beat), d2 = Math.sin(this.beat - 0.8), f = 0.18 + 0.62 * s.flap, open = Math.max(F, s.happy * 0.55); a.rotation.set(0, q * (1 - open) * 0.75, q * ((d * f + 0.1) * open + (1 - open) * 0.62), 'YXZ'); b.rotation.set(0, q * (1 - open) * 1.75, q * ((d2 * f * 0.8 - 0.05) * open - (1 - open) * 0.2), 'YXZ'); }
     // eyes
-    this.blink -= dt; if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 3.4; const shut = s.sleep > 0.55 || this.blink < 0; this.lids.scale.setScalar(shut ? 1 : 0.001); this.brow.position.y = -s.happy * -0.1 + (s.sleep > 0.5 ? 0.06 : 0);
+    this.blink -= dt; if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 3.4; const shut = s.sleep > 0.55 || this.blink < 0; this.lids.scale.setScalar(shut ? 1 : 0.001); this.brow.scale.setScalar(s.happy > 0.3 && K === 'rex' ? 0.001 : 1); this.brow.position.y = -s.happy * -0.1 + (s.sleep > 0.5 ? 0.06 : 0);
   }
   /** one still picture of it, as a plain shape for a crowd */
   bake() {

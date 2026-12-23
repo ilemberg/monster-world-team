@@ -21,6 +21,8 @@ export class Music {
   now = '';
   /** 0 away from the party .. 1 right in the middle of it: the music gets louder */
   party = 0;
+  /** a story is in charge of the music: how loud (1 = as always), and how far away in a jar it sounds (0 = not at all, 1 = only a hum) */
+  story: { vol: number; jar: number } | null = null;
 
   constructor() {
     this.on = localStorage.getItem(KEY) !== 'off';
@@ -47,6 +49,18 @@ export class Music {
   /** How many beats of the song have gone by (half a beat = 0.5). With the music off the party keeps its own time, `t` seconds. */
   beat(t: number) { const b = this.beats[this.now]; return this.on && b && !this.el.paused ? Math.max(0, (this.el.currentTime - b[1]) * b[0] / 60) : t * 2; }
 
+  /** how fast this song goes, in beats a minute */
+  get tempo() { return this.on && !this.el.paused ? this.beats[this.now]?.[0] ?? 120 : 120; }
+  /** this song from its beginning, if there is music at all (for a story) */
+  cue(file: string) { if (this.on) { this.started = true; this.start(file); } }
+
+  /** the jar: a filter that keeps the high sounds in. It is only built when a story needs it. */
+  private ctx: AudioContext | null = null; private lid: BiquadFilterNode | null = null; private open = 1;
+  private jar(k: number, dt: number) {
+    if (k > 0 && !this.ctx && this.started && !this.el.paused) try { const c = this.ctx = new AudioContext(), f = this.lid = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; c.createMediaElementSource(this.el).connect(f).connect(c.destination); void c.resume(); } catch { this.lid = null; }
+    if (!this.lid) return; if (this.ctx!.state === 'suspended') void this.ctx!.resume(); this.open += (1 - k - this.open) * Math.min(1, dt * 2.5); this.lid.frequency.value = 170 * Math.pow(118, Math.max(0, Math.min(1, this.open)));
+  }
+
   private next() {
     if (!this.on) return;
     const k = this.list(), l = this.lists[k];
@@ -68,10 +82,11 @@ export class Music {
   }
 
   /** the music steps back while somebody speaks */
-  private get want() { return (this.quiet ? GAME_VOL : CITY_VOL + (PARTY_VOL - CITY_VOL) * this.party) * (voiceLoud() ? 0.5 : 1); }
+  private get want() { return Math.min(1, (this.quiet ? GAME_VOL : CITY_VOL + (PARTY_VOL - CITY_VOL) * this.party) * (this.story?.vol ?? 1) * (voiceLoud() ? 0.5 : 1)); }
   /** Each frame. In a game: switch to the game tracks if there are any, and play quieter. The volume glides. */
   setQuiet(q: boolean, dt = 1 / 60) {
     if (q !== this.quiet) { this.quiet = q; if (this.on && this.started && this.lists.games.length) this.next(); }
+    if (this.story || this.lid) this.jar(this.story?.jar ?? 0, dt);
     const d = this.want - this.el.volume; if (Math.abs(d) > 0.004) this.el.volume = Math.max(0, Math.min(1, this.el.volume + Math.sign(d) * Math.min(Math.abs(d), dt * 0.4)));
   }
 }

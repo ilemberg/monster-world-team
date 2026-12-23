@@ -116,6 +116,7 @@ function begin(text: string, style: VoiceStyle, onWord?: (at: number) => void): 
 let speakingNative = 0, native: ((ok: boolean) => void) | null = null;
 /** Say something. Takes the place of whatever was being said. Resolves when it was said (or cut off). */
 export function say(text: string, style: VoiceStyle = {}): Promise<void> {
+  text = text.replace(/<[^>]*>/g, ' '); // (cards have bold words and little pictures in them)
   if (!text) return Promise.resolve(); const b = begin(text, style); if (b) return b.done.then(() => {});
   const s = window.speechSynthesis; if (!s) return Promise.resolve();
   if (!best) load(); s.cancel();

@@ -113,9 +113,23 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const w of waters) {
       let b = spheres.get(w); if (!b) { if (!w.geometry.boundingBox) w.geometry.computeBoundingBox(); w.updateWorldMatrix(true, false); const bx = w.geometry.boundingBox!.clone().applyMatrix4(w.matrixWorld); boxes.set(w, bx); b = bx.getBoundingSphere(new THREE.Sphere()); spheres.set(w, b); }
-      if (boxes.get(w)!.distanceToPoint(camera.position) < 60 && frustum.intersectsSphere(ball.copy(b))) return true;
+      if (boxes.get(w)!.distanceToPoint(camera.position) >= 60 || !frustum.intersectsSphere(ball.copy(b))) continue;
+      // a river winds through a box as big as half the city: look at its pieces
+      let bits = pieces.get(w); if (bits === undefined) pieces.set(w, bits = piecesOf(w, b)); if (!bits) return true;
+      for (const c of bits) if (c.center.distanceTo(camera.position) - c.radius < 60 && frustum.intersectsSphere(c)) return true;
     }
     return false;
+  }
+  const pieces = new Map<THREE.Mesh, THREE.Sphere[] | null>();
+  /** a long water mesh as balls of about 24 m, null when it is small or made of a few big triangles */
+  function piecesOf(w: THREE.Mesh, whole: THREE.Sphere) {
+    if (whole.radius < 80) return null;
+    const p = w.geometry.attributes.position, ix = w.geometry.index, n = ix ? ix.count : p.count, cells = new Map<string, THREE.Box3>(), t = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let i = 0; i + 2 < n; i += 3) {
+      t.forEach((v, k) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k).applyMatrix4(w.matrixWorld)); if (t[0].distanceTo(t[1]) > 60 || t[1].distanceTo(t[2]) > 60) return null;
+      const key = `${Math.floor(t[0].x / 24)},${Math.floor(t[0].z / 24)}`; let b = cells.get(key); if (!b) cells.set(key, b = new THREE.Box3()); for (const v of t) b.expandByPoint(v);
+    }
+    return [...cells.values()].map((b) => b.getBoundingSphere(new THREE.Sphere()));
   }
   const boxes = new Map<THREE.Mesh, THREE.Box3>();
   function reflect() {
@@ -191,10 +205,11 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   }
 
   let clock = DAY_SECONDS * 0.1; // start in the morning light
+  let still = false, dark = 0, darkTo = 0;
   let wt = 100;
 
   function update(dt: number, focus: THREE.Vector3) {
-    clock = (clock + dt) % DAY_SECONDS;
+    if (!still) clock = (clock + dt) % DAY_SECONDS;
     wt += dt;
     const k = skyAt(clock / DAY_SECONDS), n = k.night;
     S.skyMat.uniforms.top.value.copy(k.top); S.skyMat.uniforms.bottom.value.copy(k.bot);
@@ -212,13 +227,15 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     camera.getWorldDirection(vTmp);
     S.rim.target.position.copy(focus); S.rim.position.copy(focus).addScaledVector(vTmp, 30).add(new THREE.Vector3(0, 22, 0)); S.rim.target.updateMatrixWorld();
     S.rim.color.copy(k.sun).lerp(white, 0.5); S.rim.intensity = lerp(1.1, 0.7, n);
+    // a night without lamps is darker than others (mission 3)
+    dark += (darkTo - dark) * Math.min(1, dt * 0.9); const dim = 1 - 0.62 * dark * n; S.hemi.intensity *= dim; S.dir.intensity *= dim; S.rim.intensity *= dim;
     if (!envCache.has(k.key)) {
       if (envCache.size > 5) { const old = envCache.keys().next().value!; envCache.get(old)!.dispose(); envCache.delete(old); }
       envMat.uniforms.top.value.copy(k.top); envMat.uniforms.bottom.value.copy(k.bot); envMat.uniforms.ground.value.copy(grassC).lerp(k.bot, 0.5).multiplyScalar(0.55);
       envMat.uniforms.sunDir.value.copy(sunDir); envMat.uniforms.sunCol.value.copy(k.sun).multiplyScalar(n > 0.5 ? 0.5 : 2.0);
       envCache.set(k.key, pmrem.fromScene(envScene, 0.02).texture);
     }
-    scene.environment = envCache.get(k.key)!; scene.environmentIntensity = lerp(0.8, 0.6, n);
+    scene.environment = envCache.get(k.key)!; scene.environmentIntensity = lerp(0.8, 0.6, n) * dim;
     S.sunDir = sunDir; S.skyK = k;
     const su = S.skyMat.uniforms;
     su.uSunDir.value.copy(sunDir); su.uSunCol.value.copy(k.sun); su.uNight.value = sstep(0.3, 0.8, n); su.uCov.value = k.cov;
@@ -241,13 +258,17 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     /** water meshes hidden while the mirror picture is taken (add the sea's) */
     waters,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
-    show(other: THREE.Scene | null) {
+    show(other: THREE.Scene | null, made = false) {
       renderPass.scene = other ?? scene; ao.scene = other ?? scene; const n = ++turn; ready = true;
-      if (!other || ((window as any).__noLoop && !/[?&]warm/.test(location.search))) return;
+      if (!other || made || ((window as any).__noLoop && !/[?&]warm/.test(location.search))) return;
       ready = false; void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, Infinity)).catch((e) => console.error('ERR room', e)).then(() => { if (n === turn) ready = true; });
     },
+    /** Get a scene ready while the game goes on: `show(it, true)` then changes to it at once. */
+    prepare(other: THREE.Scene) { if ((window as any).__noLoop && !/[?&]warm/.test(location.search)) return; other.updateMatrixWorld(true); void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, 12e6)).catch((e) => console.error('ERR prepare', e)); },
     /** false while a room's programs are being built: keep the screen black until then */
     get ready() { return ready; },
+    /** the sun and the moon stand still (a mission that needs the night) */ set still(v: boolean) { still = v; },
+    /** 0 = a night like others, 1 = pitch dark (comes and goes softly) */ set dark(v: number) { darkTo = v; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },
     /** on to the next night, or the next day */
     sleep: (day: boolean) => { for (let i = 0; i < 400; i++) { clock = (clock + 3) % DAY_SECONDS; const k = skyAt(clock / DAY_SECONDS); if (day ? k.night < 0.02 : k.night > 0.98) break; } },

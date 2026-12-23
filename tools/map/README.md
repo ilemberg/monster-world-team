@@ -10,3 +10,20 @@ made once, so that the map costs the game nothing. Make them again after the lan
 5. `python3 tools/map/paint.py /tmp/bake public` (needs numpy and Pillow; paints water, light and the town)
 
 The numbers in `XS` and `ZS` must be the same in all of these files and in `src/ui/map.ts`.
+
+## The pictures of the parts
+
+Every part of the world (`src/world/areas.ts`) has a picture of its own in `public/areas/<id>.webp`:
+`node tools/map/areas.mjs <folder> [id,id]` with the preview running, then copy them from the folder.
+`CUT` in it is how high up things are still drawn, `GAIN` makes dark places lighter, `SEA` lists the islands.
+
+## The pictures in the street windows
+
+`node tools/map/windows.mjs` with the preview running goes into one building of every kind and writes
+`public/windows.webp` and `src/world/windowTiles.ts` (which picture is which room). Make them again when a
+room in `src/world/inside/` changes how it looks, or when a building gets a new name.
+
+## The pictures behind the magic rings
+
+`node tools/map/portals.mjs <folder> <name>=<eye x,y,z>,<looks at x,y,z>,<field of view>` with the preview running
+makes the square pictures of `public/portals` (`LANDS` in `src/world/missions/portal.ts`).

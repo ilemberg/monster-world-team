@@ -46,6 +46,7 @@ const pick = <T2,>(a: T2[]) => a[(Math.random() * a.length) | 0];
 export class Desert {
   group = new THREE.Group();
   readonly gate = new THREE.Vector3(PARTY_ROAD.x, 0, PARTY_ROAD.z1 + 4);
+  /** where to stand for each thing (for the map) */ readonly spots = { dj: DJ.clone().add(new THREE.Vector3(4.6, 0, 0)), band: STAGE.clone().add(new THREE.Vector3(0, 0, 8)), stall: SHOP.clone().add(new THREE.Vector3(-3.4, 0, 0)), floor: DANCE.clone() };
   /** the instrument the child has borrowed */
   playing: Member | null = null;
   dancing = false;
@@ -119,7 +120,7 @@ export class Desert {
     const tent = (x: number, z: number, c1: number, c2: number) => { for (let q = 0; q < 10; q++) { const a = (q / 10) * Math.PI * 2; K.add(new THREE.ConeGeometry(3.6, 2.6, 3, 1, false, a, Math.PI / 5), q % 2 ? c1 : c2, x, GY + 3.9, z); K.add(new THREE.CylinderGeometry(3.3, 3.3, 2.7, 3, 1, true, a, Math.PI / 5), q % 2 ? c2 : c1, x, GY + 1.35, z); } K.ball(0.3, 0xffc928, x, GY + 5.3, z); world.createCollider(RAPIER.ColliderDesc.cylinder(2, 3.3).setTranslation(x, GY + 2, z)); };
     tent(C.x + 30, C.z - 20, 0xff4fa3, cream); tent(C.x + 36, C.z - 8, 0x35b6e8, cream); tent(C.x - 34, C.z - 24, 0xffb020, cream); tent(C.x + 30, C.z + 24, 0x7a5cff, cream); tent(C.x - 28, C.z + 28, 0x4fcf6a, cream);
     for (let q = 0; q < 14; q++) { const a = q * 2.4, r = 19 + (q % 4) * 3, x = C.x + Math.cos(a) * r, z = C.z + 8 + Math.sin(a) * r * 0.7; if (Math.abs(x - C.x) < 6 || Math.hypot(x - DJ.x, z - DJ.z) < 8 || Math.hypot(x - SHOP.x, z - SHOP.z) < 6 || Math.hypot(x - DANCE.x, z - DANCE.z) < 15) continue; K.ball(0.85, NEON[q % 6], x, GY + 0.4, z, { sy: 0.62 }).ball(0.5, NEON[q % 6], x + 0.3, GY + 0.85, z + 0.3, { sy: 0.8 }); }
-    for (let q = 0; q < 16; q++) { const a = (q / 16) * Math.PI * 2 + 0.2, x = C.x + Math.cos(a) * 46, z = C.z + Math.sin(a) * 46; if (Math.abs(x - C.x) < 7) continue; K.cyl(0.07, 0.09, 5, cream, x, GY + 2.5, z).box(1.7, 1, 0.05, NEON[q % 6], x + 0.9, GY + 4.4, z); post(0.12, 5, x, GY, z); }
+    for (let q = 0; q < 16; q++) { const a = (q / 16) * Math.PI * 2 + 0.2, x = C.x + Math.cos(a) * 46, z = C.z + Math.sin(a) * 46; if (Math.abs(x - C.x) < 7 || /* Bongo's drums */ q === 7) continue; K.cyl(0.07, 0.09, 5, cream, x, GY + 2.5, z).box(1.7, 1, 0.05, NEON[q % 6], x + 0.9, GY + 4.4, z); post(0.12, 5, x, GY, z); }
     const town = K.mesh(this.group); town.name = 'party town';
     const lamps = new THREE.Mesh(glow.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })); (lamps.material as THREE.MeshBasicMaterial).color.setScalar(1.25); this.group.add(lamps); this.bulbs.push(lamps);
 
@@ -302,7 +303,7 @@ export class Desert {
     this.balloons.visible = h.balloons && (foot || inRoom); this.balloons.rotation.set(Math.sin(this.t * 1.7) * 0.06 + Math.min(0.5, Math.hypot(p.vel.x, p.vel.z) * 0.05) * -1, 0, Math.sin(this.t * 1.3) * 0.08);
     this.sticks.forEach((s, i) => { const hand = p.kid.elbows[i]; if (s.parent !== hand) hand.add(s); s.visible = h.stick && (foot || inRoom) && !this.playing && !p.holding; }); if (h.stick) this.stickM.color.setHSL((this.t * 0.12) % 1, 1, 0.6);
     const show = d < 620; this.group.visible = d < 1500; this.works.update(dt, show); const vis = d < 420;
-    this.beams.visible = vis; for (const c of this.crowd) c.visible = d < 300; for (const m of [this.dj, this.seller, ...this.dancers.map((x) => x.m), ...this.band.map((x) => x.m)]) m.g.visible = d < 130;
+    this.beams.visible = vis; for (const c of this.crowd) c.visible = d < 210; for (const m of [this.dj, this.seller, ...this.dancers.map((x) => x.m), ...this.band.map((x) => x.m)]) m.g.visible = d < 130;
     if (this.playing && (inRoom || d > 90)) this.giveBack(); if (this.dancing && (d > 60 || moving)) this.dance(false);
     if (!show) return;
     const b = this.uB.value = this.k.music.beat(this.t), pulse = this.uP.value = Math.exp(-(b % 1) * 3.2), n = Math.floor(b), tick = n !== this.beatN; this.beatN = n;

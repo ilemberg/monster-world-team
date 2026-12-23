@@ -45,7 +45,7 @@ export const ANIMALS: Record<string, Info> = {
 const IDS = Object.keys(ANIMALS), ROUNDS = 4;
 
 export class Zoo {
-  readonly group: THREE.Group; readonly near = new THREE.Group(); readonly site: Site; readonly usables: Usable[] = []; readonly riders: Riders; readonly homes: Record<string, Home>; readonly box = new THREE.Box3(V(ZOO.x - 114, -2, LANE.z0 - 4), V(ZOO.x + 90, 24, ZOO.z + 59)); readonly bulbs;
+  readonly group: THREE.Group; readonly near = new THREE.Group(); readonly site: Site; readonly usables: (Usable & { /** the animal it belongs to */ id?: string })[] = []; readonly riders: Riders; readonly homes: Record<string, Home>; readonly box = new THREE.Box3(V(ZOO.x - 114, -2, LANE.z0 - 4), V(ZOO.x + 90, 24, ZOO.z + 59)); readonly bulbs;
   private w: Water = water(ZOO.z - 90, ZOO.z + 90, 1, 0); private bo = new Beast('gorilla'); private fists: THREE.Group[]; private beat = 0; private hello = 0; private zuzu: any; private gus: any; private cheerT = 0; private lunch: THREE.Group; private talk = { zuzu: 0, gus: 0 }; private boing: THREE.Vector3 | null = null; private wasNear = false;
   /** bringing lunch: which round, for whom, the last ones */ job: { n: number; who: string; done: string[] } | null = null; private busy = false;
   constructor(scene: THREE.Object3D, RAPIER: R, world: InstanceType<R['World']>, readonly S: Stage, private shop: () => void) {
@@ -58,7 +58,7 @@ export class Zoo {
     // the lunch box the child carries round
     const k = new Skin().add(rbox(0.62, 0.42, 0.46, 0.08), 0xff7a3d, 0, 0, 0).add(rbox(0.66, 0.1, 0.5, 0.04), WHITE, 0, 0.12, 0).add(new THREE.TorusGeometry(0.15, 0.035, 8, 18, PI), WHITE, 0, 0.21, 0).s(0.07, 0xffd23f, 0, 0.05, 0.25, { sz: 0.4 }, 10); this.lunch = part(this.near, k); this.lunch.visible = false;
   }
-  private use(u: number, v: number, h: number, reach: number, name: string, verb: () => string, fn: () => void, id?: string) { const o: Usable = { p: P(u, v, TOP + h), reach, name, verb: () => (this.S.hold || this.busy ? '' : id && this.job ? `Give the lunch box to the ${ANIMALS[id].name}` : verb()), use: () => (id && this.job ? this.give(id, o.p) : fn()) }; this.usables.push(o); return o; }
+  private use(u: number, v: number, h: number, reach: number, name: string, verb: () => string, fn: () => void, id?: string) { const o: Usable = { p: P(u, v, TOP + h), reach, name, verb: () => (this.S.hold || this.busy ? '' : id && this.job ? `Give the lunch box to the ${ANIMALS[id].name}` : verb()), use: () => (id && this.job ? this.give(id, o.p) : fn()) }; this.usables.push(Object.assign(o, { id })); return o; }
   get found() { return IDS.filter((id) => this.S.T.learner()?.p.found?.includes('zoo:' + id)); }
   /** met an animal for the first time: one more in the keeper's book, and something true about it */
   private met(id: string) {

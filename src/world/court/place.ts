@@ -63,7 +63,7 @@ export class Place {
     // the fans: three kinds of monsters
     const looks = [{ color: 0xff9ecb, shape: 'round', eyes: 2, top: 'ears', size: 0.74 }, { color: 0x7fd8ff, shape: 'pear', eyes: 1, top: 'antenna', size: 0.74 }, { color: 0x9be15d, shape: 'egg', eyes: 3, top: 'horns', teeth: 'grin', size: 0.74 }], rows: { x: number; y: number; z: number; ry: number; ph: number }[][] = [[], [], []];
     for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) { const n = r * 9 + i; if ((n * 7) % 11 === 3) continue; rows[(n * 5 + r) % 3].push({ x: CX - 9.2 + i * 2.3 + (r % 2) * 0.7 + Math.sin(n * 3.1) * 0.2, y: 0.42 + r * 0.42, z: STAND_Z - r * 1.05 + 0.05, ry: Math.sin(n * 2.3) * 0.25, ph: n * 1.37 }); }
-    looks.forEach((l, i) => { const f = new Flock(bakeMonster(l, { emo: 'laugh', cheer: 0.75 }), rows[i].length, g); f.mesh.layers.set(SMALL); f.mesh.userData.noCollide = true; f.mesh.castShadow = false; this.fans.push({ f, at: rows[i] }); });
+    looks.forEach((l, i) => { const f = new Flock(bakeMonster(l, { emo: 'laugh', cheer: 0.75 }), rows[i].length, g); f.mesh.layers.set(SMALL); f.mesh.userData.noCollide = true; f.mesh.castShadow = false; f.light(30); this.fans.push({ f, at: rows[i] }); });
     g.traverse((o) => { o.userData.noCollide = true; });
   }
   lights(put: (kind: 'bulb', x: number, y: number, z: number, c: number) => void) { for (const [x, y, z, c] of this.bulbs) put('bulb', x, y, z, c); }

@@ -9,6 +9,7 @@ import { rbox } from '../v2/core.js';
 import type { R } from '../../engine/physics';
 import { thin, noClimb } from '../../engine/thin';
 import { HOW } from '../../ui/hud';
+import { clearView } from '../../engine/clearView';
 import type { Room, Usable } from '../interiors';
 import type { Shot } from '../lots/jobs';
 import { Kit } from '../kit';
@@ -28,7 +29,7 @@ export interface Paint { wall: number; panel: number; trim: number; dark: number
 export interface Hand { x: number; y: number; push: boolean; tap: boolean }
 /** a game that is on: `free` = the child walks about by themselves, otherwise the game holds the child */
 export interface Game { free?: boolean; step(dt: number, t: number, h: Hand, me: THREE.Vector3): void; /** always called at the end, also when the child stops it */ end?(): void; verb?: string; /** keyboard and gamepad line at the bottom */ how?: [string, string]; shot?(): Shot | null }
-export interface Host { m: any; g: THREE.Group; name: string; v: VoiceStyle; say(text: string | string[], emo?: string, secs?: number): Promise<void>; emo: string; joy: number; talk: number; home: THREE.Vector3; face: number; /** more of a pose, each frame */ pose?: (t: number) => object }
+export interface Host { m: any; g: THREE.Group; name: string; v: VoiceStyle; say(text: string | string[], emo?: string, secs?: number): Promise<void>; emo: string; joy: number; talk: number; home: THREE.Vector3; face: number; /** does not look at the child (asleep, busy) */ still?: boolean; /** more of a pose, each frame */ pose?: (t: number) => object }
 export interface PlaceSpec { key: string; name: string; W: number; D: number; H: number; paint: Paint }
 
 export class Place extends Hall {
@@ -45,7 +46,7 @@ export class Place extends Hall {
       getOff: () => { if (!this.game) return false; this.stop(); return true; },
       riding: () => { const g = this.game; if (!g || g.free) return undefined; const q = this.kid.position; this.offU.p.set(q.x, q.y + 2.3, q.z); return g.verb === '' ? null : this.offU; },
     });
-    this.steps.push((dt, t, me) => { this.T0 = t; if (this.todo.length) { const l = this.todo.filter((q) => q.t <= t); if (l.length) { this.todo = this.todo.filter((q) => q.t > t); for (const q of l) q.f(); } } this.folks(dt, t, me); const g = this.game; if (g) { const h = this.hand; g.step(dt, t, h, me); h.tap = false; } else this.hand.tap = false; const b = this.bubble; if (b.text) { const k = this.kid.mesh.position; b.m.position.set(k.x, k.y + 2.75, k.z); b.m.quaternion.copy(T.cam.camera.quaternion); } });
+    this.steps.push((dt, t, me) => { this.T0 = t; if (this.todo.length) { const l = this.todo.filter((q) => q.t <= t); if (l.length) { this.todo = this.todo.filter((q) => q.t > t); for (const q of l) q.f(); } } this.folks(dt, t, me); const g = this.game; if (g) { const h = this.hand; g.step(dt, t, h, me); h.tap = false; } else this.hand.tap = false; const b = this.bubble; if (b.text) { const k = this.kid.mesh.position; b.m.position.set(k.x, k.y + 2.75 + this.tagUp, k.z); b.m.quaternion.copy(T.cam.camera.quaternion); } });
   }
   get kid() { return this.T.player; }
   get sp() { return this.T.sp; }
@@ -58,6 +59,7 @@ export class Place extends Hall {
   cheer(secs = 1.6, emo = 'laugh') { const a = (this.kid.act = { cheer: 1, emo }); setTimeout(() => { if (this.kid.act === a) this.kid.act = null; }, secs * 1000); }
   puff(x: number, y: number, z: number, n = 24, c?: number[], v = 4, size = 0.13, g = -3) { this.sp.burst(this.at(x, y, z), n, c, v, size, g); }
   /** the bubble over the child's head; nothing takes it away */
+  /** something tall on the child's head: the little counter floats higher */ tagUp = 0;
   tag(text = '') {
     const b = this.bubble; if (text === b.text) return; b.text = text; if (!text) { b.m.position.y = -50; return; }
     const g = b.g; g.clearRect(0, 0, 512, 96); g.font = '700 58px Fredoka, sans-serif'; const w = Math.min(502, g.measureText(text).width + 50), x = 256 - w / 2; g.fillStyle = '#fffbef'; g.beginPath(); g.roundRect(x, 6, w, 78, 36); g.fill(); g.strokeStyle = '#23305a'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#23305a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 49, 466); b.t.needsUpdate = true;
@@ -101,8 +103,8 @@ export class Place extends Hall {
   slide(pts: XYZ[], o: { color: number; rim: number; r?: number; speed?: number; legs?: number[]; land: XYZ; face?: number; done?: () => void; verb: string; word?: string; from: XYZ; reach?: number }) {
     const path = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), r = o.r ?? 0.85, N = Math.max(30, Math.round(path.getLength() * 3)), F = path.getSpacedPoints(N), pos: number[] = [], idx: number[] = [], side = (i: number) => { const q = F[Math.min(N, i + 1)], w = F[Math.max(0, i - 1)], d = V().subVectors(q, w).setY(0).normalize(); return [d.z, -d.x]; };
     for (let i = 0; i <= N; i++) { const p = F[i], [sx, sz] = side(i); for (let j = 0; j <= 10; j++) { const a = -L + (j / 10) * PI; pos.push(p.x + sx * Math.sin(a) * r, p.y - Math.cos(a) * 0.5 + 0.1, p.z + sz * Math.sin(a) * r); if (i < N && j < 10) { const v = i * 11 + j; idx.push(v, v + 11, v + 1, v + 1, v + 11, v + 12); } } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.25, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; this.root.add(m);
-    for (const s of [-1, 1]) this.k.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(F.map((p, i) => { const [x, z] = side(i); return V(p.x + x * s * (r + 0.02), p.y + 0.12, p.z + z * s * (r + 0.02)); })), N, 0.08, 6), o.rim, 0, 0, 0); for (const u of o.legs ?? []) { const p = path.getPointAt(u); if (p.y > 1) this.k.cyl(0.12, 0.12, p.y - 0.4, o.rim, p.x, (p.y - 0.4) / 2, p.z, {}, 10); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, clearView(new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.25, side: THREE.DoubleSide }))); m.castShadow = m.receiveShadow = true; this.root.add(m);
+    const rim = new Kit(); for (const s of [-1, 1]) rim.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(F.map((p, i) => { const [x, z] = side(i); return V(p.x + x * s * (r + 0.02), p.y + 0.12, p.z + z * s * (r + 0.02)); })), N, 0.08, 6), o.rim, 0, 0, 0); clearView(this.part(this.root, rim, { roughness: 0.4 }).material as THREE.Material); for (const u of o.legs ?? []) { const p = path.getPointAt(u); if (p.y > 1) this.k.cyl(0.12, 0.12, p.y - 0.4, o.rim, p.x, (p.y - 0.4) / 2, p.z, {}, 10); }
     const go = () => { let u = 0; if (this.busy) return; say(o.word ?? 'Wheeeeee!', { pitch: 1.6, rate: 0.8 }); const len = path.getLength(); this.play({ verb: '', step: (dt) => { u += dt * (0.2 + u * 0.7) * (o.speed ?? 1) * 9 / len; const e = Math.min(1, u), p = path.getPointAt(e), q = path.getTangentAt(e); this.hold(p.x, p.y - 0.42, p.z, Math.atan2(q.x, q.z)); this.kid.act = { emo: 'laugh', cheer: 1 }; if (u >= 1) { this.stop(); o.done?.(); } }, end: () => { this.put(...o.land, o.face ?? 0); } }); };
     this.use({ p: o.from, reach: o.reach ?? 2.1, name: 'slide', verb: o.verb, go }); return { go, path };
   }
@@ -115,7 +117,7 @@ export class Place extends Hall {
     const h: Host = { m, g, name, v: voice, emo: 'happy', joy: 0, talk: 0, home: V(...at), face, say: (text, emo = 'happy', secs = 2.4) => { const s = typeof text === 'string' ? text : text[n++ % text.length]; h.emo = emo; h.joy = secs; h.talk = 1; return say(s, voice).finally(() => { h.talk = 0; }); } }; this.hosts.push(h);
     if (o.verb) this.use({ p: at, reach: o.reach ?? 2.6, up: 2.85, name, verb: o.verb, go: () => { if (o.go) o.go(); else if (o.hi) void h.say(o.hi, 'laugh'); } }); return h;
   }
-  private folks(dt: number, t: number, me: THREE.Vector3) { for (const h of this.hosts) { h.joy = Math.max(0, h.joy - dt); const p = h.g.position, d = Math.hypot(me.x - p.x, me.z - p.z), near = d < 8 && Math.abs(me.y - p.y) < 3, w = near ? Math.atan2(me.x - p.x, me.z - p.z) : h.face; h.g.rotation.y += Math.atan2(Math.sin(w - h.g.rotation.y), Math.cos(w - h.g.rotation.y)) * Math.min(1, dt * 4); poseMonster(h.m, t, { emo: h.joy ? h.emo : 'happy', cheer: h.joy && h.emo === 'laugh' ? 0.8 : 0, talk: h.talk || h.joy > 0.4 ? Math.max(0, Math.sin(t * 11)) * 0.4 : 0, waveR: near && d > 3.4 && !h.joy ? Math.max(0, Math.sin(t * 3)) : 0, ...h.pose?.(t) }); } }
+  private folks(dt: number, t: number, me: THREE.Vector3) { for (const h of this.hosts) { h.joy = Math.max(0, h.joy - dt); const p = h.g.position, d = Math.hypot(me.x - p.x, me.z - p.z), near = !h.still && d < 8 && Math.abs(me.y - p.y) < 3, w = near ? Math.atan2(me.x - p.x, me.z - p.z) : h.face; h.g.rotation.y += Math.atan2(Math.sin(w - h.g.rotation.y), Math.cos(w - h.g.rotation.y)) * Math.min(1, dt * 4); poseMonster(h.m, t, { emo: h.joy ? h.emo : 'happy', cheer: h.joy && h.emo === 'laugh' ? 0.8 : 0, talk: h.talk || h.joy > 0.4 ? Math.max(0, Math.sin(t * 11)) * 0.4 : 0, waveR: near && d > 3.4 && !h.joy ? Math.max(0, Math.sin(t * 3)) : 0, ...h.pose?.(t) }); } }
   /** monsters who sit or stand here for good, moving a little: [look, x, y, z, turned, size] */
   crowd(list: [number, number, number, number, number, number?][], happy: () => boolean = () => false) { const p = V(); this.crew.push((r, t) => { const w = happy(); list.forEach(([i, x, y, z, h, s], n) => { const u = Math.sin(t * (w ? 9 : 2) + n * 1.7); r.stand(i, p.set(x, y + (w ? Math.abs(u) * 0.22 : 0), z), h + Math.sin(t * 0.7 + n) * 0.15, u * 0.03, u * 0.02, s ?? 0.9, w); }); }); }
 }

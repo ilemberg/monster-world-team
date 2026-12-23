@@ -2,7 +2,7 @@
 // jet that takes you on a sightseeing flight over the whole world (it leaves when you
 // board), and little monster planes you fly yourself.
 import * as THREE from 'three';
-import { makeJet, makeSmallPlane, type Plane, type SmallStyle } from './planeModel';
+import { makeJet, makeSmallPlane, noFlaps, type Plane, type SmallStyle } from './planeModel';
 import { makeZapper, makeComet, makeHumongo, makeGulp } from './bigPlanes';
 import type { R } from '../engine/physics';
 
@@ -38,6 +38,8 @@ export class Airport {
   private solids = new Map<Plane, InstanceType<R['RigidBody']>>();
   readonly planes: Plane[] = [];
   readonly jet: ReturnType<typeof makeJet>;
+  /** the same jet as a plane to fly: the child climbs into the bubble on top */
+  readonly air: Plane;
   /** the stairs up to the jet's door: bottom and top, and a point inside the door */
   readonly stairs: { bottom: THREE.Vector3; top: THREE.Vector3; inside: THREE.Vector3 };
   readonly terminal = new THREE.Vector3(318, GROUND, -214);
@@ -48,7 +50,7 @@ export class Airport {
   trip: { s: number; v: number; /** the short way back to the runway */ cut?: { c: THREE.CubicBezierCurve3; len: number; s: number } } | null = null;
   /** where on its trip it is up in the air, and where it comes in to land */ private up = 0; private home0 = 0;
   private t = 0;
-  private was = new Map<Plane, { yaw: number; pitch: number }>();
+  private was = new Map<Plane, { yaw: number; pitch: number }>(); private at0 = new Map<Plane, THREE.Vector3>();
   private stairsG: THREE.Group;
   readonly gate = new THREE.Vector3(372, GROUND, -232);
   /** told when the jet is back at the gate */
@@ -99,7 +101,7 @@ export class Airport {
 
     // the jet at the gate, nose pointing north, its door on the terminal side; stairs up to it
     this.jet = makeJet(sign);
-    this.group.add(this.jet.g);
+    this.fleet.add(this.jet.g);
     this.jet.g.position.copy(this.gate); this.jet.g.rotation.y = 0; // facing south, the way it leaves the gate
     this.jet.g.updateMatrixWorld(true);
     const door = this.jet.door.clone().applyMatrix4(this.jet.g.matrixWorld);
@@ -109,6 +111,9 @@ export class Airport {
     for (let k = 0; k < steps; k++) { const u = (k + 1) / steps; const st = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 1.4), std(0xffc928)); st.position.set(door.x - 0.6 + dx * (1 - u), GROUND + (door.y - GROUND) * u, door.z); stairsG.add(st); }
     for (const s of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx, door.y - GROUND), 0.08, 0.08), std(0xdddddd, { metalness: 0.8 })); rail.position.set(door.x - 0.6 + dx / 2, GROUND + (door.y - GROUND) / 2 + 0.9, door.z + s * 0.7); rail.rotation.z = -Math.atan2(door.y - GROUND, dx) + Math.PI; stairsG.add(rail); }
     this.stairs = { bottom: new THREE.Vector3(door.x - 0.6 + dx - 1.2, GROUND, door.z), top: new THREE.Vector3(door.x - 0.7, door.y, door.z), inside: new THREE.Vector3(door.x + 0.9, door.y, door.z) };
+
+    { const G0 = this.gate; this.air = { stats: { cruise: 42, turbo: 92, accel: 9, lift: 30, turn: 0.85, cam: 34, tall: 9, out: 5.2, nose: 16.4, tail: 20, wide: 2.2, tip: [14.4, 3.5, -4] }, spin: this.jet.fans, flames: this.jet.flames, g: this.jet.g, prop: new THREE.Object3D(), seat: this.jet.pilot, home: new THREE.Vector3(G0.x, G0.y, G0.z), homeYaw: 0, flying: false, name: 'Monster Air', flaps: noFlaps(),
+      host: { taken: () => { this.stairsG.visible = false; }, back: () => { this.jet.g.position.copy(this.gate); this.jet.g.rotation.set(0, 0, 0); this.park(this.air); this.air.flying = false; this.stairsG.visible = true; } } }; this.planes.push(this.air); }
 
     // little planes to fly
     ([[0xff5ca8, 345, 0x3d7fe8, 'racer'], [0x12b5a6, 330, 0xff8a3c, 'biplane'], [0xffc928, 315, 0x2a2440, 'bee']] as [number, number, number, SmallStyle][]).forEach(([c, z, t, st], i) => {
@@ -145,9 +150,11 @@ export class Airport {
     this.up = this.speeds[8].s; this.home0 = this.speeds[19].s;
     this.speeds.sort((a, b) => a.s - b.s);
     // solid wings and body while parked (so you can't walk through the planes)
-    this.block = solid(2.2, 2, 14, this.gate.x, GROUND + 3.6, this.gate.z);
+    { const b = world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); world.createCollider(RAPIER.ColliderDesc.cuboid(2.2, 2, 17.5).setTranslation(0, 3.6, -1.8), b); this.solids.set(this.air, b); this.park(this.air); }
   }
 
+  /** One more plane to fly, that lives somewhere else (with a solid body of its own). */
+  adopt(p: Plane, body?: InstanceType<R['RigidBody']>) { this.planes.push(p); if (body) this.solids.set(p, body); }
   /** Solid where it stands; `off` while it flies. */
   park(p: Plane, off = false) {
     const b = this.solids.get(p); if (!b) return;
@@ -162,9 +169,9 @@ export class Airport {
   }
 
   /** Off we go (the child is in their seat). */
-  depart() { this.trip = { s: 0, v: 0 }; this.stairsG.visible = false; this.block?.setEnabled(false); }
-  private block: InstanceType<R['Collider']> | null = null;
-  get parked() { return !this.trip; }
+  depart() { this.trip = { s: 0, v: 0 }; this.stairsG.visible = false; this.park(this.air, true); this.air.flying = true; }
+  /** at the gate, with its stairs out */
+  get parked() { return !this.trip && !this.air.mine; }
   /** Where the child sits in the jet, in the world, and which way they face. */
   seatWorld(out = new THREE.Vector3()) { this.jet.g.updateMatrixWorld(true); return { p: out.copy(this.jet.seat).applyMatrix4(this.jet.g.matrixWorld), facing: this.jet.g.rotation.y }; }
   /** Where the jet is and which way it is going (for the camera). */
@@ -180,6 +187,7 @@ export class Airport {
   update(dt: number) {
     this.t += dt;
     for (const p of this.planes) {
+      if (p.host && !p.mine) continue;
       if (!p.flying) p.prop.rotation.z += dt * 2;
       for (const s of p.spin) s.rotation.z = p.prop.rotation.z;
       for (const f of p.flames) if (f.visible) f.scale.set(1, 1, 0.75 + Math.random() * 0.5);
@@ -187,6 +195,7 @@ export class Airport {
       const r = p.g.rotation, was = this.was.get(p) ?? { yaw: r.y, pitch: r.x }, f = p.flaps, e = Math.min(1, dt * 8);
       const yaw = Math.max(-1, Math.min(1, (r.y - was.yaw) / Math.max(dt, 1e-3))), pit = Math.max(-1, Math.min(1, (r.x - was.pitch) / Math.max(dt, 1e-3) * 1.5 + r.x * 0.5));
       this.was.set(p, { yaw: r.y, pitch: r.x });
+      if (p.live) { const at = this.at0.get(p) ?? p.g.position.clone(); if (p.flying) p.live(this.t, at.distanceTo(p.g.position) / Math.max(dt, 1e-3)); this.at0.set(p, at.copy(p.g.position)); }
       const lift = (o: THREE.Object3D, k: 'x' | 'y', to: number) => { o.rotation[k] += (to - o.rotation[k]) * e; };
       lift(f.ailL, 'x', yaw * 0.5); lift(f.ailR, 'x', -yaw * 0.5); lift(f.elev, 'x', -pit * 0.6); lift(f.rud, 'y', -yaw * 0.5);
     }
@@ -204,8 +213,8 @@ export class Airport {
       let turn = yaw - g.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       const roll = p.y > GROUND + 5 ? Math.max(-0.6, Math.min(0.6, turn * 25)) : 0;
       g.rotation.set(-pitch, yaw, -roll, 'YXZ');
-      if (tr.s >= this.len - 0.01) { this.trip = null; g.position.copy(this.gate); g.rotation.set(0, 0, 0); this.stairsG.visible = true; if (this.block) this.block.setEnabled(true); this.onArrive?.(); }
+      if (tr.s >= this.len - 0.01) { this.trip = null; g.position.copy(this.gate); g.rotation.set(0, 0, 0); this.stairsG.visible = true; this.park(this.air); this.air.flying = false; this.onArrive?.(); }
     }
-for (const f of this.jet.fans) f.rotation.z += dt * (tr ? 8 + tr.v * 0.4 : 0.8);
+if (!this.air.mine) for (const f of this.jet.fans) f.rotation.z += dt * (tr ? 8 + tr.v * 0.4 : 0.8);
   }
 }

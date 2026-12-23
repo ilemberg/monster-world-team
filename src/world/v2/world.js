@@ -44,7 +44,7 @@ function bankGeo(side, z0, z1) {
 }
 
 export function buildWorld(scene) {
-  const R = rng(11), S = { nightMats: [], wetMats: [] };
+  const R = rng(11), S = { nightMats: [], wetMats: [], power: 1 };
   const rr = (a, b) => lerp(a, b, R());
 
   // ---------- sky ----------
@@ -240,8 +240,9 @@ export function buildWorld(scene) {
   const camR = new THREE.Vector3(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), fc = new THREE.Color();
   S.update = (wt, night, camera) => {
     WU.uTime.value = wt; skyMat.uniforms.uTime.value = wt;
-    for (const [m, k] of S.nightMats) m.emissiveIntensity = night * k;
-    S.lampPoolMat.opacity = night * 0.42;
+    const pw = S.power ?? 1; // the third entry says: this one gets its power from the city
+    for (const [m, k, town] of S.nightMats) m.emissiveIntensity = night * k * (town ? pw : 1);
+    S.lampPoolMat.opacity = night * 0.42 * pw;
     S.updateFountain(wt, night);
     // waterfall mist: camera-facing puffs rising from the foot
     q.copy(camera.quaternion);

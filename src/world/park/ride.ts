@@ -1,6 +1,6 @@
 // What every ride in the theme park has in common, and the crowd that sits on all of them.
 import * as THREE from 'three';
-import { bakeMonster } from '../../actors/bake';
+import { coarse, bakeMonster } from '../../actors/bake';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Player } from '../../actors/player';
@@ -33,13 +33,6 @@ const LOOKS: Record<string, unknown>[] = [
 ];
 /** baked once, shared by the park and the big halls; the third and fourth are simpler ones for far away */
 let shapes: THREE.BufferGeometry[][] | null = null;
-/** The same shape with far fewer corners: all that lie in one little cube become one. */
-function coarse(g: THREE.BufferGeometry, cell: number) {
-  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, ids = new Map<string, number>(), sum: number[][] = [], of: number[] = [];
-  for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v / cell)).join(); let n = ids.get(k); if (n === undefined) { ids.set(k, n = sum.length); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); } const s = sum[n]; [P, N, C].forEach((a, q) => { s[q * 3] += a.getX(i); s[q * 3 + 1] += a.getY(i); s[q * 3 + 2] += a.getZ(i); }); s[9]++; of.push(n); }
-  const idx: number[] = [], seen = new Set<string>(), n = g.index ? g.index.count : P.count; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((q) => of[g.index ? g.index.getX(i + q) : i + q]); if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const k = [...t].sort((a, b) => a - b).join(); if (seen.has(k)) continue; seen.add(k); idx.push(...t); }
-  const o = new THREE.BufferGeometry(), put = (name: string, q: number) => o.setAttribute(name, new THREE.Float32BufferAttribute(sum.flatMap((s) => { const v = new THREE.Vector3(s[q], s[q + 1], s[q + 2]); if (q === 3) v.normalize(); else v.divideScalar(s[9]); return [v.x, v.y, v.z]; }), 3)); put('position', 0); put('normal', 3); put('color', 6); o.setIndex(idx); return o;
-}
 /** All the monsters in the park as a few shapes: every ride says each frame where its riders are. */
 export class Riders {
   private all: THREE.InstancedMesh[] = []; /** the camera: monsters further off than this get the simple shape (null: never) */ eye: THREE.Vector3 | null = null; private far = 42; private n: number[] = [];

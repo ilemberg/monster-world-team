@@ -13,7 +13,7 @@ import type { Usable } from './interiors';
 import type { LearnUi } from '../ui/learnUi';
 import type { Learner } from '../learn/engine';
 import type { Player } from '../actors/player';
-import type { WorldMap } from '../ui/map';
+import type { Lead } from './guide';
 import type { Sparkles } from '../fx/sparkles';
 import type { FollowCam } from '../engine/camera';
 import type { Island } from './island';
@@ -28,7 +28,7 @@ export interface Mission2State { phase: number; hall: boolean }
 /** Something that can bring the child to the island and take the chest home. */
 export interface Ride2 { g: THREE.Object3D; name: string; reach: number; at: [number, number, number] }
 export interface Mission2Tools {
-  ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; map: WorldMap; island: Island;
+  ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; map: Lead; island: Island;
   learner(): Learner | null; onCoins(): void; groundAt(x: number, z: number): number | null;
   /** the first mission is over */
   ready(): boolean;

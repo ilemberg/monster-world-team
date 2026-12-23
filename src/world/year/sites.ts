@@ -5,7 +5,10 @@ import { PARTY_ROAD, SKI_BASE, FUN_GATE, FUN_SIDE, FUN_STATION, MOUNTAIN_STATION
 import { DGATE } from '../drake/shape';
 import { LANDING } from '../islandShape';
 import { LIBR, ROBO, RPLAZA } from '../isles/shape';
+import { RUN } from '../isles/robo/plan';
 import { DINO } from '../isles/dino/plan';
+import { BIG, HUT } from '../isles/dino/big/plan';
+import { GIANT } from '../isles/giant/plan';
 import { RACE } from '../isles/race/plan';
 import { BASE } from '../spaceBase';
 import { SUB_PIER } from '../deep/hole';
@@ -15,7 +18,7 @@ import type { Site } from './deco';
 export const PLACES: Record<string, [number, number, number?]> = {
   park: [-13, 119], dock: [27, 398.5], boardwalk: [-24, 403], hotel: [122, 401], aqua: [-139, 377, 0.8], zoo: [338, 299], ranch: [-239, 219, 0.9], airport: [262, -196], subs: [SUB_PIER.x - 12, SUB_PIER.z0 - 4], space: [BASE.x0 - 14, BASE.z - 16], home: [-66, 47.2, 0.7],
   desert: [PARTY_ROAD.x + 14, PARTY_ROAD.z1 + 18], ski: [SKI_BASE.x - 12, SKI_BASE.z + 10], mountains: [MOUNTAIN_STATION.x + 14, MOUNTAIN_STATION.z + 22], jungle: [JUNGLE_STATION.x - 14, JUNGLE_STATION.z - 22], caves: [CAVE.x - 20, CAVE.z + 18], funpark: [FUN_GATE.x - 13, FUN_GATE.z + 16], funstop: [FUN_SIDE.x + 15, FUN_SIDE.z + 8],
-  dragons: [DGATE.x - 14, DGATE.z + 14], island: [LANDING.x - 14, LANDING.z + 12], library: [LIBR.x - 24, LIBR.z + 30], robots: [RPLAZA.x - 17, RPLAZA.z - 18], race: [RACE.x - 40, RACE.z - 176], dino: [DINO.x + 9.5, DINO.z + 92], woods: [-318, 150], meadow: [-300, -40],
+  dragons: [DGATE.x - 14, DGATE.z + 14], island: [LANDING.x - 14, LANDING.z + 12], library: [LIBR.x - 24, LIBR.z + 30], robots: [RPLAZA.x - 17, RPLAZA.z - 18], roborun: [RUN.x - 32, RUN.z - 8, 0.8], race: [RACE.x - 40, RACE.z - 176], dino: [DINO.x + 9.5, DINO.z + 92], valley: [BIG.x + HUT.x + 1, BIG.z + HUT.z + 18], giants: [GIANT.x + 15, GIANT.z - 82], woods: [-318, 150], meadow: [-300, -40],
 };
 void ROBO; void FUN_STATION; void DESERT_STATION;
 

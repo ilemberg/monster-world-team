@@ -2,6 +2,7 @@
 // styles, face paint, shirt pictures, skirts, capes, wings, tails and whole costumes are made here.
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
+import type { Top } from './helmet';
 import { GOOD_COVERS, GOOD_TOPS, goodBack } from './goods';
 import { RANK_TOPS, rankBack } from './ranks';
 import { accessory, CATALOG, item, type Slot } from './outfit';
@@ -31,6 +32,8 @@ const SUITS: Record<string, Suit> = {
   'suit-fish': { arms: 0xff7a2a, hands: 0xfff0dc, shirt: 0xff7a2a, pants: 0xff7a2a, shoes: 0xe05a10, pack: 0xfff0dc, print: 'belly', hood: 'fish', back: 'tail-fish' },
   'suit-rex': { arms: 0x8a3f4a, hands: 0xe0c08a, shirt: 0x8a3f4a, pants: 0x8a3f4a, shoes: 0x4a1f38, pack: 0xe0c08a, print: 'belly', hood: 'rex', back: 'back-rex' },
   'suit-yeti': { arms: 0xdce8f2, hands: 0x8fb8d8, shirt: 0xdce8f2, pants: 0xdce8f2, shoes: 0x8fb8d8, pack: 0x8fb8d8, print: 'yeti', hood: 'yeti' },
+  // Gramma Bumble's knitting (world/isles/giant), far too big sleeves and all
+  'suit-giant': { arms: 0xe0564a, hands: 0xfff0dc, shirt: 0xe0564a, pants: 0x3f6fb0, shoes: 0x8a5a34, pack: 0xffd23f, print: 'knit', hat: 'beanie' },
   // out in space (space.ts), not for sale
   space: { arms: 0xd4dae6, hands: 0xff8a3c, shirt: 0xd4dae6, pants: 0xc8d0de, shoes: 0xe2e6ee, pack: 0xff8a3c, print: 'panel', hood: 'helmet', back: 'none' },
   // the robot suits: only from the robots themselves (world/isles/bots.ts)
@@ -80,6 +83,7 @@ function shirtMap(print: string, color: number): THREE.CanvasTexture | undefined
     case 'bee': x.fillStyle = '#2a2440'; for (let i = 0; i < 4; i++) x.fillRect(0, 70 + i * 62, W, 31); break;
     case 'em-zip': case 'em-fire': case 'em-ice': case 'em-cat': case 'em-goo': case 'em-stink': case 'em-bow': case 'em-nova': emblem(x, print.slice(3), fx, fy, W, H); break;
     case 'cave': for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) { x.fillStyle = (i + j) % 3 ? '#5a3418' : '#7a4a22'; x.beginPath(); x.ellipse(i * 57 + (j % 2) * 28 + (i * 7) % 13, j * 50 + 22 + (i * 11) % 17, 15 + (i * 5 + j) % 9, 11 + (i + j * 3) % 6, i + j, 0, 7); x.fill(); } x.fillStyle = '#e8d8b0'; for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(i * 20, 0); x.lineTo(i * 20 + 20, 0); x.lineTo(i * 20 + 10, 26); x.fill(); } break;
+    case 'knit': { x.lineCap = 'round'; for (let j = 0; j < 17; j++) for (let i = 0; i < 26; i++) { const band = j % 6, a = i * 19.7 + 10, b = j * 20 + 8; x.strokeStyle = band === 2 ? (i % 2 ? '#fff0dc' : '#2ec4b6') : band === 4 ? ((i >> 1) % 2 ? '#ffd23f' : '#fff0dc') : j % 2 ? '#c8453c' : '#ee7a6a'; x.lineWidth = 6.5; x.beginPath(); x.moveTo(a - 8, b - 6); x.lineTo(a, b + 6); x.lineTo(a + 8, b - 6); x.stroke(); } break; }
     case 'yeti': x.strokeStyle = '#b8cede'; x.lineWidth = 5; x.lineCap = 'round'; for (let j = 0; j < 9; j++) for (let i = 0; i < 18; i++) { const a = i * 29 + (j % 2) * 14, b = j * 40 + 8; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 4, b + 13, a + 11, b + 20); x.stroke(); } x.fillStyle = '#a8cbe2'; x.beginPath(); x.ellipse(fx, 190, 56, 84, 0, 0, 7); x.fill(); break;
     case 'captain': for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(fx + s * 20, 84 + i * 40, 7, 0, 7); x.fill(); } x.fillStyle = '#ffd23f'; x.fillRect(0, 262, W, 24); star(fx + 44, 108, 20, '#ffffff'); for (const s of [-1, 1]) { x.fillStyle = '#ffd23f'; x.fillRect(fx + s * 66 - 22, 26, 44, 12); } break;
     case 'legend': { const g = x.createLinearGradient(fx - 70, 0, fx + 70, 0); ['#ff4d6d', '#ff9a3c', '#ffe14d', '#4fd06a', '#3d8bff', '#9b5cff'].forEach((c, i) => g.addColorStop(i / 5, c)); x.fillStyle = g; x.fillRect(0, 226, W, 34); x.fillRect(fx - 60, fy - 60, 120, 120); star(fx, fy, 56, '#ffffff'); star(fx, fy, 36, '#ffd23f'); break; }
@@ -243,12 +247,13 @@ export function dressKid(wear: Wear) {
   const shirt = S?.shirt ?? col('shirt') ?? BASE_LOOK.shirt, pants = S?.pants ?? col('pants') ?? BASE_LOOK.pants, map = shirtMap(S?.print ?? wear.print ?? 'print-stripes', shirt);
   const kid = makeKid({ ...BASE_LOOK, shirt, pants, hair: hairC, skin: col('skin'), eyes: col('eyes'), hairTuft: style === 'style-spiky' && !low, shoes: S?.shoes ?? col('shoes') ?? 0xff5a4d, pack: S?.pack ?? col('pack') ?? BASE_LOOK.pack, shirtMap: map, bare: legs !== 'legs-long', cap: hair.cap && (!full || S?.hood === 'robot' || S?.hood === 'bot'), tufts: hair.tufts && !full && S?.hood !== 'tiara', tip: !low && !S?.hood && !(hat && TOP.includes(hat)), arms: S?.arms, hands: S?.hands });
   if (hair.m && !full) kid.head.add(hair.m);
+  let flatHair: THREE.Object3D | null | undefined; const top: Top = { hair: full ? null : hair.m, closed: !!S?.bot || hat === 'astro' || S?.hood === 'robot' || S?.hood === 'helmet', low: full || low ? undefined : () => (flatHair === undefined ? (flatHair = hairPiece(style, hairC, true).m) : flatHair) };
   const face = S?.face ?? wear.face, f = face && facePiece(face, hairC); if (f) kid.head.add(f);
-  for (const id of [hat, S?.glasses ?? wear.glasses]) { const a = id && accessory(id); if (a) kid.head.add(a); }
-  if (S?.bot) { wearBot(kid, S.bot); const far = S.bot === 'jet' ? -0.68 : S.bot === 'bubble' ? -0.84 : 0; kid.pack.position.z = far || -0.52; kid.pack.scale.setScalar(far ? 0.84 : 0.94); } /* the child's own backpack stays on, over the suit */ else if (S?.hood) kid.head.add(hoodPiece(S.hood));
+  for (const id of [hat, S?.glasses ?? wear.glasses]) { const a = id && accessory(id); if (a) { kid.head.add(a); if (id === hat) top.hat = a; } }
+  if (S?.bot) { wearBot(kid, S.bot); const far = S.bot === 'jet' ? -0.68 : S.bot === 'bubble' ? -0.84 : 0; kid.pack.position.z = far || -0.52; kid.pack.scale.setScalar(far ? 0.84 : 0.94); } /* the child's own backpack stays on, over the suit */ else if (S?.hood) { const h = hoodPiece(S.hood); kid.head.add(h); if (full) top.hood = h; else if (S.hood !== 'patch') top.hat ??= h; }
   const back = S?.back ?? wear.back, b = back && backPiece(back); if (b) (b.hips ? kid.inner : kid.torso).add(b.g); if (b && b.hips) b.g.position.y = 0.95;
   const sk = skirtPiece(legs, pants, S ? S.shoes : 0xffe14d); if (sk) kid.inner.add(sk);
-  return kid;
+  return Object.assign(kid, { top });
 }
 const shared = new Set<unknown>(Object.values(SHARED));
 /** Hand back what an old child took on the graphics card (the shapes everybody shares stay). */

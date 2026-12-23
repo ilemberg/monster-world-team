@@ -16,7 +16,7 @@ const css = `
 @keyframes fade-in { to { opacity: 1; } } @keyframes fade-hop { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-9px) rotate(5deg); } } @keyframes fade-step { from { transform: translate(-6px, 0); } to { transform: translate(6px, -4px); } }
 #where { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 700 30px Fredoka, system-ui, sans-serif; color: #fff;
   text-shadow: 0 3px 0 #0006; pointer-events: none; opacity: 0; transition: opacity .4s; letter-spacing: 1px; }
-#how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; width: max-content; max-width: calc(100vw - 170px); box-sizing: border-box; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
 #more { position: fixed; left: 16px; bottom: 16px; z-index: 12; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; background: #fffbefcc; color: #23305a; font: 700 22px Fredoka, system-ui, sans-serif; box-shadow: 0 3px 0 #0003; cursor: pointer; }
 #more:hover { background: #fffbef; }
 #help { position: fixed; left: 16px; bottom: 72px; z-index: 12; display: none; max-height: 70vh; overflow: auto; background: #fffbef; color: #23305a; border-radius: 20px; padding: 14px 20px; box-shadow: 0 6px 0 #0003; font: 500 17px Fredoka, system-ui, sans-serif; }
@@ -49,7 +49,29 @@ export const HOW: Record<string, [string, string]> = {
   inkyslap: ['Press Space to SLAP!', 'Press ✕ to SLAP!'],
   inkyflip: ['Press Space in the air for an extra FLIP!', 'Press ✕ in the air for an extra FLIP!'],
   inkyslide: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
+  brush: ['A and D to steer, hold Space to go FASTER', 'Stick to steer, hold ✕ to go FASTER'],
+  breathe: ['Hold Space to breathe IN, let go to breathe OUT', 'Hold ✕ to breathe IN, let go to breathe OUT'],
+  tall: ['W to walk, A and D to steer, hold Space to go FASTER', 'Stick to walk and steer, hold ✕ to go FASTER'],
+  clap: ['Press Space once for every beat, then stop', 'Press ✕ once for every beat, then stop'],
+  hum: ['Hold Space as long as the note, then let go', 'Hold ✕ as long as the note, then let go'],
+  ponies: ['Press Space to hop when the next pony is DOWN', 'Press ✕ to hop when the next pony is DOWN'],
+  drumsled: ['A and D to steer, hold Space to go FASTER', 'Stick to steer, hold ✕ to go FASTER'],
+  drums: ['A, W and D: the left, the middle and the right drum', 'Stick left, up and right: the three drums'],
+  sort: ['A, W or D: into the left, the middle or the right ring', 'Stick left, up or right: into that ring'],
+  pull: ['Press Space to PULL!', 'Press ✕ to PULL!'],
+  wires: ['Arrow keys choose a wire, Space turns it', 'Stick chooses a wire, ✕ turns it'],
   race: ['A and D to steer, W for faster, Space for TURBO', 'Stick to steer, R2 for faster, ✕ for TURBO'],
+  mini: ['W A S D to walk, Space to JUMP, F for a rocket PUNCH, Esc to climb out', 'Stick to walk, ✕ to JUMP, △ for a rocket PUNCH, ○ to climb out'],
+  space: ['W A S D to fly, hold Space for TURBO, F to roll over', 'Stick to fly, hold ✕ for TURBO, △ to roll over'],
+  float: ['W A S D to float, hold Space to go UP, Shift to go DOWN, F to flip', 'Stick to float, hold ✕ to go UP, R2 to go DOWN, △ to flip'],
+  round: ['W A S D to run, Space to JUMP, Esc to fly on', 'Stick to run, ✕ to JUMP, ○ to fly on'],
+  roborun: ['W to run, Space to JUMP', 'Stick to run, ✕ to JUMP'],
+  colossa: ['W A S D to walk, Space to STOMP, F to ROAR, E to slide down', 'Stick to walk, ✕ to STOMP, △ to ROAR, □ to slide down'],
+  colslide: ['A and D to lean', 'Stick to lean'],
+  stampede: ['A and D to choose, Space to JUMP', 'Stick to choose, ✕ to JUMP'],
+  rexchase: ['A and D to steer, Space to JUMP, F to throw a cookie', 'Stick to steer, ✕ to JUMP, △ to throw a cookie'],
+  lavasurf: ['A and D to steer, Space to JUMP, Space again in the air for a FLIP', 'Stick to steer, ✕ to JUMP, ✕ again in the air for a FLIP'],
+  whoosh: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
   freerace: ['A and D to steer, W for faster, Space for TURBO, E to get out', 'Stick to steer, R2 for faster, ✕ for TURBO, □ to get out'],
   climb: ['Up to climb, Space to leap, down and Space to let go', 'Up to climb, ✕ to leap, down and ✕ to let go'],
   board: ['Space to jump, Space again in the air for flips, land on benches and walls to GRIND, Shift for TURBO', '✕ to jump, ✕ again in the air for flips, land on benches and walls to GRIND, R2 for TURBO'],
@@ -67,13 +89,18 @@ export const HOW: Record<string, [string, string]> = {
   scooter: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   hover: ['It floats over water too! Shift for TURBO, V puts it away', 'It floats over water too! R2 for TURBO, d-pad down puts it away'],
   moto: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  quad: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
+  sled: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   jetsuit: ['Hold Space to fly up, let go to float down, Shift to go FASTER', 'Hold ✕ to fly up, let go to float down, R2 to go FASTER'],
   springsuit: ['Space for a GIANT jump. Jump again when you land: even higher!', '✕ for a GIANT jump. Jump again when you land: even higher!'],
   rollsuit: ['Hold Shift for TURBO, Space to jump, Space again in the air for flips', 'Hold R2 for TURBO, ✕ to jump, ✕ again in the air for flips'],
   bubblesuit: ['Hold F to blow bubbles at monsters. Jump and hold Space to float!', 'Hold △ to blow bubbles at monsters. Jump and hold ✕ to float!'],
   giantsuit: ['You are HUGE! Press Space to jump and STOMP', 'You are HUGE! Press ✕ to jump and STOMP'],
   discosuit: ['Everybody near you dances! Hold F for a dance party', 'Everybody near you dances! Hold △ for a dance party'],
-  isleplane: ['Sit back and enjoy the view!', 'Sit back and enjoy the view!'],
+  isleplane: ['Sit back and enjoy the view! Or press F to fly it yourself', 'Sit back and enjoy the view! Or press △ to fly it yourself'],
+  train: ['Press F to DRIVE the train!', 'Press △ to DRIVE the train!'],
+  traindrive: ['Hold W to go, S to stop, Space for TURBO. Let go near a station and it stops there. F: sit down', 'Hold the stick forward to go, back to stop, ✕ for TURBO. Let go near a station and it stops there. △: sit down'],
+  bigboat: ['W to go, A and D to turn, Space for TURBO, E to get out', 'R2 to go, stick to turn, ✕ for TURBO, □ to get out'],
   jet: ['Hold Space to fly up, let go to float down, E to land', 'Hold ✕ to fly up, let go to float down, □ to land'],
   boat: ['W to go, A and D to turn, Space for TURBO, stop and press F to FISH, E to get out', 'R2 to go, stick to turn, ✕ for TURBO, stop and press △ to FISH, □ to get out'],
   fishaim: ['Aim with W A S D, press E to throw the line, Esc to stop', 'Aim with the stick, press □ to throw the line, ○ to stop'],

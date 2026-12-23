@@ -17,6 +17,7 @@ import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import { say, monsterVoice } from '../../audio/voice';
 import { board } from './planes';
+import { keep } from './robo/plan';
 // @ts-ignore preview code is plain JS
 import { rbox } from '../v2/core.js';
 // @ts-ignore preview code is plain JS
@@ -77,7 +78,7 @@ export class RobotIsle {
   /** keep free: the roads, the plaza and everything that stands somewhere */
   private free(x: number, z: number, r: number) {
     return Math.hypot(x - RPLAZA.x, z - RPLAZA.z) > RPLAZA.r + 2 + r && !(Math.abs(x - RPLAZA.x) < 6 + r && z < RPLAZA.z) && Math.hypot(x - RGIANT.x, z - RGIANT.z) > 15 + r && !(Math.abs(x - RFACTORY.x) < 19 + r && Math.abs(z - RFACTORY.z) < 14 + r) && !(Math.abs(x - RSTRIP.x) < RSTRIP.half + 3 + r && z > RSTRIP.z0 - 14 && z < RSTRIP.z1 + 6) && Math.hypot(x - RSTRIP.x - 18, z - 1106) > 11 + r
-      && !HOUSES.some((h) => Math.hypot(x - h[0], z - h[1]) < 5.2 + r) && Math.hypot(x - RTOWERS.x, z - RTOWERS.z) > 16 + r && Math.hypot(x - RPOWER.x, z - RPOWER.z) > 13 + r;
+      && !HOUSES.some((h) => Math.hypot(x - h[0], z - h[1]) < 5.2 + r) && Math.hypot(x - RTOWERS.x, z - RTOWERS.z) > 16 + r && Math.hypot(x - RPOWER.x, z - RPOWER.z) > 13 + r && !keep(x, z, r);
   }
 
   // ---------- the ground ----------
@@ -93,11 +94,12 @@ export class RobotIsle {
     const tx = (q: HTMLCanvasElement, k = 1) => { const t = new THREE.CanvasTexture(q); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(k, k); t.anisotropy = 8; return t; };
     const sh = new THREE.Shape(), N = 240, at = (i: number) => { const a = (i / N) * TAU, R = gear(a) - 15; return [Math.cos(a) * R, Math.sin(a) * R]; }; for (let i = 0; i < N; i++) { const [a, b] = at(i); if (i) sh.lineTo(a, -b); else sh.moveTo(a, -b); }
     const pg = new THREE.ShapeGeometry(sh).rotateX(-PI / 2), uv = pg.attributes.uv, pp = pg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pp.getX(i) / 26, pp.getZ(i) / 26);
-    const pm = new THREE.MeshStandardMaterial({ map: tx(cv), emissive: 0xffffff, emissiveMap: tx(em), emissiveIntensity: 0, roughness: 0.92, metalness: 0.05 }); this.k.nightMats.push([pm, 1.1]); const top = new THREE.Mesh(pg, pm); top.position.set(ROBO.x, Y + 0.03, ROBO.z); top.receiveShadow = true; this.group.add(top);
+    const pm = this.plates = new THREE.MeshStandardMaterial({ map: tx(cv), emissive: 0xffffff, emissiveMap: tx(em), emissiveIntensity: 0, roughness: 0.92, metalness: 0.05 }); this.k.nightMats.push([pm, 1.1]); const top = new THREE.Mesh(pg, pm); top.position.set(ROBO.x, Y + 0.03, ROBO.z); top.receiveShadow = true; this.group.add(top);
     // a raised rim along the edge of the gear
     const rim = new Kit(), rl = new Kit(); for (let i = 0; i < N; i++) { const [a, b] = at(i), [c1, d] = at(i + 1), len = Math.hypot(c1 - a, d - b), ry = Math.atan2(c1 - a, d - b), X = ROBO.x + (a + c1) / 2, Z = ROBO.z + (b + d) / 2; if (Math.abs(X - RPIER.x) < 5 && Z < ROBO.z) continue; rim.box(0.7, 0.34, len + 0.12, Math.floor(i / 6) % 2 ? ORANGE : 0x4d5876, X, Y + 0.12, Z, { ry }); if (i % 6 === 2) rl.box(0.2, 0.06, 0.8, 0x7af2ff, X, Y + 0.3, Z, { ry }); } this.glow(rim.mesh(this.group, { roughness: 0.5, metalness: 0.2 }), rl);
   }
 
+  /** the metal plates of the ground (the smaller gears wear them too) */ plates!: THREE.MeshStandardMaterial;
   // ---------- the pier in the north ----------
   private pier() {
     const k = new Kit(), L = new Kit(), z0 = 942, z1 = RPIER.z + 4, x = RPIER.x; k.add(rbox(6, 0.3, z1 - z0, 0.08), STEEL, x, 0.85, (z0 + z1) / 2).add(rbox(16, 0.3, 5, 0.08), STEEL, x + 5, 0.85, z0 + 1); for (let z = z0; z < z1; z += 2) k.box(5.2, 0.04, 0.12, DARK, x, 1.01, z);

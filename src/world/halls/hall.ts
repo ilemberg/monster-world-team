@@ -24,6 +24,7 @@ export interface HallTools {
   pay(n: number): void;
   ask(title: string, icon: string, note: string): Promise<boolean | null>;
   nextSong(): void;
+  /** onto something from a rack in here (getabout.ts, `rack`; only in a room with `wheels`) */ lend(kind: 'scooter' | 'quad', color: number): void;
   /** how many beats of the song have gone by */ beat?(t: number): number;
   /** a title at the top for a moment */ title?(text: string): void;
   /** the shop's counter */ shop?(name: string): void;

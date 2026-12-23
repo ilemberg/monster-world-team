@@ -43,7 +43,7 @@ export class SkiCrowd {
       [{ color: 0xb388ff, shape: 'squat', eyes: 2, top: 'floppy', acc: 'scarf', accColor: 0xffe14d, pattern: 'spots' }, false, 0xff4d5e], [{ color: 0xff7a59, shape: 'drop', eyes: 1, top: 'fin', acc: 'scarf', accColor: 0x22c9a0, pattern: 'stripes' }, false, 0x5ce1e6],
     ];
     const N = 5; kinds.forEach(([spec, board, gear], n) => {
-      const f = new Flock(bakeMonster({ teeth: 'grin', size: 0.72, ...spec }, { emo: 'laugh', cheer: board ? 0.55 : 0.15, lean: 0.12, look: [0, 0] }, (m) => this.gear(m, board, gear)), N, group); this.flocks.push(f);
+      const f = new Flock(bakeMonster({ teeth: 'grin', size: 0.72, ...spec }, { emo: 'laugh', cheer: board ? 0.55 : 0.15, lean: 0.12, look: [0, 0] }, (m) => this.gear(m, board, gear)), N, group).light(); this.flocks.push(f);
       for (let i = 0; i < N; i++) { const k = n * N + i; this.list.push({ ...this.blank(k), flock: f, i, board, u: (k * 0.618) % 1, v: 8.5 + ((k * 7) % 10) * 0.5, lane: ((k * 5) % 13) - 6, amp: 1.4 + (k % 4) * 0.6, size: 0.9 + ((k * 3) % 5) * 0.07 }); }
     });
     // some of them are already on the chairs
@@ -56,7 +56,7 @@ export class SkiCrowd {
     // ---- fans at the finish, behind a little fence with flags
     const fan = bakeMonster({ color: 0xffd23f, shape: 'round', eyes: 2, top: 'ears', acc: 'cap', accColor: 0xff4d5e, teeth: 'grin', size: 0.62 }, { emo: 'laugh', cheer: 1 }, (m) => { const k = new Kit(); k.cyl(0.03, 0.03, 1.3, 0xc9b48a, 0, -0.5, 0.1).box(0.7, 0.42, 0.03, 0xff5ca8, 0.36, -0.95, 0.1); k.mesh(m.elbows[1]); });
     for (let i = 0; i < 11; i++) { const e = i % 2 ? 1 : -1, a = across(0.9 + Math.floor(i / 2) * 0.017, e * 8.6), p = a.p.clone(); this.fanAt.push({ p, yaw: a.yaw + (e > 0 ? -1 : 1) * 1.45, ph: i * 1.9 }); }
-    this.fans = new Flock(fan, this.fanAt.length, group);
+    this.fans = new Flock(fan, this.fanAt.length, group).light();
     { const k = new Kit(); for (const e of [-1, 1]) for (let i = 0; i <= 10; i++) { const a = across(0.885 + i * 0.0102, e * 7.5), b = across(0.885 + Math.min(10, i + 1) * 0.0102, e * 7.5); k.cyl(0.05, 0.05, 1, i % 2 ? 0xff4d5e : 0x3d8bff, a.p.x, a.p.y + 0.4, a.p.z); if (i < 10) { const m = a.p.clone().lerp(b.p, 0.5), d = b.p.clone().sub(a.p), l = d.length(); k.box(0.05, 0.3, l, i % 2 ? 0xffe14d : 0xff8a3c, m.x, m.y + 0.62, m.z, { ry: Math.atan2(d.x, d.z), rx: -Math.asin(d.y / l) }); } } k.mesh(group); }
     // ---- the ski class: a teacher and five little ones, and the magic carpet that takes them up
     this.kids = new Flock(bakeMonster({ color: 0x9be15d, shape: 'round', eyes: 2, top: 'tuft', acc: 'headband', accColor: 0xff5ca8, teeth: 'one', size: 0.46, eyeSize: 1.2 }, { emo: 'wow', cheer: 0.45 }, (m) => this.gear(m, false, 0xffe14d)), 5, group);

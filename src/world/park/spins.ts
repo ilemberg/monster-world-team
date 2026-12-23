@@ -72,12 +72,13 @@ export class Carousel extends Spin {
     for (let i = 0; i < 5; i++) p.ball(0.17, 0xff8fc7, 0, 0.95 - i * 0.14, 0.72 - i * 0.12).ball(0.16 - i * 0.015, 0xff8fc7, 0, 0.2 + i * 0.06, -0.92 - i * 0.12);
     this.pets = this.many(p, this.N); const q = new THREE.Color(); for (let i = 0; i < this.N; i++) this.pets.setColorAt(i, q.set([0xcfcfe0, 0xf09cc6, 0x8cc4f0, 0xb39cf0, 0x8fdcb8, 0xf0cc6c, 0xf09c74][i % 7]));
   }
-  private spot(i: number, o: THREE.Vector3) { const out = i % 2 === 0, a = this.a + (i / this.N) * TAU, r = out ? 7.9 : 5.3; o.set(this.c.x + Math.sin(a) * r, this.c.y + 1.75 + Math.sin(this.t * 2.6 + i * 1.9) * 0.42 * (0.3 + 0.7 * this.pow), this.c.z + Math.cos(a) * r); return a + Math.PI / 2; }
+  /** it runs wild in a story: how fast it turns then (radians a second); null = as always */ story: number | null = null;
+  /** where pony `i` is right now; gives back which way it looks */ spot(i: number, o: THREE.Vector3) { const out = i % 2 === 0, a = this.a + (i / this.N) * TAU, r = out ? 7.9 : 5.3; o.set(this.c.x + Math.sin(a) * r, this.c.y + 1.75 + Math.sin(this.t * 2.6 + i * 1.9) * 0.42 * (0.3 + 0.7 * this.pow), this.c.z + Math.cos(a) * r); return a + Math.PI / 2; }
   ready(kid: THREE.Vector3) { let bd = 1e9; for (let i = 0; i < this.N; i += 4) { this.spot(i, this.p); const d = (this.p.x - kid.x) ** 2 + (this.p.z - kid.z) ** 2; if (d < bd) { bd = d; this.mine = i; } } return true; }
-  protected move(dt: number) { this.a += dt * 0.52 * this.pow; this.top.rotation.y = this.a; }
+  protected move(dt: number) { this.a += dt * (this.story ?? 0.52 * this.pow); this.top.rotation.y = this.a; }
   seat(o: Seat) { o.h = this.spot(this.mine, o.p); o.p.y += 0.62; o.p.x -= Math.sin(o.h) * 0.12; o.p.z -= Math.cos(o.h) * 0.12; o.q = null; }
   view(): View { const p = V(0, 0, 0), h = this.spot(this.mine, p); p.y = this.c.y + 1.3; return { p, h: h + 2.1, v: 4, far: 1, chase: true, pitch: 0.16 }; }
-  draw(_dt: number, r: Riders) { for (let i = 0; i < this.N; i++) { const h = this.spot(i, this.p); this.pets.setMatrixAt(i, this.m.compose(this.p, this.q.setFromAxisAngle(UP, h), this.s)); if (i % 4) { this.p.y += 0.42; r.ride(i, this.p, this.q, 0.8); } } this.pets.instanceMatrix.needsUpdate = true; }
+  draw(_dt: number, r: Riders) { for (let i = 0; i < this.N; i++) { const h = this.spot(i, this.p); this.pets.setMatrixAt(i, this.m.compose(this.p, this.q.setFromAxisAngle(UP, h), this.s)); if (i % 4 && this.story == null) { this.p.y += 0.42; r.ride(i, this.p, this.q, 0.8); } } this.pets.instanceMatrix.needsUpdate = true; }
 }
 
 /** Flying swings: the faster it goes the higher and wider they fly. */

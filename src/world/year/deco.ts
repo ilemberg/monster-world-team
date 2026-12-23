@@ -123,14 +123,14 @@ function flyerG(f: FestId) {
 }
 
 // ---------- the material: glows at night, swings, blinks, pops up, wobbles when bumped ----------
-export const decoU = { uN: { value: 0 }, uT: { value: 0 }, uGrow: { value: 1 }, uBump: { value: new THREE.Vector4(0, 0, 9, 0) } };
+export const decoU = { uN: { value: 0 }, uT: { value: 0 }, uGrow: { value: 1 }, uBump: { value: new THREE.Vector4(0, 0, 9, 0) }, /** the city's power (mission 3) */ uPow: { value: 1 } };
 let shared: THREE.MeshStandardMaterial | null = null;
 /** Every holiday thing uses this one material (and `grow: false` for things that manage their own size). */
 export function decoMat() {
   if (shared) return shared; const m = (shared = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, decoU);
-    sh.vertexShader = 'attribute vec2 aG; uniform float uN, uT, uGrow; uniform vec4 uBump; varying vec3 vGl;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'attribute vec2 aG; uniform float uN, uT, uGrow, uPow; uniform vec4 uBump; varying vec3 vGl;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 ip = modelMatrix[3].xyz; 
         #ifdef USE_INSTANCING
         ip += instanceMatrix[3].xyz;
@@ -142,7 +142,7 @@ export function decoMat() {
         else if (m > 0.5) { tw = 0.8 + 0.25 * sin(uT * 13.0 + ph + position.x * 5.0); }
         #ifdef USE_INSTANCING
         float b = smoothstep(1.6, 0.2, distance(ip.xz, uBump.xy)) * uBump.w; transformed.x += b * sin(uBump.z * 17.0) * 0.16 * transformed.y; transformed.y *= 1.0 + b * 0.12 * sin(uBump.z * 23.0);
-        transformed *= uGrow;
+        transformed *= uGrow; if (max(abs(ip.x), abs(ip.z)) < 240.0) tw *= uPow;
         #endif
         vGl = color * aG.x * tw * mix(0.28, 1.25, uN); }`);
     sh.fragmentShader = 'varying vec3 vGl;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vGl;');
