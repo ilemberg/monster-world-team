@@ -1664,25 +1664,32 @@ async function main() {
   };
   const inside = (p: Part) => p === 'under' || p === 'caves' || p === 'deep' || p === 'aqua', exitOf = (p: Part) => { const a = worldMap.areas.find((q) => q.id === p), e = a?.places.find((q) => /way out|Up to the park|Submarine/.test(q.name)); return e ? { id: `out ${p}`, p: e.p, say: '' } : null; };
   const STONE = V(STONE_DOOR.x, STONE_DOOR.z + 2.6).setY(caveFloor(STONE_DOOR.x, STONE_DOOR.z + 2.6)).add(ROOM_ORIGIN);
+  /** the plane, train, dragon or boat between two parts */
+  const far = (C: Part, to: Part, g: Goal, at: THREE.Vector3): Leg | null => {
+    if (C !== 'main' && C !== 'sea' && C !== to) { const o = wayBack(C, g.p); if (o) return o; }
+    return C !== to && to !== 'main' && (C === 'main' || C === 'ski' || to !== 'sea') ? wayTo(to, at) : null;
+  };
+  /** the train stop whose platform the child stands on, up in the air */
+  const upAt = (p: THREE.Vector3) => train.stations.find((t) => p.y > t.top - 1.5 && p.y < t.top + 4 && Math.hypot(p.x - t.deckSpot.x, p.z - t.deckSpot.z) < 24) ?? null;
   guide.legs = (g, at, by) => {
+    if (by === 'ride') return null;
     const G = partOf(g), here = room ? worldMap.areas.find((a) => a.room === room!.name) : null; if (room) { if (!here) return null; const out = here.id !== G ? exitOf(here.id as Part) : null, to = out?.p ?? g.p, L = here.lift; if (here.id === 'caves' && ((room as unknown as { parts: { paint: { open: number } } }).parts.paint.open ?? 1) < 1 && at.z > STONE.z && to.z < STONE.z) return { id: 'stone', p: STONE, say: 'Touch the stone door!' }; if (L) { const mid = (L.lo.y + L.hi.y) / 2, high = at.y > mid; if (high !== to.y > mid) return { id: high ? 'down' : 'up', p: high ? L.hi : L.lo, say: high ? L.down : L.up }; } return out; }
     const C = partAt(at), to = inside(G) ? 'main' as Part : G; if (by === 'air' || by === 'boat') return inside(G) ? wayTo(G, at) : null;
+    const up = by === 'foot' ? upAt(at) : null; if (up) { const l = far(C, to, g, at); return l && l.p === up.lift ? { id: 'platform', p: up.deckSpot, say: '' } : { id: 'lift down', p: up.bridgeSpot, say: '' }; }
     if (C === 'dragon' && to === C && g.high && g.p.y > drakes!.land.lift.hi - 14 && at.y < g.p.y - 12 && g.p.y > heightAt(g.p.x, g.p.z) + 8) return { id: 'cloud', p: V(drakes!.land.lift.x, drakes!.land.lift.z), say: 'Ride the cloud up!' };
-    if (C !== 'main' && C !== 'sea' && C !== to) { const o = wayBack(C, g.p); if (o) return o; }
-    if (C !== to && to !== 'main' && (C === 'main' || C === 'ski' || to !== 'sea')) { const i = wayTo(to, at); if (i) return i; }
-    return inside(G) ? wayTo(G, at) : null;
+    return far(C, to, g, at) ?? (inside(G) ? wayTo(G, at) : null);
   };
   guide.onLeg = (l) => { if (l.say) hud.title(l.say); };
   awards = new Awards({ ui: learnUi, learner: () => learner, onCoins: coinsShown, places: mapPlaces, inCity: (p) => Math.abs(p.x) < 232 && Math.abs(p.z) < 232, wear: (id) => { const it = item(id); if (learner && it) { learner.p.wear[it.slot] = id; learner.save(); dress(); } },
     confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: (id) => tales?.leadTo(id), ready: (id) => !!tales?.ready(id) });
   /** the stop the train should bring the child to */
-  const stopFor = (g: Goal) => { const to = partOf(g), from = partAt(player.position), p = to === 'funpark' ? funStop.lift : to === 'main' || to === 'ski' || inside(to) && to !== 'deep' ? wayTo(to, g.p)?.p ?? g.p : wayTo(to, player.position)?.p ?? g.p; if (to === 'funpark') return from === 'funpark' ? null : funStop; if (from !== 'funpark') return stopNear(p); let b = train.stations.find((t) => t !== funStop)!; for (const t of train.stations) if (t !== funStop && t.lift.distanceTo(p) < b.lift.distanceTo(p)) b = t; return b; };
+  const stopFor = (g: Goal) => { const to = partOf(g), p = to === 'funpark' ? funStop.lift : to === 'main' || to === 'ski' || inside(to) && to !== 'deep' ? wayTo(to, g.p)?.p ?? g.p : wayTo(to, player.position)?.p ?? g.p; if (to === 'funpark') return funStop; let b = train.stations.find((t) => t !== funStop)!; for (const t of train.stations) if (t !== funStop && t.lift.distanceTo(p) < b.lift.distanceTo(p)) b = t; return b; };
   /** where the child on the train wants to get off: the train waits there until they are out (3 minutes at most, then it comes round again) */
-  const wish = { st: null as typeof funStop | null, /** has it moved since they got on */ rode: false, t: 0, door: 0 };
+  const wish = { st: null as typeof funStop | null, /** has it moved since they got on */ rode: false, t: 0, door: 0, /** where they got on */ from: null as typeof funStop | null };
   function trainWish(dt: number) {
     const W = wish;
     if (!ride) { W.st = null; W.rode = train.wait = false; W.t = W.door = 0; return; }
-    const g = guide.dest; if (!W.rode || !train.at) W.st = g ? stopFor(g) : null;
+    const g = guide.dest; if (!W.rode && train.at) W.from = train.at; if (!W.rode || !train.at) { W.st = g ? stopFor(g) : null; if (W.st === W.from) W.st = null; }
     if (!train.at) { W.rode = true; W.t = W.door = 0; }
     if (W.st && train.at !== W.st && !train.driver) train.express(W.st);
     const here = W.rode && !!W.st && train.at === W.st, was = W.t, atDoor = W.rode && !!train.at && !!ride.walk && Math.abs(ride.walk.z) < SEAT_Z0;
