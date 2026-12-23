@@ -148,7 +148,7 @@ export function buildSquare(scene, S, R, C) {
   // ---------- lamps, palms, benches ----------
   const lamps = [], pools = [], palmsA = [], palmsB = [];
   const lamp = (x, z, ry) => { if (inDriveway(x, z)) return; lamps.push({ x, z, ry }); pools.push({ x: x + Math.cos(ry) * 1.7, y: 0.04, z: z - Math.sin(ry) * 1.7, s: 11 }); };
-  const palm = (x, z) => { const l = R() < 0.3 ? palmsB : palmsA, p = { x, z, ry: R() * 6.28, s: rr(0.85, 1.25), rz: rr(-0.06, 0.06) }; if (!inDriveway(x, z) && !(Math.abs(x + 6.5) < 1 && Math.abs(z - 65) < 2) && !(x > 3 && x < 8 && Math.abs(z + 110) < 6)) l.push(p); }; // (none in front of the doors of the book store and HERO HQ)
+  const palm = (x, z) => { const l = R() < 0.3 ? palmsB : palmsA, p = { x, z, ry: R() * 6.28, s: rr(0.85, 1.25), rz: rr(-0.06, 0.06) }; if (!inDriveway(x, z) && !isClear(x, z) && !(Math.abs(x + 6.5) < 1 && Math.abs(z - 65) < 2) && !(x > 3 && x < 8 && Math.abs(z + 110) < 6)) l.push(p); }; // (none in front of the doors of the book store and HERO HQ)
   const clear = (x, z) => riverDist(x, z) > 13 && Math.hypot(x, z) > 27 && !(Math.abs(x) < 42 && z > 90 && z < 130);
   for (let k = -5; k <= 5; k++) for (let s = -212; s <= 212; s += 22) {
     const side = (Math.round(s / 22) & 1) ? 1 : -1, off = (k === 0 ? 5 : 4) + 1.1;
@@ -285,7 +285,7 @@ export function buildSquare(scene, S, R, C) {
   S.finishTrees = () => trees.forEach((list, key) => { const sh = shapes[Math.floor(key / 100)]; scatter(scene, [[sh.leaf, leafMats[key % 100]], [sh.trunk, trunkM]], list); });
   const fc = [0xff6b9d, 0xfff06a, 0xffffff, 0xc59bff, 0xff9a4d, 0x7fd8ff];
   const flowers = instanced(G.sphLo, mat(0xffffff, { roughness: 0.7 }), 700, city);
-  for (let i = 0; i < 700; i++) { const s = R() < 0.5 ? -1 : 1, x = s * rr(6, 39), z = rr(93.5, 127); flowers.setAt(i, x, 0.12, z, rr(0.07, 0.13), fc[(R() * 6) | 0]); }
+  for (let i = 0; i < 700; i++) { const s = R() < 0.5 ? -1 : 1, x0 = s * rr(6, 39), z = rr(93.5, 127), x = isClear(x0, z) ? -x0 : x0; flowers.setAt(i, x, 0.12, z, rr(0.07, 0.13), fc[(R() * 6) | 0]); }
   flowers.done();
   // bunting across the streets near the centre
   { const bv = [], bcl = [], cc = new THREE.Color(), BC = [0xff5d73, 0xffd23f, 0x2ec4b6, 0x7a5cff, 0x4d9bff, 0xff9f1c]; let q = 0;

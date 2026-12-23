@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { glow, mesh, G, rbox, lerp, sstep, rng, taperTube, pmat } from './core.js';
 import { canvas, tex, T } from './tex.js';
+import { tidy } from './tidy.js';
 
 const PI = Math.PI;
 const SHAPES = {
@@ -241,6 +242,7 @@ export function makeMonster(o = {}) {
 
   const fp = at(0, 0.6, 1.0);
   const cream = mesh(G.sph, pmat(0xffffff, { roughness: 0.5 }), inner, 0, fp[1], fp[2] - 0.2 + fl); cream.scale.set(0.6, 0.5, 0.32); cream.visible = false; cream.castShadow = false;
+  tidy(g, new Set([body, cream, ...eyeParts.flatMap(q => [q.lidU, q.lidL, q.brow])]));
   g.scale.setScalar(o.size ?? 1);
   return { g, inner, eyes, eyeParts, mouth, smile, open, arms, elbows, feet, cream, sway, size: o.size ?? 1, seed: sd * 1.618, mouthY: mp[1], top: ty, eyeY: ey, angry: !!o.brows, hat: ac === 'cap' || ac === 'tophat' };
 }
