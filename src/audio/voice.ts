@@ -97,7 +97,7 @@ export const voiceState = () => state;
 export const voiceInfo = () => `voice ${state} ${info}`;
 
 function begin(text: string, style: VoiceStyle, onWord?: (at: number) => void): { done: Promise<boolean>; stop(): void } | null {
-  if (state === 'off' || state === 'failed') return null; const part = castOf(style), key = part.shift === 1 && packs.some((p) => packKey(text, part.mix, part.speed) in p.at); if (!key && state !== 'ready') return null;
+  if (state === 'off') return null; const part = castOf(style), key = part.shift === 1 && packs.some((p) => packKey(text, part.mix, part.speed) in p.at); if (!key && state !== 'ready') return null;
   let done!: (ok: boolean) => void; const p = new Promise<boolean>((r) => { done = r; }), a = audio(); if (a.state === 'suspended') void a.resume();
   const l: Line = { id: ++ids, text, part, from: 0, end: 0, started: false, whole: false, over: false, out: null, nodes: [], marks: [], onWord, done, timer: 0 };
   native?.(false); window.speechSynthesis?.cancel();
