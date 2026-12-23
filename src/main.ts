@@ -336,7 +336,7 @@ async function main() {
   let petsAway = false; // the pets wait at home while the child is in the spaceship
   await step('space');
   const base = new SpaceBase(scene, RAPIER, world, { sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, groundAt, startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n), reading: () => learner?.track === 'reading', onSpace: () => toSpace(), hidePets: (on) => { petsAway = on; }, usingPad: () => input.usingPad });
-  const openPack = () => { if (!busy && !room && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !player.seat && !learnUi.open && !care.active && learner) void rides.backpack(); };
+  const openPack = () => { if (boat && ocean.boat === ocean.mine) { getOutOfBoat(); return; } if (!busy && !room && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !player.seat && !learnUi.open && !care.active && learner) void rides.backpack(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) openPack(); });
   const care = new Care(() => (room ? room.scene : scene), player, () => pet, learnUi, () => learner, cam, fx);
   /** The kid's pet: choose a starter the first time, then it rides along. */
@@ -1089,12 +1089,12 @@ async function main() {
   };
   ocean.mega.onLook = () => { if (canLook()) binoc.open(ocean.mega.yaw + Math.PI); };
   ocean.mega.onDrink = () => { player.act = { emo: 'laugh', hop: 0.12 }; setTimeout(() => { player.act = null; }, 1600); sparkles.burst(player.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 26, [0x9be15d, 0xff5ca8, 0xffe14d], 2.2, 0.1, 0.8); };
-  function getInBoat(b = ocean.small as Boat) {
+  function getInBoat(b = ocean.small as Boat, far = 0) {
     if (busy || boat) return;
     ocean.boat = b;
     player.diving = false; boat = true; ocean.boat.driven = true;
     const sp = ocean.driveBoat(0, { moveX: 0, moveY: 0, turbo: false }, () => false);
-    player.hopTo(new THREE.Vector3(sp.x, sp.y - 0.82, sp.z), 0.6, 1.2);
+    player.hopTo(new THREE.Vector3(sp.x, sp.y - 0.82, sp.z), 0.6 + far * 0.025, 1.2 + far * 0.11);
     player.seat = { x: sp.x, y: sp.y, z: sp.z, facing: ocean.boat.yaw };
   }
   function getOutOfBoat() {
@@ -1111,6 +1111,27 @@ async function main() {
     else if (nearIsle(b.pos) && shoreFrom(b.pos.x, b.pos.z)) stepAshore(b.pos);
     else { const sx = b.pos.x + Math.cos(b.yaw) * 2.6, sz = b.pos.z - Math.sin(b.yaw) * 2.6; player.teleport(sx, OCEAN_Y - 1.1, sz, b.yaw); fx.splash(new THREE.Vector3(sx, OCEAN_Y, sz), OCEAN_Y, 0.9); }
   }
+
+  // ---------- the jet ski from the backpack ----------
+  /** Free, deep enough water for a jet ski here: nothing over it (a pier, a boat), nothing close round it. */
+  const skiFits = (x: number, z: number, yaw: number) => {
+    for (const o of [-1.8, 0, 1.8]) { const f = seaFloor(x + Math.sin(yaw) * o, z + Math.cos(yaw) * o); if (f == null || f > OCEAN_Y - 0.75) return false; }
+    downRay.origin = { x, y: OCEAN_Y + 14, z }; if (world.castRay(downRay, 14.4, true, undefined, undefined, player.collider)) return false;
+    const at = new THREE.Vector3(x, OCEAN_Y + 0.5, z), way = new THREE.Vector3(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; if (boatBlocked(at, way.set(Math.sin(a), 0, Math.cos(a)), 2)) return false; }
+    return true;
+  };
+  /** It pops up on the water where the child swims, or next to a pier, a deck or a beach the child stands on. */
+  rides.onJetSki = () => {
+    const p = player.position, f = player.facing; if (busy || boat || room || seaside?.held || ocean.reef.riding || sea.riding) return;
+    if (p.y < OCEAN_Y + 9) for (const r of player.swimming ? [0, 2.5, 4, 6, 9, 12] : [3, 4.5, 6, 8, 10, 12.5, 15, 19, 24, 30, 37, 45, 53, 61, 69, 77]) for (let i = 0; i < (r ? 12 : 1); i++) {
+      const a = f + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (!oceanAt(x, z)) continue;
+      const yaw = [a, f, a + Math.PI / 2, a - Math.PI / 2].find((q) => skiFits(x, z, q)); if (yaw == null) continue;
+      rides.stop(); const s = ocean.mine; s.pos.set(x, OCEAN_Y, z); s.yaw = yaw; s.speed = 0; s.g.visible = true; fx.splash(new THREE.Vector3(x, OCEAN_Y, z), OCEAN_Y, 1.3); sparkles.burst(new THREE.Vector3(x, OCEAN_Y + 0.8, z), 40, [0xffc928, 0xff5ca8, 0xffffff], 4, 0.13, -2); getInBoat(s, r); return;
+    }
+    learnUi.toast('🌊 The jet ski needs the sea! Go to the beach or the dock and take it out there.', 4.5);
+  };
+  /** the child got off: back into the backpack it goes */
+  const packSki = () => { const s = ocean.mine; if (!s.g.visible || (boat && ocean.boat === s)) return; s.g.visible = false; sparkles.burst(new THREE.Vector3(s.pos.x, OCEAN_Y + 0.8, s.pos.z), 30, [0xffc928, 0xff5ca8, 0xffffff], 3, 0.12, -1); };
 
   // ---------- the submarines, and the way down to the bubble city ----------
   const fleet = new Fleet(scene, RAPIER, world, { floor: seaFloor, top: OCEAN_Y, sp: sparkles, fx });
@@ -1816,7 +1837,7 @@ async function main() {
       if (jetRide) { const sw = airport.seatWorld(); player.seat = { x: sw.p.x, y: sw.p.y, z: sw.p.z, facing: sw.facing }; player.update(STEP, actions, cam.yaw); }
       else if (flight) { flightStep(STEP, busy ? { ...actions, moveX: 0, moveY: 0 } : actions); player.update(STEP, actions, cam.yaw); }
       else if (boat) {
-        const sp = ocean.driveBoat(STEP, busy || fishing.on || giants.talking ? { ...actions, moveX: 0, moveY: 0, turbo: false } : actions, boatBlocked);
+        const sp = ocean.driveBoat(STEP, busy || fishing.on || giants.talking || player.script ? { ...actions, moveX: 0, moveY: 0, turbo: false } : actions, boatBlocked);
         player.seat = { x: sp.x, y: sp.y, z: sp.z, facing: fishing.on ? fishing.yaw : ocean.boat.yaw };
         player.update(STEP, actions, cam.yaw);
       }
@@ -1893,7 +1914,7 @@ async function main() {
     magic.update(dt, afoot && !room && !snacks!.on && !toys!.live && !tales!.stage.on, F, actions.moveX);
     snacks!.update(dt, afoot && !room, F && !magic.on, room ? FAR : focus, renderer.domElement.height, duel.active || learnUi.open);
     fleet.update(dt, focus === FAR ? player.position : focus, !!room); helis.update(dt, camera.position); travel.update(dt, camera.position, focus);
-    rides.update(dt, !player.sky && !room && !busy && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !onRide() && !player.seat && !desert.playing, focus);
+    packSki(); rides.update(dt, !player.sky && !room && !busy && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !onRide() && !player.seat && !desert.playing, focus);
     fun.update(dt, player.position, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped);
     park.night = city.S.skyK?.night ?? 0; park.update(dt, room ? FAR : focus); sky.update(dt, room ? FAR : focus, !room && !drive && !flight && !onRide()); if (!room) fronts.update(dt, cam.camera.position); ski.update(dt, focus); snowballs.hush = fests.on; snowballs.update(dt, !room);
     villages.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped); jumped = false;

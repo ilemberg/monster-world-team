@@ -92,7 +92,9 @@ export class Player {
   roll = 0; lean = 0; trick = 0; /** the turbo is burning */ boosting = false;
   private rise = 0;
   /** wearing a jetpack: hold jump to go up, let go to float down */
-  jet = false; jetFlying = false; jetThrust = 0;
+  jet = false; jetFlying = false; jetThrust = 0; private jetOut = false;
+  /** out of the water with the jetpack: it flies as soon as the child is out */
+  jetUp() { if (this.diving || this.vel.y > 8) return; this.vel.y = 11; this.jetOut = true; }
   /** coming down quickly to land */
   jetDrop = false;
   /** floating up in a bubble: how fast (null = not) */
@@ -289,6 +291,7 @@ export class Player {
     if (swim) {
       // float at the top, or glide along just over the sea floor when diving; Space swims up
       if (a.jump) { if (!this.diving) this.vel.y = 3.5; this.jumpBuf = 0; }
+      if (this.jet && a.hold && !this.diving) this.jetUp(); // a jetpack lifts the child out of the water
       // under water: hold Space to swim up, let go to sink softly back down to the sea floor
       if (this.diving) { const lo = this.seaFloorY! + 1.1, hi = this.waterY! - 1.7; if (this.diveY === -99) this.diveY = lo; if (a.hold && this.diveY < feet - 1.5) this.diveY = feet; this.diveY += (a.hold ? 4.5 : this.diveY > lo + 6 ? -1.6 : -0.7) * dt; if (a.hold && this.diveY > hi + 0.3) { this.diving = false; this.diveY = -99; } else this.diveY = Math.max(lo, Math.min(hi + 0.4, this.diveY)); } else this.diveY = -99;
       const want = this.diving ? this.diveY : this.waterY! - 1.1 + this.lifted;
@@ -298,7 +301,7 @@ export class Player {
       // in deep water the jump is a big scramble, so the child can always climb out
       this.vel.y = (this.wade > 0.4 ? 10 : this.mount ? this.mount.jump : this.wheels ? this.wheels.jump + Math.max(0, this.rise) * 0.6 : this.power?.jump ? this.power.jump + this.power.more * (this.hops = this.landT < 0.4 ? Math.min(2, this.hops + 1) : 0) : JUMP_V) * (this.gravityK < 1 ? 0.8 : 1); if (this.wheels) { this.trick = 0.001; this.stunt = null; if (!this.did.length && (this.wheels.kind === 'board' || this.wheels.kind === 'skates' || this.wheels.kind === 'hover')) this.did.push(this.wheels.kind === 'skates' ? 'Jump spin' : 'Kickflip'); } this.jumpBuf = 0; this.airTime = COYOTE; this.grounded = false;
     }
-    this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || (a.hold && this.vel.y < 3));
+    this.jetFlying = this.jet && !swim && !this.grounded && (this.jetFlying || this.jetOut || (a.hold && this.vel.y < 3)); if (!swim) this.jetOut = false;
     if (this.floatV != null) this.vel.y += (this.floatV - this.vel.y) * Math.min(1, dt * 4);
     else if (this.jetFlying) {
       const up = a.hold && !this.jetDrop, want = this.jetDrop ? -14 : up ? (feet > 150 ? 0 : 9 * (this.power?.fly ?? 1)) : -2.4;

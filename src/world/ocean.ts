@@ -150,6 +150,8 @@ export class Ocean {
   /** the boats you walk about on */
   readonly bigs: (Yacht | MegaYacht)[];
   readonly skis: (Boat & { home: THREE.Vector3; homeYaw: number })[];
+  /** the jet ski from the child's backpack: only to be seen while the child rides it */
+  readonly mine: Boat;
   /** monsters out on jet skis of their own */
   private racers: { g: THREE.Group; m: any; a: number; r: number; cx: number; cz: number; sp: number }[] = [];
   readonly reef: Reef;
@@ -198,6 +200,7 @@ export class Ocean {
     const b = makeBoat();
     this.boat = this.small = Object.assign(b, { yaw: Math.PI / 2, pos: new THREE.Vector3(47, OCEAN_Y, 538), speed: 0, driven: false, turbo: 27, flames: [-0.45, 0.45].map((x) => flame(b.g, x, 0.35, -2.5, 0.24, 2.6)), len: 3.4, max: 10, turn: 1.2, draft: 0.7, half: 0 });
     this.skis = SKIS.map(([x, z, yaw, c, t]) => { const s = makeJetSki(c, t); this.group.add(s.g); return Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.45, half: 0 }); });
+    { const s = makeJetSki(0xffc928, 0xff5ca8); s.g.visible = false; s.g.userData.noHide = true; this.group.add(s.g); this.mine = Object.assign(s, { yaw: 0, pos: new THREE.Vector3(0, OCEAN_Y, 0), speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.45, half: 0 }); }
     [[0x9be15d, 'round', 262, 545, 46, 13], [0xffc44d, 'pear', -70, 560, 60, -11]].forEach(([c, shape, cx, cz, r, sp], i) => { const s = makeJetSki(i ? 0xff4d5e : 0x5ce1e6, 0xffe14d), m = makeMonster({ color: c, shape, eyes: 2 - i, top: i ? 'antenna' : 'horns', acc: 'cap', accColor: 0xff4d5e, teeth: 'grin', size: 0.7 }); m.g.position.set(0, 0.62, -0.4); s.g.add(m.g); this.group.add(s.g); this.racers.push({ g: s.g, m, a: i * 2, r: r as number, cx: cx as number, cz: cz as number, sp: sp as number }); });
     this.yacht = new Yacht(this.group, RAPIER, world, OCEAN_Y, 53.35, 558, 0); buildPier(this.group, RAPIER, world); this.mega = new MegaYacht(this.group, RAPIER, world, OCEAN_Y); this.bigs = [this.yacht, this.mega];
     this.group.add(b.g);
