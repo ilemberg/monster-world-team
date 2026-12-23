@@ -53,6 +53,7 @@ import { freshen, setLive, startCloud } from './learn/cloud';
 import { guardSaves } from './learn/save';
 import { savedGame, startAgain, typeCode } from './ui/savedGame';
 import { Awards } from './ui/awards';
+import { Tales } from './world/tales/tales';
 import { Duel, GAME_VERB, type GameKind } from './learn/duel';
 import { makeQuestion, TOPIC } from './learn/skills';
 import { topicQueue } from './learn/topics';
@@ -259,7 +260,7 @@ async function main() {
   let pet: Pet | null = null;
   /** the baby rescued on the mission walks along as a second pet */
   let pet2: Pet | null = null;
-  let awards: Awards | null = null;
+  let awards: Awards | null = null, tales: Tales | null = null;
   let mission: Mission | null = null, mission2: Mission2 | null = null, pet3: Pet | null = null;
   let room: Room | null = null, roomDoor: any = null;
   const duel = new Duel(scene, player, learnUi, cam, fx, () => learner!, () => learnUi.setBadge(learner!.p.name, learner!.p.coins), () => pet, sparkles);
@@ -1164,6 +1165,7 @@ async function main() {
   function ghostIdeas(): Idea[] {
     const p = player.position, out: Idea[] = [];
     const job = lots!.jobs.hint(); if (job) { out.push({ text: job.text, how: job.how, at: () => job.at }); return out; }
+    if (tales?.stage.on) { const g = tales.stage.idea(); if (g) out.push(g); return out; }
     const mi = mission?.idea() ?? mission2?.idea(); if (mi) { out.push(mi); return out; } // the mission comes first while it is on
     const near = <T,>(list: T[], at: (x: T) => THREE.Vector3) => { let b: T | null = null, bd = Infinity; for (const x of list) { const q = at(x), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = x; } } return b; };
     const st = near(train.stations, (s) => s.lift);
@@ -1179,6 +1181,7 @@ async function main() {
       const w = near(crowd.all.filter((x) => Math.hypot(x.pos.x - p.x, x.pos.z - p.z) > 4), (x) => x.pos);
       if (w) { const k = gameOf(w); out.push({ text: `${w.name} wants to play ${GAME_VERB[k]}!`, how: 'Walk up close and press E to play.', at: () => w.pos }); }
     }
+    { const n = tales?.near(p, 260); if (n) out.unshift({ text: `${n.a.name} has a yellow star and needs help!`, how: 'Go to the monster with the star over the head and press E. You can win a trophy!', at: () => n.a.at }); }
     if (!fests.on) out.unshift({ text: `${year.now.hello} ${SCENES[fests.now].host.name} needs help on the square!`, how: `Go to the big holiday stage by the fountain and press E. You can win a holiday hat!`, at: () => CENTRE });
     out.push({ text: 'Do you want to see the snow? Or the pumpkins? You can turn the whole YEAR!', how: 'Go to the big round wheel by the fountain and press E. Every turn is one month!', at: () => new THREE.Vector3(WHEEL.x, 0, WHEEL.z) });
     if (trouble.cur && !trouble.busy && trouble.cur.state !== 'good') { const tc = trouble.cur; out.unshift({ text: 'Uh oh! Somebody needs help!', how: 'Go to the red sign and press E. Then you choose what to do!', at: () => tc.at }); }
@@ -1376,7 +1379,7 @@ async function main() {
         if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o) - 1.2; if (d2 < onUsable.reach - 1.2 && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
       }
     }
-    for (const e of [fests.best(p), wheel.best(p), extras.best(p), seaside!.best(p), fishing.best(p), market.best(p), stalls.best(p), snacks!.best(p), trouble.best(p), friends.best(p), ninjas.best(p), spots.best(p), critters.best(p), desert.best(p), rides.best(p), fun.best(p), park.best(p), sky.best(p), villages.best(p), ski.best(p), snowballs.best(p), island.best(p), base.best(p), helis.best(p), travel.best(p), express!.best(p), robots!.best(p), dino!.best(p), raceIsle!.best(p), libr!.best(p), lots!.best(p), drakes!.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
+    for (const e of [tales!.best(p), fests.best(p), wheel.best(p), extras.best(p), seaside!.best(p), fishing.best(p), market.best(p), stalls.best(p), snacks!.best(p), trouble.best(p), friends.best(p), ninjas.best(p), spots.best(p), critters.best(p), desert.best(p), rides.best(p), fun.best(p), park.best(p), sky.best(p), villages.best(p), ski.best(p), snowballs.best(p), island.best(p), base.best(p), helis.best(p), travel.best(p), express!.best(p), robots!.best(p), dino!.best(p), raceIsle!.best(p), libr!.best(p), lots!.best(p), drakes!.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
     { const w = wild.best(p); if (w && w.d < bd) { best = w.u; bd = w.d; } }
     for (const q of [mission, mission2]) { const m = q?.best(p); if (m && m.d < bd) { best = m.u; bd = m.d; } }
     if (p.z > SEA.z0 - 40) {
@@ -1509,11 +1512,11 @@ async function main() {
   ]);
   const worldMap = new WorldMap(scene, mapPlaces, (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
   awards = new Awards({ ui: learnUi, learner: () => learner, onCoins: coinsShown, places: mapPlaces, inCity: (p) => Math.abs(p.x) < 232 && Math.abs(p.z) < 232, wear: (id) => { const it = item(id); if (learner && it) { learner.p.wear[it.slot] = id; learner.save(); dress(); } },
-    confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: () => {}, ready: () => false });
+    confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: (id) => tales?.leadTo(id), ready: (id) => !!tales?.ready(id) });
   /** a stop the train goes straight to once the child is on it */
   let trip: typeof funStop | null = null;
   /** where a job at the stations leads: getting there needs no cheers */ let jobGoal = '';
-  worldMap.onArrive = (name) => { if (name === jobGoal) return; if (name === 'Fun Park' && player.position.x > -1300) { trip = funStop; hud.title('Take the train!'); return; } hud.title(name === 'Dragon Land' && !inDrake(player.position.x, player.position.z) ? 'Hop on Puff the dragon!' : name === 'Robot Island' && player.position.z < 800 ? 'Hop in the robot plane!' : name === 'Dinosaur Island' && player.position.x < 900 ? 'Hop on Captain Flap!' : name === 'Race Island' && player.position.x < 800 ? 'Hop in the racing plane!' : name === 'Submarines' && subNow() ? 'Now dive down into the hole!' : name === 'Submarines' ? 'Hop in a submarine!' : name === 'Ski hill' && player.position.x > -300 ? 'Hop in the flying sleigh!' : `You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
+  worldMap.onArrive = (name) => { if (name === jobGoal || tales?.stage.on) return; if (name === 'Fun Park' && player.position.x > -1300) { trip = funStop; hud.title('Take the train!'); return; } hud.title(name === 'Dragon Land' && !inDrake(player.position.x, player.position.z) ? 'Hop on Puff the dragon!' : name === 'Robot Island' && player.position.z < 800 ? 'Hop in the robot plane!' : name === 'Dinosaur Island' && player.position.x < 900 ? 'Hop on Captain Flap!' : name === 'Race Island' && player.position.x < 800 ? 'Hop in the racing plane!' : name === 'Submarines' && subNow() ? 'Now dive down into the hole!' : name === 'Submarines' ? 'Hop in a submarine!' : name === 'Ski hill' && player.position.x > -300 ? 'Hop in the flying sleigh!' : `You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
   mission = new Mission(scene, RAPIER, world, player, duel, learnUi, () => learner, worldMap, sparkles, fx, cam, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
   mission.onPet2 = () => makePet2();
   // the friends made on the mission
@@ -1634,18 +1637,23 @@ async function main() {
   // the fountain, the market stall and so on: many little parts that never move become a few meshes
   for (const o of [city.S.fountain, city.S.shop, city.S.stage]) fuse(o, city.S.goods);
   const handsFree = () => canLook() && !boat && !mounted && !ride && !onTrain && !player.seat && !player.holding && !binoc.on && !ski.riding && !fun.busy;
-  const snowballs = new Snowballs(scene, RAPIER, world, { player, cam, fx, ui: learnUi, crowd: crowd.all, ski, coins: (n) => { learner?.addCoins(n); coinsShown(); }, snowy: () => weather.snow > 0.35, free: handsFree });
+  const snowballs = new Snowballs(scene, RAPIER, world, { player, cam, fx, ui: learnUi, crowd: crowd.all, ski, coins: (n) => { learner?.addCoins(n); coinsShown(); }, snowy: () => weather.snow > 0.35 && !tales?.stage.on, free: () => handsFree() && !tales?.stage.on });
   snowballs.build(ski.group);
   // a holiday every month, with something to do on the plaza, and the wheel that turns the year
   const fests = new Fests({ scene, RAPIER, world, player, cam, ui: learnUi, sp: sparkles, fx, learner: () => learner, onCoins: coinsShown, crowd: crowd.all, snowballs, year, buildings: city.S.buildings, groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && !inTree.has(Math.round(x / 2) + ',' + Math.round(z / 2)) && !inLot(x, z, 1), title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r), night: () => city.S.skyK?.night ?? 0, skip: (s) => city.skipTime(s), idle: handsFree, wear: (id) => { if (!learner) return; learner.p.wear.hat = id; learner.save(); dress(); } }, year.now, { hydrants: city.S.hydrants, sleigh: deco.flyer('winter') });
   const wheel = new YearWheel(scene, RAPIER, world, year, { ok: () => !fests.on || (learnUi.toast('First the holiday game! 😊', 2), false), pop: (at) => sparkles.burst(at, 60, undefined, 6, 0.13, -3) });
   year.onMonth = (m) => { deco.set(year.m); fests.set(m); if (learner && !room) { hud.title(`${m.icon} ${m.hello}`); void speak(m.hello); } };
   { let piles = 0; year.air.onPile = (p) => { sparkles.burst(new THREE.Vector3(p.x, p.y + 0.8, p.z), 14); if (++piles % 5 === 0 && learner) { learner.addCoins(2); coinsShown(); learnUi.toast('🍂 5 piles! +2 coins', 2); } }; }
+  // the little adventures: monsters with a yellow star over their head
+  await step('tales');
+  tales = new Tales({ scene, RAPIER, world, player, cam, ui: learnUi, sp: sparkles, fx, air: year.air, map: worldMap, learner: () => learner, onCoins: coinsShown, ground: (x, z) => { const y0 = Math.max(0, heightAt(x, z)) + 6; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 12, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, player.collider, undefined, (c) => !thin.has(c.handle)); return h ? y0 - h.timeOfImpact : heightAt(x, z); }, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !inTree.has(Math.round(x / 2) + ',' + Math.round(z / 2)) && !inLot(x, z, 1), title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r), night: () => city.S.skyK?.night ?? 0, skip: (s) => city.skipTime(s),
+    how: () => boat ? 'boat' : flight?.plane ? 'plane' : drive ? 'car' : player.swimming ? 'swim' : onTrain || flight || jetRide || mounted || onRide() ? 'other' : 'foot', where: () => drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.position, hold: (h) => { seaside!.S.hold = h; }, held: () => seaside!.held, sea: (x, z) => !!oceanAt(x, z), mow: (x, z, r) => ground.mow(x, z, r), rocket: (at) => fests.fw.launch(at, 34, 1), key: () => (input.usingPad ? input.useSign : 'E') });
+  tales.stage.onEnd = () => { if (mission && mission.idea()) mission.remind(); else mission2?.remind(); };
   await step('ground');
-  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, deco.group, fests.group, wheel.group, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, spots.group, critters.group, desert.group, rides.group, fun.group, park.mob, villages.group, island.group, mission2.root, base.group, helis.group, drakes.land.clouds, drakes.minis.group, robots.group, libr.group, raceIsle.group, dino.group, suits.group, toys.group, snacks.group, ...seaside.houses.map((h) => h.inn), aqua.wetGroup, aqua.near, zoo.near, zoo.site.wet, ...horses.movers, ...express.lines.map((l) => l.plane.g), ...drakes.actors, ...lots.groups]));
+  weatherAll(scene, new Set<THREE.Object3D>([player.mesh, deco.group, fests.group, tales.cast.group, tales.stage.group, wheel.group, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, spots.group, critters.group, desert.group, rides.group, fun.group, park.mob, villages.group, island.group, mission2.root, base.group, helis.group, drakes.land.clouds, drakes.minis.group, robots.group, libr.group, raceIsle.group, dino.group, suits.group, toys.group, snacks.group, ...seaside.houses.map((h) => h.inn), aqua.wetGroup, aqua.near, zoo.near, zoo.site.wet, ...horses.movers, ...express.lines.map((l) => l.plane.g), ...drakes.actors, ...lots.groups]));
   Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   for (const w of crowd.all) { culler.actor(w.m.g, 95); if (w.dog) culler.actor(w.dog.m.g, 70); }
-  for (const g of rides.actors) culler.actor(g, 130);
+  for (const g of rides.actors) culler.actor(g, 130); for (const g of tales.actors) culler.actor(g, 220);
   for (const g of ski.actors) culler.actor(g, 130); for (const g of snacks.actors) culler.actor(g, 110); for (const g of ski.sleigh.actors) culler.actor(g, 240); for (const g of snowballs.actors) culler.actor(g, 100);
   culler.zone(seaside.group, seaside.box, 330, Infinity); culler.zone(aqua.group, aqua.box, 420, Infinity); culler.zone(zoo.group, zoo.box, 430, Infinity); horses.zones((g, box, far) => culler.zone(g, box, far, Infinity)); for (const h of horses.steeds) culler.actor(h.rig.g, 170); culler.zone(ski.group, ski.box, 260); culler.zone(park.group, park.box, 320);
   sky.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k)); for (const l of fronts.lights) night.put('bulb', l.x, l.y, l.z, l.c);
@@ -1718,6 +1726,7 @@ async function main() {
     else if (actions.pause && room?.shot?.()) room.skip?.();
     else if (actions.pause && room && !input.usingPad) leave(); // Esc in a room: straight back outside
     else if (actions.pause && base.fly) base.skip(); // Esc: on to space at once
+    else if (actions.pause && tales?.stage.on && !busy && !room) void tales.stage.menu(); // what was I doing? or stop it
     else if (actions.pause) openCare();
     if (learnUi.open) {
       if (dressing?.on) dressing.turn(actions.lookX);
@@ -1802,7 +1811,7 @@ async function main() {
       acc -= STEP;
       if (!drive) feel(STEP, wasWading);
     }
-    player.holding = !!room?.held || extras.hoop.held || !room && !!mission2?.carrying;
+    player.holding = !!room?.held || extras.hoop.held || !room && (!!mission2?.carrying || !!tales?.stage.load?.visible);
     if (room?.held) player.holdR = room.held.r; else if (extras.hoop.held) player.holdR = 0.26; else if (player.holding) player.holdR = 0.5;
     player.sync(dt);
     if (drive) { drive.sync(dt); player.mesh.scale.setScalar(0.85); }
@@ -1819,7 +1828,7 @@ async function main() {
     if (pet3 && !(duel.active && pet3.mode === 'free')) pet3.update(dt, player, !!deepRoom()?.noPets() || !!player.sky || !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || petsAway);
     if (pet2 && !(duel.active && pet2.mode === 'free')) pet2.update(dt, player, !!deepRoom()?.noPets() || !!player.sky || !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || petsAway);
     if (mission) {
-      mission.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open;
+      mission.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open || !!tales?.stage.on;
       if (!room) mission.update(dt, player.position, duel.active || learnUi.open);
       if (mission2) { mission2.hidden = mission.hidden; mission2.how = boat ? 'boat' : flight?.plane ? 'plane' : drive ? 'car' : onTrain || flight || jetRide || mounted || onRide() || busy ? 'other' : 'foot'; if (!room) mission2.update(dt, duel.active || learnUi.open); }
       if (mission.partying || mission2?.partying) for (const w of crowd.all) if (!w.silly && !w.duel) w.silly = { kind: 'dance', t: 0, dur: 2.4 };
@@ -1830,8 +1839,8 @@ async function main() {
     {
       const riding = !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || !!room;
       const free = !busy && !duel.active && !learnUi.open && !care.active && !riding && !worldMap.open && !binoc.on && !player.sky;
-      if (!room) trouble.update(dt, focus, free && !friends.busy);
-      friends.update(dt, free && !player.sky && !trouble.busy && !mission?.busy && !mission2?.busy, riding, (mission?.st.phase ?? 0) >= PHASE.MUD);
+      if (!room) trouble.update(dt, focus, free && !friends.busy && !tales?.busy);
+      friends.update(dt, free && !player.sky && !trouble.busy && !tales?.busy && !mission?.busy && !mission2?.busy, riding, (mission?.st.phase ?? 0) >= PHASE.MUD);
     }
     if (flight?.dragon && !busy) drakes!.breathe(flight.dragon, dt, actions.fire && !flight.landing && !learnUi.open, flight, under3); drakes!.update(dt, focus === FAR ? player.position : focus, camera.position, renderer.domElement.height, !!room);
     express!.update(dt, focus === FAR ? player.position : focus, camera.position); robots!.update(dt, focus === FAR ? player.position : focus, camera.position, !room && !flight);
@@ -1852,16 +1861,17 @@ async function main() {
     onlyByBoat();
     base.update(dt, focus, !room && !drive && !flight?.plane && !boat && !onTrain && !jetRide && !onRide() && !busy);
     seaside!.update(dt, performance.now() / 1000, room ? FAR : focus, city.S.skyK?.night ?? 0); if (!room) { aqua!.update(dt, performance.now() / 1000, focus); zoo!.update(dt, performance.now() / 1000, focus); horses!.update(dt, performance.now() / 1000, focus); if (actions.fire && !learnUi.open) horses!.power(); }
+    tales!.stage.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open; tales!.update(dt, !room);
     fests.update(dt, !room, duel.active || learnUi.open || !!busy); if (!room) wheel.update(dt);
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
-    awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !race?.phase, room ? null : player.position);
+    awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !tales!.busy && !race?.phase, room ? null : player.position);
     fishing.update(dt, player.position, !!room); market.update(dt, player.position, !!room);
     if (!room) { wild.update(dt, focus); ocean.mega.kid = busy || boat || flight || player.seat ? null : player; ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < OCEAN_Y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); }
     {
       const riding = !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || !!player.seat, free = !busy && !duel.active && !learnUi.open && !care.active && !riding && !room && !worldMap.open && !binoc.on && !player.sky;
       const moving = Math.hypot(actions.moveX, actions.moveY) > 0.5;
       desert.update(dt, focus, free, moving && free, !!room, city.S.skyK ? city.S.skyK.night : 0);
-      spots.update(dt, free); ninjas.update(dt, free && !spots.close && !trouble.busy && !friends.busy && !mission?.busy && !mission2?.busy && !ghost.active && !desert.playing && !desert.dancing && (mission?.st.phase ?? 0) !== PHASE.MUD);
+      spots.update(dt, free && !tales?.stage.on); ninjas.update(dt, free && !tales?.stage.on && !spots.close && !trouble.busy && !friends.busy && !mission?.busy && !mission2?.busy && !ghost.active && !desert.playing && !desert.dancing && (mission?.st.phase ?? 0) !== PHASE.MUD);
       critters.group.visible = !base.fly; critters.update(dt, focus, !room && !flight && !boat && !base.fly);
     }
     music.setQuiet(duel.active || storyBook.open || !!race?.phase, dt);
@@ -2003,7 +2013,7 @@ async function main() {
   }
   (window as any).game = {
     night, newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
-    dressKid, CATALOG, get awards() { return awards; }, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    dressKid, CATALOG, get awards() { return awards; }, tales,  horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     fleet, fishing, market, FISH, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },

@@ -43,11 +43,13 @@ export class Awards {
     const st = document.createElement('style'); st.textContent = css; document.head.append(st);
     this.banner = document.createElement('div'); this.banner.id = 'mw-level'; document.body.append(this.banner); this.box = document.createElement('div'); this.box.id = 'mw-awards'; this.box.className = 'mw-ov'; document.body.append(this.box);
   }
+  private calm = false;
   /** work it out again now (another child plays, a save came in) */
   refresh() { this.tick = 0; this.shown = -1; this.queue = []; }
 
   /** `free`: nothing else is going on that a party would disturb; `at`: where the child is out in the world */
   update(dt: number, free: boolean, at: Vector3 | null) {
+    this.calm = free;
     const L = this.k.learner(); if (!L) return; const p = L.p; if (p.name !== this.kid) { this.kid = p.name; this.refresh(); this.left = 0; this.banner.className = ''; }
     if (this.left > 0) { this.left -= dt; if (this.left <= 0) this.banner.className = ''; }
     if (at && (this.spot -= dt) < 0) { this.spot = 0.4; this.look(at); }
@@ -70,7 +72,7 @@ export class Awards {
     if (up) void this.presents(was, lv);
   }
   private give(from: number, to: number) { const L = this.k.learner()!, out: string[] = []; for (const s of STATUS) if (s.gift && s.from > from && s.from <= to && !L.p.owned.includes(s.gift)) { L.p.owned.push(s.gift); out.push(s.gift); } L.save(); return out; }
-  private async presents(from: number, to: number) { const g = this.give(from, to); await new Promise((r) => setTimeout(r, 4200)); this.busy = true; try { for (const id of g) await this.present(id, to); } finally { this.busy = false; } }
+  private async presents(from: number, to: number) { const g = this.give(from, to); await new Promise((r) => setTimeout(r, 4200)); while (!this.calm) await new Promise((r) => setTimeout(r, 1000)); this.busy = true; try { for (const id of g) await this.present(id, to); } finally { this.busy = false; } }
   private async present(id: string, lv: number) { const it = item(id); if (!it || this.k.ui.open) return; const s = statusOf(lv), i = await this.k.ui.story(it.icon, `<p style="font-size:30px;font-weight:700;margin:4px 0">A present for level ${s.from}!</p><p style="font-size:26px;margin:4px 0">${it.name}</p>`, [{ text: 'Put it on!' }, { text: 'Later' }], `A present for you! ${it.name}!`); if (i === 0) this.k.wear(id); }
   private async welcome(lv: number, badges: number) {
     this.busy = true; this.k.ui.toast('', 0); const g = this.give(0, lv), s = statusOf(lv), c = lv * 2; this.k.learner()!.addCoins(c); this.k.onCoins(); this.k.confetti(true);

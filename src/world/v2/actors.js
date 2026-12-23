@@ -335,7 +335,7 @@ export function poseMonster(m, t, p = {}) {
 export function makeKid(o = {}) {
   const ghost = o.ghost ? new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }) : null;
   const M = (c, x = {}) => ghost || pmat(c, { roughness: 0.7, ...x });
-  const cloth = { sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xffffff), roughness: 0.85, bumpMap: T.fine, bumpScale: 0.5 };
+  const cloth = { sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x6a6a78), roughness: 0.85, bumpMap: T.fine, bumpScale: 0.5 };
   const sc = new THREE.Color(o.shirt ?? 0x3aa0ff), hx = c => '#' + c.getHexString();
   // GAME: a shirt design drawn elsewhere (o.shirtMap), bare shins under shorts and skirts (o.bare), hair styles that need no cap or no tufts
   const shirtTex = o.shirtMap ?? tex(canvas(64, 128, x => { x.fillStyle = hx(sc); x.fillRect(0, 0, 64, 128); x.fillStyle = hx(sc.clone().lerp(new THREE.Color(0xffffff), 0.75)); for (let k = 0; k < 4; k++) x.fillRect(0, 34 + k * 20, 64, 7); x.fillStyle = hx(sc.clone().multiplyScalar(0.7)); for (let k = 0; k < 4; k++) x.fillRect(0, 41 + k * 20, 64, 2); }));

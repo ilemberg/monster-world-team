@@ -130,6 +130,7 @@ export class Mission2 {
     if (g && show && (force || g.name !== this.lastGoal || !this.pill.innerHTML)) this.pill.innerHTML = `<span>${g.icon}</span><i>${g.text}</i>`;
     if (g && this.st.phase > 0 && (force || g.name !== this.lastGoal)) this.k.map.go({ name: g.name, icon: g.icon, p: g.at }); if (g) this.lastGoal = g.name;
   }
+  /** lead the way again (a little adventure was in between) */ remind() { this.objective(true); }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.objective(); } }
   idea(): { text: string; how: string; at: (() => THREE.Vector3) | null } | null { const g = this.on ? this.goal() : null; return g ? { text: g.idea, how: g.how, at: () => g.at } : null; }
   private nearRide(max: number): Ride2 | null { const p = this.k.player.position; let b: Ride2 | null = null, bd = max; for (const r of this.k.rides()) { const d = Math.hypot(r.g.position.x - p.x, r.g.position.z - p.z); if (d < bd && (max > 1e6 || d < r.reach)) { bd = d; b = r; } } return b; }

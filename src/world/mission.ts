@@ -291,6 +291,7 @@ export class Mission {
     if (g && this.learner() && (force || g.name !== this.lastGoal) && g.at && this.st.phase > PHASE.NEWS) this.map.go({ name: g.name, icon: g.icon, p: g.at });
     this.lastGoal = g?.name ?? '';
   }
+  /** lead the way again (a little adventure was in between) */ remind() { this.objective(true); }
   private hide = false;
   /** hide the pill (games, cards, rooms, the big map) */
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.objective(); } }

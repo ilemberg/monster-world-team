@@ -318,6 +318,8 @@ export class Learner {
     return { slowDown, mastered, levelUp };
   }
 
+  /** a right or wrong move in a game that is not a question of the ladder: it only counts as practice */
+  practice(right: boolean) { const l = (this.p.log[today()] ??= { q: 0, right: 0, secs: 0 }); l.q++; if (right) l.right++; l.secs += 6; saveProfile(this.p); }
   addCoins(n: number) { this.p.coins += n; saveProfile(this.p); }
   save() { saveProfile(this.p); }
   choosePet(name: PetState['name']) { this.p.pet = { name, xp: 0, stage: 'baby', food: 2, cared: {}, gamesSinceCare: 0 }; saveProfile(this.p); }

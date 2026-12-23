@@ -662,7 +662,7 @@ export class Player {
       for (let i = 0; i < 2; i++) { this.kid.legs[i].rotation.x = -1.45; this.kid.knees[i].rotation.x = knee; }
       this.kid.inner.position.y = 0;
       if (this.armsSeated) this.arms?.(this.kid, this.t);
-      this.mesh.position.y = this.seat.y - 0.82;
+      if (!this.orient) this.mesh.position.y = this.seat.y - 0.82; // upside down it turns about the hips (above)
       return;
     }
     poseKid(this.kid, this.t, { walk, run, phase: this.stride, hop: hop + (this.act?.hop ?? 0), cheer: this.act?.cheer ?? 0, emo: this.act?.emo ?? (hs > 0.5 || this.holding ? 'happy' : 'neutral'), cream: this.act?.cream ?? 0 });
