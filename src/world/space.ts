@@ -17,10 +17,13 @@ import type { Room, Usable } from './interiors';
 import { say, monsterVoice } from '../audio/voice';
 import { shipModel } from './spaceBase';
 import { Kit } from './kit';
-import { Smoke, tickFire, whiteOut, type Shot } from '../fx/rocket';
+import { tickFire, whiteOut } from '../fx/rocket';
+import { buildClimb, type Climb } from './space/climb';
 
 type World = InstanceType<R['World']>;
-export interface SpaceTools { ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; pay(n: number): void; ask(title: string, icon: string, note: string): Promise<boolean | null>; fade(on: boolean): void; suit(on: boolean): void; home(): void; usingPad(): boolean; lend(kind: 'quad', color: number): void }
+export interface SpaceTools { ui: LearnUi; sp: Sparkles; cam: FollowCam; player: Player; pay(n: number): void; ask(title: string, icon: string, note: string): Promise<boolean | null>; fade(on: boolean): void; suit(on: boolean): void; home(): void; usingPad(): boolean; lend(kind: 'quad', color: number): void; /** keep the best result of a game; true when it is a new best */ best(id: string, score: number): boolean }
+/** `begin`: the trip starts now (the place may have been built a while before) */
+export type SpaceRoom = Room & { gas: number; mode: string; tick(player: Player): void; begin(): void; /** for tests */ climb: Climb };
 export const SPACE = new THREE.Vector3(4000, 0, 1500);
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0], O = SPACE;
 const R0 = 95, LAND = 74; // how round the little moon is, how far you can walk
@@ -50,7 +53,7 @@ export function moonAt(x: number, z: number) {
   for (const [cx, cz, r, h] of CRATERS) { const u = Math.hypot(x - cx, z - cz) / r; if (u < 1.6) y += u < 1 ? h * (u * u * 1.35 - 1) : h * 0.35 * Math.pow((1.6 - u) / 0.6, 2); } return y;
 }
 
-export function buildSpace(RAPIER: R, world: World, env: THREE.Texture | null, T: SpaceTools): Room & { gas: number; mode: string; tick(player: Player): void } {
+export function buildSpace(RAPIER: R, world: World, env: THREE.Texture | null, T: SpaceTools): SpaceRoom {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05061a); scene.environment = env; scene.environmentIntensity = 0.16;
   const root = new THREE.Group(); root.position.copy(O); scene.add(root); const skyG = new THREE.Group(), flyG = new THREE.Group(), moonG = new THREE.Group(); root.add(skyG, flyG, moonG); moonG.visible = false;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(O.x, O.y, O.z));
@@ -81,39 +84,13 @@ export function buildSpace(RAPIER: R, world: World, env: THREE.Texture | null, T
   const flagP = new THREE.Vector3(8, moonAt(8, 14), 14), flag = new THREE.Group(); { const q = new Kit().cyl(0.06, 0.06, 3.4, 0xffffff, 0, 1.7, 0).box(1.9, 1.15, 0.06, 0xff5ca8, 0.98, 2.75, 0).ball(0.36, 0xffffff, 0.98, 2.75, 0.02, { sz: 0.2 }).ball(0.16, 0x1b1b2f, 0.98, 2.75, 0.07, { sz: 0.3 }); q.mesh(flag); flag.position.copy(flagP); flag.visible = false; moonG.add(flag); }
   const flagRing = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff9ce8, transparent: true, opacity: 0.8 })); flagRing.position.copy(flagP).y += 0.12; moonG.add(flagRing);
 
-  // ---------- the way up: the round world falling away, the blue air getting thin and black ----------
-  const upG = new THREE.Group(); root.add(upG); flyG.visible = false; const RE = 2400, air = { value: 0 };
-  const earthM = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, sun: { value: new THREE.Vector3(0.45, 0.8, 0.4).normalize() }, k: air }, vertexShader: 'varying vec3 p; varying vec3 n; varying vec3 v; void main(){ p = position; n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec3 p; varying vec3 n; varying vec3 v; uniform float t; uniform vec3 sun; uniform float k;
-float h(vec3 q){ q = fract(q * 0.3183099 + 0.1); q *= 17.0; return fract(q.x * q.y * q.z * (q.x + q.y + q.z)); }
-float ns(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float fb(vec3 x){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * ns(x); x = x * 2.03 + 7.1; a *= 0.5; } return s; }
-void main(){
-  vec3 q = normalize(p); float land = fb(q * 9.0 + 3.0), kind = fb(q * 12.0 + 20.0), fine = fb(q * 90.0);
-  vec3 sea = mix(vec3(0.02, 0.20, 0.52), vec3(0.05, 0.62, 0.72), smoothstep(0.40, 0.505, land)); float L = smoothstep(0.505, 0.515, land);
-  vec3 ground = mix(vec3(0.16, 0.52, 0.16), vec3(0.52, 0.74, 0.22), fine); ground = mix(ground, vec3(0.92, 0.66, 0.30), smoothstep(0.54, 0.62, kind)); ground = mix(ground, vec3(0.62, 0.30, 0.68), smoothstep(0.42, 0.36, kind)); ground = mix(ground, vec3(0.86, 0.90, 0.96), smoothstep(0.62, 0.68, land + fine * 0.06)); ground = mix(vec3(0.96, 0.86, 0.6), ground, smoothstep(0.515, 0.53, land));
-  vec3 c = mix(sea, ground, L); float lit = max(0.0, dot(n, sun)); vec3 V = normalize(v);
-  c += (1.0 - L) * pow(max(0.0, dot(reflect(-sun, n), V)), 40.0) * vec3(0.9, 0.85, 0.7) * 0.6;
-  float cl = fb(q * vec3(16.0, 24.0, 16.0) + vec3(t * 0.012, 0.0, fb(q * 12.0) * 1.6)), cd = smoothstep(0.50, 0.66, cl); c = mix(c * (1.0 - cd * 0.25), vec3(0.93, 0.95, 1.0), cd * 0.92);
-  c *= 0.12 + 0.98 * lit; float rim = pow(1.0 - max(0.0, dot(n, V)), 2.6); c = mix(c, vec3(0.42, 0.72, 1.0), clamp(rim * 0.85 + (1.0 - k) * 0.35, 0.0, 0.95)); gl_FragColor = vec4(c, 1.0); }` });
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(RE, 160, 100), earthM); upG.add(earth);
-  const haloM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 n; varying vec3 v; void main(){ n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec3 n; varying vec3 v; void main(){ float d = max(0.0, -dot(normalize(n), normalize(v))); gl_FragColor = vec4(vec3(0.30, 0.62, 1.0) * min(1.0, pow(d * 3.4, 2.2)), 1.0) * 0.9; }' });
-  const halo = new THREE.Mesh(new THREE.SphereGeometry(RE * 1.045, 120, 80), haloM); upG.add(halo);
-  const domeM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: { k: air }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 p; uniform float k; void main(){ float y = normalize(p).y; vec3 c = mix(vec3(0.66, 0.86, 1.0), vec3(0.10, 0.36, 0.86), smoothstep(-0.25, 0.7, y)); c = mix(c, c * vec3(0.25, 0.32, 0.6), smoothstep(0.1, 0.7, k)); gl_FragColor = vec4(c, 1.0 - smoothstep(0.35, 1.0, k + max(0.0, y) * 0.25)); }' });
-  const airDome = new THREE.Mesh(new THREE.SphereGeometry(5200, 32, 20), domeM); airDome.renderOrder = -1; upG.add(airDome);
-  const clouds = new Smoke(upG, 150, 0xe4e9f4, 0.3, 5), streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 7, 0.06), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), 70); streaks.frustumCulled = false; upG.add(streaks);
-  const rush = Array.from({ length: 70 }, () => { const a = Math.random() * 6.28, d = 7 + Math.random() * 22; return new THREE.Vector3(Math.cos(a) * d, Math.random() * 90 - 45, Math.sin(a) * d); });
-  // things that float about in the cabin when the engines stop: a sandwich, a teddy, a duck, a rocket, drops of juice
-  const floaty = [new Kit().box(0.3, 0.05, 0.3, 0xe8c07a, 0, 0.07, 0).box(0.31, 0.03, 0.31, 0x7ed05a, 0, 0.03, 0).box(0.3, 0.03, 0.3, 0xff6a4d, 0, 0, 0).box(0.3, 0.05, 0.3, 0xe8c07a, 0, -0.05, 0),
-    new Kit().ball(0.13, 0xb0764a, 0, 0, 0).ball(0.1, 0xb0764a, 0, 0.17, 0).ball(0.04, 0xb0764a, -0.08, 0.25, 0).ball(0.04, 0xb0764a, 0.08, 0.25, 0).ball(0.05, 0xf0d8b0, 0, 0.15, 0.08).ball(0.016, 0x1b1b2f, -0.04, 0.2, 0.09).ball(0.016, 0x1b1b2f, 0.04, 0.2, 0.09).ball(0.05, 0xb0764a, -0.13, 0.04, 0.04).ball(0.05, 0xb0764a, 0.13, 0.04, 0.04).ball(0.055, 0xb0764a, -0.08, -0.13, 0.05).ball(0.055, 0xb0764a, 0.08, -0.13, 0.05),
-    new Kit().ball(0.13, 0xffd23f, 0, 0, 0, { sz: 1.25, sy: 0.85 }).ball(0.09, 0xffd23f, 0, 0.13, 0.09).cone(0.04, 0.1, 0xff8a1f, 0, 0.12, 0.2, { rx: Math.PI / 2 }).ball(0.018, 0x1b1b2f, -0.05, 0.16, 0.15).ball(0.018, 0x1b1b2f, 0.05, 0.16, 0.15),
-    new Kit().cyl(0.06, 0.06, 0.24, 0xff5ca8, 0, 0, 0).cone(0.06, 0.12, 0x5ce1e6, 0, 0.18, 0).box(0.2, 0.08, 0.02, 0x5ce1e6, 0, -0.1, 0).box(0.02, 0.08, 0.2, 0x5ce1e6, 0, -0.1, 0),
-    new Kit().ball(0.1, 0xff8a3c, 0, 0, 0).ball(0.05, 0xff8a3c, 0.15, 0.06, 0).ball(0.035, 0xff8a3c, -0.14, -0.08, 0.04)].map((k) => { const g = new THREE.Group(); k.mesh(g, { roughness: 0.5 }); g.visible = false; ship.g.add(g); return g; });
+  // ---------- the way up (space/climb.ts) ----------
+  const starsM = skyG.children.filter((o) => (o as THREE.Points).isPoints).map((o) => { const m = (o as THREE.Points).material as THREE.PointsMaterial; m.userData.full = m.opacity; return m; });
+  flyG.visible = false; const climb = buildClimb({ root, O, ship, sun, stars: starsM, T, done: () => toStars() });
 
   // ---------- the gas gauge: just a picture and a bar ----------
-  const gauge = document.createElement('div'); gauge.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:8px;background:#23305acc;border-radius:999px;padding:6px 14px;font-size:24px'; gauge.innerHTML = '<span>⛽</span><div style="width:190px;height:16px;border-radius:9px;background:#0006;overflow:hidden"><div style="height:100%;width:100%;border-radius:9px;background:#7bd389"></div></div>'; document.body.appendChild(gauge); const barEl = gauge.querySelectorAll('div')[1];
-  T.suit(true);
-  let mode: 'up' | 'out' | 'moon' | 'back' = 'up', part = 0, pt = 0, alt = 26, climb = 120, tilt = 1, boost = 0, glide = 0, flame = 1, drift = 0; const podV = ship.pods.map(() => new THREE.Vector3()), orient = new THREE.Quaternion(); let t = 0, z = 40, sx = 0, sy = 0, vx = 0, vy = 0, stick = [0, 0], gas = 1, caught = 0, low = 0, busy = false, putt = 0, zibT = 0, look = 0, gems = 0;
+  const gauge = document.createElement('div'); gauge.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:8px;background:#23305acc;border-radius:999px;padding:6px 14px;font-size:24px'; gauge.innerHTML = '<span>⛽</span><div style="width:190px;height:16px;border-radius:9px;background:#0006;overflow:hidden"><div style="height:100%;width:100%;border-radius:9px;background:#7bd389"></div></div>'; gauge.style.display = 'none'; const barEl = gauge.querySelectorAll('div')[1];
+  let mode: 'up' | 'out' | 'moon' | 'back' = 'up', drift = 0; const orient = new THREE.Quaternion(); let t = 0, z = 40, sx = 0, sy = 0, vx = 0, vy = 0, stick = [0, 0], gas = 1, caught = 0, low = 0, busy = false, putt = 0, zibT = 0, look = 0, gems = 0;
   const usables: Usable[] = [], W = (p: THREE.Vector3, y: number) => new THREE.Vector3(O.x + p.x, O.y + p.y + y, O.z + p.z);
   const shipAt = new THREE.Vector3(0, moonAt(0, 0), 0);
   // two moon buggies next to the ship
@@ -122,64 +99,28 @@ void main(){
   usables.push({ p: W(Z, 2.4), reach: 4.6, verb: () => (busy ? '' : 'Talk'), name: 'Zib', use: () => { void talk(); } });
   usables.push({ p: W(flagP, 1.8), reach: 2.8, verb: () => (flag.visible || busy ? '' : 'Plant your flag'), use: () => { flag.visible = true; flagRing.visible = false; T.sp.burst(W(flagP, 2), 60, undefined, 5, 0.15, -1); T.sp.firework(W(flagP, 14)); T.pay(3); T.ui.toast('🚩 Your flag is on the moon! 🪙 +3', 3); say('Your very own flag, on the moon!'); } });
   usables.push({ p: W(tel, 2.4), reach: 2.6, verb: () => (busy ? '' : 'Look at the planets'), use: () => { const p = [PLANETS[1], PLANETS[2], PLANETS[3], PLANETS[4], PLANETS[5]][look++ % 5], more = ['Mars has the tallest mountain of any planet!', 'More than a thousand Earths could fit inside Jupiter!', 'Saturn is so light that it would float in a giant bathtub!', 'One year on Uranus is as long as 84 years on Earth!', 'Neptune has the fastest winds of all the planets!'][(look - 1) % 5]; T.ui.toast(`🔭 ${p.name}: ${more}`, 4.5); say(more); } });
-  const room: Room & { gas: number; mode: string; tick(player: Player): void } = {
+  const room: SpaceRoom = {
+    climb,
+    begin() { document.body.appendChild(gauge); T.suit(true); climb.begin(); },
     scene, name: 'SPACE', theme: 'lobby', spawn: O.clone(), usables: [], items: [], held: null, flying: true, get gas() { return gas; }, set gas(v) { gas = v; }, get mode() { return mode; },
     get wheels() { return mode === 'moon' && !busy; },
     grab() {}, throwHeld() {}, camera() {}, onExit() {}, exit: () => { void leave(); }, steer: (x, y) => { stick = [x, y]; },
     view: () => ({ p: new THREE.Vector3(O.x + sx * 0.8, O.y + sy * 0.8 + 2, O.z + z), h: Math.PI, v: 30, far: 13 }),
     step() {}, tick(player) {
-      if (mode === 'moon') return; ship.g.updateMatrixWorld(); const s = ship.seat.clone().applyMatrix4(ship.g.matrixWorld); ship.g.getWorldQuaternion(orient); if (drift) { const u = new THREE.Vector3(0, 1, 0).applyQuaternion(orient); s.addScaledVector(u, drift * (0.16 + Math.sin(t * 1.7) * 0.07)); } player.seat = { x: s.x, y: s.y, z: s.z, facing: Math.PI }; player.orient = orient;
+      if (mode === 'moon') return; drift = mode === 'up' ? climb.drift : 0; ship.g.updateMatrixWorld(); const s = ship.seat.clone().applyMatrix4(ship.g.matrixWorld); ship.g.getWorldQuaternion(orient); if (drift) { const u = new THREE.Vector3(0, 1, 0).applyQuaternion(orient); s.addScaledVector(u, drift * (0.16 + Math.sin(t * 1.7) * 0.07)); } player.seat = { x: s.x, y: s.y, z: s.z, facing: Math.PI }; player.orient = orient;
     },
-    shot: () => (mode === 'up' ? film() : null), skip: () => { if (mode === 'up') toStars(); },
+    shot: () => (mode === 'up' ? climb.shot() : null), skip: () => { if (mode === 'up') toStars(); },
     update(dt, player) {
       t += dt; barEl.style.width = `${Math.max(0, gas) * 100}%`; barEl.style.background = gas < 0.3 ? '#ff5470' : gas < 0.55 ? '#ffc928' : '#7bd389'; gauge.style.display = T.ui.open || mode === 'up' ? 'none' : 'flex'; tickFire(dt);
-      for (const p of planets) p.m.rotation.y += dt * 0.05; ship.burn(mode === 'moon' ? 0 : mode === 'up' ? flame : mode === 'out' || Math.sin(t * 17) + Math.sin(t * 5) > -0.6 ? 0.75 + Math.sin(t * 40) * 0.08 : 0, mode === 'up' && part < 2 ? flame : 0);
-      if (mode === 'up') rise(dt, player); else if (mode !== 'moon') fly(dt, player); else walk(dt, player);
+      for (const p of planets) p.m.rotation.y += dt * 0.05; ship.burn(mode === 'moon' ? 0 : mode === 'up' ? climb.flame : mode === 'out' || Math.sin(t * 17) + Math.sin(t * 5) > -0.6 ? 0.75 + Math.sin(t * 40) * 0.08 : 0);
+      if (mode === 'up') climb.step(dt, !!room.push, stick[0], player); else if (mode !== 'moon') fly(dt, player); else walk(dt, player);
     },
     dispose() { gauge.remove(); whiteOut(0); T.player.orient = null; T.player.act = null; world.removeRigidBody(body); T.player.gravityK = 1; T.suit(false); scene.traverse((o) => { const m = o as THREE.Mesh; if ((m as any).isMesh || (m as any).isPoints) { m.geometry.dispose(); const mm = m.material as THREE.MeshStandardMaterial; if (mm.map && !Array.isArray(mm)) mm.map.dispose(); } }); },
   };
 
-  // ---------- the way up ----------
-  let held = false; const starsM = skyG.children.filter((o) => (o as THREE.Points).isPoints).map((o) => { const m = (o as THREE.Points).material as THREE.PointsMaterial; m.userData.full = m.opacity; return m; });
-  /** 0 out of the cloud, 1 "drop the boosters", 2 they fall away, 3 look how round the world is, 4 engines off: floating, 5 tip over and go */
-  function next() { part++; pt = 0; }
-  function rise(dt: number, player: Player) {
-    if (T.ui.open) return; pt += dt; const push = !!room.push, robot = monsterVoice(71, 0.5), ez = (u: number) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
-    boost += ((push && part < 4 ? 1 : 0) - boost) * Math.min(1, dt * 4); climb += ((part >= 4 ? 14 : 62 + boost * 70 + Math.min(1, t / 6) * 60) - climb) * Math.min(1, dt * 1.4); alt += climb * dt;
-    whiteOut(1 - t / 1.1); air.value = ez((alt - 120) / 900); starsM.forEach((m) => { m.opacity = m.userData.full * ez((alt - 420) / 520); }); earthM.uniforms.t.value = t; earth.position.y = halo.position.y = -(RE + alt); earth.rotation.set(0.5, t * 0.004, 0.2);
-    flame = part >= 4 ? Math.max(0, 0.9 - pt * 2.2) : 0.9 + boost * 0.5; glide += stick[0] * dt * 1.6; if (part >= 5) { tilt = 1 - ez(pt / 1.5); glide = Math.atan2(Math.sin(glide), Math.cos(glide)) * (1 - Math.min(1, dt * 4)); flame = ez((pt - 0.5) / 0.8) * 0.8; }
-    const sh = part < 4 ? 0.03 + boost * 0.04 : 0, j = () => (Math.random() - 0.5) * sh; ship.g.position.set(j(), j(), 40 + j()); ship.g.rotation.set(-tilt * Math.PI / 2, Math.PI, 0, 'YXZ'); ship.g.rotateZ(glide); ship.fold(1);
-    sun.position.set(O.x + 45, O.y + 60, O.z + 85); sun.target.position.set(O.x, O.y, O.z + 40);
-    // the cloud we came out of, and the air rushing past
-    if (t < 3.2 && Math.random() < dt * 52) { const a = Math.random() * 6.28, d = 8 + Math.random() * 30; clouds.add(new THREE.Vector3(Math.cos(a) * d, 55 + Math.random() * 25, 40 + Math.sin(a) * d), new THREE.Vector3(0, -climb, 0), 4 + Math.random() * 6, 2.2, 0, 0); } clouds.update(dt, 0, T.cam.camera.position.clone().sub(O));
-    const sm = streaks.material as THREE.MeshBasicMaterial, m4 = new THREE.Matrix4(); sm.opacity = part < 4 ? 0.34 * Math.max(0, 1 - air.value) * Math.min(1, climb / 120) : 0; streaks.visible = sm.opacity > 0.01; if (streaks.visible) { rush.forEach((q, i) => { q.y -= climb * 1.1 * dt; if (q.y < -45) q.y += 90; streaks.setMatrixAt(i, m4.makeTranslation(q.x, q.y, q.z + 40)); }); streaks.instanceMatrix.needsUpdate = true; }
-    player.act = { ...(player.act ?? {}), emo: part === 4 ? 'laugh' : boost > 0.3 || part === 2 ? 'wow' : 'happy', cheer: part === 4 ? 0.75 : boost > 0.3 ? 0.9 : 0 };
-    if (part === 0 && t > 4.2) { next(); T.ui.toast(T.usingPad() ? 'Press ✕ to drop the boosters!' : 'Press Space to drop the boosters!', 4); say('The boosters are empty. Drop them!', robot); held = true; }
-    else if (part === 1) {
-      if (!push) held = false;
-      if ((push && !held && pt > 0.3) || pt > 5) {
-        next(); T.ui.toast('💥 Pop! Bye bye, boosters!', 2.4); say('Pop! Bye bye, boosters!', robot); ship.g.updateMatrixWorld(true);
-        ship.pods.forEach((p, i) => { root.attach(p); podV[i].set(p.position.x, 0, p.position.z - 40).setLength(5).setY(4); for (let k = 0; k < 9; k++) clouds.add(p.position, new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9), 0.9, 0.9); });
-      }
-    } else if (part === 2 && pt > 3.4) next();
-    else if (part === 3 && pt > 4.4) { next(); T.ui.toast('🤫 Engines off. You are floating!', 3.4); say('Engines off. Look! Everything is floating!', { rate: 0.95 }); }
-    else if (part === 4 && pt > 5.2) { next(); say('Next stop: the stars!', { rate: 1 }); }
-    else if (part === 5 && pt > 1.9) { toStars(); return; }
-    if (part >= 2) ship.pods.forEach((p, i) => { podV[i].y -= 17 * dt; p.position.addScaledVector(podV[i], dt); p.rotation.x += dt * (1.6 + i * 0.5); p.rotation.y += dt * (i ? -0.8 : 1.1); p.visible = p.position.y > -190; });
-    drift += ((part === 4 ? 1 : 0) - drift) * Math.min(1, dt * 1.6);
-    floaty.forEach((f, i) => { f.visible = part === 4; const a = i * 1.256 + t * 0.25, r = 0.84 + Math.sin(i * 7) * 0.1; f.position.set(Math.cos(a) * r, 4.95 + Math.sin(t * 0.7 + i * 1.9) * 0.36, 0.5 + Math.sin(a) * r * 1.05); f.rotation.set(t * 0.6 + i, t * 0.45 + i * 2, t * 0.3); });
-  }
-  function film(): Shot {
-    const c = new THREE.Vector3(O.x, O.y, O.z + 40), V = (x: number, y: number, z: number) => c.clone().add(new THREE.Vector3(x, y, z)), L = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(ship.g.matrixWorld); ship.g.updateMatrixWorld();
-    if (part < 2) { const a = 0.55 + t * 0.09; return { eye: V(Math.sin(a) * 15, 9 + t * 0.5, Math.cos(a) * 15), at: V(0, -2.5, 0), fov: 58 + boost * 12, shake: 0.03 + boost * 0.05 }; }
-    if (part === 2) return { eye: V(5.5, 15, 11), at: V(0, -5 - pt * 2.2, 0), fov: 62, shake: 0.02 };
-    if (part === 3) { const u = pt / 4.4; return { eye: V(-19 + u * 7, 13 + u * 2, 21), at: V(3 - u * 2, -6.5, -3), fov: 60, shake: 0.012 }; }
-    if (part === 4) return { eye: L(1.6 - pt * 0.2, 6.5, 4.5 - pt * 0.12), at: L(0, 5.0, 0.5), up: new THREE.Vector3(0, 1, 0).applyQuaternion(ship.g.quaternion), fov: 44 };
-    const u = Math.min(1, pt / 1.8), k = u * u * (3 - 2 * u); return { eye: V(-13 + k * 13, 7 - k * 1.2, 15 + k * 3), at: V(0, 1 + k * 1.6, 0), fov: 56 - k * 6 };
-  }
   /** On to the planets: the stick steers now. */
   function toStars() {
-    whiteOut(0); mode = 'out'; tilt = drift = glide = 0; upG.visible = false; flyG.visible = true; clouds.clear(); ship.pods.forEach((p) => { p.visible = false; }); floaty.forEach((f) => { f.visible = false; }); starsM.forEach((m) => { m.opacity = m.userData.full; }); T.player.act = null; ship.fold(1); ship.g.rotation.set(0, Math.PI, 0, 'YXZ'); ship.g.position.set(0, 0, z);
+    climb.end(); mode = 'out'; drift = 0; flyG.visible = true; T.player.act = null; ship.fold(1); ship.g.rotation.set(0, Math.PI, 0, 'YXZ'); ship.g.position.set(0, 0, z);
     room.tick(T.player); T.cam.pitch = 0.2; T.cam.snap(room.view!().p, 0); T.ui.toast('⭐ Steer and catch the stars!', 3);
   }
 
