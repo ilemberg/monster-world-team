@@ -142,6 +142,8 @@ export interface Room {
   shot?: () => Shot | null;
   /** the hero suits' powers work in here (HERO HQ), and its sign shows the child's hero name */
   powers?: boolean; renamed?: () => void;
+  /** a place so big that the child may ride about in it (skateboard, e-scooter: rides.ts) */
+  wheels?: boolean;
   /** Esc during such a film */
   skip?: () => void;
   /** the player's hands: hold for more power */

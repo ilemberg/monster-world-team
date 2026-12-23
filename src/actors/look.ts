@@ -2,6 +2,7 @@
 // styles, face paint, shirt pictures, skirts, capes, wings, tails and whole costumes are made here.
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
+import type { Top } from './helmet';
 import { GOOD_COVERS, GOOD_TOPS, goodBack } from './goods';
 import { RANK_TOPS, rankBack } from './ranks';
 import { accessory, CATALOG, item, type Slot } from './outfit';
@@ -243,12 +244,13 @@ export function dressKid(wear: Wear) {
   const shirt = S?.shirt ?? col('shirt') ?? BASE_LOOK.shirt, pants = S?.pants ?? col('pants') ?? BASE_LOOK.pants, map = shirtMap(S?.print ?? wear.print ?? 'print-stripes', shirt);
   const kid = makeKid({ ...BASE_LOOK, shirt, pants, hair: hairC, skin: col('skin'), eyes: col('eyes'), hairTuft: style === 'style-spiky' && !low, shoes: S?.shoes ?? col('shoes') ?? 0xff5a4d, pack: S?.pack ?? col('pack') ?? BASE_LOOK.pack, shirtMap: map, bare: legs !== 'legs-long', cap: hair.cap && (!full || S?.hood === 'robot' || S?.hood === 'bot'), tufts: hair.tufts && !full && S?.hood !== 'tiara', tip: !low && !S?.hood && !(hat && TOP.includes(hat)), arms: S?.arms, hands: S?.hands });
   if (hair.m && !full) kid.head.add(hair.m);
+  let flatHair: THREE.Object3D | null | undefined; const top: Top = { hair: full ? null : hair.m, closed: !!S?.bot || hat === 'astro' || S?.hood === 'robot' || S?.hood === 'helmet', low: full || low ? undefined : () => (flatHair === undefined ? (flatHair = hairPiece(style, hairC, true).m) : flatHair) };
   const face = S?.face ?? wear.face, f = face && facePiece(face, hairC); if (f) kid.head.add(f);
-  for (const id of [hat, S?.glasses ?? wear.glasses]) { const a = id && accessory(id); if (a) kid.head.add(a); }
-  if (S?.bot) { wearBot(kid, S.bot); const far = S.bot === 'jet' ? -0.68 : S.bot === 'bubble' ? -0.84 : 0; kid.pack.position.z = far || -0.52; kid.pack.scale.setScalar(far ? 0.84 : 0.94); } /* the child's own backpack stays on, over the suit */ else if (S?.hood) kid.head.add(hoodPiece(S.hood));
+  for (const id of [hat, S?.glasses ?? wear.glasses]) { const a = id && accessory(id); if (a) { kid.head.add(a); if (id === hat) top.hat = a; } }
+  if (S?.bot) { wearBot(kid, S.bot); const far = S.bot === 'jet' ? -0.68 : S.bot === 'bubble' ? -0.84 : 0; kid.pack.position.z = far || -0.52; kid.pack.scale.setScalar(far ? 0.84 : 0.94); } /* the child's own backpack stays on, over the suit */ else if (S?.hood) { const h = hoodPiece(S.hood); kid.head.add(h); if (full) top.hood = h; else if (S.hood !== 'patch') top.hat ??= h; }
   const back = S?.back ?? wear.back, b = back && backPiece(back); if (b) (b.hips ? kid.inner : kid.torso).add(b.g); if (b && b.hips) b.g.position.y = 0.95;
   const sk = skirtPiece(legs, pants, S ? S.shoes : 0xffe14d); if (sk) kid.inner.add(sk);
-  return kid;
+  return Object.assign(kid, { top });
 }
 const shared = new Set<unknown>(Object.values(SHARED));
 /** Hand back what an old child took on the graphics card (the shapes everybody shares stay). */

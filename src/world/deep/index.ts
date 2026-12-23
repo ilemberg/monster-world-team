@@ -12,6 +12,7 @@ import { city, filmMat } from './city';
 import { rooms } from './rooms';
 import { BUBBLE, DOCK, EDGE, WAYS, bedMat, deep, floorAt, ground } from './shape';
 import { SUBS, Sub, type SubId, type Water } from './subs';
+import { rack } from '../getabout';
 import { wild, type Deep } from './wild';
 
 type World = InstanceType<R['World']>;
@@ -24,7 +25,10 @@ export function buildDeep(RAPIER: R, world: World, env: THREE.Texture | null, T:
     ground(u) { const G = ground(), m = new THREE.Mesh(G.geo, bedMat()); m.receiveShadow = true; m.userData.keep = true; m.userData.noCollide = true; u.root.add(m); world.createCollider(RAPIER.ColliderDesc.trimesh(G.v, G.i), u.body); },
   }), P = T.player, sub = new Sub(H0.sub);
   sub.pos.set(0, 30, 104); sub.yaw = Math.PI; U.root.add(sub.g);
-  let inside = true, wet = false, leaving = false; const C = city(U), D: Deep = { U, C, sub, inSub: () => inside, wet: () => wet }, plants = grow(U), W = wild(D), HO = rooms(U, C); C.hush = () => HO.inside;
+  let inside = true, wet = false, leaving = false; Object.defineProperty(U.room, 'wheels', { get: () => !inside && !wet && !leaving });
+  // e-scooters behind both gates of the bubble
+  for (const [x, z, yaw, a, b] of [[7.5, 40.5, Math.PI, 0x22c9a0, 0xff5ca8], [-7.5, -40.5, 0, 0xffb03a, 0x5a8cff]]) rack(U.root, x, 0.05, z, yaw, [['scooter', a], ['scooter', b]], (p, verb, go) => U.use(p.clone().add(V(0, 1.3, 0)), 1.9, () => (inside || wet ? '' : verb), go, 'scooter'), (k, c) => T.lend(k as 'scooter', c));
+  const C = city(U), D: Deep = { U, C, sub, inSub: () => inside, wet: () => wet }, plants = grow(U), W = wild(D), HO = rooms(U, C); C.hush = () => HO.inside;
 
   // ================= the landing place at the front gate =================
   { const { k, lit } = U.zone('dock'), y = floorAt(DOCK.x, DOCK.z); k.cyl(DOCK.r, DOCK.r + 0.8, 0.5, 0x6a7ac8, DOCK.x, y + 0.1, DOCK.z, {}, 44).add(new THREE.TorusGeometry(DOCK.r, 0.3, 9, 50), 0xffe07a, DOCK.x, y + 0.36, DOCK.z, { rx: Math.PI / 2 }); lit.add(new THREE.TorusGeometry(DOCK.r * 0.62, 0.12, 6, 44), 0x5affe0, DOCK.x, y + 0.37, DOCK.z, { rx: Math.PI / 2 }).add(new THREE.TorusGeometry(DOCK.r * 0.3, 0.12, 6, 34), 0xff9ae0, DOCK.x, y + 0.37, DOCK.z, { rx: Math.PI / 2 }); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, x = DOCK.x + Math.sin(a) * DOCK.r, z = DOCK.z + Math.cos(a) * DOCK.r; k.cyl(0.14, 0.2, 1.4, 0x8a9ae8, x, y + 0.8, z, {}, 8); lit.ball(0.27, i % 2 ? 0xfff0a0 : 0x7affe0, x, y + 1.65, z); } U.round(DOCK.x, y + 0.1, DOCK.z, DOCK.r, 0.25); U.lamp(DOCK.x, y + 4, DOCK.z, 0x9ae8ff, 1);

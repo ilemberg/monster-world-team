@@ -135,8 +135,8 @@ function makeJetSki(color: number, trim: number) {
   k.mesh(g, { roughness: 0.3 });
   return { g, prop: new THREE.Object3D(), seat: new THREE.Vector3(0, 0.98, -0.38), flames: [-0.2, 0.2].map((x) => flame(g, x, 0.3, -1.6, 0.14, 2)) };
 }
-/** Where the jet skis wait: along the dock, off the beach, and by the secret island. */
-const SKIS: [number, number, number, number, number][] = [[34.5, 500, -1.57, 0xff5ca8, 0xffe14d], [34.5, 512, -1.57, 0x22c9a0, 0xff8a3c], [34.5, 524, -1.57, 0x7a5cff, 0x5ce1e6], [-60, 448, 0, 0xff8a3c, 0x5ce1e6], [627, 846, 0, 0x3d8bff, 0xffe14d]];
+/** Where the jet skis wait: along the dock and off the beach (the islands' own are in getabout.ts). */
+const SKIS: [number, number, number, number, number][] = [[34.5, 500, -1.57, 0xff5ca8, 0xffe14d], [34.5, 512, -1.57, 0x22c9a0, 0xff8a3c], [34.5, 524, -1.57, 0x7a5cff, 0x5ce1e6], [-60, 448, 0, 0xff8a3c, 0x5ce1e6]];
 export interface Boat { /** drives itself (a submarine): one step, gives the seat */ pilot?: (dt: number, a: { moveX: number; moveY: number; turbo: boolean; hold?: boolean; fire?: boolean; boost?: boolean }, hit: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => boolean) => THREE.Vector3; g: THREE.Group; prop: THREE.Object3D; seat: THREE.Vector3; yaw: number; pos: THREE.Vector3; speed: number; driven: boolean; /** turbo: how fast, and its fire */ turbo: number; flames: THREE.Object3D[]; len: number; max: number; turn: number; draft: number; half: number; cast?: Hull['cast']; stuck?: number; float?: Hull['float']; /** E was pressed while it moved: it comes to a stop first */ anchor?: boolean; /** where it waits, and goes back to when it is left alone */ home?: THREE.Vector3; homeYaw?: number; away?: number; /** what the prompt calls it */ called?: string }
 
 export class Ocean {
@@ -428,7 +428,7 @@ export class Ocean {
     const s = makeSpeedBoat(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 38, len: 3.7, max: 17, turn: 1.6, draft: 0.5, half: 0, called: 'speedboat' }); this.littles.push(b); return b;
   }
   /** One more jet ski, waiting here. */
-  addSki(x: number, z: number, yaw: number, color: number, trim: number) { const s = makeJetSki(color, trim); this.group.add(s.g); this.skis.push(Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 })); }
+  addSki(x: number, z: number, yaw: number, color: number, trim: number) { const s = makeJetSki(color, trim); this.group.add(s.g); const b = Object.assign(s, { yaw, pos: new THREE.Vector3(x, OCEAN_Y, z), home: new THREE.Vector3(x, OCEAN_Y, z), homeYaw: yaw, speed: 0, driven: false, turbo: 40, len: 1.5, max: 19, turn: 2.1, draft: 0.3, half: 0 }); this.skis.push(b); return b; }
   /** Left far away: it is back home when nobody looks. */
   private drift(s: Boat, focus: THREE.Vector3) { const h = s.home!, far = s === this.boat ? 420 : 160; if (s.pos.distanceToSquared(h) > 100 && Math.hypot(s.pos.x - focus.x, s.pos.z - focus.z) > far && Math.hypot(h.x - focus.x, h.z - focus.z) > 60) { s.pos.copy(h); s.yaw = s.homeYaw!; } }
   private awayT = new Map<object, number>();

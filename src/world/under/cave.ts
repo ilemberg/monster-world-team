@@ -18,6 +18,7 @@ import { lamps, type Goal } from './lamps';
 import { floorAt, roofAt } from './shape';
 import { worm } from './worm';
 import { Kit } from '../kit';
+import { rack } from '../getabout';
 
 type World = InstanceType<R['World']>;
 const TOP = 7.6, LX = 0, LZ = 3.1, LR = 1.65;
@@ -26,7 +27,9 @@ export const LIFT = { x: LX, z: LZ, top: TOP };
 export function buildUnder(RAPIER: R, world: World, env: THREE.Texture | null, T: HallTools): Room {
   const U = new Under(RAPIER, world, env, T), goals: Goal[] = [], { k, lit } = U.zone('root'), R = dice(9), low = floorAt(LX, LZ) + 0.05;
   decorate(U); const L = lamps(U, goals), F = folk(U, goals), G = giant(U, goals), N = worm(U, goals);
-  U.room.spawn = V(O.x, O.y + TOP, O.z + 7.4);
+  U.room.spawn = V(O.x, O.y + TOP, O.z + 7.4); U.room.wheels = true;
+  // e-scooters to get about the caves: at the foot of the lift, in the middle, and at the far ends
+  for (const [x, z, yaw, a, b] of [[-5.2, -5.2, 2.2, 0x22c9a0, 0xff5ca8], [9, -40, 2.6, 0xffb03a, 0x5a8cff], [57, -34, 1.2, 0xff5ca8, 0x22c9a0], [-2, -122, 0.4, 0x5a8cff, 0xffb03a]]) rack(U.root, x, floorAt(x, z), z, yaw, [['scooter', a], ['scooter', b]], (p, verb, go) => U.use(p.clone().add(V(0, 1.3, 0)), 1.9, verb, go, 'scooter'), (k, c) => T.lend(k as 'scooter', c));
 
   // ================= the balcony under the roots, with the door out =================
   const wood = [0x8a5f3c, 0x7d5535, 0x976a45]; for (let i = 0; i < 12; i++) k.box(8.4, 0.22, 0.5, wood[i % 3], 0, TOP - 0.11, 5.1 + i * 0.51); U.solid(0, TOP - 0.15, 7.9, 4.2, 0.15, 3.05);
