@@ -16,20 +16,23 @@ import { MISSIONS, type MissionId, type MissionInfo } from './list';
 import { M03 } from './m03';
 import { M04 } from './m04';
 import { M05 } from './m05';
+import { M06 } from './m06';
 import type { GiantIsle } from '../isles/giant/giantIsle';
 import type { DinoIsle } from '../isles/dino/dinoIsle';
 import type { CarStyle } from '../carModel';
+import type { Carousel } from '../park/spins';
+import type { Music } from '../../audio/music';
 
 export interface Wheels { readonly g: THREE.Object3D; readonly p: THREE.Vector3; /** the child is driving it */ readonly on: boolean; readonly speed: number }
 export interface SagaTools {
   /** three lines on the town TV */ tv(l: [string, string, string]): void; /** the first two missions are done */ ready(): boolean; /** nothing else is going on */ free(): boolean;
   /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a night darker than others (1) or like others (0) */ dark(k: number): void; /** a lamp the child has with them */ light(p: THREE.Vector3 | null): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
-  readonly giants: GiantIsle; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
+  readonly music: Music; readonly carousel: Carousel; readonly giants: GiantIsle; readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
   sky: { readonly top: THREE.Vector3; readonly end: THREE.Vector3; readonly door: THREE.Vector3; readonly ride: string | null; ahead(m: number): THREE.Vector3 };
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
 export interface Mission { /** what the town TV shows and tells */ tv: [string, string, string]; news: string; go: string; acts: Act[]; /** what is said when it is over */ win: string; /** for a child who stops in the middle, or a world left half changed: everything back to normal */ calm?(M: Saga): void }
-const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05 };
+const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04, mixup: M05, songs: M06 };
 
 export class Saga {
   /** the child is in a story place outside the world: no weather, no small map, and the Hopper has to wait */ away = false;
@@ -80,9 +83,9 @@ export class Saga {
     k.title('MISSION COMPLETE!'); for (let i = 0; i < 6; i++) void S.wait(i * 0.45).then(() => k.rocket(V(p.x + (Math.random() - 0.5) * 24, p.y, p.z + (Math.random() - 0.5) * 24)), () => {}); S.confetti(V(p.x, p.y + 3.4, p.z), 130, 7); S.cheer(5); this.parade.party = 9; void S.film(3.6, (t) => ({ eye: V(p.x + Math.sin(f + 0.6 - t * 0.2) * 6.4, p.y + 2.4, p.z + Math.cos(f + 0.6 - t * 0.2) * 6.4), at: V(p.x, p.y + 1.5, p.z) })).catch(() => {}); await S.wait(3.4);
     S.coins(50); await S.tell(null, `<b style="font-size:32px">Mission complete!</b><br>${q.win}`, ['Woo hoo! 🎉'], m.icon, `Mission complete! ${q.win}`);
     // three babies hop out of nowhere
-    const l = BABIES[m.id], at = l.map((_, i) => { const a = p.clone().addScaledVector(dir, 3.1 - Math.abs(i - 1) * 0.35).addScaledVector(side, (1 - i) * 1.75); a.y = k.ground(a.x, a.z); return a; }), ms = l.map((b, i) => { const g = pages(b).map((x) => x), o = new THREE.Mesh(g[0], decoMat()); o.position.copy(at[i]); o.rotation.y = f + PI; o.castShadow = true; o.userData.noCollide = true; S.group.add(o); S.puff(V(at[i].x, at[i].y + 0.8, at[i].z), 26); return { o, g, i }; }); S.after(() => { for (const q2 of ms) q2.o.removeFromParent(); });
+    const l = BABIES[m.id], at = l.map((_, i) => { const a = p.clone().addScaledVector(dir, 3.1 - Math.abs(i - 1) * 0.35).addScaledVector(side, (1 - i) * 1.75 + 1.2); a.y = k.ground(a.x, a.z); return a; }), ms = l.map((b, i) => { const g = pages(b).map((x) => x), o = new THREE.Mesh(g[0], decoMat()); o.position.copy(at[i]); o.rotation.y = f + PI; o.castShadow = true; o.userData.noCollide = true; S.group.add(o); S.puff(V(at[i].x, at[i].y + 0.8, at[i].z), 26); return { o, g, i }; }); S.after(() => { for (const q2 of ms) q2.o.removeFromParent(); });
     let joy = 0, chosen = -1; S.every((dt) => { joy += dt; for (const q2 of ms) { const h = Math.abs(Math.sin(joy * 5 + q2.i * 1.1)); q2.o.geometry = q2.g[h > 0.6 || chosen === q2.i ? 3 : 0]; q2.o.position.y = at[q2.i].y + h * (chosen === q2.i ? 0.7 : 0.28); q2.o.scale.setScalar(Math.min(1, joy * 3) * 0.95 * (chosen >= 0 && chosen !== q2.i ? Math.max(0.01, 1 - (joy - when) * 2) : 1)); } }); let when = 0;
-    void S.film(600, () => ({ eye: V(p.x - dir.x * 1.6 + side.x * 1.5, p.y + 2.5, p.z - dir.z * 1.6 + side.z * 1.5), at: V(p.x + dir.x * 3, p.y + 0.4, p.z + dir.z * 3), fov: 58 })).catch(() => {}); say('Hello! Hello! Pick me!', monsterVoice(12, 0.4)); await S.wait(1.7);
+    void S.film(600, () => ({ eye: V(p.x - dir.x * 1.6 + side.x * 1.5, p.y + 2.5, p.z - dir.z * 1.6 + side.z * 1.5), at: V(p.x + dir.x * 3 + side.x * 0.7, p.y + 0.4, p.z + dir.z * 3 + side.z * 0.7), fov: 58 })).catch(() => {}); say('Hello! Hello! Pick me!', monsterVoice(12, 0.4)); await S.wait(1.7);
     const b = await S.other(k.ui.story('', `<p style="font-size:30px;font-weight:700;margin:4px 0">Who will come home with you?</p>`, l.map((x) => ({ text: `${x.name}<small style="display:block;font-size:15px;opacity:.8">${x.blurb}</small>`, face: x.face, color: x.color })), `One of them wants to live with you. ${l.map((x) => x.name).join(', ')}! Who will it be?`));
     chosen = b; when = joy; const c = l[b]; (L.p.pets ??= []).includes(c.id) || L.p.pets.push(c.id); this.save(m.id, STORY_DONE); this.settle(); k.ui.toast(`💖 ${c.name} is your new pet!`, 3.4); say(pick(['Yay! I love you!', 'Hooray! My new home!', 'Me! Me! Yippee!']), monsterVoice(20 + b, 0.35)); S.sparkle(V(at[b].x, at[b].y + 1, at[b].z), 60, [0xff5ca8, 0xffffff, 0xffe14d], 5); S.confetti(V(at[b].x, at[b].y + 2, at[b].z), 60, 5, [PIC.heartP, PIC.heartP, PIC.star]); await S.wait(2.2);
     k.hold(null); this.parade.add(c.id, at[b]); this.onBaby(c.id); pl.act = null;

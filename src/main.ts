@@ -111,6 +111,7 @@ import { ISLE, LANDING, shoreFrom, isle } from './world/islandShape';
 import { hullGap, landing } from './world/boatDrive';
 import { SkiHill } from './world/skiHill';
 import { Park } from './world/park/park';
+import type { Carousel } from './world/park/spins';
 import { SkyWalk } from './world/skyWalk';
 import { buildFronts } from './world/fronts';
 import type { HallTools } from './world/halls/hall';
@@ -1536,6 +1537,7 @@ async function main() {
         if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o) - 1.2; if (d2 < onUsable.reach - 1.2 && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
       }
     }
+    { const s = saga!.stage, a = s.on ? s.alone : null; if (a && Math.hypot(p.x - a.at.x, p.z - a.at.z) < a.r) return saga!.best(p)?.u ?? null; }
     for (const e of [tales!.best(p), saga!.best(p), fests.best(p), wheel.best(p), extras.best(p), court!.best(p), seaside!.best(p), fishing.best(p), market.best(p), stalls.best(p), snacks!.best(p), trouble.best(p), friends.best(p), ninjas.best(p), spots.best(p), critters.best(p), desert.best(p), rides.best(p), fun.best(p), park.best(p), sky.best(p), villages.best(p), ski.best(p), snowballs.best(p), island.best(p), base.best(p), helis.best(p), travel.best(p), express!.best(p), robots!.best(p), dino!.best(p), giantI!.best(p), raceIsle!.best(p), libr!.best(p), lots!.best(p), drakes!.best(p)]) if (e && e.d < bd) { best = e.u; bd = e.d; }
     { const w = wild.best(p); if (w && w.d < bd) { best = w.u; bd = w.d; } }
     for (const q of [mission, mission2]) { const m = q?.best(p); if (m && m.d < bd) { best = m.u; bd = m.d; } }
@@ -1961,7 +1963,7 @@ async function main() {
   tales = new Tales(stageTools); fillCrew(tales.cast);
   // the big missions from the third on, and the babies who came with them
   parade = new Parade(scene, { sp: sparkles, ground: stageTools.ground, free: stageTools.free });
-  saga = new Saga({ ...stageTools, map: lead('mission') }, tales.cast, { tv: (l) => mission!.tv(l), ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE && !!mission2 && mission2.st.phase >= STEP2.DONE, free: () => !busy && !duel.active && !learnUi.open && !care.active && !trouble.busy && !friends.busy && !fests.on && !lots!.jobs.cur && !race?.phase && !base.fly, power: (k) => { city.S.power = k; }, dark: (k) => { city.dark = k; }, light: (p) => { night.own = p; }, wave: (x, z) => night.wave(x, z), sky, dino, giants: giantI, fade: (on) => hud.setFade(on), indoors: (on) => { sheltered = on; },
+  saga = new Saga({ ...stageTools, map: lead('mission') }, tales.cast, { tv: (l) => mission!.tv(l), ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE && !!mission2 && mission2.st.phase >= STEP2.DONE, free: () => !busy && !duel.active && !learnUi.open && !care.active && !trouble.busy && !friends.busy && !fests.on && !lots!.jobs.cur && !race?.phase && !base.fly, power: (k) => { city.S.power = k; }, dark: (k) => { city.dark = k; }, light: (p) => { night.own = p; }, wave: (x, z) => night.wave(x, z), sky, dino, giants: giantI, music, carousel: park.rides[1] as Carousel, fade: (on) => hud.setFade(on), indoors: (on) => { sheltered = on; },
     vehicle: (style, home, yaw) => { let c = drive && partsOf(drive.car).style === style ? drive.car : null, d = 90; if (!c) for (const q of cars.cars) { const e = q.g.visible && q.g.position.y > -5 && partsOf(q).style === style ? Math.hypot(q.g.position.x - home.x, q.g.position.z - home.z) : 1e9; if (e < d) { c = q; d = e; } } const k = c ?? newCar({ style, acc: 0 }, home.x, home.y, home.z, yaw); const mine = () => (drive && partsOf(drive.car).style === style ? drive : null); return { get g() { return mine()?.car.g ?? k.g; }, get p() { return mine()?.position ?? k.g.position; }, get on() { return !!mine(); }, get speed() { return mine()?.speed ?? 0; } }; } }, parade); dino.king.friend = () => !!saga?.done('tooth'); saga.load();
   tales.stage.onEnd = () => { if (mission && mission.idea()) mission.remind(); else if (mission2?.idea()) mission2.remind(); };
   await step('ground');

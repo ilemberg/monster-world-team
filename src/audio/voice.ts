@@ -23,6 +23,7 @@ export const isSpeaking = () => speaking > 0;
 
 /** Say something. Cuts off whatever was being said. Resolves when it finishes (or a time limit passes). */
 export function say(text: string, style: VoiceStyle = {}): Promise<void> {
+  text = text.replace(/<[^>]*>/g, ' '); // (cards have bold words and little pictures in them)
   const s = window.speechSynthesis; if (!s || !text) return Promise.resolve();
   if (!best) load();
   s.cancel();

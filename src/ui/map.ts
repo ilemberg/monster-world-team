@@ -250,7 +250,10 @@ export class WorldMap {
     // on the picture of a part everything is in metres, on the painted world in its own pixels
     const me = A ? this.meIn : this.me, X = A ? (v: number) => v - A.x : PX, Z = A ? (v: number) => v - A.z : PZ, mx = X(me.x), mz = Z(me.z), pic = A ? this.herePic : this.pic, w = A ? A.w : W, h = A ? A.w * H / W : H, x0 = A ? -w / 2 : 0, z0 = A ? -h / 2 : 0;
     x.save(); x.clearRect(0, 0, S, S); x.beginPath(); x.arc(R, R, R - 2 * dpr, 0, 7); x.clip();
-    x.fillStyle = A?.room ? '#2a3156' : A?.sea ? '#4aa3da' : '#8fd46a'; x.fillRect(0, 0, S, S); if (pic) x.drawImage(pic, R + (x0 - mx) * s, R + (z0 - mz) * s, w * s, h * s);
+    x.fillStyle = A?.room ? '#2a3156' : A?.sea ? '#4aa3da' : '#8fd46a'; x.fillRect(0, 0, S, S);
+    // round the picture of a part lies the painted world, in the same size
+    if (A && !A.room && this.pic) { const kx = s * 10 / (PX(me.x + 5) - PX(me.x - 5)), kz = s * 10 / (PZ(me.z + 5) - PZ(me.z - 5)); x.drawImage(this.pic, R - PX(me.x) * kx, R - PZ(me.z) * kz, W * kx, H * kz); }
+    if (pic) x.drawImage(pic, R + (x0 - mx) * s, R + (z0 - mz) * s, w * s, h * s);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${22 * dpr}px system-ui`; x.fillStyle = '#000';
     for (const pl of (A ? A.places : this.places)) { const q = spot(pl), a = R + (X(q.x) - mx) * s, b = R + (Z(q.z) - mz) * s; if (Math.hypot(a - R, b - R) < R - 10 * dpr) x.fillText(pl.icon, a, b); }
     const d = this.guide.dest, to = this.guide.leg?.p ?? d?.p;

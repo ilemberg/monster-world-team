@@ -108,7 +108,7 @@ export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** ho
 export interface Goal { text: string; icon: string; at: THREE.Vector3 | null; how: string }
 export interface Quiz { who?: string; pic?: string; text: string; choices: string[]; right: number; /** said after a wrong one */ hint: string; good?: string; /** not spoken, for words the child has to read */ mute?: boolean; big?: boolean }
 export const STOP = Symbol('stop');
-const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 12; display: none; font: 700 clamp(17px, 1.9vw, 34px)/1.15 Fredoka, system-ui, sans-serif; text-align: center; color: #23305a; pointer-events: none; max-width: 62vw; } #mw-tale .q { background: #fffbef; border-radius: 24px; padding: 10px 24px; box-shadow: 0 5px 0 #0003; display: inline-block; text-wrap: balance; } body.mw-telling #mw-toast { top: 112px; } #mw-tale .pic { font-size: 1.35em; vertical-align: middle; } #mw-tale b { color: #d6336c; } #mw-tale .off { opacity: .28; }`;
+const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 12; display: none; font: 700 clamp(17px, 1.9vw, 34px)/1.15 Fredoka, system-ui, sans-serif; text-align: center; color: #23305a; pointer-events: none; max-width: 62vw; } #mw-tale .q { background: #fffbef; border-radius: 24px; padding: 10px 24px; box-shadow: 0 5px 0 #0003; display: inline-block; text-wrap: balance; } body.mw-telling #mw-toast { top: max(112px, var(--tale, 0px)); } #mw-tale .pic { font-size: 1.35em; vertical-align: middle; } #mw-tale b { color: #d6336c; } #mw-tale .off { opacity: .28; }`;
 let styled = false;
 
 export class Stage {
@@ -116,6 +116,7 @@ export class Stage {
   /** a story is over */ onEnd: () => void = () => {};
   /** the monster the story belongs to: talking to it says the goal again */ host: Actor | null = null;
   private tok = 0; private waits: { f: (dt: number) => boolean; r: () => void }[] = []; private each: ((dt: number) => void)[] = []; private own: { o: THREE.Object3D; keep: boolean }[] = []; private solids: any[] = []; private ends: (() => void)[] = []; private actors = new Set<Actor>();
+  /** a game here: the button does nothing else while the child is this close */ alone: { at: THREE.Vector3; r: number } | null = null;
   private pill: HTMLDivElement; private card: HTMLDivElement; private hide = false; private arrows: THREE.InstancedMesh; private m4 = new THREE.Matrix4(); readonly group = new THREE.Group(); private thingU: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} }; private hostU: Usable = { p: V(), reach: 3.4, verb: () => 'Talk', use: () => {} };
   constructor(readonly k: StageTools, readonly cast: Cast, readonly kind: string) {
     if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = css; document.head.append(st); }
@@ -153,7 +154,7 @@ export class Stage {
   /** big words at the top of the screen while something is going on */
   show(html: string | null) { if (!html || this.on) this.note(html); } // (never after the story is over)
   /** the same card for others (the fish friends) */
-  note(html: string | null) { this.card.style.display = html ? 'block' : 'none'; document.body.classList.toggle('mw-telling', !!html); this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; }
+  note(html: string | null) { this.card.style.display = html ? 'block' : 'none'; document.body.classList.toggle('mw-telling', !!html); this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; if (html) document.body.style.setProperty('--tale', `${this.card.offsetHeight + 26}px`); }
 
   // ---------- going places ----------
   /** what to do now: the round picture top left, the way on the map, and Boo's idea */
@@ -209,7 +210,7 @@ export class Stage {
   }
   /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
   scene() {
-    this.things = []; this.each = []; this.quizNow = this.spotNow = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of [...this.actors]) if (a.stage === this && a.side == null && a.chain == null) { a.goHome(); this.actors.delete(a); } this.k.player.act = null;
   }
   /** nothing to do right now: no picture, no way */ quiet() { this.goal = null; this.k.map.clear(); this.paint(); }
@@ -217,7 +218,7 @@ export class Stage {
   /** the child wants to go on with it later */ onLater: () => void = () => {};
   /** it is over, or the child has had enough */
   end() {
-    if (!this.on) return; this.tok++; this.on = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.on) return; this.tok++; this.on = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
   /** What is to be done, and a way to stop. */
