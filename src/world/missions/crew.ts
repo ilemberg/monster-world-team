@@ -25,18 +25,41 @@ export function inkling(): Rig {
   } };
 }
 
+/** The king of the sugar bugs: a round sweet with a crown, a curly moustache and six thin legs. */
+export function sugarKing(): Rig {
+  const g = new THREE.Group(), b = new THREE.Group(); g.add(b); const q = new Mold(), P = 0xff5ca8, W = 0xfff4fa, B = 0x4a2412;
+  q.ball(0.66, P, 0, 0.98, 0, { seg: 26, g: 0.3 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2, p: number[][] = []; for (let j = 0; j <= 8; j++) { const v = j / 8, h = a + v * 1.9, r = sin(v * PI * 0.94 + 0.05) * 0.67; p.push([sin(h) * r, 0.98 + Math.cos(v * PI * 0.94 + 0.05) * 0.67, Math.cos(h) * r]); } q.tube(p, 0.06, W, { n: 20, seg: 6, g: 0.4 }); }
+  q.cyl(0.36, 0.42, 0.2, 0xffc928, 0, 1.68, 0, { seg: 18, g: 0.5 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; q.cone(0.1, 0.32, 0xffc928, sin(a) * 0.36, 1.9, Math.cos(a) * 0.36, { seg: 8, g: 0.5 }).ball(0.075, [0x5ce1ff, 0x7bdc6a, 0xff5c7a][i % 3], sin(a) * 0.37, 2.08, Math.cos(a) * 0.37, { g: 1, seg: 8 }); }
+  for (const s of [-1, 1]) { q.ball(0.2, 0xffffff, s * 0.24, 1.2, 0.52, { seg: 14, g: 0.4 }).ball(0.1, 0x1c1020, s * 0.21, 1.19, 0.68, { seg: 10 }).ball(0.035, 0xffffff, s * 0.21 + 0.04, 1.24, 0.76, { g: 1, seg: 6 }).box(0.3, 0.07, 0.08, B, s * 0.24, 1.44, 0.6, { rz: -s * 0.35 }); q.tube([[0, 0.95, 0.68], [s * 0.22, 0.88, 0.72], [s * 0.46, 0.98, 0.62], [s * 0.52, 1.14, 0.54], [s * 0.42, 1.18, 0.6]], 0.055, B, { n: 16, seg: 7 }); } part(q, b); const mouth = part(new Mold().ball(0.13, 0x7a1030, 0, 0, 0, { sx: 1.3, sz: 0.5, seg: 12 }), b, 0, 0.72, 0.64);
+  const legs = [0, 1, 2, 3, 4, 5].map((i) => { const s = i % 2 ? 1 : -1; const l = part(new Mold().cyl(0.045, 0.045, 0.4, B, s * 0.17, -0.12, 0, { rz: s * 0.95, seg: 7 }).cyl(0.04, 0.035, 0.42, B, s * 0.34, -0.42, 0, { seg: 7 }).ball(0.08, 0xff3f6f, s * 0.34, -0.62, 0.05, { sz: 1.5, seg: 8 }), b, s * 0.42, 0.66, ((i >> 1) - 1) * 0.36); return { l, i, s }; });
+  return { g, top: 2.0, size: 0.9, seed: 733, pose(t, p) { const w = p.walk ? 1 : 0, s = (p.step ?? 0) * 1.6, c = p.cheer ?? 0; b.position.y = w * abs(sin(s)) * 0.12 + c * abs(sin(t * 8)) * 0.3 + (p.lean ?? 0) * 0.1; b.rotation.set(p.lean ?? 0, p.twist ?? 0, sin(t * 2.1) * 0.05 + w * sin(s) * 0.08 + (((p.shiver as number) ?? 0) * sin(t * 44)) * 0.05); mouth.scale.set(1, 0.3 + (p.talk ?? 0) * 1.1 + c * 0.7, 1); for (const q2 of legs) { q2.l.rotation.x = sin(s * 1.4 + q2.i * 1.9) * 0.6 * w + sin(t * 3 + q2.i) * 0.05; q2.l.rotation.z = c * q2.s * (q2.i < 2 ? 1.5 : 0); } } };
+}
+/** Pearl the tooth fairy: a small monster with four wings that beat fast. */
+function fairy(): Rig {
+  const r = wear(monster({ color: 0xffc4e4, shape: 'drop', eyes: 2, iris: 0x7a5af0, eyeSize: 1.2, top: 'none', teeth: 'one', gloss: true, size: 0.72, tail: 'fluff' }), (q, t) => { q.tor(0.4, 0.05, 0xffe14d, 0, t + 0.02, 0, { rx: PI / 2 + 0.1, n: 22, g: 0.8 }); for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.5; q.ball(0.1, 0xffffff, sin(a) * 0.4, t + 0.12, Math.cos(a) * 0.4, { sy: 1.5, g: 0.9, seg: 9 }); } q.tor(0.8, 0.12, 0xffffff, 0, t * 0.27, 0, { rx: PI / 2, n: 24, g: 0.4 }).cyl(0.03, 0.03, 0.8, 0xffe14d, 1.0, t * 0.5, 0.45, { rx: 0.5, g: 0.5 }).ball(0.16, 0xffffff, 1.0, t * 0.5 + 0.42, 0.66, { sy: 1.3, g: 1.6, seg: 10 }); });
+  const wing = (s: number, big: number) => part(new Mold().ball(0.6, 0xd8f0ff, s * 0.56, 0.12, 0, { sy: 0.55 * big, sz: 0.06, g: 1.0, seg: 14 }).ball(0.34, 0xffffff, s * 0.6, 0.12, 0.02, { sy: 0.5 * big, sz: 0.06, g: 1.3, seg: 12 }), r.m.inner, 0, (r.m.top as number) * 0.55, -0.62), l = [wing(-1, 1.3), wing(1, 1.3)], old = r.pose; r.pose = (t, p) => { old(t, p); l.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.set(0, s * (0.5 + sin(t * 34) * 0.55), s * 0.45); }); }; return r;
+}
+
 /** What they say when the child meets them again. */
 export const LINES: Record<string, string[]> = {
   blot: ['Hello, my hero! I am the lamp keeper now. Every evening I say: ON!', 'I am not afraid of the dark any more. Only a tiny bit. On Mondays.', 'Do you remember how you found me? You are really good at clocks and signs!', 'Good night is my favourite word. After pizza.'],
+  floss: ['My bravest helper! Did you brush your teeth? All of them?', 'The King comes every month now. He wants a sticker each time.', 'Two minutes, two times a day! That is all the magic there is.', 'I was IN a T. rex. Nobody at the dentist party believes me!'],
+  baron: ['Psst! I sell carrots now. They are crunchy! Do not tell the bugs.', 'Once I lived in a castle with 28 windows. Now I have a bath tub. It is nicer!', 'I still eat candy. On Saturdays. And then I brush!', 'You again! Please, no foam today. I am already clean!'],
   snoop: ['Snoop never sleeps! Well, only at night. And after lunch.', 'I found a clue! Oh. It is my own footprint.', 'You are the best detective in the world. I am second. Maybe third.'],
 };
+const FLOSS_HOME: [number, number, number] = [3.3, 45.6, PI], BARON_HOME: [number, number, number] = [-17, 19.7, PI];
 /** where they live once their mission is over: x, z and where they look */
-export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] } };
+export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME } };
 
 export function fillCrew(c: Cast) {
   c.add('snoop', 'Inspector Snoop', '🕵️', wear(monster({ color: 0xc9a06a, shape: 'pear', eyes: 1, iris: 0x2b7de9, eyeSize: 1.15, top: 'none', teeth: 'under', size: 1.0, brows: true }), (q, t) => {
     const T = 0x8a6a3a, D = 0x5f4522; q.ball(0.5, T, 0, t - 0.03, 0, { sy: 0.62, seg: 22 }).cyl(0.03, 0.03, 0.1, D, 0, t + 0.3, 0).ball(0.09, D, 0, t + 0.3, 0, { sy: 0.7 }); for (const s of [-1, 1]) q.ball(0.33, D, 0, t - 0.09, s * 0.42, { sy: 0.18, sz: 1.1, rx: s * 0.28, seg: 16 }).ball(0.2, T, s * 0.47, t - 0.02, 0, { sx: 0.35, sy: 1.15, seg: 12 }); for (let i = 0; i < 5; i++) q.box(0.02, 0.02, 0.9, D, (i - 2) * 0.17, t + 0.25 - abs(i - 2) * 0.035, 0);
     q.tor(0.72, 0.13, T, 0, t * 0.27, 0.02, { rx: PI / 2 + 0.12, n: 26 }).box(0.24, 0.42, 0.08, T, 0.3, t * 0.13, 0.86, { rz: 0.2, rx: -0.2 }).tor(0.24, 0.05, 0xd8a838, 1.08, t * 0.55, 0.5, { n: 22, g: 0.1 }).cyl(0.23, 0.23, 0.03, 0xcdf0ff, 1.08, t * 0.55, 0.5, { rx: PI / 2, g: 0.25, seg: 18 }).cyl(0.045, 0.05, 0.42, 0x5a3418, 1.08, t * 0.55 - 0.45, 0.5); }), undefined, { pitch: 0.85, rate: 1.05 });
+  c.add('floss', 'Dr. Flossie', '🦷', wear(monster({ color: 0x7fe0c8, shape: 'egg', eyes: 2, iris: 0xe8590c, eyeSize: 1.1, top: 'ears', teeth: 'grin', size: 0.95, tail: 'fluff' }), (q, t) => {
+    const W = 0xdde6ea; q.tor(0.5, 0.07, 0x3fa8e0, 0, t * 0.86, 0.02, { rx: PI / 2 - 0.12, n: 24 }).cyl(0.27, 0.27, 0.05, 0xdfe8f2, 0, t * 0.93, 0.56, { rx: PI / 2 - 0.2, seg: 20, g: 0.5 }).cyl(0.07, 0.07, 0.08, 0x5a6a8a, 0, t * 0.93, 0.58, { rx: PI / 2 - 0.2 }); q.tor(0.78, 0.2, W, 0, t * 0.2, 0, { rx: PI / 2, n: 28 }).tor(0.8, 0.17, W, 0, t * 0.31, 0, { rx: PI / 2, n: 28 }).tor(0.74, 0.1, 0x3fa8e0, 0, t * 0.41, 0, { rx: PI / 2, n: 28 }).ball(0.11, 0xff5ca8, 0.42, t * 0.31, 0.84, { seg: 9 }).ball(0.075, 0xff5ca8, 0.34, t * 0.31 + 0.08, 0.86).ball(0.075, 0xff5ca8, 0.5, t * 0.31 + 0.08, 0.83);
+    q.cyl(0.05, 0.05, 1.7, 0xff5ca8, -0.3, t * 0.55, -0.86, { rz: 0.5 }).box(0.2, 0.5, 0.16, 0xff5ca8, -0.76, t * 0.55 + 0.82, -0.86, { rz: 0.5 }).box(0.17, 0.46, 0.2, W, -0.9, t * 0.55 + 0.76, -0.86, { rz: 0.5 }); }), undefined, { pitch: 1.35, rate: 1.06 });
+  c.add('baron', 'Baron Sugar', '🍬', sugarKing(), undefined, { pitch: 1.0, rate: 1.0 });
+  c.add('pearl', 'Pearl', '🧚', fairy(), undefined, { pitch: 1.7, rate: 1.08 });
   c.add('blot', 'Blot', '🫣', inkling(), undefined, { pitch: 1.75, rate: 1.08 });
 }
 

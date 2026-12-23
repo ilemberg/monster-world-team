@@ -169,7 +169,8 @@ export class Stage {
   reach(p: THREE.Vector3, r = 6) { return this.until(() => { const q = this.k.where(); return Math.hypot(q.x - p.x, q.z - p.z) < r; }); }
   walk(who: string | Actor, pts: THREE.Vector3[], speed?: number) { return this.live(this.a(who).walk(pts, speed)); }
   /** The camera is ours for a while: where it is and what it looks at, from the seconds gone by. */
-  film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
+  private shooting: Hold | null = null;
+  film(secs: number, f: (t: number) => Film) { let t = 0, over = false; const h: Hold = { step: (dt) => { t += dt; return !over && t < secs; }, off: () => { over = true; if (this.shooting === h) this.shooting = null; }, verb: '', shot: () => f(Math.min(t, secs)) }; this.k.hold(h); this.shooting = h; return this.until((dt) => { if (!this.k.held()) t = Math.max(t, secs); void dt; return over || t >= secs; }).then(() => { over = true; }); }
   /** Something holds the child until `step` says false (or the child gets off, where `verb` is not empty). */
   held(h: Partial<Hold> & { step: Hold['step'] }) { let over = false; const off = () => { over = true; h.off?.(); }; this.k.hold({ verb: '', ...h, off, step: (dt, x, y, push) => { if (over) return false; if (h.step(dt, x, y, push)) return true; off(); return false; } }); return this.until(() => over); }
   /** The child flies along `path` (0 to 1), turning over `turns` times. */
@@ -245,7 +246,7 @@ export class Stage {
   update(dt: number, out: boolean) {
     if (!this.on || this.paused) { if (this.arrows.count) this.arrows.count = 0; return; } this.t += dt; this.group.visible = out; const p = this.kid; this.gone(dt); if (!this.on) return;
     if (out) { for (const f of [...this.each]) f(dt); for (const w of [...this.waits]) if (w.f(dt)) { const i = this.waits.indexOf(w); if (i >= 0) this.waits.splice(i, 1); w.r(); } }
-    if (this.load) { const f = this.k.player.facing; this.load.position.set(p.x + Math.sin(f) * (0.3 + this.loadR), p.y + 1.0, p.z + Math.cos(f) * (0.3 + this.loadR)); this.load.rotation.set(0, f, 0); this.load.visible = this.k.how() === 'foot'; }
+    if (this.load) { const f = this.k.player.facing; this.load.position.set(p.x + Math.sin(f) * (0.3 + this.loadR), p.y + 1.0, p.z + Math.cos(f) * (0.3 + this.loadR)); this.load.rotation.set(0, f, 0); this.load.visible = (!!this.shooting && this.k.held()) || this.k.how() === 'foot'; }
     let n = 0; if (out) for (const t of this.things) { if (t.done) continue; if (!t.verb && Math.hypot(t.p.x - p.x, t.p.z - p.z) < (t.reach ?? 1.5) && Math.abs(t.p.y - p.y) < 2.8) { t.done = true; void t.on?.(t); continue; } if (t.arrow && n < 24) this.arrows.setMatrixAt(n++, this.m4.makeRotationY(this.t * 2).setPosition(t.p.x, t.p.y + t.arrow + Math.sin(this.t * 4) * 0.22, t.p.z)); }
     this.arrows.count = n; if (n) this.arrows.instanceMatrix.needsUpdate = true;
   }

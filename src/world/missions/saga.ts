@@ -14,15 +14,20 @@ import { BABIES, pages, type Parade } from './babies';
 import { HOMES, LINES } from './crew';
 import { MISSIONS, type MissionId, type MissionInfo } from './list';
 import { M03 } from './m03';
+import { M04 } from './m04';
+import type { DinoIsle } from '../isles/dino/dinoIsle';
+import type { CarStyle } from '../carModel';
 
+export interface Wheels { readonly g: THREE.Object3D; readonly p: THREE.Vector3; /** the child is driving it */ readonly on: boolean; readonly speed: number }
 export interface SagaTools {
   /** three lines on the town TV */ tv(l: [string, string, string]): void; /** the first two missions are done */ ready(): boolean; /** nothing else is going on */ free(): boolean;
   /** how much power the city's lights have (0 = all out) */ power(k: number): void; /** a night darker than others (1) or like others (0) */ dark(k: number): void; /** a lamp the child has with them */ light(p: THREE.Vector3 | null): void; /** a ring of coloured light runs over the ground */ wave(x: number, z: number): void;
+  readonly dino: DinoIsle; /** the screen goes dark for a moment */ fade(on: boolean): void; /** no rain in here */ indoors(on: boolean): void; /** the vehicle of this kind that is nearest; `home`: one waits there if there is none close by */ vehicle(style: CarStyle, home: THREE.Vector3, yaw: number): Wheels;
   sky: { readonly top: THREE.Vector3; readonly end: THREE.Vector3; readonly door: THREE.Vector3; readonly ride: string | null; ahead(m: number): THREE.Vector3 };
 }
 export interface Act { (S: Stage, M: Saga): Promise<void> }
 export interface Mission { /** what the town TV shows and tells */ tv: [string, string, string]; news: string; go: string; acts: Act[]; /** what is said when it is over */ win: string; /** for a child who stops in the middle, or a world left half changed: everything back to normal */ calm?(M: Saga): void }
-const PLAYS: Record<MissionId, Mission> = { lights: M03 };
+const PLAYS: Record<MissionId, Mission> = { lights: M03, tooth: M04 };
 
 export class Saga {
   readonly stage: Stage; private rest = false; private wait = 5; /** a new baby moved in */ onBaby: (id: string) => void = () => {}; /** a mission is done */ onWin: (m: MissionInfo) => void = () => {}; private now: MissionInfo | null = null; private again = false;
@@ -39,7 +44,7 @@ export class Saga {
   /** another child, or the same one again */
   load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set(this.p?.pets ?? []); this.settle(); }
   /** the friends of the missions that are done live in the world from now on */
-  private settle() { for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
+  private settle() { this.T.dino.king.golden(this.done('tooth')); for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
   private u: Usable = { p: V(), reach: 4, verb: () => '', use: () => {} };
   /** what the button does here: something of the mission, a word with an old friend, or going on after a rest */
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
@@ -55,11 +60,12 @@ export class Saga {
     const q = PLAYS[m.id]; this.now = m; if (from != null) this.save(m.id, from);
     const ok = await this.stage.run(m.id, null, async (S) => {
       if (!this.step(m.id)) { await this.news(S, m, q); this.save(m.id, 1); }
-      for (let i = this.step(m.id); i <= q.acts.length; i++) { S.scene(); await q.acts[i - 1](S, this); this.save(m.id, i + 1); }
+      for (let i = this.step(m.id); i <= q.acts.length; i++) { S.scene(); if (i === q.acts.length) void this.ready(m.id).catch(() => {}); await q.acts[i - 1](S, this); this.save(m.id, i + 1); }
       await this.reward(S, m, q);
     });
     this.wait = ok ? 40 : 2; if (ok) { this.now = null; this.onWin(m); }
   }
+  /** the shapes of the three babies are worked out one by one, long before they are needed */ private async ready(id: MissionId) { for (const b of BABIES[id]) { await this.stage.wait(3); pages(b); } }
   private async news(S: Stage, m: MissionInfo, q: Mission) {
     this.T.tv(q.tv); S.aim('There is new news on the town TV!', '📺', TV_POS.clone(), 'Walk up to the big TV by the fountain and press the button.'); await S.press(V(TV_POS.x, TV_POS.y, TV_POS.z), 'Watch the news', { reach: 4.5, arrow: 0, tall: 2.6 });
     await S.other(this.k.ui.story(m.icon, `<p class="news">NEWS</p><p style="font-size:30px;font-weight:700;margin:4px 0">${m.name}</p><p style="font-size:22px;margin:4px 0">${q.news}</p>`, [{ text: q.go }], `${m.name}! ${q.news}`)); this.T.tv(['LIVE', `${m.icon}🧒`, 'The hero is on it!']);
