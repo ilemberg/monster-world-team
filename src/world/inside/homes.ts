@@ -21,6 +21,7 @@ const TONES = [
   { wall: 0xe8f6cc, panel: 0x7ab84a, dark: 0x3f6a24, floor: ['#fbffe8', '#dcf0b0', '#a8c870'], up: ['#ffdcc0', '#ffc498', '#dc9464'], rail: RED, post: 0xffd86a, slab: 0x7ab84a },
   { wall: 0xe9e0ff, panel: 0x8a6ae0, dark: 0x46308a, floor: ['#f8f4ff', '#dcd0fa', '#aa98dc'], up: ['#c4ecff', '#a0dcfa', '#68aed8'], rail: PINK, post: 0x6ad0e0, slab: 0x8a6ae0 },
   { wall: 0xfff2b8, panel: 0xe8794a, dark: 0x8a3a1c, floor: ['#fffbe4', '#ffe49a', '#dcb458'], up: ['#d4f4c0', '#b4e498', '#7cb860'], rail: BLUE, post: 0xff8fa8, slab: 0xe8794a }] as const;
+/** which of the colours above the home with this number has (the same dice as in `home`) */ export const toneOf = (index: number) => { const r = dice(index); r(); r(); return (r() * TONES.length) | 0; };
 const FACES = { shape: ['round', 'pear', 'egg', 'bean', 'drop', 'squat'], top: ['horns', 'ears', 'antenna', 'fin', 'floppy', 'ram', 'spikes', 'tuft', 'stalks'], teeth: ['grin', 'fang', 'one', 'under'] }, HUES = [[0xff7a59, 0xffa64a, 0xffcf5a], [0x4db8ff, 0x5a8cff, 0x6ae0e0], [0x58c86a, 0xa0d84a, 0x3fb89a], [0xb388ff, 0xff8fd0, 0x8a7aff], [0xff8fc7, 0xff6a7a, 0xffb0a0], [0xffc44d, 0xff9a4a, 0xc8d84a], [0x5ad0c0, 0x4fa8e8, 0x8ae08a]];
 
 /** a question and three things to choose from; Logan gets sums, Caleb a picture and words that look alike */

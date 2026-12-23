@@ -1,6 +1,5 @@
-// Inside the buildings. Every building's door leads to one room, styled by the shop
-// on its sign. The room is built when the child walks in and thrown away when they
-// leave. Everything in it is solid; small things can be picked up and thrown, and
+// The child's own rooms: the lobby and the apartment upstairs, and the cabin in the woods (every other
+// building: `inside/`). The room is built when the child walks in and thrown away when they leave. Everything in it is solid; small things can be picked up and thrown, and
 // furniture does something: chairs to sit on, beds to bounce on, lights, doors and drawers.
 import { Kit } from './kit';
 import { PLUSH, plush } from './park/games';
@@ -32,31 +31,13 @@ export interface Item {
   mesh: THREE.Object3D; body: Body; collider: Collider; name: string; r: number;
 }
 
-export type Theme = 'diner' | 'shop' | 'hotel' | 'gym' | 'salon' | 'radio' | 'bank' | 'wash' | 'home' | 'lobby' | 'apartment' | 'cabin';
-const THEMES: Record<string, Theme> = {
-  'PIE PALACE': 'diner', 'GROWL CAFE': 'diner', 'BURP SODA': 'diner', 'DROOL DINER': 'diner',
-  'MUNCH MART': 'shop', 'BOO-TIQUE': 'shop', 'TAIL TAILOR': 'shop', 'HORN POLISH': 'shop',
-  'HOTEL ZZZ': 'hotel', 'SNORE INN': 'hotel',
-  'FANG & FLOSS': 'salon', 'CLAW NAILS': 'salon', 'FUZZ SALON': 'salon', 'SCALE SPA': 'salon',
-  'ROAR RADIO': 'radio', 'TICKLE GYM': 'gym', 'MONSTER BANK': 'bank', 'SLIME WASH': 'wash',
-  'MY APARTMENT': 'lobby', 'MY CABIN': 'cabin',
-};
-export const themeOf = (name: string): Theme => THEMES[name] ?? 'home';
+export type Theme = 'lobby' | 'apartment' | 'cabin';
 
 /** Rooms are built far from the city, so the two never touch. */
 export const ROOM_ORIGIN = new THREE.Vector3(4000, 0, 4000);
 const RW = 16, RD = 11, RH = 3.6; // room width, depth, wall height
 
 const PAL: Record<Theme, { wall: string; wall2: string; floor: 'wood' | 'tile' | 'carpet'; accent: number[] }> = {
-  diner: { wall: '#ffe3b8', wall2: '#ff9d8a', floor: 'tile', accent: [0xff5d73, 0x2ec4b6, 0xffc233] },
-  shop: { wall: '#d9f2ea', wall2: '#9fdcc8', floor: 'tile', accent: [0x3d8bff, 0xffc233, 0xff8a1f] },
-  hotel: { wall: '#e8dcff', wall2: '#c4b0f5', floor: 'carpet', accent: [0x7a5cff, 0xff7eb6, 0x2ec4b6] },
-  gym: { wall: '#fff1c2', wall2: '#ffd166', floor: 'wood', accent: [0xff5d73, 0x3d8bff, 0x58c86a] },
-  salon: { wall: '#ffe0ef', wall2: '#ffb3d1', floor: 'tile', accent: [0xff7eb6, 0x7fd8ff, 0xffffff] },
-  radio: { wall: '#2a2440', wall2: '#3b3260', floor: 'carpet', accent: [0xff3d6e, 0x7fd8ff, 0xffd23f] },
-  bank: { wall: '#f4ecd8', wall2: '#d8c79a', floor: 'tile', accent: [0x2f9e44, 0xffc928, 0x8a6f55] },
-  wash: { wall: '#d6f0ff', wall2: '#9fd6ff', floor: 'tile', accent: [0x2ec4b6, 0xff7eb6, 0xffc233] },
-  home: { wall: '#fdf0d5', wall2: '#ffcf99', floor: 'wood', accent: [0x58c86a, 0xff8a1f, 0x3d8bff] },
   lobby: { wall: '#ece6fa', wall2: '#cbbff2', floor: 'tile', accent: [0x7a5cff, 0xffc233, 0x2ec4b6] },
   apartment: { wall: '#f3f6fa', wall2: '#cfe0ef', floor: 'wood', accent: [0x3d8bff, 0xff7eb6, 0x2ec4b6] },
   cabin: { wall: 'logs', wall2: '#8a5a33', floor: 'wood', accent: [0xc0392b, 0x2f6e3b, 0xe0a040] },
@@ -158,7 +139,7 @@ export interface Room {
 }
 
 export function buildRoom(RAPIER: R, world: World, b: { name: string; color: number; theme?: Theme; arrive?: boolean }, index: number, env: THREE.Texture | null): Room {
-  const theme: Theme = (b as any).theme ?? themeOf(b.name), arrive = !!(b as any).arrive, pal = PAL[theme], R0 = rng(1000 + index), rr = (a: number, c: number) => lerp(a, c, R0());
+  const theme: Theme = b.theme ?? (b.name === 'MY CABIN' ? 'cabin' : 'lobby'), arrive = !!(b as any).arrive, pal = PAL[theme], R0 = rng(1000 + index), rr = (a: number, c: number) => lerp(a, c, R0());
   const pick = <T,>(a: T[]) => a[(R0() * a.length) | 0];
   const scene = new THREE.Scene();
   scene.environment = env; scene.environmentIntensity = 0.5;
@@ -244,18 +225,13 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
     let m: THREE.Object3D, c: InstanceType<R['ColliderDesc']>, r = 0.25;
     switch (kind) {
       case 'ball': { r = rr(0.2, 0.32); m = mesh(G.sph, pmat(col, { roughness: 0.35, clearcoat: 0.6 }), null); m.scale.setScalar(r); c = RAPIER.ColliderDesc.ball(r).setRestitution(0.7); break; }
-      case 'box': { const s = rr(0.28, 0.45); r = s / 2; m = mesh(rbox(s, s * 0.8, s, 0.04), mat(col, { roughness: 0.8 }), null); const band = mesh(new THREE.BoxGeometry(s * 1.01, s * 0.15, s * 1.01), whiteM, m as THREE.Mesh); void band; c = RAPIER.ColliderDesc.cuboid(s / 2, s * 0.4, s / 2); break; }
       case 'can': { r = 0.1; const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 14), pmat(col, { metalness: 0.6, roughness: 0.3 }), g); mesh(new THREE.CylinderGeometry(0.081, 0.081, 0.06, 14), whiteM, g); m = g; c = RAPIER.ColliderDesc.cylinder(0.12, 0.08); break; }
       case 'fruit': { r = 0.13; const g = new THREE.Group(); const b = mesh(G.sph, pmat(col, { roughness: 0.4, clearcoat: 0.5 }), g); b.scale.setScalar(0.13); const st = mesh(G.cyl, darkWood, g, 0, 0.14, 0); st.scale.set(0.015, 0.06, 0.015); m = g; c = RAPIER.ColliderDesc.ball(0.13).setRestitution(0.3); break; }
       case 'pie': { r = 0.22; const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.09, 20), mat(0xe0a050, { roughness: 0.8 }), g); const top = mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 20), mat(col, { roughness: 0.5 }), g, 0, 0.05, 0); void top; m = g; c = RAPIER.ColliderDesc.cylinder(0.05, 0.22); break; }
       case 'cup': { r = 0.1; const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 14), whiteM, g); const s2 = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 14), mat(col), g, 0, 0.085, 0); void s2; m = g; c = RAPIER.ColliderDesc.cylinder(0.09, 0.09); break; }
       case 'pillow': { r = 0.3; m = mesh(rbox(0.6, 0.18, 0.4, 0.09), fabric(col), null); c = RAPIER.ColliderDesc.cuboid(0.3, 0.09, 0.2).setRestitution(0.1); break; }
       case 'plush': { r = 0.22; const g = new THREE.Group(); const b = mesh(G.sph, mat(col, { roughness: 0.95, map: T.fur }), g); b.scale.set(0.22, 0.24, 0.2); for (const s of [-1, 1]) { const e = mesh(G.sph, whiteM, g, s * 0.08, 0.07, 0.17); e.scale.setScalar(0.06); const p = mesh(G.sph, blackM, g, s * 0.08, 0.07, 0.22); p.scale.setScalar(0.03); const h = mesh(G.cone, whiteM, g, s * 0.12, 0.25, 0); h.scale.set(0.04, 0.12, 0.04); } m = g; c = RAPIER.ColliderDesc.ball(0.22).setRestitution(0.2); break; }
-      case 'coin': { r = 0.14; m = mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 20), pmat(0xffc928, { metalness: 0.9, roughness: 0.25 }), null); c = RAPIER.ColliderDesc.cylinder(0.02, 0.14).setRestitution(0.3); break; }
-      case 'bag': { r = 0.22; const g = new THREE.Group(); const b = mesh(G.sph, mat(0xc9a66b, { roughness: 0.95 }), g); b.scale.set(0.22, 0.26, 0.22); const tie = mesh(G.cone, mat(0xc9a66b), g, 0, 0.3, 0); tie.scale.set(0.08, 0.14, 0.08); m = g; c = RAPIER.ColliderDesc.ball(0.22); break; }
-      case 'dumbbell': { r = 0.25; const g = new THREE.Group(); const bar = mesh(G.cyl, metalM, g); bar.scale.set(0.03, 0.5, 0.03); bar.rotation.z = Math.PI / 2; for (const s of [-1, 1]) { const w = mesh(G.sph, mat(col, { roughness: 0.5 }), g, s * 0.22, 0, 0); w.scale.setScalar(0.1); } m = g; c = RAPIER.ColliderDesc.capsule(0.15, 0.1).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }); break; }
       case 'sock': { r = 0.15; const g = new THREE.Group(); const a = mesh(rbox(0.12, 0.3, 0.12, 0.05), fabric(col), g); void a; const f = mesh(rbox(0.12, 0.1, 0.22, 0.05), fabric(col), g, 0, -0.12, 0.06); void f; m = g; c = RAPIER.ColliderDesc.cuboid(0.07, 0.15, 0.1); break; }
-      case 'bottle': { r = 0.1; const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.24, 12), pmat(col, { roughness: 0.15, clearcoat: 1 }), g); mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 10), whiteM, g, 0, 0.16, 0); m = g; c = RAPIER.ColliderDesc.cylinder(0.14, 0.08); break; }
       case 'log': { r = 0.2; const g = new THREE.Group(); const l = mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.6, 12), mat(0x7a4e2e, { map: T.bark ?? T.wood, roughness: 0.9 }), g); l.rotation.z = Math.PI / 2; for (const s of [-1, 1]) { const e = mesh(new THREE.CircleGeometry(0.13, 12), mat(0xd9a66b, { roughness: 0.8 }), g, s * 0.301, 0, 0); e.rotation.y = s * Math.PI / 2; } m = g; c = RAPIER.ColliderDesc.capsule(0.22, 0.13).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }); break; }
       case 'marshmallow': { r = 0.12; const g = new THREE.Group(); const st = mesh(G.cyl, mat(0x9a6a3a), g, 0, 0, -0.2); st.scale.set(0.012, 0.6, 0.012); st.rotation.x = Math.PI / 2; const mm = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 12), mat(col === 0xffffff ? 0xffffff : 0xe9b06a, { roughness: 0.9 }), g, 0, 0, 0.1); mm.rotation.x = Math.PI / 2; m = g; c = RAPIER.ColliderDesc.capsule(0.25, 0.04).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }); break; }
       case 'popcorn': { r = 0.14; const g = new THREE.Group(); const bx = mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.26, 4, 1, true), mat(0xffffff, { map: T.stripe ?? null, color: 0xff4d4d, side: THREE.DoubleSide }), g); bx.rotation.y = Math.PI / 4; for (let i = 0; i < 12; i++) { const k = mesh(G.sph, mat(0xfff3c4, { roughness: 0.9 }), g, Math.cos(i * 2.4) * 0.07, 0.13 + (i % 3) * 0.03, Math.sin(i * 2.4) * 0.07); k.scale.setScalar(0.04); } m = g; c = RAPIER.ColliderDesc.cylinder(0.13, 0.12); break; }
@@ -288,12 +264,6 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = mesh(G.box, darkWood, g, sx * 0.2, 0.24, sz * 0.2); l.scale.set(0.05, 0.48, 0.05); }
     solid(0.5, 0.52, 0.5, x, 0.26, z, ry);
     sit(x, 0.52, z, ry, 'chair');
-  }
-  function stool(x: number, z: number, m: THREE.Material, facing: number, h = 0.75) {
-    const g = group(x, z);
-    mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 20), m, g, 0, h, 0); const p = mesh(G.cyl, metalM, g, 0, h / 2, 0); p.scale.set(0.05, h, 0.05); mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.04, 20), metalM, g, 0, 0.02, 0);
-    solid(0.4, h + 0.05, 0.4, x, (h + 0.05) / 2, z);
-    sit(x, h + 0.05, z, facing, 'stool');
   }
   function sofa(x: number, z: number, ry: number, len: number, col: number) {
     const g = group(x, z, ry), m = fabric(col);
@@ -370,103 +340,12 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       },
     });
   }
-  /** A chest of drawers: each press opens the next drawer, then closes them all. */
-  function drawers(x: number, z: number, ry: number, col: number, things: string) {
-    const g = group(x, z, ry), m = pmat(col, { roughness: 0.5 }), w = 1.2, h = 1.0, d = 0.55;
-    mesh(rbox(w, h, d, 0.04), m, g, 0, h / 2, 0);
-    const dr: { g: THREE.Group; o: number }[] = [];
-    for (let k = 0; k < 3; k++) {
-      const dg = new THREE.Group(); dg.position.set(0, 0.2 + k * 0.3, 0); g.add(dg);
-      mesh(new THREE.BoxGeometry(w - 0.12, 0.24, 0.05), mat(new THREE.Color(col).lerp(new THREE.Color(0xffffff), 0.3).getHex(), { roughness: 0.5 }), dg, 0, 0, d / 2 + 0.01);
-      mesh(new THREE.BoxGeometry(w - 0.16, 0.02, d - 0.1), mat(0xe8dcc8), dg, 0, -0.1, 0.0);
-      for (let i = 0; i < 3; i++) { const t = mesh(things === 'sock' ? rbox(0.18, 0.08, 0.3, 0.04) : G.sph, fabric(pick(pal.accent)), dg, (i - 1) * 0.3, -0.04, 0); if (things !== 'sock') t.scale.setScalar(0.08); }
-      const knob = mesh(G.sph, metalM, dg, 0, 0, d / 2 + 0.06); knob.scale.setScalar(0.04);
-      dr.push({ g: dg, o: 0 });
-    }
-    solid(w, h, d, x, h / 2, z, ry);
-    let n = 0;
-    anims.push((dt) => dr.forEach((q, k) => { q.o += ((k < n ? 0.42 : 0) - q.o) * Math.min(1, dt * 8); q.g.position.z = q.o; }));
-    const [fx, fz] = rot(ry, 0, d / 2 + 0.4);
-    usables.push({ p: at(x + fx, 1.1, z + fz), reach: 1.4, verb: () => (n < 3 ? 'Open a drawer' : 'Close drawers'), name: 'drawers', use: () => { n = n < 3 ? n + 1 : 0; } });
-  }
-  /** Shelves with things on them that can be taken off and thrown. */
-  function shelves(x: number, z: number, ry: number, w: number, kinds: string[], col: number) {
-    const g = group(x, z, ry), m = pmat(col, { roughness: 0.5 }), d = 0.5, levels = [0.05, 0.6, 1.15, 1.7];
-    for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.06, 2.0, d), m, g, s * w / 2, 1.0, 0);
-    mesh(new THREE.BoxGeometry(w, 2.0, 0.04), m, g, 0, 1.0, -d / 2);
-    for (const y of levels) { mesh(new THREE.BoxGeometry(w, 0.05, d), m, g, 0, y, 0); const [ox, oz] = rot(ry, 0, 0); solid(w, 0.05, d, x + ox, y, z + oz, ry); }
-    const [bx, bz] = rot(ry, 0, -d / 2); solid(w, 2.0, 0.06, x + bx, 1.0, z + bz, ry);
-    for (const s of [-1, 1]) { const [sx, sz] = rot(ry, s * w / 2, 0); solid(0.06, 2.0, d, x + sx, 1.0, z + sz, ry); }
-    levels.slice(1).forEach((y) => { const n = Math.floor(w / 0.45); for (let i = 0; i < n; i++) { if (R0() < 0.25) continue; const [ix, iz] = rot(ry, (i - (n - 1) / 2) * 0.42, 0.02); makeItem(pick(kinds), x + ix, y + 0.25, z + iz); } });
-  }
   function counter(x: number, z: number, len: number, m: THREE.Material, ry = 0) {
     const g = group(x, z, ry);
     mesh(rbox(len, 1.0, 0.8, 0.05), m, g, 0, 0.5, 0); mesh(rbox(len + 0.1, 0.08, 0.95, 0.03), whiteM, g, 0, 1.04, 0);
     solid(len + 0.1, 1.08, 0.95, x, 0.54, z, ry);
   }
-  /** The shop job: take a box from the pile, carry it to the glowing shelf, answer to stock it. */
-  function shopJob() {
-    const SX = [-4.8, 0, 4.8], N = 5;
-    const job = { on: false, carry: null as THREE.Object3D | null, done: 0, rights: 0, target: 0, asking: false };
-    const boxM = mat(0xc9a06b, { roughness: 0.85 }), tapeM = mat(0xeedc9a, { roughness: 0.6 });
-    const crate = (parent: THREE.Object3D | null) => { const b = mesh(rbox(0.6, 0.42, 0.5, 0.04), boxM, parent); mesh(new THREE.BoxGeometry(0.61, 0.07, 0.51), tapeM, b as THREE.Mesh); return b; };
-    const pile = group(-6.0, 3.0), pileBoxes: THREE.Object3D[] = [];
-    for (let i = 0; i < N; i++) { const b = crate(pile); b.position.set((i % 2) * 0.66 - 0.33, 0.21 + Math.floor(i / 2) * 0.43, 0); b.rotation.y = (R0() - 0.5) * 0.2; pileBoxes.push(b); }
-    solid(1.4, 1.3, 0.6, -6.0, 0.65, 3.0);
-    // a sign by the pile
-    const sign = mesh(new THREE.PlaneGeometry(1.3, 0.5), new THREE.MeshBasicMaterial({ map: tex(canvas(256, 100, (x: CanvasRenderingContext2D) => { x.fillStyle = '#ffc928'; x.fillRect(0, 0, 256, 100); x.fillStyle = '#23305a'; x.font = '700 40px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HELP WANTED', 128, 52); })), toneMapped: false }), root, -6.0, 1.75, 3.0);
-    sign.rotation.y = Math.PI * 0.15;
-    // the glowing arrow over the place to go next
-    const mark = new THREE.Group(); root.add(mark); mark.visible = false;
-    const cone = mesh(new THREE.ConeGeometry(0.22, 0.45, 18), glow(new THREE.Color(0xffd23f)), mark); cone.rotation.x = Math.PI;
-    const ring = mesh(new THREE.TorusGeometry(0.75, 0.05, 8, 40), glow(new THREE.Color(0xffd23f)), mark, 0, 0, 0); ring.rotation.x = Math.PI / 2;
-    const stocked: THREE.Object3D[] = [];
-    const markAt = () => {
-      if (!job.on) { mark.visible = false; return; }
-      mark.visible = true;
-      if (job.carry) { mark.position.set(SX[job.target], 0, -0.2); } else mark.position.set(-6.0, 0, 2.2);
-    };
-    const end = (paid: boolean) => {
-      if (job.carry) { root.remove(job.carry); job.carry = null; if (playerRef) playerRef.holding = false; }
-      if (paid) { const pay = N + job.rights; roomHooks.pay?.(pay); roomHooks.toast?.(`Shift done! The boss pays you 🪙 ${pay}. Great work!`); }
-      job.on = false; markAt();
-    };
-    usables.push({ p: at(1.4, 1.7, 2.6), reach: 1.4, name: 'shop job', verb: () => (job.asking ? '' : job.on ? 'Stop work' : 'Work a shift'), use: () => {
-      if (job.on) { end(false); roomHooks.toast?.('Shift stopped. Come back any time!'); return; }
-      job.on = true; job.done = 0; job.rights = 0; job.target = (R0() * 3) | 0;
-      pileBoxes.forEach((b) => (b.visible = true)); stocked.forEach((o) => root.remove(o)); stocked.length = 0;
-      roomHooks.toast?.('You got the job! Take a box from the pile by the sign.'); markAt();
-    } });
-    usables.push({ p: at(-6.0, 1.4, 2.3), reach: 1.7, name: 'box pile', verb: () => (job.on && !job.carry && !room.held ? 'Take a box' : ''), use: () => {
-      pileBoxes[N - 1 - job.done].visible = false;
-      job.carry = crate(root); if (playerRef) playerRef.holding = true;
-      roomHooks.toast?.('Take it to the shelf with the glowing arrow!'); markAt();
-    } });
-    for (let k = 0; k < 3; k++) usables.push({ p: at(SX[k], 1.4, -0.35), reach: 1.6, name: 'shelf', verb: () => (job.carry && job.target === k && !job.asking ? 'Stock the shelf' : ''), use: async () => {
-      if (!roomHooks.ask) return;
-      job.asking = true;
-      const r = await roomHooks.ask('Stock the shelf', '📦', 'Answer right to put the things on the shelf!');
-      job.asking = false;
-      if (r === null) { end(false); return; }
-      if (!r) { roomHooks.toast?.('Oops, the box wobbled! Try another one.'); return; }
-      // the things go on the shelf
-      job.rights++; roomHooks.pay?.(1);
-      for (let i = 0; i < 6; i++) { const g = new THREE.Group(); const c = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 12), pmat(pick(pal.accent), { metalness: 0.5, roughness: 0.3 }), g); void c; g.position.set(SX[k] + (i - 2.5) * 0.36, 0.06 + 0.11, -0.95); root.add(g); stocked.push(g); g.userData.pop = 0; }
-      root.remove(job.carry!); job.carry = null; if (playerRef) playerRef.holding = false;
-      job.done++;
-      if (job.done >= N) { end(true); return; }
-      job.target = (job.target + 1 + ((R0() * 2) | 0)) % 3;
-      roomHooks.toast?.(`Nice! ${N - job.done} more box${N - job.done > 1 ? 'es' : ''} to go.`); markAt();
-    } });
-    anims.push((dt, tt) => {
-      if (mark.visible) { cone.position.y = 2.6 + Math.sin(tt * 4) * 0.15; ring.scale.setScalar(1 + Math.sin(tt * 3) * 0.08); ring.position.y = 0.03; }
-      if (job.carry && playerRef) { playerRef.holding = true; const hp = playerRef.handPoint(v3b); job.carry.position.set(hp.x - O.x, hp.y - O.y, hp.z - O.z); job.carry.rotation.y = playerRef.facing; }
-      for (const o of stocked) if (o.userData.pop < 1) { o.userData.pop = Math.min(1, o.userData.pop + dt * 3); o.scale.setScalar(Math.sin(o.userData.pop * Math.PI * 0.5) * (1 + Math.sin(o.userData.pop * Math.PI) * 0.4)); }
-    });
-    jobEnd = () => { if (job.carry && playerRef) playerRef.holding = false; };
-  }
   let jobEnd = () => {};
-  const v3b = new THREE.Vector3();
 
   /** The elevator at the back: buttons for each floor. Doors slide open and shut. */
   let elevDoors = arrive ? 1 : 0, elevWant = 0, elevHold = arrive ? 1.4 : 0;
@@ -489,18 +368,6 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
     solid(2.6, RH * 2, 0.3, 0, RH, -D2 + 0.05);
   }
 
-  /** A TV that shows a bouncing monster cartoon when switched on. */
-  function tv(x: number, z: number, ry: number, y = 0.8) {
-    const g = group(x, z, ry, y);
-    mesh(rbox(1.6, 0.95, 0.1, 0.03), blackM, g, 0, 0.5, 0);
-    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d')!; const t2 = new THREE.CanvasTexture(cv); t2.colorSpace = THREE.SRGBColorSpace;
-    const scrM = new THREE.MeshBasicMaterial({ color: 0x111118, toneMapped: false });
-    mesh(new THREE.PlaneGeometry(1.48, 0.83), scrM, g, 0, 0.5, 0.055);
-    let on = false, tt = 0;
-    anims.push((dt) => { if (!on) return; tt += dt; monsterPic(cx, 160, 90, ['#ff7a59', '#7fd8ff', '#b388ff'][Math.floor(tt / 3) % 3], tt); t2.needsUpdate = true; });
-    const [fx, fz] = rot(ry, 0, 0.8);
-    usables.push({ p: at(x + fx, y + 0.6, z + fz), reach: 1.8, verb: () => (on ? 'TV off' : 'TV on'), name: 'TV', use: () => { on = !on; scrM.map = on ? t2 : null; scrM.color.set(on ? 0xffffff : 0x111118); scrM.needsUpdate = true; } });
-  }
   function plant(x: number, z: number) {
     const g = group(x, z);
     mesh(new THREE.CylinderGeometry(0.25, 0.2, 0.45, 16), acc[1], g, 0, 0.22, 0);
@@ -511,178 +378,6 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
 
   // ---------- one room per kind of building ----------
   switch (theme) {
-    case 'diner': {
-      counter(-3, -3.6, 7, acc[0]);
-      for (let k = 0; k < 4; k++) stool(-5.6 + k * 1.7, -2.6, acc[1], Math.PI);
-      for (const [px, pz] of [[-5.2, -3.7], [-3.2, -3.7], [-1.2, -3.7]]) makeItem(pick(['pie', 'cup', 'pie']), px, 1.3, pz);
-      cupboard(4.5, -4.9, 0, 1.2, 2.2, 0.8, whiteM, 'fridge', ['can', 'can', 'fruit', 'can', 'fruit', 'can', 'fruit'], pick(['can', 'fruit']));
-      cupboard(6.4, -4.9, 0, 1.2, 1.0, 0.8, metalM, 'oven', ['pie'], 'pie');
-      for (const [tx, tz] of [[-4.5, 1.3], [0.5, 1.3], [4.8, 0.9]]) {
-        table(tx, tz, 1.1, 1.1, acc[2], 0.78, true);
-        chair(tx - 0.95, tz, Math.PI / 2, acc[0]); chair(tx + 0.95, tz, -Math.PI / 2, acc[0]);
-        makeItem(pick(['cup', 'fruit', 'pie']), tx, 1.0, tz);
-      }
-      plant(7.2, 4.6); plant(-7.2, 4.6);
-      break;
-    }
-    case 'shop': {
-      for (const x of [-4.8, 0, 4.8]) shelves(x, -1.0, 0, 3.0, b.name === 'BOO-TIQUE' || b.name === 'TAIL TAILOR' ? ['sock', 'plush', 'box'] : ['box', 'can', 'fruit', 'bottle'], pal.accent[1]);
-      for (const s of [-1, 1]) shelves(s * 7.4, -2.8, -s * Math.PI / 2, 3.0, ['box', 'ball', 'can'], pal.accent[0]);
-      counter(3.6, 3.2, 3.2, acc[0]);
-      // till: press to pop the drawer and make it ring (visual only)
-      const tg = group(3.0, 3.2, Math.PI, 1.08); mesh(rbox(0.6, 0.35, 0.45, 0.05), metalM, tg, 0, 0.18, 0); const disp = mesh(rbox(0.4, 0.2, 0.05, 0.02), glow(new THREE.Color(0x44ff88)), tg, 0, 0.45, -0.1); void disp;
-      const tray = mesh(rbox(0.5, 0.1, 0.35, 0.02), metalM, tg, 0, 0.03, 0); let ring = 0;
-      for (let i = 0; i < 4; i++) { const c = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12), pmat(0xffc928, { metalness: 0.9, roughness: 0.25 }), tray, (i - 1.5) * 0.1, 0.06, 0); void c; }
-      anims.push((dt) => { ring = Math.max(0, ring - dt); tray.position.z = ring > 0 ? -Math.min(0.3, (1.5 - ring) * 2) * (ring > 0.2 ? 1 : ring / 0.2) : 0; tg.position.y = 1.08 + (ring > 1.3 ? Math.sin((1.5 - ring) * 30) * 0.03 : 0); });
-      usables.push({ p: at(3.0, 1.7, 2.6), reach: 1.8, verb: () => 'Shop', name: 'spend coins', use: () => { ring = 1.5; roomHooks.onShop?.(); } });
-      makeItem('box', 4.6, 1.4, 3.2); plant(-7.2, 4.6);
-      shopJob();
-      break;
-    }
-    case 'hotel': {
-      bed(-4.5, -3.2, 0, pal.accent[0], 1.2); bed(0.5, -3.2, 0, pal.accent[2], 1.2);
-      drawers(-1.9, -4.9, 0, pal.accent[1], 'sock'); lamp(-6.8, -4.6, pal.accent[1]); lamp(3.0, -4.7, pal.accent[1]);
-      cupboard(6.6, -3.6, -Math.PI / 2, 1.4, 2.3, 0.7, darkWood, 'wardrobe', ['shirt', 'shirt', 'shirt', 'shirt', 'shirt', 'shirt'], 'pillow');
-      sofa(3.6, 2.4, Math.PI / 2, 2.6, pal.accent[0]); tv(7.3, 2.4, -Math.PI / 2, 0.6); { const g = group(7.3, 2.4, -Math.PI / 2); mesh(rbox(2.0, 0.6, 0.5, 0.05), darkWood, g, 0, 0.3, 0); solid(0.5, 0.6, 2.0, 7.3, 0.3, 2.4); }
-      rug(-2, 1.5, 5, 3, pal.accent[1]); makeItem('plush', -2, 0.6, 1.5); makeItem('ball', -3, 0.6, 2.2);
-      break;
-    }
-    case 'gym': {
-      // trampolines, a punching bag, balls and weights
-      for (const tx of [-4.5, 0]) {
-        const g = group(tx, -2.8); const pad = mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.08, 32), blackM, g, 0, 0.6, 0); void pad;
-        const rim = mesh(new THREE.TorusGeometry(1.55, 0.12, 10, 36), acc[0], g, 0, 0.62, 0); rim.rotation.x = Math.PI / 2;
-        for (let k = 0; k < 6; k++) { const l = mesh(G.cyl, metalM, g, Math.cos(k) * 1.5, 0.3, Math.sin(k) * 1.5); l.scale.set(0.05, 0.6, 0.05); }
-        world.createCollider(RAPIER.ColliderDesc.cylinder(0.32, 1.6).setTranslation(tx, 0.32, -2.8), fixed);
-        bouncers.push({ x0: tx - 1.5, z0: -4.3, x1: tx + 1.5, z1: -1.3, y: 0.64, v: 13, m: pad });
-      }
-      { // punching bag that swings
-        const g = group(5.2, -2.5); const post = mesh(G.box, metalM, g, -1.0, 1.5, 0); post.scale.set(0.12, 3.0, 0.12); const arm = mesh(G.box, metalM, g, -0.5, 2.95, 0); arm.scale.set(1.1, 0.1, 0.1);
-        solid(0.15, 3, 0.15, 4.2, 1.5, -2.5);
-        const piv = new THREE.Group(); piv.position.set(0, 2.9, 0); g.add(piv);
-        const chain = mesh(G.cyl, metalM, piv, 0, -0.3, 0); chain.scale.set(0.02, 0.6, 0.02);
-        const bag = mesh(rbox(0.6, 1.2, 0.6, 0.28), acc[0], piv, 0, -1.2, 0); void bag;
-        let ax = 0, vx = 0, az = 0, vz = 0;
-        const bagBody = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(O.x + 5.2, O.y + 1.7, O.z - 2.5)); bodies.push(bagBody);
-        world.createCollider(RAPIER.ColliderDesc.capsule(0.35, 0.3), bagBody);
-        anims.push((dt) => {
-          vx += (-ax * 9 - vx * 0.8) * dt; ax += vx * dt; vz += (-az * 9 - vz * 0.8) * dt; az += vz * dt; piv.rotation.set(az, 0, -ax);
-          const p = playerRef?.position; if (p) { const dx = O.x + 5.2 - p.x, dz = O.z - 2.5 - p.z, d = Math.hypot(dx, dz); if (d < 0.85 && Math.abs(vx) + Math.abs(vz) < 1) { vx += (dx / d) * 2.2; vz -= (dz / d) * 2.2; } }
-          bagBody.setNextKinematicTranslation({ x: O.x + 5.2 + Math.sin(ax) * 1.2, y: O.y + 1.7, z: O.z - 2.5 - Math.sin(az) * 1.2 });
-        });
-        usables.push({ p: at(5.2, 1.8, -2.5), reach: 1.6, verb: () => 'Punch', name: 'bag', use: () => { const p = playerRef!; const f = p.facing; vx += Math.sin(f) * 3.5; vz -= Math.cos(f) * 3.5; } });
-      }
-      for (let k = 0; k < 6; k++) makeItem('ball', rr(-6, 6), 0.6, rr(0, 3.5));
-      const rack = group(-6.8, 1.5, Math.PI / 2); mesh(rbox(2.4, 0.5, 0.5, 0.05), metalM, rack, 0, 0.25, 0); solid(0.5, 0.5, 2.4, -6.8, 0.25, 1.5);
-      for (let k = 0; k < 4; k++) makeItem('dumbbell', -6.8, 0.8, 0.6 + k * 0.6);
-      rug(2.5, 2.5, 4, 2.5, pal.accent[1]);
-      break;
-    }
-    case 'salon': {
-      // spinning chairs facing mirrors, sinks with taps, bottles to grab
-      for (let k = 0; k < 3; k++) {
-        const x = -4.5 + k * 4.5;
-        const mir = mesh(rbox(1.3, 1.6, 0.06, 0.05), pmat(0xdde8f2, { metalness: 1, roughness: 0.05 }), root, x, 1.9, -D2 + 0.05); void mir;
-        const fr = mesh(new THREE.TorusGeometry(0.85, 0.06, 8, 30), acc[0], root, x, 1.9, -D2 + 0.08); fr.scale.set(0.85, 1.05, 1);
-        const sh = group(x, -D2 + 0.45); mesh(rbox(1.6, 0.06, 0.45, 0.02), whiteM, sh, 0, 1.05, 0); solid(1.6, 0.1, 0.5, x, 1.05, -D2 + 0.45);
-        makeItem('bottle', x - 0.4, 1.3, -D2 + 0.45); makeItem('bottle', x + 0.4, 1.3, -D2 + 0.45);
-        const cg = group(x, -2.6); const seat = new THREE.Group(); cg.add(seat);
-        mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.08, 20), metalM, cg, 0, 0.04, 0); const p2 = mesh(G.cyl, metalM, cg, 0, 0.3, 0); p2.scale.set(0.07, 0.6, 0.07);
-        mesh(rbox(0.7, 0.18, 0.65, 0.08), acc[1], seat, 0, 0.62, 0); mesh(rbox(0.7, 0.8, 0.15, 0.07), acc[1], seat, 0, 1.05, 0.3);
-        solid(0.7, 0.7, 0.7, x, 0.35, -2.6);
-        const spin = 0.9;
-        usables.push({ p: at(x, 1.1, -2.6), reach: 1.4, verb: () => 'Sit', name: 'spinny chair', use: () => sitAt({ x: O.x + x, y: O.y + 0.72, z: O.z - 2.6, facing: Math.PI, spin }) });
-        anims.push(() => { const st = playerRef?.seat; if (st && Math.abs(st.x - (O.x + x)) < 0.01 && Math.abs(st.z - (O.z - 2.6)) < 0.01) seat.rotation.y = st.facing - Math.PI; });
-      }
-      { // sink with a tap that runs
-        const sx = 6.4, g = group(sx, 2.0, -Math.PI / 2); mesh(rbox(1.2, 0.9, 0.6, 0.06), whiteM, g, 0, 0.45, 0); const bowl = mesh(new THREE.CylinderGeometry(0.4, 0.3, 0.2, 20), metalM, g, 0, 0.88, 0); void bowl;
-        const tap = mesh(G.cyl, metalM, g, 0, 1.15, -0.2); tap.scale.set(0.04, 0.5, 0.04);
-        const water = mesh(G.cyl, new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.6, roughness: 0.1 }), g, 0, 1.08, -0.05); water.scale.set(0.035, 0.38, 0.035); water.visible = false;
-        solid(0.6, 1.0, 1.2, sx, 0.5, 2.0);
-        let run = false; anims.push((_dt, t) => { water.scale.x = water.scale.z = 0.035 + Math.sin(t * 40) * 0.004; });
-        usables.push({ p: at(sx - 0.5, 1.3, 2.0), reach: 1.4, verb: () => (run ? 'Tap off' : 'Tap on'), name: 'sink', use: () => { run = !run; water.visible = run; } });
-      }
-      sofa(-4.0, 3.6, Math.PI, 3.0, pal.accent[0]); plant(-7.2, 1.2); drawers(1.6, 3.9, Math.PI, pal.accent[2], 'ball');
-      makeItem('plush', -4.0, 1.0, 3.6);
-      break;
-    }
-    case 'radio': {
-      // the studio: a desk with glowing buttons, a big mic and an ON AIR sign
-      counter(0, -2.6, 5, acc[1]);
-      const onAirM = new THREE.MeshBasicMaterial({ color: 0x401018, toneMapped: false });
-      const air = mesh(rbox(2.2, 0.7, 0.1, 0.06), onAirM, root, 0, 2.9, -D2 + 0.06); void air;
-      const airTxt = mesh(new THREE.PlaneGeometry(1.9, 0.5), new THREE.MeshBasicMaterial({ map: tex(canvas(256, 64, (x: CanvasRenderingContext2D) => { x.fillStyle = '#fff'; x.font = '700 48px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ON AIR', 128, 34); })), transparent: true, toneMapped: false }), root, 0, 2.9, -D2 + 0.12); void airTxt;
-      let live = false;
-      usables.push({ p: at(-1.6, 1.6, -2.0), reach: 1.5, verb: () => (live ? 'Stop the show' : 'Start the show'), name: 'ON AIR', use: () => { live = !live; onAirM.color.set(live ? 0xff2244 : 0x401018); } });
-      const btnM = [0xff3d6e, 0x7fd8ff, 0xffd23f, 0x58c86a].map((c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
-      const btns: THREE.Mesh[] = [];
-      for (let i = 0; i < 12; i++) { const bt = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12), btnM[i % 4], root, 0.2 + (i % 6) * 0.22, 1.1, -2.75 + Math.floor(i / 6) * 0.25); btns.push(bt); }
-      let blink = 0;
-      anims.push((dt, t) => { blink = Math.max(0, blink - dt); btns.forEach((bt, i) => { const lit = live ? Math.sin(t * 6 + i * 1.7) > 0 : blink > 0 ? (Math.floor(blink * 12) + i) % 2 === 0 : true; bt.material = lit ? btnM[i % 4] : blackM; bt.position.y = 1.1 - (blink > 0 && i % 3 === 0 ? 0.02 : 0); }); });
-      usables.push({ p: at(0.8, 1.5, -2.0), reach: 1.5, verb: () => 'Press buttons', use: () => { blink = 1.2; } });
-      { const g = group(-1.6, -2.6, 0, 1.08); const st = mesh(G.cyl, metalM, g, 0, 0.3, 0); st.scale.set(0.03, 0.6, 0.03); const mic = mesh(G.sph, blackM, g, 0, 0.68, 0.05); mic.scale.set(0.12, 0.17, 0.12); }
-      for (const x of [-1.2, 1.2]) chair(x, -1.6, Math.PI, acc[0]);
-      // speakers that pulse while the show is on
-      const sp: THREE.Object3D[] = [];
-      for (const s of [-1, 1]) { const g = group(s * 6.4, -4.6); mesh(rbox(1.0, 1.8, 0.8, 0.06), blackM, g, 0, 0.9, 0); for (const y of [0.55, 1.3]) { const c = mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 20), metalM, g, 0, y, 0.41); c.rotation.x = Math.PI / 2; sp.push(c); } solid(1.0, 1.8, 0.8, s * 6.4, 0.9, -4.6); }
-      anims.push((_dt, t) => sp.forEach((c, i) => c.scale.setScalar(live ? 1 + Math.max(0, Math.sin(t * 14 + i)) * 0.15 : 1)));
-      sofa(-4, 3.6, Math.PI, 2.6, pal.accent[1]); makeItem('plush', 2.5, 0.6, 2.5); makeItem('box', 3.5, 0.6, 3.0);
-      lamp(6.8, 3.8, pal.accent[2]); rug(0, 1.5, 6, 3, pal.accent[0]);
-      break;
-    }
-    case 'bank': {
-      counter(-2.5, -1.2, 8, acc[2]);
-      for (let k = 0; k < 3; k++) { const g = group(-5.5 + k * 3, -1.2, 0, 1.08); mesh(new THREE.BoxGeometry(0.05, 1.0, 0.05), metalM, g, 0, 0.5, 0); }
-      makeItem('bag', -4.5, 1.5, -1.2); makeItem('coin', -2, 1.3, -1.2); makeItem('coin', -1.6, 1.3, -1.2);
-      // the vault: a steel room in the corner with a huge round door that swings open
-      const vx0 = 3.0, vx1 = W2, vz1 = -D2 + 2.8, vcx = (vx0 + vx1) / 2, steel = metalM, vh = RH - 0.4;
-      const vfloor = mesh(new THREE.BoxGeometry(vx1 - vx0, 0.04, 2.8), mat(0x8a93a3, { metalness: 0.6, roughness: 0.4 }), root, vcx, 0.02, -D2 + 1.4); vfloor.castShadow = false;
-      mesh(new THREE.BoxGeometry(0.3, vh, 2.8), steel, root, vx0, vh / 2, -D2 + 1.4); solid(0.3, vh, 2.8, vx0, vh / 2, -D2 + 1.4);
-      // front wall with a round hole: two sides and a top, door in the middle
-      const hw2 = 1.25, sideW = (vx1 - vx0 - hw2 * 2) / 2;
-      for (const sx of [vx0 + sideW / 2, vx1 - sideW / 2]) { mesh(new THREE.BoxGeometry(sideW, vh, 0.4), steel, root, sx, vh / 2, vz1); solid(sideW, vh, 0.4, sx, vh / 2, vz1); }
-      mesh(new THREE.BoxGeometry(hw2 * 2, vh - 2.6, 0.4), steel, root, vcx, 2.6 + (vh - 2.6) / 2, vz1); solid(hw2 * 2, vh - 2.6, 0.4, vcx, 2.6 + (vh - 2.6) / 2, vz1);
-      const hinge = new THREE.Group(); hinge.position.set(vcx - hw2, 1.3, vz1 + 0.25); root.add(hinge);
-      const vd = mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.3, 40), pmat(0xb8c0cc, { metalness: 0.9, roughness: 0.3 }), hinge, hw2, 0, 0); vd.rotation.x = Math.PI / 2;
-      const wheel = new THREE.Group(); wheel.position.set(hw2, 0, 0.2); hinge.add(wheel);
-      const gold = pmat(0xffc928, { metalness: 0.9, roughness: 0.25 });
-      mesh(new THREE.TorusGeometry(0.4, 0.05, 8, 24), gold, wheel);
-      for (let k = 0; k < 3; k++) { const sp = mesh(G.box, gold, wheel); sp.scale.set(0.8, 0.04, 0.04); sp.rotation.z = (k * Math.PI) / 3; }
-      for (let k = 0; k < 10; k++) makeItem(k % 3 ? 'coin' : 'bag', vcx + rr(-1.2, 1.2), 0.4 + k * 0.1, -D2 + rr(0.5, 2.0));
-      const vaultDoor = world.createCollider(RAPIER.ColliderDesc.cuboid(hw2, 1.3, 0.2).setTranslation(vcx, 1.3, vz1), fixed);
-      let open = false, a = 0, spin = 0;
-      anims.push((dt) => { spin += ((open ? 6 : 0) - spin) * dt * 2; wheel.rotation.z += spin * dt; a += ((open ? 1.8 : 0) - a) * Math.min(1, dt * 2.2); hinge.rotation.y = -a; vaultDoor.setEnabled(a < 1.2); });
-      usables.push({ p: at(vcx, 1.8, vz1 + 1.0), reach: 1.8, verb: () => (open ? 'Close the vault' : 'Open the vault'), use: () => { open = !open; } });
-      sofa(-4.5, 3.6, Math.PI, 3, pal.accent[0]); plant(-7.2, 1.0); plant(1.0, 4.4); lamp(7.0, 3.8, pal.accent[1]);
-      break;
-    }
-    case 'wash': {
-      // washing machines: open the door, start them and the drum spins
-      for (let k = 0; k < 5; k++) {
-        const x = -6 + k * 2.2, g = group(x, -4.7);
-        mesh(rbox(1.5, 1.6, 1.0, 0.08), whiteM, g, 0, 0.8, 0);
-        const drum = new THREE.Group(); drum.position.set(0, 0.85, 0.45); g.add(drum);
-        const dm = mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 24), mat(0x3b4a66, { roughness: 0.4 }), drum); dm.rotation.x = Math.PI / 2;
-        for (let i = 0; i < 4; i++) { const c = mesh(G.sph, fabric(pal.accent[i % 3]), drum, Math.cos(i * 1.6) * 0.22, Math.sin(i * 1.6) * 0.22, 0.03); c.scale.set(0.15, 0.1, 0.04); }
-        const hinge = new THREE.Group(); hinge.position.set(-0.5, 0.85, 0.52); g.add(hinge);
-        const ring = mesh(new THREE.TorusGeometry(0.48, 0.07, 10, 28), metalM, hinge, 0.5, 0, 0); void ring;
-        const glass = mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.35, roughness: 0.05 }), hinge, 0.5, 0, 0.01); void glass;
-        const lightM = new THREE.MeshBasicMaterial({ color: 0x224422, toneMapped: false }); mesh(G.sph, lightM, g, 0.55, 1.45, 0.5).scale.setScalar(0.06);
-        solid(1.5, 1.6, 1.0, x, 0.8, -4.7);
-        let open = false, run = false, a = 0, w = 0;
-        anims.push((dt) => { a += ((open ? 1.7 : 0) - a) * Math.min(1, dt * 7); hinge.rotation.y = -a; w += ((run ? 14 : 0) - w) * dt * 1.5; drum.rotation.z += w * dt; g.position.x = x + (run ? Math.sin(performance.now() * 0.05) * 0.01 : 0); lightM.color.set(run ? 0x44ff66 : 0x224422); });
-        usables.push({ p: at(x - 0.35, 1.2, -3.9), reach: 1.2, verb: () => (open ? 'Close' : 'Open'), name: 'washer', use: () => { open = !open; if (open) run = false; } });
-        usables.push({ p: at(x + 0.45, 1.5, -3.9), reach: 1.2, verb: () => (open ? '' : run ? 'Stop' : 'Start'), name: 'washer', use: () => { run = !run; } });
-      }
-      table(2.5, 1.0, 2.6, 1.2, acc[0]);
-      for (let k = 0; k < 4; k++) makeItem('sock', 2.0 + k * 0.35, 1.1, 1.0);
-      makeItem('box', 3.3, 1.1, 1.0, 0xffffff);
-      for (const x of [-5, -3.6, -2.2]) stool(x, 1.0, acc[1], Math.PI, 0.55);
-      cupboard(6.6, 2.0, -Math.PI / 2, 1.4, 2.0, 0.6, acc[1], 'cupboard', ['ball', 'ball', 'ball', 'ball'], 'sock');
-      for (let k = 0; k < 3; k++) makeItem('ball', rr(-6, 0), 0.5, rr(2.5, 4), 0xffffff); // bubbles to throw
-      plant(7.2, 4.6);
-      break;
-    }
     case 'lobby': {
       elevator([{ verb: 'Go up to my home', to: 1 }, { verb: 'Go up to the roof pool', to: 2 }], 'L');
       // mailboxes on the left wall
@@ -822,17 +517,6 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       lamp(2.4, 1.0, 0xffb347, 0.45, 0.82);
       cupboard(6.9, 1.6, -Math.PI / 2, 1.2, 1.9, 0.6, darkWood, 'cupboard', ['can', 'fruit', 'can', 'fruit'], 'fruit');
       makeItem('fruit', 2.0, 1.1, 1.0); makeItem('plush', 6.0, 1.0, -3.0);
-      break;
-    }
-    default: { // home: sofa, TV, kitchen, bed
-      sofa(-3.6, 1.0, Math.PI, 3.0, pal.accent[0]); tv(-3.6, -2.0, 0, 0.55); { const g = group(-3.6, -2.0); mesh(rbox(2.0, 0.55, 0.5, 0.05), darkWood, g, 0, 0.27, 0); solid(2.0, 0.55, 0.5, -3.6, 0.27, -2.0); }
-      table(-3.6, -0.6, 1.4, 0.7, woodM, 0.42); makeItem('cup', -3.9, 0.6, -0.6); makeItem('fruit', -3.3, 0.6, -0.6);
-      rug(-3.6, -0.5, 4.5, 3.2, pal.accent[1]);
-      counter(3.2, -4.6, 4.2, acc[2]); cupboard(6.2, -4.7, 0, 1.2, 2.2, 0.8, whiteM, 'fridge', ['can', 'fruit', 'can', 'fruit', 'can', 'fruit'], 'fruit');
-      makeItem('fruit', 2.2, 1.3, -4.6); makeItem('cup', 3.0, 1.3, -4.6); makeItem('pie', 4.0, 1.3, -4.6);
-      table(3.6, -1.4, 1.8, 1.0, woodM); chair(2.6, -1.4, Math.PI / 2, acc[0]); chair(4.6, -1.4, -Math.PI / 2, acc[0]);
-      bed(5.6, 2.6, Math.PI / 2, pal.accent[2]); drawers(7.3, 0.2, -Math.PI / 2, pal.accent[1], 'sock'); lamp(7.2, 4.6, pal.accent[0]);
-      makeItem('plush', -6.8, 0.5, 3.8); makeItem('ball', -1.0, 0.5, 3.0); makeItem('box', -6.8, 0.5, -4.6); plant(-7.2, -2.2);
       break;
     }
   }
