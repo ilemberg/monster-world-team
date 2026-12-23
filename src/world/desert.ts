@@ -46,6 +46,7 @@ const pick = <T2,>(a: T2[]) => a[(Math.random() * a.length) | 0];
 export class Desert {
   group = new THREE.Group();
   readonly gate = new THREE.Vector3(PARTY_ROAD.x, 0, PARTY_ROAD.z1 + 4);
+  /** where to stand for each thing (for the map) */ readonly spots = { dj: DJ.clone().add(new THREE.Vector3(4.6, 0, 0)), band: STAGE.clone().add(new THREE.Vector3(0, 0, 8)), stall: SHOP.clone().add(new THREE.Vector3(-3.4, 0, 0)), floor: DANCE.clone() };
   /** the instrument the child has borrowed */
   playing: Member | null = null;
   dancing = false;

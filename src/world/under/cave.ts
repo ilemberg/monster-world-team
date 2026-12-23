@@ -21,6 +21,8 @@ import { Kit } from '../kit';
 
 type World = InstanceType<R['World']>;
 const TOP = 7.6, LX = 0, LZ = 3.1, LR = 1.65;
+/** the mushroom lift, for the map: where it stands, its upper end */
+export const LIFT = { x: LX, z: LZ, top: TOP };
 export function buildUnder(RAPIER: R, world: World, env: THREE.Texture | null, T: HallTools): Room {
   const U = new Under(RAPIER, world, env, T), goals: Goal[] = [], { k, lit } = U.zone('root'), R = dice(9), low = floorAt(LX, LZ) + 0.05;
   decorate(U); const L = lamps(U, goals), F = folk(U, goals), G = giant(U, goals), N = worm(U, goals);

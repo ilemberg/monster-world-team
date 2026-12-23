@@ -9,7 +9,7 @@ import type { Player } from '../../actors/player';
 import type { FollowCam } from '../../engine/camera';
 import type { Learner } from '../../learn/engine';
 import type { LearnUi } from '../../ui/learnUi';
-import type { WorldMap } from '../../ui/map';
+import type { Lead } from '../guide';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Usable } from '../interiors';
@@ -32,7 +32,7 @@ export const shuffle = <T,>(a: readonly T[]) => { const b = [...a]; for (let i =
 export const near = (right: number, n = 3, by = 6, least = 0) => { const s = new Set([right]); for (let i = 0; s.size < n && i < 200; i++) { const v = right + int(-by, by); if (v >= least) s.add(v); } return shuffle([...s]); };
 
 export interface StageTools {
-  scene: THREE.Scene; RAPIER: R; world: InstanceType<R['World']>; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; air: Air; map: WorldMap; learner(): Learner | null; onCoins(): void;
+  scene: THREE.Scene; RAPIER: R; world: InstanceType<R['World']>; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; air: Air; map: Lead; /** the child wants to go there */ pick: Lead; learner(): Learner | null; onCoins(): void;
   /** the street or the land here */ ground(x: number, z: number): number; free(x: number, z: number): boolean; title(t: string): void; startle(at: THREE.Vector3, r: number): void;
   night(): number; skip(secs: number): void; /** how the child is moving */ how(): 'foot' | 'boat' | 'plane' | 'car' | 'swim' | 'other'; /** where the child is, also in a car, boat or plane */ where(): THREE.Vector3;
   hold(h: Hold | null): void; held(): boolean; /** is this the open sea? */ sea(x: number, z: number): boolean; /** no grass here until the function given back is called */ mow(x: number, z: number, r: number): () => void; rocket(at: THREE.Vector3): void; /** the prompt's button, for texts */ key(): string;
