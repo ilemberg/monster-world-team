@@ -23,7 +23,7 @@ import { Weather } from './world/weather';
 import { isDry, weatherAll } from './world/groundFx';
 import { NightGlow } from './world/nightGlow';
 import { Wild, type Critter } from './world/wild';
-import { heightAt, SKI_BASE, skiAt, skiNear, inWild, snowAt, slopeAt, trailAt, mountainness, UFO_SPOT } from './world/terrain';
+import { LIFT_B, heightAt, SKI_BASE, skiAt, skiNear, inWild, snowAt, slopeAt, trailAt, mountainness, UFO_SPOT } from './world/terrain';
 import { Airport, type Plane } from './world/airport';
 import { fuse } from './world/fuse';
 import { PIER } from './world/megaYacht';
@@ -36,7 +36,9 @@ import { SeaMagic } from './world/sea/magic';
 import { Fleet, type SubBoat } from './world/deep/fleet';
 import { HOLE, SUB_PIER } from './world/deep/hole';
 import { buildDeep } from './world/deep/index';
-import { WorldMap, detours, type Place } from './ui/map';
+import { WorldMap, detours, route, type Place } from './ui/map';
+import { Guide, type By, type Goal, type Leg } from './world/guide';
+import { makeAreas } from './world/areas';
 import { MOUNTAIN_STATION, JUNGLE_STATION } from './world/terrain';
 import { Ghost, type Idea } from './actors/ghost';
 import { say as speak, monsterVoice } from './audio/voice';
@@ -81,6 +83,7 @@ import { Home } from './world/home';
 import { Cabin } from './world/cabin';
 import { buildCaves } from './world/caves/caves';
 import { CAVE, CaveMouth, VENT } from './world/caves/mouth';
+import { DOOR as STONE_DOOR, floorAt as caveFloor } from './world/caves/shape';
 import { UnderGate } from './world/under/gate';
 import { buildUnder } from './world/under/cave';
 import { Extras } from './world/extras';
@@ -114,7 +117,7 @@ import { Snacks } from './world/stores/snacks';
 import { Seaside } from './world/beach';
 import { Aqua, BLUB, SHOW } from './world/aqua/outside';
 import { buildAqua } from './world/aqua/inside';
-import { Zoo, ZOO, GATE as ZOO_GATE } from './world/zoo';
+import { Zoo, ZOO, ANIMALS, GATE as ZOO_GATE } from './world/zoo';
 import { GATE as HORSE_GATE, Horses, ranchAt } from './world/horses';
 import { HORSE_TRAIL, RANCH } from './world/terrain';
 import { HOTEL, HOUSES, SHELL } from './world/beach/plan';
@@ -126,8 +129,8 @@ import { FISH, photograph, photographer } from './world/fish/kinds';
 import { buildHeroStore } from './world/stores/heroStore';
 import { HeroPowers } from './world/stores/heroPowers';
 import { FUN, FUN_GATE, inFun } from './world/terrain';
-import { SLEIGH_TOWN } from './world/sleigh';
-import { RobotIsle } from './world/isles/robotIsle';
+import { SLEIGH_TOWN, SLEIGH_HILL } from './world/sleigh';
+import { RobotIsle, WHO } from './world/isles/robotIsle';
 import { Suits } from './world/isles/suits';
 import { Express, ISLE_PIER } from './world/isles/express';
 import { makeRobotPlane, makeFlapPlane, makeBookPlane, makePaperPlane, makeZoomPlane, makeRocketPlane } from './world/isles/planes';
@@ -136,13 +139,14 @@ import { DinoIsle } from './world/isles/dino/dinoIsle';
 import { DINO, DPIER, KING, NEST, dinoWay } from './world/isles/dino/plan';
 import { RaceIsle } from './world/isles/race/raceIsle';
 import { Race } from './world/isles/race/race';
+import { START_AT, Welcome } from './world/isles/race/welcome';
 import { PITS, RACE, RPIER2, RUNWAY } from './world/isles/race/plan';
 import { LIBR, LHOUSE, LPIER } from './world/isles/shape';
 import { buildLibrary } from './world/halls/library';
 import { Shelves } from './learn/shelf';
 import { StoryBook } from './ui/book';
 import { ROBO, RPLAZA, RSTRIP, RGIANT } from './world/isles/shape';
-import { Drakes, PUFF_TOWN, type Drake } from './world/drake/dragons';
+import { Drakes, PUFF_TOWN, PUFF_GATE, type Drake } from './world/drake/dragons';
 import { SPOTS as DRAKE_SPOTS } from './world/drake/land';
 import { DRAKE, GREEN as DRAKE_GREEN, inDrake } from './world/drake/shape';
 import { Snowballs } from './world/snowball';
@@ -348,7 +352,7 @@ async function main() {
   /** on something that carries the child by itself: the pool slide, the coasters, anything in the park, the giant slide */
   const onRide = () => !!home.ride || park.busy || !!sky.ride || !!lots?.busy || !!drakes?.held || !!express?.held || !!robots?.held || !!race?.held || !!fishing?.on || !!seaside?.held;
   let drakes: Drakes | null = null;
-  let seaside: Seaside | null = null, court: Court | null = null, aqua: Aqua | null = null, zoo: Zoo | null = null, horses: Horses | null = null, toys: Toys | null = null, snacks: Snacks | null = null, express: Express | null = null, robots: RobotIsle | null = null, libr: LibraryIsle | null = null, dino: DinoIsle | null = null, suits: Suits | null = null, heroes: HeroPowers | null = null, /** a hero suit that is only being tried on, in the store */ trying: string | null = null, raceIsle: RaceIsle | null = null, race: Race | null = null;
+  let seaside: Seaside | null = null, raceHi: Welcome | null = null, court: Court | null = null, aqua: Aqua | null = null, zoo: Zoo | null = null, horses: Horses | null = null, toys: Toys | null = null, snacks: Snacks | null = null, express: Express | null = null, robots: RobotIsle | null = null, libr: LibraryIsle | null = null, dino: DinoIsle | null = null, suits: Suits | null = null, heroes: HeroPowers | null = null, /** a hero suit that is only being tried on, in the store */ trying: string | null = null, raceIsle: RaceIsle | null = null, race: Race | null = null;
   let lots: Lots | null = null, caveMouth: CaveMouth | null = null;
   let petsAway = false; // the pets wait at home while the child is in the spaceship
   await step('space');
@@ -1582,8 +1586,7 @@ async function main() {
     { name: 'Fountain', icon: '⛲', p: V(0, 8), at: V(0, 0) },
     { name: 'My home', icon: '🏠', p: homeDoor, at: V(-66, 66) },
     { name: 'Roller coaster', icon: '🎢', p: homeDoor, at: V(-110, 110) },
-    // from this side of the mountains the way there is the sky train, straight to the park
-    { name: 'Fun Park', icon: '🎡', get p() { const q = player.position; if (q.x < -1300) return V(FUN_GATE.x - 14, FUN_GATE.z); let b = train.stations[0]; for (const t of train.stations) if (t.lift.distanceTo(q) < b.lift.distanceTo(q)) b = t; return b.lift.clone(); }, at: V(FUN.x, FUN.z) },
+    { name: 'Fun Park', icon: '🎡', p: V(FUN_GATE.x - 14, FUN_GATE.z), at: V(FUN.x, FUN.z) },
     { name: 'Giant slide', icon: '🛝', p: sky.door.clone().add(V(0, 2)), at: V(-66, -66) },
     { name: 'Natural history museum', icon: '🦕', p: doorOf('nature'), at: V(-66, -10) },
     { name: 'Museum of wonders', icon: '🔮', p: doorOf('wonders'), at: V(110, -34) },
@@ -1604,30 +1607,27 @@ async function main() {
     { name: 'Basketball', icon: '🏀', p: V(20.6, 120), at: V(38, 106) },
     { name: 'Skate park', icon: '🛹', p: V(94, 110), at: V(SKATE.x + 6, SKATE.z - 6) },
     { name: 'Lily Lake', icon: '🐸', p: V(-440, 402), at: V(-400, 480) },
-    // from town Puff flies there
-    { name: 'Dragon Land', icon: '🐉', get p() { const q = player.position; return q.x < 330 || q.z > -200 ? V(PUFF_TOWN.x - 3, PUFF_TOWN.z - 2) : V(DRAKE_GREEN.x, DRAKE_GREEN.z); }, at: V(DRAKE.x + 10, DRAKE.z) },
+    { name: 'Dragon Land', icon: '🐉', p: V(DRAKE_GREEN.x, DRAKE_GREEN.z), at: V(DRAKE.x + 10, DRAKE.z) },
     { name: 'Airport', icon: '✈️', p: airport.terminal.clone().add(V(-30, 0)) },
     { name: 'Beach', icon: '🏖️', p: ocean.dockBase.clone() },
     // in a submarine it leads on to the hole, otherwise to the pier where they wait
-    { name: 'Beach houses', icon: '🏠', p: V(-32, 392), at: V(-46, 372) }, { name: 'Octopus hotel', icon: '🐙', p: V(HOTEL.x, 391), at: V(HOTEL.x, 366) }, { name: 'Sleepy hotel', icon: '🐚', p: V(SHELL.x, 388), at: V(SHELL.x + 12, 384) },
-    { name: 'Aquarium', icon: '🐠', p: V(BLUB.x + 6, 381), at: V(BLUB.x, BLUB.z) }, { name: 'Dolphin show', icon: '🐬', p: V(SHOW.x + 5, SHOW.z + SHOW.r + 6), at: V(SHOW.x - 12, SHOW.z) },
+    { name: 'Beach houses', icon: '🏠', tucked: true, p: V(-32, 392), at: V(-46, 372) }, { name: 'Octopus hotel', icon: '🐙', tucked: true, p: V(HOTEL.x, 391), at: V(HOTEL.x, 366) }, { name: 'Sleepy hotel', icon: '🐚', tucked: true, p: V(SHELL.x, 388), at: V(SHELL.x + 12, 384) },
+    { name: 'Aquarium', icon: '🐠', p: V(BLUB.x + 6, 381), at: V(BLUB.x, BLUB.z) }, { name: 'Dolphin show', icon: '🐬', tucked: true, p: V(SHOW.x + 5, SHOW.z + SHOW.r + 6), at: V(SHOW.x - 12, SHOW.z) },
     { name: 'Horse ranch', icon: '🐴', p: ranchAt(HORSE_GATE.u + 7, HORSE_GATE.v), at: V(RANCH.x - 6, RANCH.z + 4) },
     { name: 'Zoo', icon: '🦁', p: V(ZOO_GATE.x - 11, ZOO_GATE.z), at: V(ZOO.x, ZOO.z) },
-    { name: 'Fishing', icon: '🎣', p: V(36.5, 562), at: V(40, 588) },
+    { name: 'Fishing', icon: '🎣', tucked: true, p: V(36.5, 562), at: V(40, 588) },
     { name: 'Submarines', icon: '🫧', get p() { return subNow() ? V(HOLE.x, HOLE.z) : V(SUB_PIER.x, SUB_PIER.z0 + 4); }, at: V(HOLE.x, HOLE.z) },
     { name: 'Secret island', icon: '🌋', p: V(LANDING.x, LANDING.z - 22), at: V(ISLE.x, ISLE.z) },
-    // from the mainland the island plane goes there
-    { name: 'Robot Island', icon: '🤖', get p() { const q = player.position; return Math.hypot(q.x - ROBO.x, q.z - ROBO.z) > 200 ? express!.lines[0].beach.clone() : V(RPLAZA.x, RPLAZA.z); }, at: V(ROBO.x, ROBO.z) },
-    { name: 'Library Island', icon: '📚', get p() { const q = player.position; return Math.hypot(q.x - LIBR.x, q.z - LIBR.z) > 200 ? express!.lines[1].beach.clone() : V(LHOUSE.x, LHOUSE.front + 5); }, at: V(LIBR.x, LIBR.z) },
-    { name: 'Dinosaur Island', icon: '🦖', get p() { const q = player.position; return Math.hypot(q.x - DINO.x, q.z - DINO.z) > 220 ? express!.lines[3].beach.clone() : V(DINO.x, DINO.z + 84); }, at: V(DINO.x, DINO.z) },
-    { name: 'Race Island', icon: '🏎️', get p() { const q = player.position; return Math.hypot(q.x - RACE.x, q.z - RACE.z) > 260 ? express!.lines[2].beach.clone() : V(RACE.x, RACE.z + PITS.z - 8); }, at: V(RACE.x, RACE.z) },
+    { name: 'Robot Island', icon: '🤖', p: V(RPLAZA.x, RPLAZA.z), at: V(ROBO.x, ROBO.z) },
+    { name: 'Library Island', icon: '📚', p: V(LHOUSE.x, LHOUSE.front + 5), at: V(LIBR.x, LIBR.z) },
+    { name: 'Dinosaur Island', icon: '🦖', p: V(DINO.x, DINO.z + 84), at: V(DINO.x, DINO.z) },
+    { name: 'Race Island', icon: '🏎️', p: V(RACE.x, RACE.z + PITS.z - 8), at: V(RACE.x, RACE.z) },
     ...giants.places,
     { name: 'Space base', icon: '🚀', p: V(BASE.x0 - 9, BASE.z), at: V(BASE.x, BASE.z) },
     { name: 'My cabin', icon: '🛖', p: V(cabin.b.door[0], cabin.b.door[1] + 4), at: V(-400, -290) },
     { name: 'Caves', icon: '🦇', p: V(CAVE.x, CAVE.z + 10), at: V(CAVE.x, CAVE.z + 6) },
     { name: 'Mountains', icon: '🏔️', p: V(MOUNTAIN_STATION.x - 6, MOUNTAIN_STATION.z - 66), at: V(-1000, -520) },
-    // from town the quickest way is the flying sleigh by the fountain
-    { name: 'Ski hill', icon: '⛷️', get p() { const q = player.position; return q.x > -300 && q.z < 380 ? V(SLEIGH_TOWN.x + 2, SLEIGH_TOWN.z - 2) : V(SKI_BASE.x - 4, SKI_BASE.z - 2); }, at: V(-640, -720) },
+    { name: 'Ski hill', icon: '⛷️', p: V(SKI_BASE.x - 4, SKI_BASE.z - 2), at: V(-640, -720) },
     { name: 'Jungle', icon: '🌴', p: V(JUNGLE_STATION.x + 30, JUNGLE_STATION.z + 20), at: V(-800, 330) },
   ];
   // ninjas who live somewhere: two of them, always at the place nearest to the child
@@ -1637,38 +1637,89 @@ async function main() {
     { id: 'funpark', x: FUN_GATE.x + 12, z: FUN_GATE.z + 16, act: 'poles' }, { id: 'island', x: LANDING.x + 14, z: LANDING.z + 10, act: 'poles' }, { id: 'space', x: BASE.x0 - 13, z: BASE.z + 14, act: 'crate' }, { id: 'lake', x: -436, z: 396, act: 'bush' }, { id: 'dragons', x: 664, z: -600, act: 'float' }, { id: 'robots', x: 34, z: 1050, act: 'crate' }, { id: 'library', x: LIBR.x + 22, z: LIBR.z + 34, act: 'stack' }, { id: 'dino', x: DINO.x + 27, z: DINO.z + 58, act: 'bush' }, { id: 'race', x: RACE.x - 26, z: RACE.z + PITS.z - 14, act: 'crate' }, { id: 'race', x: RACE.x - 66, z: RACE.z - 172, act: 'crate' }, { id: 'caves', x: CAVE.x + 21, z: CAVE.z + 17, act: 'float' }, { id: 'subs', x: SUB_PIER.x + 13, z: SUB_PIER.z0 - 3, act: 'stack' },
     { id: 'turtle', x: 253.5, z: 657, y: OCEAN_Y + shellAt(6.1), act: 'poles' },
   ]);
-  const worldMap = new WorldMap(scene, mapPlaces, (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y));
+  const guide = new Guide(scene, RAPIER, world, { route, ground: (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y), wet: (x, z) => x < 3000 && (oceanAt(x, z) || waterAt(x, z) != null || wildWater(x, z) != null), land: (x, z) => (x > 3000 ? null : oceanAt(x, z) ? OCEAN_Y : heightAt(x, z)) });
+  const worldMap = new WorldMap(mapPlaces, guide); guide.onChange = () => worldMap.paint();
+  const lead = (why: 'job' | 'pick' | 'hint' | 'mission') => ({ go: (g: Goal) => guide.go(g, why), clear: () => guide.clear(why) });
+  // ---- a long way comes in legs: which part of the world is a spot in, and how does one get from part to part?
+  type Part = 'main' | 'robot' | 'library' | 'race' | 'dino' | 'secret' | 'funpark' | 'dragon' | 'ski' | 'sea' | 'room' | 'under' | 'caves' | 'deep' | 'aqua';
+  const partAt = (p: THREE.Vector3): Part => {
+    for (const [id, x, z, r] of [['robot', ROBO.x, ROBO.z, 195], ['library', LIBR.x, LIBR.z, 160], ['race', RACE.x, RACE.z, 275], ['dino', DINO.x, DINO.z, 200], ['secret', ISLE.x, ISLE.z, 195]] as const) if (Math.hypot(p.x - x, p.z - z) < r) return id;
+    if (p.x < -1300) return 'funpark'; if (inDrake(p.x, p.z)) return 'dragon'; if (p.x > -640 && p.x < -440 && p.z > -580 && p.z < -270) return 'ski'; return oceanAt(p.x, p.z) && p.z > 440 && !(Math.abs(p.x - 40) < 14 && p.z < 575) ? 'sea' : 'main';
+  };
+  const partOf = (g: Goal): Part => (g.p.x > 3000 ? (worldMap.areas.find((a) => a.room && a.places.includes(g))?.id ?? 'room') as Part : partAt(g.p));
+  let myStop: (typeof train.stations)[0] | null = null, /** the part the child last stood in */ isleNow: Part = 'main';
+  /** the nearest train stop; it stays the same one unless another is a lot nearer */
+  const stopHere = (p: THREE.Vector3) => { const d = (t: typeof funStop) => t.lift.distanceTo(p); let b = train.stations.find((t) => t !== funStop)!; for (const t of train.stations) if (t !== funStop && d(t) < d(b)) b = t; if (!myStop || d(myStop) > d(b) + 45) myStop = b; return myStop; };
+  /** the way into a part from the mainland, and the way out of it */
+  const wayTo = (to: Part, at: THREE.Vector3): Leg | null => {
+    const L = express?.lines.find((l) => l.id === to); if (L) return { id: `in ${to}`, p: L.beach, say: { robot: 'Hop in the robot plane!', library: 'Hop in the book plane!', race: 'Hop in the racing plane!', dino: 'Hop on Captain Flap!' }[to as string] ?? 'Hop in the plane!' };
+    if (to === 'funpark') { const t = stopHere(at); return { id: `train ${t.name}`, p: t.lift, say: 'Take the train!' }; }
+    if (to === 'dragon') return at.x < 330 || at.z > -200 ? { id: 'puff', p: V(PUFF_TOWN.x - 3, PUFF_TOWN.z - 2), say: 'Hop on Puff the dragon!' } : null;
+    if (to === 'ski') return at.x > -300 && at.z < 380 ? { id: 'sleigh', p: V(SLEIGH_TOWN.x + 2, SLEIGH_TOWN.z - 2), say: 'Hop in the flying sleigh!' } : null;
+    if (to === 'secret' || to === 'sea') return Math.hypot(ocean.small.pos.x - ocean.dockBase.x, ocean.small.pos.z - ocean.dockBase.z) < 260 ? { id: 'boat', p: ocean.small.pos, say: 'Hop in the boat!' } : null;
+    if (to === 'under') return { id: 'under', p: V(underGate.b.door[0] + 2.2, underGate.b.door[1]), say: 'Go down into the Underground!' };
+    if (to === 'caves') return { id: 'caves', p: V(CAVE.x, CAVE.z + 8), say: 'Walk into the monster’s mouth!' };
+    if (to === 'aqua') return { id: 'aqua', p: V(BLUB.x + 6, 381), say: 'Walk into the shark’s mouth!' };
+    if (to === 'deep') return subNow() ? { id: 'hole', p: V(HOLE.x, HOLE.z), say: 'Now dive down into the hole!' } : { id: 'sub', p: V(SUB_PIER.x, SUB_PIER.z0 + 4), say: 'Hop in a submarine!' };
+    return null;
+  };
+  const wayBack = (from: Part, to: THREE.Vector3): Leg | null => {
+    const L = express?.lines.find((l) => l.id === from); if (L) return { id: `out ${from}`, p: L.isle, say: 'Hop in the plane!' };
+    if (from === 'funpark') return { id: 'out funpark', p: funStop.lift, say: 'Take the train!' };
+    if (from === 'dragon') return { id: 'out puff', p: V(PUFF_GATE.x, PUFF_GATE.z), say: 'Hop on Puff the dragon!' };
+    if (from === 'ski') return to.x > -300 ? { id: 'out sleigh', p: V(SLEIGH_HILL.x + 2, SLEIGH_HILL.z + 2), say: 'Hop in the flying sleigh!' } : null;
+    if (from === 'secret') return Math.hypot(ocean.small.pos.x - ISLE.x, ocean.small.pos.z - ISLE.z) < 240 ? { id: 'out boat', p: ocean.small.pos, say: 'Hop in the boat!' } : null;
+    return null;
+  };
+  const inside = (p: Part) => p === 'under' || p === 'caves' || p === 'deep' || p === 'aqua', exitOf = (p: Part) => { const a = worldMap.areas.find((q) => q.id === p), e = a?.places.find((q) => /way out|Up to the park|Submarine/.test(q.name)); return e ? { id: `out ${p}`, p: e.p, say: '' } : null; };
+  const STONE = V(STONE_DOOR.x, STONE_DOOR.z + 2.6).setY(caveFloor(STONE_DOOR.x, STONE_DOOR.z + 2.6)).add(ROOM_ORIGIN);
+  /** the plane, train, dragon or boat between two parts */
+  const far = (C: Part, to: Part, g: Goal, at: THREE.Vector3): Leg | null => {
+    if (C !== 'main' && C !== 'sea' && C !== to) { const o = wayBack(C, g.p); if (o) return o; }
+    return C !== to && to !== 'main' && (C === 'main' || C === 'ski' || to !== 'sea') ? wayTo(to, at) : null;
+  };
+  /** the train stop whose platform the child stands on, up in the air */
+  const upAt = (p: THREE.Vector3) => train.stations.find((t) => p.y > t.top - 1.5 && p.y < t.top + 4 && Math.hypot(p.x - t.deckSpot.x, p.z - t.deckSpot.z) < 24) ?? null;
+  guide.legs = (g, at, by) => {
+    if (by === 'ride') return null;
+    const G = partOf(g), here = room ? worldMap.areas.find((a) => a.room === room!.name) : null; if (room) { if (!here) return null; const out = here.id !== G ? exitOf(here.id as Part) : null, to = out?.p ?? g.p, L = here.lift; if (here.id === 'caves' && ((room as unknown as { parts: { paint: { open: number } } }).parts.paint.open ?? 1) < 1 && at.z > STONE.z && to.z < STONE.z) return { id: 'stone', p: STONE, say: 'Touch the stone door!' }; if (L) { const mid = (L.lo.y + L.hi.y) / 2, high = at.y > mid; if (high !== to.y > mid) return { id: high ? 'down' : 'up', p: high ? L.hi : L.lo, say: high ? L.down : L.up }; } return out; }
+    const C = partAt(at), to = inside(G) ? 'main' as Part : G; if (by === 'air' || by === 'boat') return inside(G) ? wayTo(G, at) : null;
+    const up = by === 'foot' ? upAt(at) : null; if (up) { const l = far(C, to, g, at); return l && l.p === up.lift ? { id: 'platform', p: up.deckSpot, say: '' } : { id: 'lift down', p: up.bridgeSpot, say: '' }; }
+    if (C === 'ski' && to === C && by === 'foot' && g.p.y > at.y + 30) return { id: 'ski lift', p: worldMap.areas.find((a) => a.id === 'ski')!.places.find((q) => q.name === 'Ski lift')!.p, say: 'Take the ski lift!' };
+    if (C === 'dragon' && to === C && g.high && g.p.y > drakes!.land.lift.hi - 14 && at.y < g.p.y - 12 && g.p.y > heightAt(g.p.x, g.p.z) + 8) return { id: 'cloud', p: V(drakes!.land.lift.x, drakes!.land.lift.z), say: 'Ride the cloud up!' };
+    return far(C, to, g, at) ?? (inside(G) ? wayTo(G, at) : null);
+  };
+  guide.onLeg = (l) => { if (l.say) hud.title(l.say); };
   awards = new Awards({ ui: learnUi, learner: () => learner, onCoins: coinsShown, places: mapPlaces, inCity: (p) => Math.abs(p.x) < 232 && Math.abs(p.z) < 232, wear: (id) => { const it = item(id); if (learner && it) { learner.p.wear[it.slot] = id; learner.save(); dress(); } },
     confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: (id) => tales?.leadTo(id), ready: (id) => !!tales?.ready(id) });
-  /** a stop the train goes straight to once the child is on it */
-  let trip: typeof funStop | null = null;
+  /** the stop the train should bring the child to */
+  const stopFor = (g: Goal) => { const to = partOf(g), p = to === 'funpark' ? funStop.lift : to === 'main' || to === 'ski' || inside(to) && to !== 'deep' ? wayTo(to, g.p)?.p ?? g.p : wayTo(to, player.position)?.p ?? g.p; if (to === 'funpark') return funStop; let b = train.stations.find((t) => t !== funStop)!; for (const t of train.stations) if (t !== funStop && t.lift.distanceTo(p) < b.lift.distanceTo(p)) b = t; return b; };
   /** where the child on the train wants to get off: the train waits there until they are out (3 minutes at most, then it comes round again) */
-  const wish = { st: null as typeof funStop | null, /** the arrow on the map already said "you made it" */ made: false, /** has it moved since they got on */ rode: false, t: 0, door: 0 };
+  const wish = { st: null as typeof funStop | null, /** has it moved since they got on */ rode: false, t: 0, door: 0, /** where they got on */ from: null as typeof funStop | null };
   function trainWish(dt: number) {
     const W = wish;
-    if (!ride) { if (W.st && trip === W.st && train.at === W.st) trip = null; W.st = null; W.made = W.rode = train.wait = false; W.t = W.door = 0; return; }
-    const to = trip ?? (worldMap.dest ? stopNear(worldMap.dest.p) : null); if (to) { if (to !== W.st) W.made = false; W.st = to; } else if (!W.made) W.st = null;
+    if (!ride) { W.st = null; W.rode = train.wait = false; W.t = W.door = 0; return; }
+    const g = guide.dest; if (!W.rode && train.at) W.from = train.at; if (!W.rode || !train.at) { W.st = g ? stopFor(g) : null; if (W.st === W.from) W.st = null; }
     if (!train.at) { W.rode = true; W.t = W.door = 0; }
     if (W.st && train.at !== W.st && !train.driver) train.express(W.st);
     const here = W.rode && !!W.st && train.at === W.st, was = W.t, atDoor = W.rode && !!train.at && !!ride.walk && Math.abs(ride.walk.z) < SEAT_Z0;
     if (here) W.t += dt; W.door = atDoor ? W.door + dt : 0; train.wait = here && W.t < 180 || atDoor && W.door < 40;
     if (here && !busy && (was === 0 || Math.floor(was / 20) < Math.floor(W.t / 20) && W.t < 90)) speak(was ? 'This is your stop! The train is waiting for you.' : `Here we are! ${W.st!.name}! Time to get off!`, monsterVoice(3, 0.8));
   }
-  /** where a job at the stations leads: getting there needs no cheers */ let jobGoal = '';
-  worldMap.onArrive = (name) => { if (ride) wish.made = true; if (name === jobGoal || tales?.stage.on) return; if (name === 'Fun Park' && player.position.x > -1300) { trip = funStop; hud.title('Take the train!'); return; } hud.title(name === 'Dragon Land' && !inDrake(player.position.x, player.position.z) ? 'Hop on Puff the dragon!' : name === 'Robot Island' && player.position.z < 800 ? 'Hop in the robot plane!' : name === 'Dinosaur Island' && player.position.x < 900 ? 'Hop on Captain Flap!' : name === 'Race Island' && player.position.x < 800 ? 'Hop in the racing plane!' : name === 'Submarines' && subNow() ? 'Now dive down into the hole!' : name === 'Submarines' ? 'Hop in a submarine!' : name === 'Ski hill' && player.position.x > -300 ? 'Hop in the flying sleigh!' : `You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
-  mission = new Mission(scene, RAPIER, world, player, duel, learnUi, () => learner, worldMap, sparkles, fx, cam, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
+  guide.onArrive = (name, why) => { if (why === 'job') return; hud.title(`You made it to ${name}!`); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 50, undefined, 4, 0.12, 1); mission?.arrived(name); };
+  mission = new Mission(scene, RAPIER, world, player, duel, learnUi, () => learner, lead('mission'), sparkles, fx, cam, () => learnUi.setBadge(learner!.p.name, learner!.p.coins));
   mission.onPet2 = () => makePet2();
   // the friends made on the mission
   const friends = new Friends(scene, {
     ui: learnUi, sp: sparkles, player, learner: () => learner, onCoins: coinsShown, groundAt,
-    go: (name, icon, p) => worldMap.go({ name, icon, p }), treasure: (p) => extras.nextTreasure(p),
+    go: (name, icon, p) => guide.go({ name, icon, p }, 'job'), treasure: (p) => extras.nextTreasure(p),
     spots: { coaster: homeDoor, ufo: UFO_SPOT.clone().add(new THREE.Vector3(0, 0, 8)) },
     rain: () => weather.toggle(), startle: (at, r) => crowd.startle(at, r), toot: (at) => { fx.dust(at, 1, 0x9be15d); fx.dust(at, 0.7, 0xd4f5a0); },
   }, { Bonkers: CREW[1].spec, Grizzle: CREW[2].spec });
   mission.friends = friends;
   mission.load();
   mission2 = new Mission2(scene, {
-    ui: learnUi, sp: sparkles, cam, player, map: worldMap, island, learner: () => learner, onCoins: coinsShown, groundAt, ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE,
+    ui: learnUi, sp: sparkles, cam, player, map: lead('mission'), island, learner: () => learner, onCoins: coinsShown, groundAt, ready: () => (mission?.st.phase ?? 0) >= PHASE.DONE,
     ask: (t, i, n) => roomHooks.ask!(t, i, n), tv: (l) => mission!.tv(l), towerB, tower: new THREE.Vector3(towerB.door[0] + towerB.nx * 2.5, 0, towerB.door[1] + towerB.nz * 2.5), dock: ocean.dockBase, tvPos: TV_POS,
     rides: () => [...ocean.skis.map((s) => ({ g: s.g, name: 'jet ski', reach: 14, at: [0, 0.95, -1.15] as [number, number, number] })), ...ocean.littles.map((s) => ({ g: s.g, name: s.called ?? 'boat', reach: 20, at: (s.called === 'boat' ? [0, 0.75, 1.5] : [0, 1.0, -1.85]) as [number, number, number] })), ...[ocean.yacht, ocean.mid].map((y) => ({ g: y.g, name: 'yacht', reach: 34, at: [0, 3.2, -9] as [number, number, number] })), { g: ocean.mega.g, name: 'golden yacht', reach: 60, at: [0, 4.3, -15] }, ...airport.planes.map((p) => ({ g: p.g, name: p.name, reach: p.stats.wide > 1.2 ? 10 + p.stats.nose : 9, at: (p.stats.wide > 1.2 ? [0, p.seat.y, p.seat.z - 2.6] : [0, 2.5, -2.6]) as [number, number, number] }))],
     onPet3: () => makePet3(), startle: (p, r) => crowd.startle(p, r),
@@ -1679,7 +1730,7 @@ async function main() {
   // Dragon Land and everybody who lives there
   await step('dragons');
   drakes = new Drakes(scene, RAPIER, world, {
-    player, cam, ui: learnUi, sp: sparkles, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), startle: (at, r) => crowd.startle(at, r), title: (t) => hud.title(t), go: (name, icon, p) => worldMap.go({ name, icon, p }), pad: () => input.usingPad, stopRides: () => rides.stop(),
+    player, cam, ui: learnUi, sp: sparkles, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), startle: (at, r) => crowd.startle(at, r), title: (t) => hud.title(t), go: (name, icon, p) => guide.go({ name, icon, p }, 'hint'), pad: () => input.usingPad, stopRides: () => rides.stop(),
     groundAt: (x, z) => groundBelow(x, player.position.y + 2.6, z), free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z),
   });
   drakes.onRide = rideDragon;
@@ -1707,18 +1758,18 @@ async function main() {
     free: () => !busy && !duel.active && !care.active && !learnUi.open && !drive && !flight && !boat && !mounted && !room && !player.seat && !player.sky && !player.script && !player.swimming && !rides.jet && !express!.held,
     gift: (id) => { if (!learner || learner.p.owned.includes(id)) return false; learner.p.owned.push(id); learner.save(); return true; }, coins: () => coinsShown(),
   });
-  detours.push(dinoWay); dino.king.lead = () => worldMap.go({ name: 'Mabel', icon: '🥚', p: V(DINO.x + NEST.x + 8, DINO.z + NEST.z).setY(DINO.top) });
-  dino.onRide = (c) => wild.onRide!(c); dino.king.point = () => worldMap.go({ name: 'The King\'s bed', icon: '👑', p: V(DINO.x + KING.x, DINO.z + KING.z0 - 6).setY(DINO.top) });
+  detours.push(dinoWay); dino.king.lead = () => guide.go({ name: 'Mabel', icon: '🥚', p: V(DINO.x + NEST.x + 8, DINO.z + NEST.z) }, 'job');
+  dino.onRide = (c) => wild.onRide!(c); dino.king.point = () => guide.go({ name: 'The King\'s bed', icon: '👑', p: V(DINO.x + KING.x, DINO.z + KING.z0 - 6) }, 'job');
   robots.onSuit = (id) => suits!.wear(id); robots.wearing = () => suits!.on;
   express = new Express(scene, RAPIER, world, { player, cam, sp: sparkles, title: (t) => hud.title(t), stop: () => rides.stop() }, [
     { id: 'robot', name: 'Robot Island', plane: makeRobotPlane(true), colors: ['#2b3350', '#7af2ff'], voice: 1.4, path: [[-79.4, 0, 482], [-79.4, 0, 545], [-78, 0.4, 600], [-62, 24, 700], [-10, 44, 790], [42, 22, 850], [58.6, 1, 892], [59.6, 0, 912], [59.6, 0, 962]], beach: V(-86.6, 482).setY(ISLE_PIER.y), isle: V(68, 962).setY(1.02), isleFace: 0,
-      talk: { out: 'Beep beep! I am Bolt. Next stop, Robot Island!', back: 'Beep! Back to Monster City. Hold on!', land: 'Beep boop! Welcome to Robot Island! Go and meet the robots on the plaza.' }, onLand: () => { if (!learner?.p.bots?.length) worldMap.go({ name: 'Jetta', icon: '🚀', p: robots!.bots[0].p.clone() }); } },
+      talk: { out: 'Beep beep! I am Bolt. Next stop, Robot Island!', back: 'Beep! Back to Monster City. Hold on!', land: 'Beep boop! Welcome to Robot Island! Go and meet the robots on the plaza.' }, onLand: () => { if (!learner?.p.bots?.length) guide.go({ name: 'Jetta', icon: '🚀', p: robots!.bots[0].p.clone() }, 'hint'); } },
     { id: 'library', name: 'Library Island', plane: makeBookPlane(true), colors: ['#a8323a', '#ffe9b0'], voice: 0.8, path: [[-96.6, 0, 482], [-96.6, 0, 545], [-92, 1, 600], [-20, 30, 700], [240, 62, 800], [600, 64, 850], [850, 40, 860], [960, 14, 840], [1001, 1.4, 794], [1002.8, 0, 760], [1002.8, 0, 696]], top: 104, beach: V(-89.4, 482).setY(ISLE_PIER.y), isle: V(LPIER.x - 1.4, 696).setY(LPIER.y), isleFace: Math.PI,
-      talk: { out: 'Hello, reader! I am the Page Turner. Next stop, Library Island!', back: 'Did you like the stories? Back to Monster City!', land: 'Here we are! Walk up the red ribbon to the big library. Every book has a story for you.' }, onLand: () => { if (!learner?.p.found?.some((f) => f.startsWith('book:'))) worldMap.go({ name: 'The Big Library', icon: '📚', p: V(LHOUSE.x, LHOUSE.front + 5).setY(LIBR.top) }); } },
+      talk: { out: 'Hello, reader! I am the Page Turner. Next stop, Library Island!', back: 'Did you like the stories? Back to Monster City!', land: 'Here we are! Walk up the red ribbon to the big library. Every book has a story for you.' }, onLand: () => { if (!learner?.p.found?.some((f) => f.startsWith('book:'))) guide.go({ name: 'The Big Library', icon: '📚', p: V(LHOUSE.x, LHOUSE.front + 5).setY(LIBR.top) }, 'hint'); } },
     { id: 'race', name: 'Race Island', plane: makeZoomPlane(true), colors: ['#23242e', '#ffd23f'], voice: 1.1, path: [[-79.4, 0, 458], [-78.2, 0, 465], [-67, 0, 478], [-58, 0, 505], [-30, 1, 570], [120, 34, 690], [420, 70, 775], [760, 72, 780], [1020, 40, 736], [1150, 9, 748], [1203, 0.6, 786], [1206.4, 0, 808], [1206.4, 0, 836]], top: 112, beach: V(-86.6, 458).setY(ISLE_PIER.y), isle: V(RACE.x - 1.4, 836).setY(RPIER2.y), isleFace: 0,
-      talk: { out: 'Vroom vroom! I am Zoom. Hold on to your hat! Next stop, Race Island!', back: 'Did you win? You were so fast! Back to Monster City!', land: 'Race Island! Go to the pits, pick a car, and let us race!' }, onLand: () => { if (!learner?.p.bestLap) worldMap.go({ name: 'The race cars', icon: '🏁', p: V(RACE.x, RACE.z + PITS.z - 8).setY(RACE.top) }); } },
+      talk: { out: 'Vroom vroom! I am Zoom. Hold on to your hat! Next stop, Race Island!', back: 'Did you win? You were so fast! Back to Monster City!', land: 'Race Island! Go to the pits, pick a car, and let us race!' }, onLand: () => guide.go({ name: 'the race cars', icon: '🏁', p: START_AT.clone(), r: 7 }, 'hint') },
     { id: 'dino', name: 'Dinosaur Island', plane: makeFlapPlane(true), colors: ['#1f6f78', '#ffd98a'], voice: 1.2, path: [[-96.6, 0, 458], [-97.8, 0, 466], [-109, 0, 480], [-118, 0, 508], [-96, 1, 580], [60, 34, 690], [420, 74, 770], [820, 78, 790], [1130, 56, 790], [1290, 26, 806], [1356, 9, 796], [1378, 1.2, 760], [1379.4, 0, 738], [1379.4, 0, 706]], top: 112, beach: V(-89.4, 458).setY(ISLE_PIER.y), isle: V(DINO.x - 1.4, 706).setY(DPIER.y), isleFace: Math.PI,
-      talk: { out: 'Skraaa! I am Captain Flap! Hold on, we fly to the time of the dinosaurs!', back: 'Skraaa! Back to Monster City! Did you see the King?', land: 'Dinosaur Island! Nearly everybody here is nice. But watch out for the King!' }, onLand: () => { if (!dino!.has('eggs')) worldMap.go({ name: 'Mabel', icon: '🥚', p: V(DINO.x + NEST.x + 8, DINO.z + NEST.z).setY(DINO.top) }); } },
+      talk: { out: 'Skraaa! I am Captain Flap! Hold on, we fly to the time of the dinosaurs!', back: 'Skraaa! Back to Monster City! Did you see the King?', land: 'Dinosaur Island! Nearly everybody here is nice. But watch out for the King!' }, onLand: () => { if (!dino!.has('eggs')) guide.go({ name: 'Mabel', icon: '🥚', p: V(DINO.x + NEST.x + 8, DINO.z + NEST.z).setY(DINO.top) }, 'hint'); } },
   ]);
   ([[makeFlapPlane(), 'Captain Flap', DINO.x + 30, DINO.z + 84, -Math.PI / 2 - 0.4]] as const).forEach(([pl, name, x, z, yaw]) => { pl.name = name; pl.home.set(x, heightAt(x, z) + 0.08, z); pl.homeYaw = yaw; pl.g.position.copy(pl.home); pl.g.rotation.y = yaw; airport.fleet.add(pl.g); airport.planes.push(pl); });
   ([[makeZoomPlane(), 'Zoom Racer', RACE.x + 62, RACE.z - 172, Math.PI / 2], [makeRocketPlane(), 'Lightning', RACE.x + RUNWAY.x0 + 9, RACE.z + RUNWAY.z, Math.PI / 2]] as const).forEach(([pl, name, x, z, yaw]) => { pl.name = name; pl.home.set(x, (name === 'Lightning' ? RUNWAY.y : heightAt(x, z)) + 0.08, z); pl.homeYaw = yaw; pl.g.position.copy(pl.home); pl.g.rotation.y = yaw; airport.fleet.add(pl.g); airport.planes.push(pl); });
@@ -1754,7 +1805,7 @@ async function main() {
   await step('lots');
   lots = new Lots(scene, RAPIER, world, {
     ui: learnUi, sp: sparkles, fx, player, cam, learner: () => learner, pay: (n) => roomHooks.pay!(n), startle: (at, r) => crowd.startle(at, r), ask: (t, i, n) => roomHooks.ask!(t, i, n),
-    go: (to) => { jobGoal = to?.name ?? ''; if (to) worldMap.go(to); else worldMap.clear(); }, newCar, dropCar, settle: (c) => cars.settle(c), drive: () => drive, getOut, getIn, groundAt, pad: () => input.usingPad, nightMats: city.S.nightMats,
+    go: (to) => { if (to) guide.go(to, 'job'); else guide.clear('job'); }, newCar, dropCar, settle: (c) => cars.settle(c), drive: () => drive, getOut, getIn, groundAt, pad: () => input.usingPad, nightMats: city.S.nightMats,
   }, carFun);
   for (const l of Object.values(lots.lots)) for (const q of l.lights) night.put('bulb', q.p.x, q.p.y, q.p.z, q.c);
   // the beach front: the boardwalk, the beach houses and the hotels
@@ -1765,6 +1816,7 @@ async function main() {
   });
   doors.push(...seaside.hotel.doors); seaside.hotel.onLift = () => octoFloor(false);
   seaside.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c)); dino.S = seaside.S;
+  raceHi = new Welcome(raceIsle!.group, seaside.S, { out: () => !!race?.phase, cheer: () => { raceIsle!.cheer = 1; }, nightMats: city.S.nightMats }); seaside.more.push(raceHi); raceHi.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s));
   // the basketball court in the park: monsters to play with, 2 on 2 and 3 on 3
   await step('court');
   court = new Court(scene, RAPIER, world, seaside.S); court.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
@@ -1777,7 +1829,7 @@ async function main() {
   // the ranch at the edge of the forest: monster horses to ride
   await step('horses');
   horses = new Horses(scene, RAPIER, world, seaside.S, {
-    ride: (c) => rideOn(c), mounted: () => mounted, shop: () => void openShop('Tack shop', 'shop', 'ranch'), groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z), go: (name, icon, p) => worldMap.go({ name, icon, p }), raceUi: race.ui,
+    ride: (c) => rideOn(c), mounted: () => mounted, shop: () => void openShop('Tack shop', 'shop', 'ranch'), groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z), go: (name, icon, p) => guide.go({ name, icon, p }, 'job'), raceUi: race.ui,
   }).init(); seaside.more.push(giants); seaside.more.push(horses); for (const g of horses.ranch.parts) seeThrough.add(g); horses.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k));
   // rain and snow lie on the whole world, not on monsters, cars and animals
   // the fountain, the market stall and so on: many little parts that never move become a few meshes
@@ -1792,7 +1844,7 @@ async function main() {
   { let piles = 0; year.air.onPile = (p) => { sparkles.burst(new THREE.Vector3(p.x, p.y + 0.8, p.z), 14); if (++piles % 5 === 0 && learner) { learner.addCoins(2); coinsShown(); learnUi.toast('🍂 5 piles! +2 coins', 2); } }; }
   // the little adventures: monsters with a yellow star over their head
   await step('tales');
-  tales = new Tales({ scene, RAPIER, world, player, cam, ui: learnUi, sp: sparkles, fx, air: year.air, map: worldMap, learner: () => learner, onCoins: coinsShown, ground: (x, z) => { const y0 = Math.max(0, heightAt(x, z)) + 6; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 12, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, player.collider, undefined, (c) => !thin.has(c.handle)); return h ? y0 - h.timeOfImpact : heightAt(x, z); }, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !inTree.has(Math.round(x / 2) + ',' + Math.round(z / 2)) && !inLot(x, z, 1), title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r), night: () => city.S.skyK?.night ?? 0, skip: (s) => city.skipTime(s),
+  tales = new Tales({ scene, RAPIER, world, player, cam, ui: learnUi, sp: sparkles, fx, air: year.air, map: lead('job'), pick: lead('pick'), learner: () => learner, onCoins: coinsShown, ground: (x, z) => { const y0 = Math.max(0, heightAt(x, z)) + 6; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 12, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, player.collider, undefined, (c) => !thin.has(c.handle)); return h ? y0 - h.timeOfImpact : heightAt(x, z); }, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !inTree.has(Math.round(x / 2) + ',' + Math.round(z / 2)) && !inLot(x, z, 1), title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r), night: () => city.S.skyK?.night ?? 0, skip: (s) => city.skipTime(s),
     how: () => boat ? 'boat' : flight?.plane ? 'plane' : drive ? 'car' : player.swimming ? 'swim' : onTrain || flight || jetRide || mounted || onRide() ? 'other' : 'foot', where: () => drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.position, hold: (h) => { seaside!.S.hold = h; }, held: () => seaside!.held, sea: (x, z) => !!oceanAt(x, z), mow: (x, z, r) => ground.mow(x, z, r), rocket: (at) => fests.fw.launch(at, 34, 1), key: () => (input.usingPad ? input.useSign : 'E') });
   tales.stage.onEnd = () => { if (mission && mission.idea()) mission.remind(); else mission2?.remind(); };
   await step('ground');
@@ -2116,9 +2168,15 @@ async function main() {
     if (!room) drakes!.land.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, camera.position, city.S.skyK?.night ?? 0);
     if (!room) park.high.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, city.S.starMat, city.S.skyK?.night ?? 0, [city.S.rain, weather.flakes]);
     underwater();
-    { const at = room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : focus, f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
+    raceHi?.update(dt, camera.position);
+    // on an island, however the child got there: the way to the best thing on it
+    if (!room && !busy && !onRide() && player.grounded && !drive && !boat && !flight) { const p = partAt(player.position); if (p !== isleNow) { const l = express!.lines.find((q) => q.id === p); if (l) l.onLand?.(); else if (express!.lines.some((q) => q.id === isleNow)) guide.clear('hint'); isleNow = p; } }
+    { const door = room ? new THREE.Vector3(roomDoor.door[0], roomDoor.y ?? 0, roomDoor.door[1]) : null, kid = drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.position, at = door ?? (jetRide ? focus : kid), f = drive ? drive.heading : boat ? ocean.boat.yaw : flight ? flight.yaw : player.facing;
+      const here = (room ? worldMap.areas.find((a) => a.room === room!.name && Math.abs(kid.x - a.x) < a.w * 0.6 && Math.abs(kid.z - a.z) < a.w * 0.5) : worldMap.areas.find((a) => !a.room && a.has(at))) ?? null;
+      const by: By = room ? (here && !player.carry && !player.seat && !player.script ? 'foot' : 'in') : drive ? (drive.flying ? 'air' : 'car') : flight && !flight.ground || player.sky || rides.jet || player.jetFlying ? 'air' : boat || player.swimming ? 'boat' : ride || onTrain || flight || jetRide || busy || onRide() || giants.talking || base.busy || island.busy || player.seat || player.carry ? 'ride' : 'foot';
       worldMap.hideMini = !!base.fly || !!race?.phase || binoc.on || !!room?.exit || duel.active || learnUi.open || care.active;
-      worldMap.update(dt, at, f, cam.yaw, !room, drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.mesh.position); }
+      guide.only = !!tales?.stage.on || !!lots?.jobs.cur; guide.update(dt, room && here ? kid : at, by, room && here ? room.scene : scene, room ? !!here : !base.fly && !race?.phase && !binoc.on && !duel.active, !!room);
+      worldMap.update(dt, at, f, room && here ? kid : null, here); }
     chute.update(dt);
     // through the binoculars everything is drawn round the place they look at
     const eye = binoc.on ? cam.camera.position.clone().addScaledVector(binoc.dir(), 75) : cam.camera.position;
@@ -2183,10 +2241,16 @@ async function main() {
     }
     loaded(); last = lastReal = performance.now(); requestAnimationFrame(frame);
   }
+  // the maps of the parts of the world
+  { const D = (x: number, z: number) => V(DINO.x + x, DINO.z + z), k = drakes, d = dino, f = (q: { x: number; z: number }) => V(q.x, q.z);
+    worldMap.areas = makeAreas({ park, zoo, animals: ANIMALS, robots, who: WHO, dragons: k, puffGate: PUFF_GATE, egg: k.land.egg.position, mallow: DRAKE_SPOTS.mallow, lift: f(k.land.lift),
+      dino: { nana: f(d.uses[0].p), prof: D(48, 30), sling: f(d.uses.find((u) => u.verb() === 'Fly over the volcano!')?.p ?? D(33, 61)), pier: f(D(8.6, 141)), tank: () => d.tank.pos, terry: () => d.terry.pos, tag: () => V(DINO.x + d.raptors[0].x, DINO.z + d.raptors[0].z) },
+      planes: airport.planes, helis: helis.list, terminal: airport.terminal, gate: airport.gate, lines: express.lines, dock: ocean.dockBase, boat: ocean.small.pos, subPier: V(SUB_PIER.x, SUB_PIER.z0 + 4), yacht: ocean.mega.g.position,
+      dj: desert.spots.dj, band: desert.spots.band, stall: desert.spots.stall, floor: desert.spots.floor, sleigh: SLEIGH_HILL, hut: ski.hut, race: V(LIFT_B.x - 16, LIFT_B.z + 8) }); }
   (window as any).game = {
     night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
-    dressKid, CATALOG, get awards() { return awards; }, tales,  horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
-    fleet, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
+    get raceHi() { return raceHi; }, dressKid, CATALOG, get awards() { return awards; }, tales,  horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    fleet, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     input,

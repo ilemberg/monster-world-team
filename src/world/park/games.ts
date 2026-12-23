@@ -27,7 +27,7 @@ interface Shot { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number;
 interface Booth { x: number; name: string; icon: string; shots: number; need: number; group: THREE.Group; u: Usable; /** where the glowing ring is */ aim(t: number, o: THREE.Vector3): void; /** the ball came down there: how many points */ land(p: THREE.Vector3): number; reset(): void; move(dt: number, t: number, near: boolean): void; arc: number }
 
 export class Games {
-  readonly group = new THREE.Group(); private booths: Booth[] = []; on: Booth | null = null; private left = 0; private got = 0; private t = 0; private lock = 0; private shot: Shot | null = null; private ball: THREE.Mesh; private ring: THREE.Mesh; private hoopRing: THREE.Mesh; private p = V(0, 0, 0); private endT = 0; private won = false;
+  readonly group = new THREE.Group(); readonly booths: Booth[] = []; on: Booth | null = null; private left = 0; private got = 0; private t = 0; private lock = 0; private shot: Shot | null = null; private ball: THREE.Mesh; private ring: THREE.Mesh; private hoopRing: THREE.Mesh; private p = V(0, 0, 0); private endT = 0; private won = false;
   private toy: THREE.Mesh | null = null; private toyT = 0; private throwU: Usable; private dots: HTMLDivElement; readonly z: number;
   /** told when a toy is won */ onWin: (name: string) => void = () => {};
   constructor(parent: THREE.Object3D, private k: ParkTools, xs: number[], z: number, private glow: (m: THREE.MeshStandardMaterial, v: number) => void) {

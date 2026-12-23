@@ -31,7 +31,7 @@ export class Tales {
   ready(id: TaleId) { return !!PLAYS[id]; }
   won(id: TaleId) { return !!this.k.learner()?.p.found?.includes(`trophy:${id}`); }
   /** lead the way to the one who needs help */
-  leadTo(id: TaleId) { const p = PLAYS[id], t = TALES.find((q) => q.id === id)!; if (!p) return; const a = this.cast.get(p.host); this.k.map.go({ name: t.name, icon: t.icon, p: a.at }); this.k.ui.toast(`${t.icon} Follow the arrows!`, 2.4); }
+  leadTo(id: TaleId) { const p = PLAYS[id], t = TALES.find((q) => q.id === id)!; if (!p) return; const a = this.cast.get(p.host); this.k.pick.go({ name: t.name, icon: t.icon, p: a.at }); this.k.ui.toast(`${t.icon} Follow the arrows!`, 2.4); }
   /** the nearest one nobody has helped yet */
   near(p: THREE.Vector3, max: number) { let b: { id: TaleId; a: Actor } | null = null, bd = max; for (const [a, id] of this.hosts) { const d = Math.hypot(a.at.x - p.x, a.at.z - p.z); if (d < bd && !this.won(id) && !a.stage) { bd = d; b = { id, a }; } } return b; }
   get busy() { return !!this.stage.on || this.asking; }

@@ -135,7 +135,7 @@ export class SkiHill {
   }
   /** While the monsters count down the child waits at the line. */
   get counting() { return this.duel.on && this.duel.count > 0; }
-  private hut = new THREE.Vector3(); private side: THREE.Vector3; private yaw: number;
+  readonly hut = new THREE.Vector3(); private side: THREE.Vector3; private yaw: number;
   get actors() { return this.crowd.actors; }
   get box() { return new THREE.Box3(new THREE.Vector3(-570, 0, -545), new THREE.Vector3(-495, 130, -290)); }
   /** A chair's hook on the cable: k 0..1 goes up, 1..2 comes down. */
