@@ -256,7 +256,11 @@ export class Mission {
       const p = trailAt(CREW_AT[i]); w.pos.set(p.x, heightAt(p.x, p.z), p.z); w.yaw = p.dir + Math.PI;
       w.body.setNextKinematicTranslation(here ? { x: w.pos.x, y: w.pos.y + 0.35 * w.m.size + w.r, z: w.pos.z } : { x: 0, y: -500 - i * 5, z: 0 });
     });
-    const b = this.boss, onTrail = ph >= PHASE.MUD && ph <= PHASE.BOSS, jailed = ph >= PHASE.PARTY;
+    this.placeBoss();
+  }
+  /** Grumbo alone, for when one of the crew is still running off */
+  private placeBoss() {
+    const ph = this.st.phase, b = this.boss, onTrail = ph >= PHASE.MUD && ph <= PHASE.BOSS, jailed = ph >= PHASE.PARTY;
     b.m.g.visible = onTrail || jailed && !this.out;
     if (jailed) { b.pos.copy(JAIL_POS); b.pos.y = 0.3; b.yaw = Math.atan2(-JAIL_POS.x, -JAIL_POS.z); }
     else if (onTrail) { const p = trailAt(this.bossS); b.pos.set(p.x + Math.cos(p.dir) * this.bossSide, 0, p.z - Math.sin(p.dir) * this.bossSide); b.pos.y = heightAt(b.pos.x, b.pos.z); b.yaw = p.dir + Math.PI; }
@@ -365,7 +369,7 @@ export class Mission {
     if (n >= 3) {
       this.ui.toast(`🎉 The crew is gone! Keep going up the trail!`, 3.5);
       this.st.phase = PHASE.MUD; this.save(); this.objective(true); this.setTv();
-      this.bossS = MUD_TOP; this.bossSide = 0;
+      this.bossS = MUD_TOP; this.bossSide = 0; this.placeBoss();
     } else { this.ui.toast(`${c.name} ran away! ${3 - n} more to go.`, 3); this.objective(true); }
   }
   private runOff: { w: Walker; from: THREE.Vector3; dir: THREE.Vector3; t: number } | null = null;
@@ -516,7 +520,8 @@ export class Mission {
 
     // Grumbo on the trail
     const b = this.boss;
-    if (b.m.g.visible && (ph === PHASE.MUD || ph === PHASE.GATES || ph === PHASE.BOSS)) {
+    if (ph === PHASE.MUD || ph === PHASE.GATES || ph === PHASE.BOSS) {
+      if (!b.m.g.visible) this.placeBoss(); // without him on the trail the mission could never end
       let step = 0;
       if (this.bossRun != null) {
         const dir = Math.sign(this.bossRun - this.bossS); this.bossS += dir * Math.min(Math.abs(this.bossRun - this.bossS), 10 * dt); step = 1;
