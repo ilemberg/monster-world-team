@@ -36,7 +36,7 @@ export class Place {
   readonly group = new THREE.Group(); readonly nets: THREE.Mesh[] = []; readonly heads: THREE.Group[] = []; private board: THREE.CanvasTexture; private bc: HTMLCanvasElement; readonly fans: { f: Flock; at: { x: number; y: number; z: number; ry: number; ph: number }[] }[] = []; readonly arrow: THREE.Mesh; private bulbs: [number, number, number, number][] = []; readonly box = new THREE.Box3(V(CX - 16, -1, CZ - 14), V(CX + 16, 9, CZ + 11));
   constructor(scene: THREE.Object3D, RAPIER: R, world: World) {
     scene.add(this.group); this.group.name = 'court'; const { map, W, D } = floorTex(), g = this.group;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map, roughness: 0.55 })); floor.rotation.x = -PI / 2; floor.position.set(CX, FLOOR, CZ); floor.receiveShadow = true; g.add(floor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map, color: 0xc4bcb6, roughness: 0.62 })); floor.rotation.x = -PI / 2; floor.position.set(CX, FLOOR, CZ); floor.receiveShadow = true; g.add(floor);
     const k = new Kit(); k.box(W + 0.3, 0.08, D + 0.3, 0x1b2446, CX, FLOOR - 0.045, CZ);
     // soft bumpers behind the hoops, candy striped
     for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { const z = CZ - HW + (i + 0.5) * ((2 * HW) / 12); if (Math.abs(z - CZ) < 1) continue; k.add(new THREE.CapsuleGeometry(0.24, 0.66, 5, 10), [0xff5c7a, 0xffffff][i % 2], CX + s * (HL + 0.62), 0.26, z, { rx: PI / 2 }); }
