@@ -15,12 +15,12 @@ import type { SpaceTools } from '../space';
 import { TOP, boomerModel } from './boomer';
 
 const FEET = -40, NOSE = FEET + TOP + 9, Z = 40, GAP = 27, HALF = 14, ALL = 27, RE = 2400;
-const EARTH_F = `varying vec3 p; varying vec3 n; varying vec3 v; uniform float t; uniform vec3 sun; uniform float k;
+const EARTH_F = `varying vec3 p; varying vec3 n; varying vec3 v; uniform float t; uniform vec3 sun; uniform float k; uniform float z;
 float h(vec3 q){ q = fract(q * 0.3183099 + 0.1); q *= 17.0; return fract(q.x * q.y * q.z * (q.x + q.y + q.z)); }
 float ns(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float fb(vec3 x){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * ns(x); x = x * 2.03 + 7.1; a *= 0.5; } return s; }
 void main(){
-  vec3 q = normalize(p); float land = fb(q * 9.0 + 3.0), kind = fb(q * 12.0 + 20.0), fine = fb(q * 90.0);
+  vec3 q = normalize(p) * z; float land = fb(q * 9.0 + 3.0), kind = fb(q * 12.0 + 20.0), fine = fb(q * 90.0);
   vec3 sea = mix(vec3(0.02, 0.20, 0.52), vec3(0.05, 0.62, 0.72), smoothstep(0.40, 0.505, land)); float L = smoothstep(0.505, 0.515, land);
   vec3 ground = mix(vec3(0.16, 0.52, 0.16), vec3(0.52, 0.74, 0.22), fine); ground = mix(ground, vec3(0.92, 0.66, 0.30), smoothstep(0.54, 0.62, kind)); ground = mix(ground, vec3(0.62, 0.30, 0.68), smoothstep(0.42, 0.36, kind)); ground = mix(ground, vec3(0.86, 0.90, 0.96), smoothstep(0.62, 0.68, land + fine * 0.06)); ground = mix(vec3(0.96, 0.86, 0.6), ground, smoothstep(0.515, 0.53, land));
   vec3 c = mix(sea, ground, L); float lit = max(0.0, dot(n, sun)); vec3 V = normalize(v);
@@ -28,9 +28,9 @@ void main(){
   float cl = fb(q * vec3(16.0, 24.0, 16.0) + vec3(t * 0.012, 0.0, fb(q * 12.0) * 1.6)), cd = smoothstep(0.50, 0.66, cl); c = mix(c * (1.0 - cd * 0.25), vec3(0.93, 0.95, 1.0), cd * 0.92);
   c *= 0.12 + 0.98 * lit; float rim = pow(1.0 - max(0.0, dot(n, V)), 2.6); c = mix(c, vec3(0.42, 0.72, 1.0), clamp(rim * 0.85 + (1.0 - k) * 0.18, 0.0, 0.95)); gl_FragColor = vec4(c, 1.0); }`;
 const WORLD_V = 'varying vec3 p; varying vec3 n; varying vec3 v; void main(){ p = position; n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-/** Our own world as a big ball: `k` 0 inside the air .. 1 far above it. Also used out in space. */
-export function worldBall(r: number, k: { value: number }, sun = new THREE.Vector3(0.45, 0.8, 0.4), fine = 1) {
-  const g = new THREE.Group(), t = { value: 0 }, m = new THREE.ShaderMaterial({ uniforms: { t, sun: { value: sun.clone().normalize() }, k }, vertexShader: WORLD_V, fragmentShader: EARTH_F }); g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 160 * fine, 100 * fine), m));
+/** Our own world as a big ball: `k` 0 inside the air .. 1 far above it; `zoom` below 1 = bigger lands, for the whole ball seen from out in space. */
+export function worldBall(r: number, k: { value: number }, sun = new THREE.Vector3(0.45, 0.8, 0.4), fine = 1, zoom = 1) {
+  const g = new THREE.Group(), t = { value: 0 }, m = new THREE.ShaderMaterial({ uniforms: { t, sun: { value: sun.clone().normalize() }, k, z: { value: zoom } }, vertexShader: WORLD_V, fragmentShader: EARTH_F }); g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 160 * fine, 100 * fine), m));
   const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.045, 120 * fine, 80 * fine), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { k }, vertexShader: 'varying vec3 n; varying vec3 v; void main(){ n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); v = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'uniform float k; varying vec3 n; varying vec3 v; void main(){ float d = max(0.0, -dot(normalize(n), normalize(v))); gl_FragColor = vec4(vec3(0.30, 0.62, 1.0) * min(1.0, pow(d * 3.4, 2.2)), 1.0) * (0.12 + 0.78 * k); }' })); g.add(halo);
   return { g, t };
 }
