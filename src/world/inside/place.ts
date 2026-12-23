@@ -46,7 +46,7 @@ export class Place extends Hall {
       getOff: () => { if (!this.game) return false; this.stop(); return true; },
       riding: () => { const g = this.game; if (!g || g.free) return undefined; const q = this.kid.position; this.offU.p.set(q.x, q.y + 2.3, q.z); return g.verb === '' ? null : this.offU; },
     });
-    this.steps.push((dt, t, me) => { this.T0 = t; if (this.todo.length) { const l = this.todo.filter((q) => q.t <= t); if (l.length) { this.todo = this.todo.filter((q) => q.t > t); for (const q of l) q.f(); } } this.folks(dt, t, me); const g = this.game; if (g) { const h = this.hand; g.step(dt, t, h, me); h.tap = false; } else this.hand.tap = false; const b = this.bubble; if (b.text) { const k = this.kid.mesh.position; b.m.position.set(k.x, k.y + 2.75, k.z); b.m.quaternion.copy(T.cam.camera.quaternion); } });
+    this.steps.push((dt, t, me) => { this.T0 = t; if (this.todo.length) { const l = this.todo.filter((q) => q.t <= t); if (l.length) { this.todo = this.todo.filter((q) => q.t > t); for (const q of l) q.f(); } } this.folks(dt, t, me); const g = this.game; if (g) { const h = this.hand; g.step(dt, t, h, me); h.tap = false; } else this.hand.tap = false; const b = this.bubble; if (b.text) { const k = this.kid.mesh.position; b.m.position.set(k.x, k.y + 2.75 + this.tagUp, k.z); b.m.quaternion.copy(T.cam.camera.quaternion); } });
   }
   get kid() { return this.T.player; }
   get sp() { return this.T.sp; }
@@ -59,6 +59,7 @@ export class Place extends Hall {
   cheer(secs = 1.6, emo = 'laugh') { const a = (this.kid.act = { cheer: 1, emo }); setTimeout(() => { if (this.kid.act === a) this.kid.act = null; }, secs * 1000); }
   puff(x: number, y: number, z: number, n = 24, c?: number[], v = 4, size = 0.13, g = -3) { this.sp.burst(this.at(x, y, z), n, c, v, size, g); }
   /** the bubble over the child's head; nothing takes it away */
+  /** something tall on the child's head: the little counter floats higher */ tagUp = 0;
   tag(text = '') {
     const b = this.bubble; if (text === b.text) return; b.text = text; if (!text) { b.m.position.y = -50; return; }
     const g = b.g; g.clearRect(0, 0, 512, 96); g.font = '700 58px Fredoka, sans-serif'; const w = Math.min(502, g.measureText(text).width + 50), x = 256 - w / 2; g.fillStyle = '#fffbef'; g.beginPath(); g.roundRect(x, 6, w, 78, 36); g.fill(); g.strokeStyle = '#23305a'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#23305a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 49, 466); b.t.needsUpdate = true;
