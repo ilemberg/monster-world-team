@@ -26,6 +26,18 @@ export function coast(x: number, z: number) {
 }
 /** distance to the lava, and how far down the river (0..1) */
 export function river(x: number, z: number): [number, number] { let b: [number, number] = [1e9, 0]; for (let i = 0; i < RIVER.length - 1; i++) { const [d, t] = seg(x, z, ...RIVER[i], ...RIVER[i + 1]); if (d < b[0]) b = [d, (i + t) / (RIVER.length - 1)]; } return b; }
+/** the way from a to b on the island (world places): round the volcano, never through it or over the lava; null = just go straight */
+export function dinoWay(a: { x: number; z: number }, b: { x: number; z: number }): { x: number; z: number }[] | null {
+  const ax = a.x - DINO.x, az = a.z - DINO.z, bx = b.x - DINO.x, bz = b.z - DINO.z; if (Math.hypot(ax, az) > DINO.reach || Math.hypot(bx, bz) > DINO.reach) return null;
+  if (seg(VOLC.x, VOLC.z, ax, az, bx, bz)[0] > VOLC.r + 5) return null;
+  const turn = (q: number) => Math.atan2(Math.sin(q), Math.cos(q)), A = Math.atan2(ax - VOLC.x, az - VOLC.z), B = Math.atan2(bx - VOLC.x, bz - VOLC.z), ring = (q: number) => ({ x: VOLC.x + Math.sin(q) * RING, z: VOLC.z + Math.cos(q) * RING });
+  const go = (d: number) => { const n = Math.max(1, Math.ceil(Math.abs(d) / 0.4)), l: { x: number; z: number }[] = []; for (let i = 0; i <= n; i++) l.push(ring(A + (d * i) / n)); return l; }, d = turn(B - A);
+  let l = go(d); if (l.some((p) => river(p.x, p.z)[0] < 5)) l = go(d - Math.sign(d || 1) * TAU2);
+  // corners already behind the child, or not needed, are left out
+  while (l.length > 1 && seg(VOLC.x, VOLC.z, ax, az, l[1].x, l[1].z)[0] > VOLC.r + 3) l.shift(); while (l.length > 1 && seg(VOLC.x, VOLC.z, l[l.length - 2].x, l[l.length - 2].z, bx, bz)[0] > VOLC.r + 3) l.pop(); if (Math.hypot(l[0].x - ax, l[0].z - az) < 6) l.shift();
+  return [...l.map((p) => ({ x: p.x + DINO.x, z: p.z + DINO.z })), { x: b.x, z: b.z }];
+}
+const TAU2 = Math.PI * 2;
 const volcano = (r: number) => (r > VOLC.r ? 0 : r > VOLC.rim ? VOLC.h * Math.pow((VOLC.r - r) / (VOLC.r - VOLC.rim), 1.45) : VOLC.h - 12 * ss(VOLC.rim, 2.4, r));
 export function dinoGround(wx: number, wz: number) {
   const x = wx - DINO.x, z = wz - DINO.z, d = coast(x, z); if (d > 0) return SEA_Y - 20 * ss(0, 60, d) - d * 0.02;
