@@ -97,7 +97,7 @@ export class Fests {
   /** The answer is something in the world to walk to: the question stays on top of the screen. */
   question(): GateQ | null { const L = this.k.learner(); if (!L) return null; const q = gateQuestion(L), p = q.a.q; this.show(`${p.picture ? `<span class="pic">${p.picture}</span>` : ''}${p.prompt}`); if (p.say || L.track === 'reading') void say(q.say); return q; }
   answered(q: GateQ, right: boolean) { this.k.learner()?.answer(q.a, right, false, 9000); }
-  show(html: string | null) { this.card.style.display = html ? 'block' : 'none'; this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; }
+  show(html: string | null) { if (html && !this.on) return; this.card.style.display = html ? 'block' : 'none'; this.card.innerHTML = html ? `<div class="q">${html}</div>` : ''; }
   coins(n: number) { this.k.learner()?.addCoins(n); this.k.onCoins(); }
   burst(at: THREE.Vector3, n = 60, up = 5, wide = 3, size = 0.2, pics = this.k.year.now.air.pics) { this.k.year.air.burst(at, pics, n, up, wide, size); }
   sparkle(at: THREE.Vector3, n = 40, c?: number[]) { this.k.sp.burst(at, n, c ?? SKY, 5, 0.12, -3); }

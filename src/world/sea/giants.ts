@@ -100,7 +100,7 @@ export class SeaGiants {
   private talkU: Usable = { p: V(), reach: 9, name: '', verb: () => (this.near ? (this.near.id === 'star' && !this.k.player.diving && !this.k.boat() ? 'Touch the light' : `Talk to ${this.near.name}`) : ''), use: () => { const o = this.near; if (o) void this.talk(o); } }; private near: One | null = null;
   /** a giant close enough to talk to */
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (this.talking || this.rest > 0 || !this.group.visible) return null; const boat = this.k.boat(); for (const o of this.all) if (o.g.visible && o.hears(boat ?? p, this.k.player.diving)) { this.near = o; this.talkU.p.copy(boat ?? this.k.player.mesh.position); this.talkU.p.y += boat ? 3.6 : 2.0; return { u: this.talkU, d: 0 }; } return null;
+    if (this.talking || this.rest > 0 || !this.group.visible) return null; const boat = this.k.boat(), v = this.k.player.vel; if (!boat && this.k.player.swimming && Math.hypot(v.x, v.z) > 2) return null; /* only a child who stops near one is asked: E is for diving while swimming about */ for (const o of this.all) if (o.g.visible && o.hears(boat ?? p, this.k.player.diving)) { this.near = o; this.talkU.p.copy(boat ?? this.k.player.mesh.position); this.talkU.p.y += boat ? 3.6 : 2.0; return { u: this.talkU, d: 0 }; } return null;
   }
   private wait(s: number) { const end = this.t + s; return new Promise<void>((res) => this.waits.push({ end, res })); } private waits: { end: number; res: () => void }[] = [];
   /** the whole talk; for tests `game.giants.talk(game.giants.all[0])` */
