@@ -13,7 +13,7 @@ const spot = (pl: Place) => pl.at ?? pl.p;
 const W = 1900, H = 1069;   // the picture's own size
 const MINI = 150;          // css px across
 /** The city is drawn bigger than it is, and the empty land smaller, so every place has room. */
-const XS = [[-2080, 0], [-1400, 200], [-262, 584], [262, 1200], [520, 1416], [1560, 1900]].map(([v, p]) => [v, p / W]), ZS = [[-1000, 0], [-262, 180], [262, 630], [560, 756], [1400, 1069]].map(([v, p]) => [v, p / H]);
+const XS = [[-2080, 0], [-1400, 180], [-262, 545], [262, 1135], [520, 1335], [1920, 1900]].map(([v, p]) => [v, p / W]), ZS = [[-1000, 0], [-262, 168], [262, 596], [560, 714], [1644, 1069]].map(([v, p]) => [v, p / H]);
 const warp = (v: number, t: number[][]) => {
   if (v <= t[0][0]) return 0.015; if (v >= t[t.length - 1][0]) return 0.985;
   let i = 0; while (v > t[i + 1][0]) i++;

@@ -26,8 +26,10 @@ export interface BeachTools {
   ui: LearnUi; sp: Sparkles; fx: Particles; player: Player; cam: FollowCam; learner(): Learner | null; pay(n: number): void; title(t: string): void;
   ask(title: string, icon: string, note: string): Promise<boolean | null>; startle(at: THREE.Vector3, r: number): void; look(yaw: number): void; pad(): boolean; night(): number;
 }
+/** what the camera follows while something holds the child: like a car (`h` = heading, `v` = speed, `far` = extra distance), or with `q` right behind like a coaster */
+export interface View { p: THREE.Vector3; h: number; v: number; far: number; chase?: boolean; q?: THREE.Quaternion; fast?: number }
 /** the child is held by something here: a game, a ride, a seat */
-export interface Hold { /** every physics step; false when it is over */ step(dt: number, x: number, y: number, push: boolean): boolean; /** E, or Esc */ off(): void; verb: string; shot?(): Film | null; how?: string; /** how high over the child the prompt floats */ lift?: number }
+export interface Hold { /** every physics step; false when it is over (`fire` = F / △) */ step(dt: number, x: number, y: number, push: boolean, fire?: boolean): boolean; view?(): View | null; /** E, or Esc */ off(): void; verb: string; shot?(): Film | null; how?: string; /** how high over the child the prompt floats */ lift?: number }
 export interface Film { eye: THREE.Vector3; at: THREE.Vector3; fov?: number; up?: THREE.Vector3 }
 export interface Folk { m: any; g: THREE.Group; h: number; talk: number; v: VoiceStyle; lines: string[]; n: number; r: number; pose?: (t: number) => object }
 

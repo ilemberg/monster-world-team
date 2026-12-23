@@ -77,7 +77,7 @@ export interface Profile {
   /** the cuddly toys won in the theme park (world/park/games.ts) */
   plush?: number[];
   /** toys from the toy store, in the backpack (world/stores/toys.ts), and what stands in the playroom at home (world/stores/playroom.ts) */
-  toys?: string[]; /** hats for the pet, and the one it wears */ petHats?: string[]; petHat?: string; playroom?: string[]; playLook?: string; /** the colour of the child's beach house */ beachPaint?: number; /** the fish made in the aquarium (world/aqua/myFish.ts); the newest six swim there */ myFish?: string[];
+  toys?: string[]; /** hats for the pet, and the one it wears */ petHats?: string[]; petHat?: string; playroom?: string[]; playLook?: string; /** the colour of the child's beach house */ beachPaint?: number; /** the fish made in the aquarium (world/aqua/myFish.ts); the newest six swim there */ myFish?: string[]; /** the child's own robot (world/isles/robo/workshop.ts): head, body, legs, paint, name */ myBot?: { h: number; b: number; l: number; c: number; name?: string };
   /** the cars that live in the child's garage (world/lots/garage.ts) */
   garage?: { id: string; look: CarLook }[];
   /** the monster horses who are friends, the one ridden last, and their hair: [mane, colour, hat] (world/horses) */

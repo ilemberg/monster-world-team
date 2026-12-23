@@ -31,7 +31,7 @@ import { RIVER } from './v2/geo.js';
 type World = InstanceType<R['World']>;
 export const OCEAN_Y = -1.25;
 /** The sea floor mesh covers this; the water reaches further out to the horizon. */
-export const SEA = { x0: -228, x1: 1600, z0: 390, z1: 1400 };
+export const SEA = { x0: -228, x1: 1920, z0: 390, z1: 1644 };
 const CELL = 6;
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o });
 
@@ -58,7 +58,7 @@ function floorShape(x: number, z: number) {
   // the river's channel into the sea
   if (z < 480) { const rd = riverD(x, z); if (rd < 16) y = Math.min(y, -2.85 + 1.4 * ss(8, 16, rd)); }
   // the coast bends inland at both ends so the sea floor meets the land
-  const side = Math.max(ss(-110, -228, x), ss(1450, SEA.x1, x));
+  const side = Math.max(ss(-110, -228, x), ss(1770, SEA.x1, x));
   return y + (-0.27 - y) * side;
 }
 let grid: Float32Array | null = null;
@@ -244,7 +244,7 @@ export class Ocean {
       const x = rr(-100, 700), z = rr(SEA.z0 + 4, SEA.z0 + 30);
       if (Math.abs(x - 40) < 8 || riverD(x, z) < 22) continue;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, sandY(x, z) - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3().setScalar(rr(0.9, 1.3)));
-      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9 || Math.abs(x - SUB_PIER.x + 2) < 9) continue; // the piers
+      if (Math.abs(x - PIER.x) < 6 || Math.abs(x + 88) < 9 || Math.abs(x - SUB_PIER.x + 2) < 9 || /* Captain Barnacle digs here */ Math.abs(x - 175) < 13) continue; // the piers
       palms.push(m); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.4).setTranslation(x, sandY(x, z) + 2, z)).handle);
     }
     const frondM = std(0x3fae4a, { side: THREE.DoubleSide, roughness: 0.7 });

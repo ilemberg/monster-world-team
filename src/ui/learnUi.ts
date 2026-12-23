@@ -202,7 +202,7 @@ export class LearnUi {
   private onKey: ((e: KeyboardEvent) => void) | null = null;
   private onHelp: (() => void) | null = null;
   private onRepeat: (() => void) | null = null;
-  private toastT = 0;
+  private toastT = 0; /** is a line of text up there now */ get toasting() { return this.toastT > 0; }
   /** true while a screen wants the controls (the world ignores them) */
   get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on') || this.shop.classList.contains('on') || !!this.other; }
   /** true while the duel card waits for the child */

@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 D = sys.argv[1]; W, H, F = 1900, 1069, 2
-XS = [(-2080, 0), (-1400, 200), (-262, 584), (262, 1200), (520, 1416), (1560, 1900)]; ZS = [(-1000, 0), (-262, 180), (262, 630), (560, 756), (1400, 1069)]
+XS = [(-2080, 0), (-1400, 180), (-262, 545), (262, 1135), (520, 1335), (1920, 1900)]; ZS = [(-1000, 0), (-262, 168), (262, 596), (560, 714), (1644, 1069)]
 def px(v): return float(np.interp(v, *zip(*XS))) * F
 def pz(v): return float(np.interp(v, *zip(*ZS))) * F
 def up(a): return np.asarray(Image.fromarray(a.astype(np.float32)).resize((W * F, H * F), Image.BICUBIC))

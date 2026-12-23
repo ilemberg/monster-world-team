@@ -12,7 +12,7 @@ export const TALES: TaleInfo[] = [
   { id: 'pizza', name: 'The giant pizza', icon: '🍕', hint: 'A cook is making a very big pizza south of the city.' },
   { id: 'paint', name: 'Mix it, Splat!', icon: '🎨', hint: 'The skate park has lost its colours.' },
   { id: 'drums', name: 'The drum master', icon: '🥁', hint: 'Follow the music to the party desert.' },
-  { id: 'granny', name: 'Race Granny Zoom', icon: '👵', hint: 'A very fast granny waits by the fountain street.' },
+  { id: 'granny', name: 'Race Granny Zoom', icon: '👵', hint: 'A very fast granny waits north of the park.' },
   { id: 'whale', name: 'The baby whale', icon: '🐋', hint: 'Somebody little is crying at the dock.' },
   { id: 'bottle', name: 'Message in a bottle', icon: '🍾', hint: 'Look for a bottle in the sand on the beach.' },
   { id: 'sheep', name: 'The cloud sheep', icon: '🐑', hint: 'A shepherd in Dragon Land cannot find his sheep.' },

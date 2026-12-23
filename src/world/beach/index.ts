@@ -21,7 +21,7 @@ Object.assign(HOW, {
 } as Record<string, [string, string]>);
 export interface SeasideTools extends BeachTools { /** black screen, sleep until it is dark (or light) again */ sleep(): void }
 export class Seaside {
-  readonly group = new THREE.Group(); readonly houses: House[]; readonly hotel: Hotel; readonly S: Stage; readonly riders: Riders; hands = { x: 0, y: 0, push: false }; private bulbs: [number, number, number, number][] = [];
+  readonly group = new THREE.Group(); readonly houses: House[]; readonly hotel: Hotel; readonly S: Stage; readonly riders: Riders; hands: { x: number; y: number; push: boolean; fire?: boolean } = { x: 0, y: 0, push: false }; private bulbs: [number, number, number, number][] = [];
   private offU: Usable = { p: V(), reach: 9, verb: () => this.S.hold?.verb ?? '', use: () => this.bail() }; readonly parts: { surf: House; flip: House; castle: ReturnType<typeof castleHouse>; jelly: House; mine: ReturnType<typeof myHouse> };
   constructor(scene: THREE.Object3D, RAPIER: R, world: World, readonly T: SeasideTools) {
     scene.add(this.group); this.group.name = 'seaside'; this.riders = new Riders(this.group, 20); for (const o of this.group.children) { o.userData.noCollide = true; o.layers.set(SMALL); }
@@ -46,7 +46,8 @@ export class Seaside {
     let u: Usable | null = null, d = Infinity; const see = (q: Usable) => { const e = Math.hypot(q.p.x - p.x, q.p.z - p.z); if (e < q.reach && e < d && q.p.y - p.y < 3 && q.p.y - p.y > 0.2 && q.verb()) { u = q; d = e; } }; if (p.x > 40) for (const q of this.hotel.usables) see(q); for (const h of this.houses) { if (Math.abs(p.x - h.x) > 18) continue; for (const q of h.usables) see(q); } return u ? { u, d } : null;
   }
   /** 60 times a second */
-  step(dt: number) { const S = this.S; S.push = this.hands.push; if (S.hold && !S.hold.step(dt, this.hands.x, this.hands.y, this.hands.push)) S.hold = null; }
+  step(dt: number) { const S = this.S; S.push = this.hands.push; if (S.hold && !S.hold.step(dt, this.hands.x, this.hands.y, this.hands.push, this.hands.fire)) S.hold = null; }
+  /** what the camera follows while something holds the child */ get view() { return this.S.hold?.view?.() ?? null; }
   /** down the octopus's arm: the camera goes with the child */ get ride() { return this.hotel.sliding ? this.hotel : null; }
   /** the camera, while a game has it or the world is upside down */
   shot(): Film | null {
