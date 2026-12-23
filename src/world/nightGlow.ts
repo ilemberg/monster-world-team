@@ -259,9 +259,9 @@ export class NightGlow {
     P.needsUpdate = C.needsUpdate = true; this.dots.geometry.setDrawRange(0, d);
   }
   /** The nearest lights shine on the ground; the farthest of them fade so none ever pops in. */
-  /** a lamp the child has with them: it shines also when nothing else does */ own: THREE.Vector3 | null = null; private lampN = 1;
+  /** a lamp the child has with them: it shines also when nothing else does */ own: THREE.Vector3 | null = null; /** the colour of its light */ ownC: [number, number, number] = [1, 0.8, 0.46]; private lampN = 1;
   private lamps(at: THREE.Vector3, n: number) {
-    const own = this.own; glow.k.value = own ? 1 : n; if (own) { const A = glow.at.value, o = (LAMPS - 1) * 8; A[o] = own.x; A[o + 1] = own.y; A[o + 2] = own.z; A[o + 3] = 11; A[o + 4] = 1.0; A[o + 5] = 0.8; A[o + 6] = 0.46; if (n < 0.01) glow.all.value.set(at.x, at.y, at.z, 40); }
+    const own = this.own; glow.k.value = own ? 1 : n; if (own) { const A = glow.at.value, o = (LAMPS - 1) * 8; A[o] = own.x; A[o + 1] = own.y; A[o + 2] = own.z; A[o + 3] = 11; A[o + 4] = this.ownC[0]; A[o + 5] = this.ownC[1]; A[o + 6] = this.ownC[2]; if (n < 0.01) glow.all.value.set(at.x, at.y, at.z, 40); }
     if (own ? n === this.lampN && at.distanceToSquared(this.lampAt) < 0.5 : this.lampN === 1 && (n < 0.01 || at.distanceToSquared(this.lampAt) < 0.5)) return; this.lampAt.copy(at); this.lampN = own ? n : 1; const N = own ? LAMPS - 1 : LAMPS, dim = own ? n : 1;
     const l = this.near.map((s) => ({ s, d: Math.hypot(s.x - at.x, s.z - at.z, (s.y - at.y) * 0.7) - this.kinds[s.k].reach * 0.5 })).sort((a, b) => a.d - b.d), end = Math.min(34, l[N]?.d ?? 34), A = glow.at.value; glow.all.value.set(at.x, at.y, at.z, end + 12);
     for (let i = 0; i < N; i++) { const q = l[i], o = i * 8; if (!q) { A[o + 3] = 0.001; A[o + 4] = A[o + 5] = A[o + 6] = 0; A[o] = 1e6; continue; }

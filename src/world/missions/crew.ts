@@ -7,6 +7,7 @@ import { decoMat } from '../year/deco';
 import { monster, type Cast, type Rig } from '../tales/stage';
 import type { MissionId } from './list';
 import { gurgleRig } from './gurgle';
+import { booRig, eek, grumboRig, moan, moo, mote, woo } from './spooks';
 import { drip, flurry, nimba, rumble, sol, whoosh } from './weatherkids';
 import { at as house, PLATES } from './weatherhouse';
 import { bear, camel, crab, cub, dolphin, fox, giraffeRig, lizard, monkey, octopus, sheep, tortoise } from './animals';
@@ -55,13 +56,6 @@ export function hicRig(): Rig {
   } };
 }
 
-/** Boo the helper ghost, when a story needs the whole Boo. `scary` (0 to 1) opens the mouth very wide. */
-export function booRig(): Rig {
-  const g = new THREE.Group(), b = new THREE.Group(); g.add(b); const q = new Mold(), C = 0xd9d4ee; q.ball(0.52, C, 0, 1.12, 0, { seg: 26, g: 0.35 }).cyl(0.52, 0.6, 0.62, C, 0, 0.78, 0, { seg: 26, g: 0.35 }); for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; q.ball(0.19, C, sin(a) * 0.45, 0.45 - (i % 2) * 0.05, Math.cos(a) * 0.45, { sy: 1.2, seg: 10, g: 0.35 }); } for (const s of [-1, 1]) q.ball(0.075, 0xff9ec4, s * 0.31, 1.05, 0.42, { sz: 0.4, seg: 9 }); part(q, b);
-  const eyes = part(new Mold().ball(0.095, 0x23305a, -0.17, 0, 0, { sy: 1.4, sz: 0.6, seg: 12 }).ball(0.095, 0x23305a, 0.17, 0, 0, { sy: 1.4, sz: 0.6, seg: 12 }).ball(0.03, 0xffffff, -0.145, 0.05, 0.055, { g: 1 }).ball(0.03, 0xffffff, 0.195, 0.05, 0.055, { g: 1 }), b, 0, 1.22, 0.47), mouth = part(new Mold().ball(0.1, 0x2a1a4a, 0, 0, 0, { sz: 0.4, seg: 14 }), b, 0, 0.98, 0.5), arm = (s: number) => part(new Mold().ball(0.15, C, 0, -0.1, 0, { sy: 1.5, sz: 0.8, seg: 12, g: 0.35 }), b, s * 0.53, 0.95, 0.1), l = arm(-1), r = arm(1);
-  return { g, top: 1.75, size: 0.65, seed: 33, pose(t, p) { const k = (p.scary as number) ?? 0, c = p.cheer ?? 0; b.position.y = 0.12 + sin(t * 2.2) * 0.1 + c * abs(sin(t * 7)) * 0.3; b.rotation.set(-(k * 0.12), 0, sin(t * 1.5) * 0.06 + k * sin(t * 30) * 0.05); mouth.scale.set(1 + k * 1.5, 0.35 + (p.talk ?? 0) * 0.9 + k * 2.6 + c * 0.6, 1); mouth.position.y = 0.98 - k * 0.12; eyes.scale.setScalar(1 + k * 0.5); eyes.position.y = 1.22 + k * 0.1; const up = Math.max(k * 1.15, c) * 2.2 + sin(t * 2) * 0.1; l.rotation.z = -0.4 - up; r.rotation.z = 0.4 + up; } };
-}
-
 /** Shush: she has the biggest ears in the world and flies with them. `flap` = she flies, `cover` (0 to 1) = the ears are pulled over the eyes, `bare` = without her ear warmers. */
 export function shushRig(): Rig {
   const g = new THREE.Group(), b = new THREE.Group(); g.add(b); const q = new Mold(), C = 0xa99bd2, L = 0xd8cdee, D = 0x7f70ad;
@@ -101,13 +95,18 @@ export const LINES: Record<string, string[]> = {
   nimba: ['I am knitting a cloud. This one will look like a sheep.', 'Four children and one thundercloud. My tea is never warm, but my heart is!', 'Pull the lever, dear. Go on! What weather would you like today?'],
   rumble: ['Boom! Was that too loud? Sorry. boom.', 'I play the drums before the rain now. Pum pum pum!', 'Nobody shouts here any more. I am so small. I like it!'],
   gurgle: ['Blub! Welcome to the Lost and Found! Have you lost something? A sock? I have 38.', 'Today a cloud went by. It looked like a duck. I waved. It did not wave back.', 'I knock three times on my pipe every evening. And somebody always knocks back!', 'If you pull a plug, always ask first who lives in the bath. I know that now.', 'Up is so beautiful! Down is nice too. But up has birds!'],
+  eek: ['Eek! Oh, it is you! I did not hide. I only stood very still behind Woo.', 'I rode the big wheel ELEVEN times today. I had my eyes open for one of them!', 'Boo asked me if I am okay. And do you know what? I am!'],
+  woo: ['Wooo! Were you frightened? No? Wonderful. I do not want to frighten anybody any more.', 'Good evening! I take off my hat to you. My head stays on. Mostly.', 'Now somebody plays with us every night. Nobody runs away!'],
+  moo: ['MOO! I mean BOO! No... MOO is fine. I am a cow ghost now. It is official.', 'I am not allowed near the listening switch any more. Very wise.', 'Grumbo and I have started a club. It is for cow ghosts. We are two!'],
+  mote: ['Hello! Down here! Please do not step on me!', 'Close to my candle I am a GIANT. Far away I am me. I like both.', 'Boo visits me every evening. He brings a blanket for me and one for my candle.'],
+  moan: ['Ah, my best pupil! At the ghost school we now teach three things: helping, blankets and soup.', 'Ha! Haha! I laughed again. That makes twice since 1712!', 'Boo comes every Tuesday and gives the lesson. The subject is: Are you okay?', 'True or false: a ghost must be scary. FALSE! Bonk!'],
   snoop: ['Snoop never sleeps! Well, only at night. And after lunch.', 'I found a clue! Oh. It is my own footprint.', 'You are the best detective in the world. I am second. Maybe third.'],
 };
 const FLOSS_HOME: [number, number, number] = [3.3, 45.6, PI], BARON_HOME: [number, number, number] = [-17, 19.7, PI];
 /** where they live once their mission is over: x, z and where they look */
 /** on the cloud of the Weather House (with the height, because the ground is far below) */
 const up = (u: number, v: number, y = 0): [number, number, number, number] => { const p = house(u, v, y); return [p.x, p.z, -PI / 4, p.y]; };
-export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number] | [number, number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME }, mixup: { fizz: [10.5, 15.8, PI] }, songs: { polka: [-7.4, 22.6, PI], shush: [1024, 621, 0.2], pst: [1025.6, 621.8, 0.2] }, weather: { sol: up(PLATES[0][0], PLATES[0][1], 0.26), flurry: up(PLATES[1][0], PLATES[1][1], 0.26), whoosh: up(PLATES[2][0], PLATES[2][1], 0.26), drip: up(PLATES[3][0], PLATES[3][1], 0.26), nimba: up(-3.6, 8.6), rumble: up(1.8, 9.6, 0.2) }, plug: { gurgle: [71, 408.5, -1.75] } };
+export const HOMES: Partial<Record<MissionId, Record<string, [number, number, number] | [number, number, number, number]>>> = { lights: { blot: [13.5, 24.5, PI], snoop: [22.5, -11.5, -PI / 2] }, tooth: { floss: FLOSS_HOME, baron: BARON_HOME }, mixup: { fizz: [10.5, 15.8, PI] }, songs: { polka: [-7.4, 22.6, PI], shush: [1024, 621, 0.2], pst: [1025.6, 621.8, 0.2] }, weather: { sol: up(PLATES[0][0], PLATES[0][1], 0.26), flurry: up(PLATES[1][0], PLATES[1][1], 0.26), whoosh: up(PLATES[2][0], PLATES[2][1], 0.26), drip: up(PLATES[3][0], PLATES[3][1], 0.26), nimba: up(-3.6, 8.6), rumble: up(1.8, 9.6, 0.2) }, plug: { gurgle: [71, 408.5, -1.75] }, boo: { eek: [-1742, -257.5, 0.5], woo: [-1739, -258.6, 0.15], moo: [-1736, -257.6, -0.3], mote: [-1744.5, -231, -1.2], moan: [-1777, -313.5, 0.7] } };
 
 export function fillCrew(c: Cast) {
   c.add('snoop', 'Inspector Snoop', '🕵️', wear(monster({ color: 0xc9a06a, shape: 'pear', eyes: 1, iris: 0x2b7de9, eyeSize: 1.15, top: 'none', teeth: 'under', size: 1.0, brows: true }), (q, t) => {
@@ -130,7 +129,9 @@ export function fillCrew(c: Cast) {
   { const a = c.add('shush', 'Shush', '🤫', shushRig(), undefined, { pitch: 1.35, rate: 0.95 }, 1.2); a.range = 260; } c.add('pst', 'Pst', '😴', pstRig(), undefined, { pitch: 1.95, rate: 0.9 }, 1.1);
   c.add('sol', 'Sol', '☀️', sol(), undefined, { who: 'sol' }); c.add('drip', 'Drip', '💧', drip(), undefined, { who: 'drip' }); c.add('flurry', 'Flurry', '❄️', flurry(), undefined, { who: 'flurry' }); c.add('whoosh', 'Whoosh', '💨', whoosh(), undefined, { who: 'whoosh' }); c.add('nimba', 'Auntie Nimba', '🧶', nimba(), undefined, { who: 'granny' }); c.add('rumble', 'Rumble', '⛈️', rumble(), undefined, { who: 'rumble' }, 1.3);
   { const a = c.add('gurgle', 'Gurgle', '🚰', gurgleRig(), undefined, { who: 'gurgle' }, 1.25); a.range = 260; a.idle = { pipe: 1 }; a.pose = { pipe: 1 }; }
-  c.add('boo', 'Boo', '👻', booRig(), undefined, { pitch: 1.6, rate: 1.0 });
+  c.add('boo', 'Boo', '👻', booRig(), undefined, { who: 'boo' }, 1.25);
+  for (const [id, name, face, rig, base] of [['moan', 'Madam Moan', '👩‍🏫', moan(), 1], ['eek', 'Eek', '👻', eek(), 1], ['woo', 'Woo', '🎩', woo(), 1], ['moo', 'Moo', '🐮', moo(), 1], ['mote', 'Mote', '🕯️', mote(), 1]] as const) c.add(id, name, face, rig, undefined, { who: id }, base).range = 90;
+  c.add('grumbo', 'Grumbo', '😈', grumboRig(), undefined, { who: 'grumbo' });
   c.add('hic', 'Hic', '🫨', hicRig(), undefined, { pitch: 1.85, rate: 1.1 });
   // the animals who woke up in the wrong places
   c.add('camel', 'Humphrey', '🐪', camel(), undefined, { pitch: 0.75, rate: 0.9 }); c.add('octo', 'Olga', '🐙', octopus(), undefined, { pitch: 1.4, rate: 1.05 }); c.add('jojo', 'Jojo', '🐒', monkey(), undefined, { pitch: 1.7, rate: 1.25 }); c.add('cubby', 'Leo', '🦁', cub(), undefined, { pitch: 1.5, rate: 1.1 }); c.add('woolina', 'Woolina', '🐑', sheep(), undefined, { pitch: 1.3, rate: 0.95 });

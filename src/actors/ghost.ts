@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { say } from '../audio/voice';
 import type { Sparkles } from '../fx/sparkles';
+import { medal } from '../world/missions/spooks';
+import { decoMat } from '../world/year/deco';
 
 export interface Idea { text: string; how: string; at: (() => THREE.Vector3) | null }
 const VOICE = { pitch: 1.6, rate: 1.0, who: 'boo' };
@@ -47,6 +49,7 @@ export class Ghost {
   private leaving = 0;
   /** set by the game while the child is indoors */
   hidden = false;
+  /** a story is about Boo himself: the helper does not come */ away = false;
   /** Boo can be turned off (B); remembered on this PC */
   on = localStorage.getItem('mw.boo') !== 'off';
   toggle() { this.on = !this.on; localStorage.setItem('mw.boo', this.on ? 'on' : 'off'); if (!this.on) this.dismiss(); else this.wait = 4; return this.on; }
@@ -84,6 +87,8 @@ export class Ghost {
   get active() { return !!this.idea; }
   /** The child said no thanks (Esc): bye right away. */
   dismiss() { if (this.idea) this.done('Okay! Bye!'); }
+  /** since mission 10 he wears his medal: first class helper ghost */ private badge: THREE.Mesh | null = null;
+  honour(on: boolean) { if (on && !this.badge) { this.badge = new THREE.Mesh(medal().geo(), decoMat()); this.badge.scale.setScalar(0.34); this.badge.position.set(0.17, 0.0, 0.5); this.badge.rotation.x = -0.1; this.body.add(this.badge); } if (this.badge) this.badge.visible = on; }
   moveTo(parent: THREE.Object3D) { parent.add(this.g, this.arrow, this.marker); }
 
   /** Talk now (and float over if the idea has a place). */
@@ -135,7 +140,7 @@ export class Ghost {
       if (!at && this.ideaT > 9) this.done('');
       if (this.ideaT > 28) this.done('Bye bye!');
       if (!free) this.done('');
-    } else if (free && this.on) {
+    } else if (free && this.on && !this.away) {
       this.wait -= dt;
       if (this.wait <= 0) {
         this.pos.copy(home);

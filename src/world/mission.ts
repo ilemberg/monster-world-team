@@ -74,6 +74,8 @@ export class Mission {
   cur: Asked | null = null;
   crew: Walker[] = [];
   boss: Walker;
+  /** Grumbo is out of the jail, in a story */ private out = false; private bars: { b: THREE.Mesh; a: number; to: number }[] = [];
+  letOut(out: boolean, open = 0) { this.out = out; for (const q of this.bars) { const a = q.a + q.to * open; q.b.position.set(Math.cos(a) * 2.3, 1.95, Math.sin(a) * 2.3); } }
   babies: { m: any; pos: THREE.Vector3; yaw: number; free: boolean; ph: number }[] = [];
   private t = 0;
   private group = new THREE.Group();
@@ -208,7 +210,7 @@ export class Mission {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.6, 0.3, 24), pink); base.position.y = 0.15; g.add(base);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.6, 24), pink); roof.position.y = 4.4; g.add(roof);
       const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 10), yel); ball.position.y = 5.3; g.add(ball);
-      for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2, b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.3, 6), k % 2 ? pink : yel); b.position.set(Math.cos(a) * 2.3, 1.95, Math.sin(a) * 2.3); g.add(b); }
+      for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2, b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.3, 6), k % 2 ? pink : yel); b.position.set(Math.cos(a) * 2.3, 1.95, Math.sin(a) * 2.3); g.add(b); { const f = Math.atan2(-JAIL_POS.z, -JAIL_POS.x), d = Math.atan2(Math.sin(a - f), Math.cos(a - f)); if (Math.abs(d) < 0.62) this.bars.push({ b, a, to: d < 0 ? -0.55 : 0.55 }); } }
       const c = document.createElement('canvas'); c.width = 384; c.height = 96; const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 384, 96); x.fillStyle = '#c2255c'; x.font = '700 40px Fredoka, system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SILLY JAIL', 192, 50);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); sign.scale.set(3, 0.75, 1); sign.position.y = 6.2; g.add(sign);
@@ -258,10 +260,10 @@ export class Mission {
       w.body.setNextKinematicTranslation(here ? { x: w.pos.x, y: w.pos.y + 0.35 * w.m.size + w.r, z: w.pos.z } : { x: 0, y: -500 - i * 5, z: 0 });
     });
     const b = this.boss, onTrail = ph >= PHASE.MUD && ph <= PHASE.BOSS, jailed = ph >= PHASE.PARTY;
-    b.m.g.visible = onTrail || jailed;
+    b.m.g.visible = onTrail || jailed && !this.out;
     if (jailed) { b.pos.copy(JAIL_POS); b.pos.y = 0.3; b.yaw = Math.atan2(-JAIL_POS.x, -JAIL_POS.z); }
     else if (onTrail) { const p = trailAt(this.bossS); b.pos.set(p.x + Math.cos(p.dir) * this.bossSide, 0, p.z - Math.sin(p.dir) * this.bossSide); b.pos.y = heightAt(b.pos.x, b.pos.z); b.yaw = p.dir + Math.PI; }
-    b.body.setNextKinematicTranslation(onTrail || jailed ? { x: b.pos.x, y: b.pos.y + 0.35 * b.m.size + b.r, z: b.pos.z } : { x: 0, y: -520, z: 0 });
+    b.body.setNextKinematicTranslation(onTrail || jailed && !this.out ? { x: b.pos.x, y: b.pos.y + 0.35 * b.m.size + b.r, z: b.pos.z } : { x: 0, y: -520, z: 0 });
   }
 
   // ---------- what to do next ----------
@@ -316,7 +318,7 @@ export class Mission {
     const consider = (u: Usable, d: number) => { if (d <= u.reach && (!best || d < best.d)) best = { u, d }; };
     if (Math.abs(p.x) < 60 && Math.abs(p.z) < 60) {
       if (ph === PHASE.NEWS) consider(this.tvU, flat(TV_POS));
-      if (this.jail.visible) consider(this.jailU, flat(JAIL_POS));
+      if (this.jail.visible && !this.out) consider(this.jailU, flat(JAIL_POS));
       return best;
     }
     if (p.x > -500) return null;
