@@ -1676,6 +1676,7 @@ async function main() {
     const G = partOf(g), here = room ? worldMap.areas.find((a) => a.room === room!.name) : null; if (room) { if (!here) return null; const out = here.id !== G ? exitOf(here.id as Part) : null, to = out?.p ?? g.p, L = here.lift; if (here.id === 'caves' && ((room as unknown as { parts: { paint: { open: number } } }).parts.paint.open ?? 1) < 1 && at.z > STONE.z && to.z < STONE.z) return { id: 'stone', p: STONE, say: 'Touch the stone door!' }; if (L) { const mid = (L.lo.y + L.hi.y) / 2, high = at.y > mid; if (high !== to.y > mid) return { id: high ? 'down' : 'up', p: high ? L.hi : L.lo, say: high ? L.down : L.up }; } return out; }
     const C = partAt(at), to = inside(G) ? 'main' as Part : G; if (by === 'air' || by === 'boat') return inside(G) ? wayTo(G, at) : null;
     const up = by === 'foot' ? upAt(at) : null; if (up) { const l = far(C, to, g, at); return l && l.p === up.lift ? { id: 'platform', p: up.deckSpot, say: '' } : { id: 'lift down', p: up.bridgeSpot, say: '' }; }
+    if (C === 'ski' && to === C && by === 'foot' && g.p.y > at.y + 30) return { id: 'ski lift', p: worldMap.areas.find((a) => a.id === 'ski')!.places.find((q) => q.name === 'Ski lift')!.p, say: 'Take the ski lift!' };
     if (C === 'dragon' && to === C && g.high && g.p.y > drakes!.land.lift.hi - 14 && at.y < g.p.y - 12 && g.p.y > heightAt(g.p.x, g.p.z) + 8) return { id: 'cloud', p: V(drakes!.land.lift.x, drakes!.land.lift.z), say: 'Ride the cloud up!' };
     return far(C, to, g, at) ?? (inside(G) ? wayTo(G, at) : null);
   };
@@ -1702,7 +1703,7 @@ async function main() {
   // the friends made on the mission
   const friends = new Friends(scene, {
     ui: learnUi, sp: sparkles, player, learner: () => learner, onCoins: coinsShown, groundAt,
-    go: (name, icon, p) => guide.go({ name, icon, p }, 'pick'), treasure: (p) => extras.nextTreasure(p),
+    go: (name, icon, p) => guide.go({ name, icon, p }, 'job'), treasure: (p) => extras.nextTreasure(p),
     spots: { coaster: homeDoor, ufo: UFO_SPOT.clone().add(new THREE.Vector3(0, 0, 8)) },
     rain: () => weather.toggle(), startle: (at, r) => crowd.startle(at, r), toot: (at) => { fx.dust(at, 1, 0x9be15d); fx.dust(at, 0.7, 0xd4f5a0); },
   }, { Bonkers: CREW[1].spec, Grizzle: CREW[2].spec });
@@ -1720,7 +1721,7 @@ async function main() {
   // Dragon Land and everybody who lives there
   await step('dragons');
   drakes = new Drakes(scene, RAPIER, world, {
-    player, cam, ui: learnUi, sp: sparkles, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), startle: (at, r) => crowd.startle(at, r), title: (t) => hud.title(t), go: (name, icon, p) => guide.go({ name, icon, p }, 'pick'), pad: () => input.usingPad, stopRides: () => rides.stop(),
+    player, cam, ui: learnUi, sp: sparkles, learner: () => learner, pay: (n) => roomHooks.pay!(n), ask: (t, i, n) => roomHooks.ask!(t, i, n), startle: (at, r) => crowd.startle(at, r), title: (t) => hud.title(t), go: (name, icon, p) => guide.go({ name, icon, p }, 'hint'), pad: () => input.usingPad, stopRides: () => rides.stop(),
     groundAt: (x, z) => groundBelow(x, player.position.y + 2.6, z), free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z),
   });
   drakes.onRide = rideDragon;
@@ -1819,7 +1820,7 @@ async function main() {
   // the ranch at the edge of the forest: monster horses to ride
   await step('horses');
   horses = new Horses(scene, RAPIER, world, seaside.S, {
-    ride: (c) => rideOn(c), mounted: () => mounted, shop: () => void openShop('Tack shop', 'shop', 'ranch'), groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z), go: (name, icon, p) => guide.go({ name, icon, p }, 'pick'), raceUi: race.ui,
+    ride: (c) => rideOn(c), mounted: () => mounted, shop: () => void openShop('Tack shop', 'shop', 'ranch'), groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z), go: (name, icon, p) => guide.go({ name, icon, p }, 'job'), raceUi: race.ui,
   }).init(); seaside.more.push(giants); seaside.more.push(horses); for (const g of horses.ranch.parts) seeThrough.add(g); horses.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k));
   // rain and snow lie on the whole world, not on monsters, cars and animals
   // the fountain, the market stall and so on: many little parts that never move become a few meshes

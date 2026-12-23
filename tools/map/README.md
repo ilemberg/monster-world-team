@@ -10,3 +10,9 @@ made once, so that the map costs the game nothing. Make them again after the lan
 5. `python3 tools/map/paint.py /tmp/bake public` (needs numpy and Pillow; paints water, light and the town)
 
 The numbers in `XS` and `ZS` must be the same in all of these files and in `src/ui/map.ts`.
+
+## The pictures of the parts
+
+Every part of the world (`src/world/areas.ts`) has a picture of its own in `public/areas/<id>.webp`:
+`node tools/map/areas.mjs <folder> [id,id]` with the preview running, then copy them from the folder.
+`CUT` in it is how high up things are still drawn, `GAIN` makes dark places lighter, `SEA` lists the islands.
