@@ -233,10 +233,13 @@ export class Rides {
     const q = this.park(r.kind, r.color, r.pos.clone(), r.yaw, r, true); this.ride(q);
   }
 
+  private wet: { on: NonNullable<Rides['on']>; color: number; t: number; dry: number } | null = null;
   /** `out`: walking about outside, so wheels and wings are allowed here. */
   update(dt: number, out: boolean, kid: THREE.Vector3) {
     this.t += dt; const p = this.k.player, sp = this.k.sp;
-    if ((this.on || this.jet) && (!out || (this.on && (p.swimming || p.wade > 0.75)))) { if (out && this.on === 'hover') this.k.ui.toast('🛸 The water is too deep here for the hoverboard!', 3); this.stop(); }
+    if ((this.on || this.jet) && (!out || (this.on && (p.swimming || p.wade > 0.75)))) { if (out && this.on === 'hover') this.k.ui.toast('🛸 The water is too deep here for the hoverboard!', 3); const was = this.on, c = this.color; this.stop(); this.wet = out && was && !stands(was) ? { on: was, color: c, t: 0, dry: 0 } : null; }
+    // out of the water again: back on the board (or the skates) it goes
+    else if (this.wet) { const w = this.wet; w.t += dt; w.dry = p.grounded && !p.swimming && p.wade < 0.05 ? w.dry + dt : 0; if (!out || this.on || this.jet || w.t > 90) this.wet = null; else if (w.dry > 0.4) { this.wet = null; this.start(w.on, w.color); sp.burst(p.position.add(new THREE.Vector3(0, 0.6, 0)), 16, undefined, 2.4, 0.1, -1); } }
     if (this.on || this.jet) {
       this.dress();
       const v = p.roll;

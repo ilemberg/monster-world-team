@@ -145,6 +145,13 @@ export class Drakes {
     D.pose = { fly: f.landing && high < 3 ? 0.55 : 1, flap: f.flapT > 0 || f.landing ? 1 : f.pitch > 0.15 || f.vy > 2 ? 0.75 : fast ? 0.55 : f.pitch < -0.2 ? 0.05 : 0.28, bank: this.bank, up: f.pitch * 0.4 }; return false;
   }
 
+  /** One step of the way down it glides by itself (`u` 0..1); true once it stands on the ground. */
+  glide(D: Drake, f: DrakeFlight, bank: number, u: number): boolean {
+    if (u >= 1) { D.pos.copy(f.pos); D.yaw = f.yaw; D.mode = 'wait'; D.happy = 2; D.pose = { fly: 0, flap: 0 }; this.stand(D); this.stopFire(); return true; }
+    this.bank = -bank; const g = D.d.g, hipY = 2.05 * D.d.look.size; g.rotation.set(-f.pitch * 0.85, f.yaw, bank * 0.95, 'YXZ'); this.b.set(0, hipY, 0).applyEuler(g.rotation); g.position.set(f.pos.x - this.b.x, f.pos.y + hipY - this.b.y, f.pos.z - this.b.z); D.pos.copy(f.pos); D.yaw = f.yaw;
+    D.pose = { fly: u > 0.85 ? 0.55 : 1, flap: u > 0.6 ? 1 : 0.1, bank: this.bank, up: f.pitch * 0.4 }; return false;
+  }
+
   // ---------- fire! ----------
   stopFire() { this.fire = 0; }
   /** Hold the button and it breathes: warm fire, ice, bubbles, sparks. It looks for something good to breathe on by itself. */

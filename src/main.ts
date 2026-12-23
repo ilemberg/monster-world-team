@@ -157,6 +157,7 @@ import { Parachute } from './world/parachute';
 import { Binoculars, FACTS, type Sight } from './world/binoculars';
 // @ts-ignore preview code is plain JS
 import { inDriveway, inLot } from './world/v2/city.js';
+import { planSwoop, flySwoop, type Swoop, type SwoopWish } from './world/swoop';
 import { inDesert, PARTY, PARTY_ROAD, wildWater } from './world/terrain';
 // @ts-ignore preview code is plain JS
 import { riverDist } from './world/v2/geo.js';
@@ -772,7 +773,7 @@ async function main() {
   // ---------- the wild: riding animals, flying the big bird ----------
   let mounted: Critter | null = null;
   // flying: a big bird (c) or a little plane (plane, which starts on the ground and rolls to take off)
-  let flight: { c: Critter | null; plane: Plane | null; ufo?: boolean; heli?: Heli; dragon?: Drake; g: THREE.Object3D; pos: THREE.Vector3; yaw: number; pitch: number; speed: number; vy: number; flapT: number; landing: boolean; ground: boolean } | null = null;
+  let flight: { c: Critter | null; plane: Plane | null; ufo?: boolean; heli?: Heli; dragon?: Drake; g: THREE.Object3D; pos: THREE.Vector3; yaw: number; pitch: number; speed: number; vy: number; flapT: number; landing: boolean; ground: boolean; /** the way down it flies by itself */ swoop?: Swoop | null; /** the child wants to get out: it lands, stops, and out they hop */ out?: boolean; lowT?: number } | null = null;
   wild.onToast = (t) => learnUi.toast(t, 2.2);
   wild.onRide = (c) => { if (c.flyer) flyOn(c); else rideOn(c); };
   function rideOn(c: Critter) {
@@ -815,7 +816,7 @@ async function main() {
     f.speed += (want - f.speed) * Math.min(1, dt * (f.landing ? 4 : 1.6));
     f.yaw -= a.moveX * 1.6 * dt;
     if (a.jump && !f.landing) f.vy = Math.min(f.vy + 14, 24);
-    f.vy += ((f.landing ? -9 : -1.5) - f.vy) * Math.min(1, dt * 1.1);
+    f.vy += ((f.landing ? -Math.max(7, Math.min(60, (f.pos.y - groundBelow(f.pos.x, f.pos.y + 1, f.pos.z)) * 0.85)) : -1.5) - f.vy) * Math.min(1, dt * (f.landing ? 4 : 1.1));
     const fx_ = Math.sin(f.yaw), fz = Math.cos(f.yaw), s = Math.sign(f.speed) || 1, look = Math.abs(f.speed) * 0.9 + 8;
     ray2.origin = { x: f.pos.x, y: f.pos.y + 1.2, z: f.pos.z }; ray2.dir = { x: fx_ * s, y: 0, z: fz * s };
     const hit = world.castRay(ray2, look, true, undefined, undefined, player.collider);
@@ -854,7 +855,7 @@ async function main() {
     );
   }
   function getOutOfPlane() {
-    const f = flight; if (!f?.plane || !f.ground || f.speed > 1) return;
+    const f = flight; if (!f?.plane || !f.ground || Math.abs(f.speed) > 1) return;
     const pl = f.plane; pl.flying = false; flight = null; fire(pl, false); airport.park(pl);
     player.seat = null; player.setSolid(true);
     const side = new THREE.Vector3(-Math.cos(f.yaw), 0, Math.sin(f.yaw)).multiplyScalar(pl.stats.out).addScaledVector(new THREE.Vector3(Math.sin(f.yaw), 0, Math.cos(f.yaw)), pl.stats.wide > 1.2 ? pl.seat.z : 0).add(f.pos);
@@ -866,27 +867,47 @@ async function main() {
   let boomed = false;
   function planeGround(dt: number, a: Actions) {
     const f = flight!, pl = f.plane!, st = pl.stats, turbo = a.turbo && !f.landing; fire(pl, turbo);
-    if (a.moveY > 0.2 || turbo) f.speed += st.accel * (turbo ? 2.5 : a.moveY) * dt; else if (a.moveY < -0.2) f.speed -= 14 * dt; else f.speed -= (f.landing ? st.accel * 1.2 : 3) * dt;
-    f.speed = Math.max(0, Math.min(st.lift + 16, f.speed));
-    if (f.speed < 0.5) f.landing = false;
+    if (f.landing) f.speed = Math.max(0, f.speed - 11 * dt); // the brakes: it stops by itself
+    else if (a.moveY > 0.2 || turbo) f.speed += st.accel * (turbo ? 2.5 : a.moveY) * dt; else if (a.moveY < -0.2) f.speed = Math.max(-4, f.speed - (f.speed > 0 ? 14 : 5) * dt); else f.speed -= Math.sign(f.speed) * Math.min(Math.abs(f.speed), 3 * dt);
+    f.speed = Math.max(-4, Math.min(st.lift + 16, f.speed));
+    if (f.speed < 0.5 && f.landing) { f.landing = false; if (f.out && !(a.moveY > 0.5 || a.turbo)) { f.speed = 0; f.out = false; pl.g.position.copy(f.pos); pl.g.rotation.set(0, f.yaw, 0, 'YXZ'); getOutOfPlane(); return; } f.out = false; }
     f.yaw -= a.moveX * 1.1 * dt * Math.min(1, 0.3 + f.speed / 6);
     const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
     ray2.origin = { x: f.pos.x, y: f.pos.y + 1.2, z: f.pos.z }; ray2.dir = { x: fx, y: 0, z: fz };
-    const hit = world.castRay(ray2, f.speed * 0.3 + 1.1 + st.nose, true, undefined, undefined, player.collider);
-    if (hit && f.speed > 0.5) { if (f.speed > 6) cam.kick(0.12, 0.3); f.speed = 0; }
+    const hit = world.castRay(ray2, Math.max(0, f.speed) * 0.3 + 1.1 + st.nose, true, undefined, undefined, player.collider);
+    if (hit && f.speed > 0.5) { if (f.speed > 6 && !f.landing) cam.kick(0.12, 0.3); f.speed = 0; }
     f.pos.x += fx * f.speed * dt; f.pos.z += fz * f.speed * dt;
     f.pos.y = Math.max(groundBelow(f.pos.x, f.pos.y + 2, f.pos.z), oceanAt(f.pos.x, f.pos.z) ? OCEAN_Y : -99); // it swims, it does not roll along the sea floor
     f.pitch += (0 - f.pitch) * Math.min(1, dt * 4);
-    if (f.speed > st.lift && !f.landing) { f.ground = false; f.pitch = 0.3; f.vy = 2; hud.title('Liftoff!'); }
+    if (f.speed > st.lift * (turbo ? 0.65 : 0.85) && !f.landing) { f.ground = false; f.pitch = 0.3; f.vy = 2; hud.title('Liftoff!'); }
     pl.prop.rotation.z += dt * (6 + f.speed * 2);
     pl.g.position.copy(f.pos); pl.g.rotation.set(-f.pitch, f.yaw, 0, 'YXZ');
+  }
+  const touchdown = (p: THREE.Vector3, wet: boolean) => { if (wet) fx.splash(p.clone(), OCEAN_Y, 1.6); else fx.dust(p, 1); cam.kick(0.07, 0.25); };
+  /** what the landing needs to know about the world */
+  const swoopEnv = { below: (x: number, y: number, z: number) => under3(x, y, z), ahead: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => heliEnv.ahead(from, dir, len), sea: (x: number, z: number) => !!oceanAt(x, z), trees: (x: number, y: number, z: number, r: number) => seeThrough.crowded(x, y, z, r), bad: (x: number, z: number) => (x > 316 && x < 540 && z > 154 && z < 350 ? 5 : 0) }; // the zoo: not in with the animals
+  const wishOf = (f: NonNullable<typeof flight>): SwoopWish => (f.plane ? { roll: 17 + f.plane.stats.nose, half: Math.abs(f.plane.stats.tip[0]), end: 13, wet: true } : f.dragon ? { roll: 5, half: 3 * f.dragon.d.look.size, end: 4, wet: false } : { roll: 4, half: 2, end: 3, wet: false });
+  /** Landing by itself, for planes, birds and dragons: E starts it, and so does flying low and holding down. Up or turbo calls it off. */
+  function swooping(dt: number, a: Actions): boolean {
+    const f = flight!; if (f.landing && !f.swoop) { f.swoop = planSwoop(f, wishOf(f), swoopEnv); f.lowT = 0; }
+    if (!f.landing) { const low = a.moveY < -0.4 && f.pos.y - under3(f.pos.x, f.pos.y + 1, f.pos.z).y < 9; f.lowT = low ? (f.lowT ?? 0) + dt : 0; if (f.lowT > 0.45) { f.lowT = 0; f.landing = true; } return false; }
+    f.lowT = a.moveY > 0.6 || a.turbo || (f.c || f.dragon) && a.jump ? (f.lowT ?? 0) + dt : 0;
+    if (f.lowT > 0.3 && f.swoop!.t < f.swoop!.T - 0.5) { f.landing = false; f.swoop = null; f.lowT = 0; f.vy = 5; f.pitch = Math.max(f.pitch, 0.1); return false; }
+    flySwoop(f.swoop!, f, dt, swoopEnv); return true;
   }
   function flightStep(dt: number, a: Actions) {
     const f = flight!, c = f.c, pl = f.plane;
     if (f.ufo) { ufoStep(dt, a); return; }
     if (f.heli) { heliStep(dt, a); return; }
     if (f.dragon) { dragonStep(dt, a); return; }
-    if (pl && f.ground) { planeGround(dt, a); seatOn(f); return; }
+    if (pl && f.ground) { planeGround(dt, a); if (flight) seatOn(f); return; }
+    if (swooping(dt, a)) {
+      const s = f.swoop!; if (pl) { fire(pl, false); pl.prop.rotation.z += dt * (10 + f.speed); }
+      if (s.t >= s.T) { f.swoop = null; if (c) { land(f.pos.y); return; } const wet = under3(f.pos.x, f.pos.y + 1, f.pos.z).wet; f.ground = true; f.landing = f.out = true; bankP = 0; hud.title(wet ? 'Splash landing!' : 'Perfect landing!'); touchdown(f.pos, wet); }
+      if (pl) { f.g.position.copy(f.pos); f.g.rotation.set(-f.pitch, f.yaw, s.bank, 'YXZ'); }
+      else { c!.g.position.copy(f.pos); c!.bank = s.bank; c!.g.rotation.set(-f.pitch * 0.8, f.yaw, 0, 'YXZ'); c!.flap = s.t > s.T - 1.2 ? 1 : 0.15; c!.moveSpeed = f.speed; c!.facing = f.yaw; }
+      seatOn(f); return;
+    }
     const st = pl?.stats, turbo = !!pl && a.turbo && !f.landing; if (pl) fire(pl, turbo);
     if (c && a.jump) { f.vy = Math.min(f.vy + 7, 12); f.flapT = 0.7; }
     f.flapT = Math.max(0, f.flapT - dt);
@@ -894,17 +915,16 @@ async function main() {
       // a plane turns by banking: roll into the turn, the nose swings round smoothly, roll back out
       bankP += (a.moveX * 0.8 - bankP) * Math.min(1, dt * 2.4);
       f.yaw -= bankP * st!.turn * dt * Math.min(1, f.speed / 20);
-      const wantP = f.landing ? -0.2 : a.moveY * 0.6 - Math.abs(bankP) * 0.08;
+      const wantP = a.moveY * 0.6 - Math.abs(bankP) * 0.08;
       f.pitch += (wantP - f.pitch) * Math.min(1, dt * 1.8);
     } else {
       f.yaw -= a.moveX * 1.4 * dt;
-      const wantPitch = f.landing ? -0.4 : a.moveY * 0.55;
+      const wantPitch = a.moveY * 0.55;
       f.pitch += (wantPitch - f.pitch) * Math.min(1, dt * 2.5);
     }
-    const wantSpeed = pl ? (f.landing ? st!.lift * 0.95 : turbo ? st!.turbo : st!.cruise) : f.landing ? 11 : a.run ? 26 : 17;
+    const wantSpeed = pl ? (turbo ? st!.turbo : st!.cruise) : a.run ? 26 : 17;
     f.speed += (wantSpeed - f.speed) * Math.min(1, dt * (turbo ? 1.1 : pl ? 0.6 : 1.2));
     if (pl) { if (f.speed > 104 && !boomed) { boomed = true; hud.title('Sonic BOOM!'); cam.kick(0.16, 0.5); const m = f.g; m.updateMatrixWorld(true); for (let i = 0; i < 40; i++) { const q = (i / 40) * Math.PI * 2; sparkles.burst(new THREE.Vector3(Math.cos(q) * 6, 2 + Math.sin(q) * 6, 0).applyMatrix4(m.matrixWorld), 2, [0xffffff, 0xcfeeff], 2, 0.3, 0); } } else if (f.speed < 70) boomed = false; }
-    if (pl && f.landing) f.pitch = Math.min(f.pitch, -0.12);
     f.vy *= Math.exp(-1.8 * dt);
     const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
     // something ahead (a building, a mountain)? pull up hard
@@ -922,8 +942,6 @@ async function main() {
     // stay in the world: turn back at the edges
     if (Math.abs(f.pos.x) > 2400 || Math.abs(f.pos.z) > 2200) f.yaw += Math.sign(Math.sin(Math.atan2(-f.pos.x, -f.pos.z) - f.yaw) || 1) * dt * 1.5;
     const gy = groundBelow(f.pos.x, f.pos.y + 1.4, f.pos.z);
-    if (pl && f.landing && f.pos.y < gy + 0.4) { f.ground = true; f.pos.y = gy; hud.title('Touchdown!'); cam.kick(0.08, 0.3); seatOn(f); return; }
-    if (c && f.landing && f.pos.y < gy + 0.6) { land(gy); return; }
     if (!f.landing && f.pos.y < gy + 2) { f.pos.y = gy + 2; f.pitch = Math.max(f.pitch, 0.05); }
     if (pl) {
       f.g.position.copy(f.pos);
@@ -965,7 +983,7 @@ async function main() {
   }
   // ---------- helicopters ----------
   /** the ground, a roof or a deck under a point, and whether it is open water */
-  const under3 = (x: number, y: number, z: number) => { const g = groundBelow(x, y, z), wet = oceanAt(x, z) && g < OCEAN_Y + 0.2 || !!waterAt(x, z) && g < 0; return { y: wet ? Math.max(g, OCEAN_Y) : g, wet }; };
+  const under3 = (x: number, y: number, z: number) => { const g = groundBelow(x, y, z), lake = wildWater(x, z); if (lake != null && g < lake - 0.4) return { y: lake, wet: true }; const wet = oceanAt(x, z) && g < OCEAN_Y + 0.2 || !!waterAt(x, z) && g < 0; return { y: wet ? Math.max(g, OCEAN_Y) : g, wet }; };
   const heliEnv = { below: under3, ahead: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => { ray2.origin = { x: from.x, y: from.y, z: from.z }; ray2.dir = { x: dir.x, y: dir.y, z: dir.z }; const h = world.castRay(ray2, len, true, undefined, undefined, player.collider); return h ? h.timeOfImpact : null; } };
   /** moving things a helicopter can stand on */
   const decks: { deck: Deck; on: (p: THREE.Vector3) => boolean }[] = [{ deck: ocean.mega, on: (p) => p.y > OCEAN_Y + 2.4 && ocean.mega.near(p) }];
@@ -977,12 +995,11 @@ async function main() {
   };
   function heliStep(dt: number, a: Actions) {
     const f = flight!, h = f.heli!;
-    if (f.landing && under3(f.pos.x, f.pos.y + 1, f.pos.z).wet) { f.landing = false; learnUi.toast('🌊 That is water! Fly over something dry to land.', 2.6); }
     if (!helis.fly(h, f, dt, a, heliEnv)) { seatOn(f); return; }
     flight = null; helis.land(h, decks.find((d) => d.on(h.g.position))?.deck ?? null);
     player.seat = null; player.setSolid(true); cam.kick(0.06, 0.25);
-    const side = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw)).multiplyScalar(2.9).add(f.pos); side.y = groundBelow(side.x, f.pos.y + 2.5, side.z) + 0.05;
-    play({ begin: () => player.hopTo(side, 0.55, 1.2), tick: () => !player.script }); hud.title('Perfect landing!');
+    const side = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw)).multiplyScalar(2.9).add(f.pos); side.y = h.wet ? OCEAN_Y - 0.5 : groundBelow(side.x, f.pos.y + 2.5, side.z) + 0.05; if (h.wet) fx.splash(f.pos.clone().setY(OCEAN_Y), OCEAN_Y, 1.2);
+    play({ begin: () => player.hopTo(side, 0.55, 1.2), tick: () => !player.script }); hud.title(h.wet ? 'Splash landing!' : 'Perfect landing!');
   }
 
   // ---------- dragons ----------
@@ -994,8 +1011,9 @@ async function main() {
   };
   function dragonStep(dt: number, a: Actions) {
     const f = flight!, d = f.dragon!;
-    if (f.landing && under3(f.pos.x, f.pos.y + 1, f.pos.z).wet) { f.landing = false; f.vy = 6; learnUi.toast('🌊 That is water! Fly over something dry to land.', 2.6); }
-    const down = drakes!.fly(d, f, dt, a, heliEnv); if (!down) { seatOn(f); return; }
+    const gliding = swooping(dt, a), s = f.swoop;
+    if (s && s.t < 0.05 && under3(s.b.x, s.b.y + 1, s.b.z).wet) { f.landing = false; f.swoop = null; f.vy = 6; learnUi.toast('🌊 There is only water here! Fly to something dry to land.', 2.6); seatOn(f); return; }
+    const down = gliding ? drakes!.glide(d, f, s!.bank, s!.t / s!.T) : drakes!.fly(d, f, dt, a, heliEnv); if (!down) { seatOn(f); return; }
     flight = null; player.seat = null; player.setSolid(true); cam.kick(0.07, 0.25); fx.dust(f.pos, 1);
     const side = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw)).multiplyScalar(2.6 * d.d.look.size + 0.6).add(f.pos); side.y = groundBelow(side.x, f.pos.y + 3, side.z) + 0.05;
     play({ begin: () => player.hopTo(side, 0.6, 1.4), tick: () => !player.script });
@@ -1046,6 +1064,7 @@ async function main() {
   let jetRide = false;
   const boardUsable: Usable = { p: new THREE.Vector3(), reach: 2.6, verb: () => 'Board the plane', name: 'Monster Air', use: () => boardJet() };
   const jetOff: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get off', name: 'Monster Air', use: () => leaveJet() };
+  const jetDown: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Land', name: 'Monster Air', use: () => airport.landNow() };
   const stairsAt = (v: THREE.Vector3) => () => v.clone();
   function boardJet() {
     if (busy || !airport.parked || jetRide) return;
@@ -1081,7 +1100,7 @@ async function main() {
     play({ begin: () => player.hopTo(p.clone().add(new THREE.Vector3(0, -0.5, 0)), 0.45, 0.6), tick: () => !player.script }, doIt(() => { rest = { back, name }; player.seat = { x: p.x, y: p.y, z: p.z, facing }; if (camYaw != null) cam.yaw = camYaw; }));
   }
   // the fish who want to be friends (see seaFriends.ts)
-  const sea: SeaFriends = new SeaFriends(scene, { ui: learnUi, sp: sparkles, fx, player, learner: () => learner, pay: (n) => { learner?.addCoins(n); coinsShown(); }, floor: seaFloor, top: OCEAN_Y, pad: () => input.usingPad, card: (h) => tales?.stage.show(h) });
+  const sea: SeaFriends = new SeaFriends(scene, { ui: learnUi, sp: sparkles, fx, player, learner: () => learner, pay: (n) => { learner?.addCoins(n); coinsShown(); }, floor: seaFloor, top: OCEAN_Y, pad: () => input.usingPad, card: (h) => tales?.stage.note(h) });
   ocean.reef.onPearl = (n) => { if (!learner) return; learner.addCoins(n); coinsShown(); learnUi.toast(`A pearl! +${n} coins`, 2.2); };
   const turtleOff: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => 'Get off', use: () => { ocean.reef.riding = false; } };
   for (const y of ocean.bigs) y.hooks = {
@@ -1323,12 +1342,12 @@ async function main() {
     { const q = drive && lots!.onPlate(drive); if (q) return q; }
     if (drive) { outUsable.p.copy(drive.position).add(new THREE.Vector3(0, 2.6, 0)); return outUsable; }
     if (flight) {
-      if (flight.plane && flight.ground) { if (flight.speed > 1) return null; planeOut.p.copy(flight.pos).add(new THREE.Vector3(0, flight.plane.stats.tall - 0.2, 0)); planeOut.name = flight.plane.name; return planeOut; }
+      if (flight.plane && flight.ground) { if (Math.abs(flight.speed) > 1) return null; planeOut.p.copy(flight.pos).add(new THREE.Vector3(0, flight.plane.stats.tall - 0.2, 0)); planeOut.name = flight.plane.name; return planeOut; }
       landUsable.p.copy(flight.pos).add(new THREE.Vector3(0, flight.plane ? flight.plane.stats.tall : (flight.dragon ? 3.4 * flight.dragon.d.look.size : flight.heli ? 3 : flight.ufo ? 3.4 : flight.c?.saddle ?? 2) + 2.2, 0)); return flight.landing ? null : landUsable;
     }
     if (player.sky || binoc.on) return null;
     if (fishing.on) return fishing.usable();
-    if (jetRide) { if (!airport.parked) return null; jetOff.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return jetOff; }
+    if (jetRide) { if (!airport.parked) { if (!airport.canLand) return null; jetDown.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return jetDown; } jetOff.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return jetOff; }
     if (rest) { restUp.p.copy(player.mesh.position).add(new THREE.Vector3(0, 2.2, 0)); return restUp; }
     if (boat) { const gi = seaside?.held ? null : giants.best(player.position); if (gi && Math.abs(ocean.boat.speed) < 6) return gi.u; const big = bigBoat(); boatOut.verb = () => big ? 'Let go of the wheel' : ocean.boat === ocean.small || subNow() ? 'Get out' : 'Get off'; if (big && Math.abs(ocean.boat.speed) > 5) return null; boatOut.p.copy(ocean.boat.pos).add(new THREE.Vector3(0, big?.high ?? 2.6, 0)); return boatOut; }
     if (desert.playing) return desert.best(p)!.u;
@@ -1337,6 +1356,7 @@ async function main() {
       const te = player.diving ? null : tales!.best(p); if (te) return te.u;
       if (sea.riding && player.diving) return sea.best();
       const o = ocean.best(p); if (o) return o.u;
+      const hv = player.diving ? null : helis.best(p); if (hv) return hv.u;
       if (!player.diving) for (const y of ocean.bigs) { const st = y.stern(); if (Math.hypot(st.x - p.x, st.z - p.z) < 4.5 || y.near(p, 1.2)) { climbUsable.p.copy(me).add(new THREE.Vector3(0, 2, 0)); climbUsable.name = y.title; climbUsable.use = () => { player.teleport(st.x, st.y + 0.05, st.z, y.yaw); }; return climbUsable; } }
       for (const s of ocean.skis) if (Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < 3.2) { skiUsable.p.copy(s.pos).add(new THREE.Vector3(0, 2.2, 0)); skiUsable.use = () => getInBoat(s); return skiUsable; }
       if (fleet.near(p, subUsable) != null) return subUsable;
@@ -1753,6 +1773,11 @@ async function main() {
   let usable: Usable | null = null, jumped = false;
   let raceHands = { x: 0, y: 0, turbo: false, lookX: 0, lookY: 0, zoom: 0, act: false };
   /** One frame of game logic without drawing. */
+  /** the water where the child is, and the floor under it */
+  const feelWater = (pp = player.position) => {
+    player.waterY = room ? (room as { waterAt?: (x: number, z: number) => number | null }).waterAt?.(pp.x, pp.z) ?? null : drive ? null : home.waterAt(pp.x, pp.z, pp.y) ?? seaside!.hotel.waterAt(pp.x, pp.z, pp.y) ?? ocean.mega.waterAt(pp.x, pp.z, pp.y) ?? wildDip(pp) ?? (pp.y > 5 || wildWater(pp.x, pp.z) != null ? null : waterAt(pp.x, pp.z)) ?? (oceanAt(pp.x, pp.z) ? OCEAN_Y : null);
+    player.seaFloorY = room ? (room as { seaBed?: (x: number, z: number) => number | null }).seaBed?.(pp.x, pp.z) ?? null : drive || boat || ocean.mega.waterAt(pp.x, pp.z, pp.y) != null ? null : wildDip(pp) != null ? heightAt(pp.x, pp.z) : fleet.deepest(pp.x, pp.z, seaFloor(pp.x, pp.z));
+  };
   function simulate(dt: number) {
     if (!city.ready && !busy) return; // a new place is still being made ready
     surfaceFog();
@@ -1834,8 +1859,7 @@ async function main() {
     acc += dt;
     while (acc >= STEP) {
       const pp = player.position;
-      player.waterY = room ? (room as { waterAt?: (x: number, z: number) => number | null }).waterAt?.(pp.x, pp.z) ?? null : drive ? null : home.waterAt(pp.x, pp.z, pp.y) ?? seaside!.hotel.waterAt(pp.x, pp.z, pp.y) ?? ocean.mega.waterAt(pp.x, pp.z, pp.y) ?? wildDip(pp) ?? (pp.y > 5 || wildWater(pp.x, pp.z) != null ? null : waterAt(pp.x, pp.z)) ?? (oceanAt(pp.x, pp.z) ? OCEAN_Y : null);
-      player.seaFloorY = room ? (room as { seaBed?: (x: number, z: number) => number | null }).seaBed?.(pp.x, pp.z) ?? null : drive || boat || ocean.mega.waterAt(pp.x, pp.z, pp.y) != null ? null : wildDip(pp) != null ? heightAt(pp.x, pp.z) : fleet.deepest(pp.x, pp.z, seaFloor(pp.x, pp.z));
+      feelWater(pp); player.hopLow = !room;
       const wasWading = player.wade;
       trainWish(STEP);
       drakes!.step(STEP); express!.step(STEP); robots!.step(STEP); train.update(STEP); train.setKid(ride ? player.mesh.position : null);
@@ -1993,6 +2017,7 @@ async function main() {
       else if (drakes!.taxi) { const v = drakes!.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
       else if (ski.sleigh.on) { const v = ski.sleigh.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }
       else if (flight) {
+        if (flight.heli && (flight.landing || actions.boost)) cam.pitch += (0.62 - cam.pitch) * Math.min(1, dt * 1.6);
         if (flight.plane && !flight.ground) cam.pitch += (Math.max(0.08, 0.3 - flight.pitch * 0.6) - cam.pitch) * Math.min(1, dt * 1.5);
         cam.update(dt, flight.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), flight.yaw, Math.abs(flight.speed), flight.dragon ? 5.5 + 4.5 * flight.dragon.d.look.size : flight.ufo ? 12 : flight.heli ? 8 : flight.plane ? flight.plane.stats.cam : 9, true);
       }
@@ -2009,7 +2034,7 @@ async function main() {
       ground.update(dt, focus, true);
       night.update(wdt, focus, camera, { night: city.S.skyK?.night ?? 0, foot: !drive && !boat && !flight && !jetRide && !mounted && !ride && !onTrain && !player.seat && !player.swimming, grounded: player.grounded, under: camera.position.y < OCEAN_Y && oceanAt(camera.position.x, camera.position.z) });
       const viewOf = drive ? drive.position : boat ? ocean.boat.pos : player.mesh.position; see.uMe.value.copy(viewOf).y += 1; see.uSee.value = 1;
-      seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && !flight && (!mounted || !!horses!.mine) && (!onRide() || !!horses!.race.phase) && !ski.sleigh.on);
+      seeThrough.update(dt, viewOf.clone().add(new THREE.Vector3(0, 1.2, 0)), camera.position, !ride && !onTrain && !jetRide && (!flight || flight.landing || flight.ground || !!flight.heli) && (!mounted || !!horses!.mine) && (!onRide() || !!horses!.race.phase) && !ski.sleigh.on);
     }
     ghost.hidden = !!room || binoc.on;
     ghost.update(dt, player.mesh.position, player.facing, !busy && !duel.active && !care.active && !drive && !room && !ride && !onTrain && !mounted && !flight && !jetRide && !boat && !player.swimming && !onRide() && !learnUi.open && !!learner, ghostIdeas);
@@ -2088,7 +2113,7 @@ async function main() {
   }
   (window as any).game = {
     night, newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
-    dressKid, CATALOG, get awards() { return awards; }, tales,  horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    dressKid, CATALOG, get awards() { return awards; }, tales,  horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, libr, dino, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     fleet, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },

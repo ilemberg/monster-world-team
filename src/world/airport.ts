@@ -45,7 +45,8 @@ export class Airport {
   private len = 0;
   private speeds: { s: number; v: number }[] = [];
   /** the jet's trip: null = parked at the gate */
-  trip: { s: number; v: number } | null = null;
+  trip: { s: number; v: number; /** the short way back to the runway */ cut?: { c: THREE.CubicBezierCurve3; len: number; s: number } } | null = null;
+  /** where on its trip it is up in the air, and where it comes in to land */ private up = 0; private home0 = 0;
   private t = 0;
   private was = new Map<Plane, { yaw: number; pitch: number }>();
   private stairsG: THREE.Group;
@@ -127,10 +128,10 @@ export class Airport {
 
     // the jet's sightseeing trip: taxi, take off north, round the mountains and the jungle, over the city, land from the south
     const P: [number, number, number, number][] = [
-      [372, 0, -232, 3], [372, 0, -150, 6], [380, 0, -95, 6], [RUNWAY_X, 0, -78, 4], [RUNWAY_X, 0, -150, 30], [RUNWAY_X, 0, -250, 55], [RUNWAY_X, 14, -330, 60],
+      [372, 0, -232, 6], [372, 0, -168, 17], [378, 0, -132, 13], [391, 0, -117, 11], [404, 0, -132, 14], [RUNWAY_X, 0, -170, 34], [RUNWAY_X, 0, -255, 56], [RUNWAY_X, 14, -335, 62],
       [395, 60, -470, 70], [300, 120, -680, 75], [0, 160, -720, 75], [-420, 240, -620, 75], [-800, 270, -300, 75], [-880, 230, 50, 75], [-700, 160, 420, 75],
       [-300, 130, 480, 70], [0, 110, 280, 55], [180, 90, 160, 55], [330, 60, 160, 50], [RUNWAY_X, 30, 60, 45], [RUNWAY_X, 8, -30, 40], [RUNWAY_X, 0, -110, 35],
-      [RUNWAY_X, 0, -250, 12], [RUNWAY_X, 0, -330, 6], [385, 0, -345, 5], [372, 0, -300, 5], [372, 0, -232, 2],
+      [RUNWAY_X, 0, -205, 24], [403, 0, -262, 14], [389, 0, -285, 12], [374, 0, -268, 12], [372, 0, -232, 3],
     ];
     this.path = new THREE.CatmullRomCurve3(P.map(([x, y, z]) => new THREE.Vector3(x, GROUND + y, z)), false, 'centripetal');
     this.len = this.path.getLength();
@@ -141,6 +142,7 @@ export class Airport {
       for (let k = 0; k <= P.length * 40; k++) { const d = this.path.getPoint(k / (P.length * 40)).distanceToSquared(q); if (d < bd) { bd = d; best = lens[k]; } }
       this.speeds.push({ s: best, v });
     });
+    this.up = this.speeds[8].s; this.home0 = this.speeds[19].s;
     this.speeds.sort((a, b) => a.s - b.s);
     // solid wings and body while parked (so you can't walk through the planes)
     this.block = solid(2.2, 2, 14, this.gate.x, GROUND + 3.6, this.gate.z);
@@ -166,6 +168,13 @@ export class Airport {
   /** Where the child sits in the jet, in the world, and which way they face. */
   seatWorld(out = new THREE.Vector3()) { this.jet.g.updateMatrixWorld(true); return { p: out.copy(this.jet.seat).applyMatrix4(this.jet.g.matrixWorld), facing: this.jet.g.rotation.y }; }
   /** Where the jet is and which way it is going (for the camera). */
+  /** in the air and not yet on the way down */
+  get canLand() { const t = this.trip; return !!t && !t.cut && t.s > this.up && t.s < this.home0; }
+  /** Enough seen: straight back to the runway. */
+  landNow() {
+    const t = this.trip; if (!t || !this.canLand) return; const p = this.jet.g.position, yaw = this.jet.g.rotation.y, u = this.home0 / this.len, b = this.path.getPointAt(u), d = this.path.getTangentAt(u), D = p.distanceTo(b), k = Math.min(260, D * 0.5);
+    const c = new THREE.CubicBezierCurve3(p.clone(), p.clone().add(new THREE.Vector3(Math.sin(yaw) * k, 0, Math.cos(yaw) * k)), b.clone().addScaledVector(d, -k), b); t.cut = { c, len: c.getLength(), s: 0 };
+  }
   view() { return { p: this.jet.g.position, h: this.jet.g.rotation.y, v: this.trip?.v ?? 0 }; }
 
   update(dt: number) {
@@ -183,10 +192,13 @@ export class Airport {
     }
     const tr = this.trip, g = this.jet.g;
     if (tr) {
+      const cut = tr.cut; if (cut) { tr.s = this.home0; tr.v = 0; }
       const want = this.speedAt(tr.s);
       tr.v += Math.sign(want - tr.v) * Math.min(Math.abs(want - tr.v), dt * (want > tr.v ? 6 : 8));
       tr.s = Math.min(this.len, tr.s + Math.max(1, tr.v) * dt);
-      const u = tr.s / this.len, p = this.path.getPointAt(u), ahead = this.path.getPointAt(Math.min(1, u + 6 / this.len)), behind = this.path.getPointAt(Math.max(0, u - 6 / this.len));
+      if (cut) { const left = cut.len - cut.s; cut.s = Math.min(cut.len, cut.s + Math.max(46, Math.min(150, left * 0.45)) * dt); tr.s = this.home0; tr.v = 46; }
+      const line = cut ? cut.c : this.path, len = cut ? cut.len : this.len, u = (cut ? cut.s : tr.s) / len, p = line.getPointAt(u), ahead = line.getPointAt(Math.min(1, u + 6 / len)), behind = line.getPointAt(Math.max(0, u - 6 / len));
+      if (cut && cut.s >= cut.len) tr.cut = undefined;
       g.position.copy(p);
       const yaw = Math.atan2(ahead.x - behind.x, ahead.z - behind.z), pitch = Math.atan2(ahead.y - behind.y, Math.hypot(ahead.x - behind.x, ahead.z - behind.z));
       let turn = yaw - g.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
