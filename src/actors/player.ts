@@ -128,7 +128,7 @@ export class Player {
   flat = 0;
   /** scripted moves for walking through doors and climbing into cars */
   /** carried along by something that moves (the train, a lift): stands (or walks, with vx/vz) exactly here */
-  carry: { x: number; y: number; z: number; facing: number; vx?: number; vz?: number } | null = null;
+  carry: { x: number; y: number; z: number; facing: number; vx?: number; vz?: number; /** on skis or a snowboard down a run (world/skiRide.ts): off the snow, rising, how steep, leaning, how fast */ slide?: { air: boolean; up: number; n: number; lean: number; v: number } } | null = null;
   script: { kind: 'walk'; x: number; z: number; speed: number } | { kind: 'hop'; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; h: number } | null = null;
   /** a pie duel is posing the child: face, pie on the face, throwing arm (rotation, null = normal) */
   act: { emo?: string; cream?: number; throwArm?: number | null; cheer?: number; hop?: number; scale?: number; spin?: number } | null = null;
@@ -285,6 +285,7 @@ export class Player {
       const c = this.carry;
       this.body.setNextKinematicTranslation({ x: c.x, y: c.y + 0.75, z: c.z });
       this.vel.set(c.vx ?? 0, 0, c.vz ?? 0); this.facing = c.facing; this.grounded = true; this.landed = 0;
+      if (c.slide) { const q = c.slide; this.grounded = !q.air; this.vel.y = q.up; this.roll = q.v; this.lean += (q.lean - this.lean) * Math.min(1, dt * 9); this.ground.set(Math.sin(c.facing) * q.n, Math.sqrt(1 - q.n * q.n), Math.cos(c.facing) * q.n); this.trick = 0; }
       return;
     }
     if (this.script) { this.runScript(dt); if (this.after) { this.facing = Math.atan2(-this.after.x, -this.after.z); if (!this.script) { this.grab(this.after, 0, 0); this.held.set(0, 0); this.after = null; this.grounded = false; } } else this.climbing = null; return; }
@@ -691,7 +692,7 @@ export class Player {
       this.kid.inner.position.y = 0; this.kid.inner.rotation.z = Math.sin(ph) * 0.07; this.kid.torso.rotation.x = -0.04; this.kid.torso.rotation.y = Math.sin(ph) * 0.14;
       return;
     }
-    if (this.wheels && !this.seat && !this.carry) { this.poseWheels(hs); this.poseTricks(); return; }
+    if (this.wheels && !this.seat && (!this.carry || this.carry.slide)) { this.poseWheels(hs); this.poseTricks(); return; }
     if (this.jetFlying && !this.seat && !this.carry) {
       const f = Math.min(1, hs / 20); this.mesh.rotation.x = f * 0.75;
       poseKid(this.kid, this.t, { emo: 'laugh' });

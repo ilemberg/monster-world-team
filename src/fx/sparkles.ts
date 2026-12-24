@@ -82,8 +82,8 @@ export class Sparkles {
   }
 
   private qz = new THREE.Quaternion(); private zAxis = new THREE.Vector3(0, 0, 1);
-  /** Each frame. The stars turn to face the camera. */
-  update(dt: number, camQ: THREE.Quaternion) {
+  /** Each frame. The stars turn to face the camera, and are small right in front of it (`eye`). */
+  update(dt: number, camQ: THREE.Quaternion, eye?: THREE.Vector3) {
     for (let i = 0; i < N; i++) {
       const s = this.s[i]; if (!s.on) continue;
       s.life -= dt;
@@ -91,7 +91,7 @@ export class Sparkles {
       s.v.y += s.g * dt; s.v.multiplyScalar(Math.exp(-s.drag * dt));
       s.p.addScaledVector(s.v, dt);
       s.spin += dt * 4;
-      const k = s.life / s.max, sz = s.size * Math.min(1, k * 3) * (0.8 + 0.2 * Math.sin(s.spin * 3));
+      const k = s.life / s.max, sz = s.size * Math.min(1, k * 3) * (0.8 + 0.2 * Math.sin(s.spin * 3)) * (eye ? Math.max(0, Math.min(1, (eye.distanceTo(s.p) - 0.8) / 3.2)) : 1);
       this.q.copy(camQ).multiply(this.qz.setFromAxisAngle(this.zAxis, s.spin));
       this.m4.compose(s.p, this.q, this.sc.set(sz, sz, sz));
       this.im.setMatrixAt(i, this.m4);

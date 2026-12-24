@@ -8,6 +8,7 @@ import type { Sparkles } from '../fx/sparkles';
 import { Kit, signTex } from './kit';
 import { noFlaps, type Plane } from './planeModel';
 import { heightAt, inWild, SKI_TOP, LIFT_A } from './terrain';
+import { RUN_LINE, RUN_TOP } from './pisteLine';
 import { skisModel } from './rideModel';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
@@ -75,17 +76,19 @@ class Sled {
   get voice() { return monsterVoice(this.driver.seed, 0.8); }
 }
 
-export interface SleighTools { player: { seat: any; setSolid(on: boolean): void; position: THREE.Vector3; mesh: THREE.Object3D; teleport(x: number, y: number, z: number, f?: number): void }; cam: { snap(p: THREE.Vector3, y: number): void; manualT: number; yaw: number }; sp: Sparkles; ask(): Promise<'skis' | 'snowboard' | null>; stopRides(): void; top(gear: 'skis' | 'snowboard'): void; town(): void }
+export interface SleighTools { player: { seat: any; setSolid(on: boolean): void; position: THREE.Vector3; mesh: THREE.Object3D; teleport(x: number, y: number, z: number, f?: number): void }; cam: { snap(p: THREE.Vector3, y: number): void; manualT: number; yaw: number }; sp: Sparkles; ask(): Promise<'skis' | 'snowboard' | null>; /** a mission waits on top of the old slope */ oldTop(): boolean; stopRides(): void; top(gear: 'skis' | 'snowboard'): void; town(): void }
 
 export class Sleighs {
   readonly group = new THREE.Group();
-  readonly town: Sled; readonly hill: Sled; on: Sled | null = null; private gear: 'skis' | 'snowboard' = 'skis'; private asking = false; private p = V(0, 0, 0);
+  readonly town: Sled; readonly hill: Sled; on: Sled | null = null; /** the town sleigh's two ways: to the old slope's top and to the very top */ private low!: { path: THREE.CatmullRomCurve3; len: number }; private high!: { path: THREE.CatmullRomCurve3; len: number }; private gear: 'skis' | 'snowboard' = 'skis'; private asking = false; private p = V(0, 0, 0);
   private u: Usable = { p: V(0, 0, 0), reach: 4, verb: () => '', use: () => {} };
   constructor(scene: THREE.Scene, RAPIER: R, world: World, private k: SleighTools) {
     scene.add(this.group); this.group.name = 'ski sleighs';
     this.town = new Sled(this.group, 0xd9383f); this.hill = new Sled(this.group, 0x2f6fd0);
     const lift = (a: number[][]) => a.map(([x, y, z], i) => V(x, i > 1 && i < a.length - 2 && inWild(x, z) ? Math.max(y, heightAt(x, z) + 22) : y, z)), T = SLEIGH_TOWN, H = SLEIGH_HILL, L = LAND_TOWN;
-    this.town.route(lift([[T.x, T.y, T.z], [T.x - 0.6, 5, T.z - 0.5], [T.x - 3, 15, T.z - 3], [-38, 27, 2], [-110, 44, 0], [-205, 60, 0], [-250, 74, -40], [-330, 96, -150], [-428, 128, -290], [-486, 150, -400], [-520, 158, -480], [-548, 146, -548], [-575, 130, -560], [-572, 119, -545], [SKI_TOP.x - 11, SKI_TOP.y + 3, SKI_TOP.z + 1], [SKI_TOP.x - 6, SKI_TOP.y + 0.1, SKI_TOP.z + 3]]));
+    const town = [[T.x, T.y, T.z], [T.x - 0.6, 5, T.z - 0.5], [T.x - 3, 15, T.z - 3], [-38, 27, 2], [-110, 44, 0], [-205, 60, 0], [-250, 74, -40], [-330, 96, -150], [-428, 128, -290], [-486, 150, -400]], dx = Math.sin(RUN_LINE[0].yaw), dz = Math.cos(RUN_LINE[0].yaw), C = V(RUN_TOP.x + dz * 8.5 + dx * 6, RUN_TOP.y + 0.15, RUN_TOP.z - dx * 8.5 + dz * 6); // beside the lift, on the very top
+    this.town.route(lift([...town, [-520, 158, -480], [-548, 146, -548], [-575, 130, -560], [-572, 119, -545], [SKI_TOP.x - 11, SKI_TOP.y + 3, SKI_TOP.z + 1], [SKI_TOP.x - 6, SKI_TOP.y + 0.1, SKI_TOP.z + 3]])); this.low = { path: this.town.path, len: this.town.len };
+    this.town.route(lift([...town, [-548, 178, -520], [-600, 214, -640], [-655, 238, -740], [-692, 240, -800], [-690, 230, -842], [C.x - dx * 14, C.y + 5, C.z - dz * 14], [C.x, C.y, C.z]])); this.high = { path: this.town.path, len: this.town.len };
     this.hill.route(lift([[H.x, H.y, H.z], [H.x + 0.6, H.y + 5, H.z + 0.6], [H.x + 8, H.y + 16, H.z + 7], [-450, 52, -240], [-340, 72, -130], [-250, 66, -40], [-205, 56, 0], [-110, 42, 0], [-42, 27, 2], [-12, 19, 6], [6, 11, 10], [L.x, 4, L.z - 1], [L.x, L.y, L.z]]));
     // where they wait: a patch of snow, a signpost with skis on it
     for (const [s, dx, dz] of [[this.town, -2.6, 2.4], [this.hill, 2.8, 1.5]] as [Sled, number, number][]) {
@@ -102,7 +105,7 @@ export class Sleighs {
     return null;
   }
   private async hop(s: Sled) {
-    if (s === this.town) { this.asking = true; const g = await this.k.ask(); this.asking = false; if (!g) return; this.gear = g; }
+    if (s === this.town) { this.asking = true; const g = await this.k.ask(); this.asking = false; if (!g) return; this.gear = g; const w = this.k.oldTop() ? this.low : this.high; s.path = w.path; s.len = w.len; }
     this.k.stopRides(); this.on = s; s.mode = 'go'; s.s = 0; s.v = 0; this.k.player.setSolid(false); this.k.cam.manualT = 0; this.sit();
     say(s === this.town ? 'Hold on tight! To the snow!' : 'Back to town we go! Wheee!', s.voice);
   }

@@ -1,7 +1,7 @@
 // Takes the picture for the map: the real land seen straight from above, piece by piece, stretched the
 // way the map is. Writes c_<i>_<j>_<w>_<h>.bin (RGBA, bottom row first). Use: node bake.mjs <folder>
 import { writeFileSync } from 'fs';
-import { chromium } from 'playwright';
+const pw = await import(process.env.PLAYWRIGHT ?? 'playwright'), chromium = (pw.default ?? pw).chromium;
 const D = process.argv[2], F = 2, XS = [[-2080, 0], [-1400, 180], [-262, 545], [262, 1135], [520, 1335], [1920, 1900]], ZS = [[-1000, 0], [-262, 168], [262, 596], [560, 714], [1644, 1069]];
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 640, height: 360 } });
 await p.addInitScript(() => { window.__noLoop = true; localStorage['mw.who'] = 'Logan'; localStorage['mw.profile.Logan'] = JSON.stringify({ name: 'Logan', coins: 0, pet: { name: 'Caleb', stage: 'baby', xp: 0 }, turn: 0, items: {}, levels: {}, wear: {} }); });
@@ -11,6 +11,7 @@ await p.evaluate(() => {
   const cam = window.CAM = new T.OrthographicCamera(-1, 1, 1, -1, 1, 1200); cam.up.set(0, 0, -1); cam.layers.enableAll();
   for (const o of [g.deco.group, g.fests.group, g.wheel.group, S.sky, S.stars, S.moon, S.rain, S.snow, g.player.mesh, ...g.city.waters, g.weather.puffs]) if (o) o.visible = false;
   for (const v of Object.values(S.life ?? {})) for (const q of Array.isArray(v) ? v : [v]) { const o = q?.isObject3D ? q : q?.g?.isObject3D ? q.g : null; if (o) o.visible = false; }
+  g.ski.piste.group.traverse((c) => { c.visible = true; });
   for (const v of Object.values(g.wild)) for (const q of Array.isArray(v) ? v : [v]) { const m = q?.isObject3D ? q : q?.g?.isObject3D ? q.g : q?.im?.isObject3D ? q.im : null; m?.traverse((c) => { c.visible = true; }); }
 });
 for (let i = 0; i < XS.length - 1; i++) for (let j = 0; j < ZS.length - 1; j++) {

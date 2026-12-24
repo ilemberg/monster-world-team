@@ -11,7 +11,7 @@ import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { T as T0 } from './v2/tex.js';
 const T = T0 as any;
-import { WILD, heightAt, slopeAt, routeDist, mountainness, terrainMesh, MOUNTAIN_STATION, JUNGLE_STATION, trailNear, inClearing } from './terrain';
+import { WILD, heightAt, slopeAt, routeDist, mountainness, terrainMesh, MOUNTAIN_STATION, JUNGLE_STATION, trailNear, before, onRun } from './terrain';
 
 type World = InstanceType<R['World']>;
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o });
@@ -220,8 +220,9 @@ export class Wild {
     for (let k = 0; k < 60; k++) {
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       if (x > WILD.x1 - 6 || x < WILD.x0 + 40 || z < WILD.z0 + 40 || z > WILD.z1 - 40) continue;
-      if (slopeAt(x, z) > maxSlope || routeDist(x, z) < clearLine || trailNear(x, z).d < 7 || inClearing(x, z)) continue;
+      if (before.slope(x, z) > maxSlope || routeDist(x, z) < clearLine || trailNear(x, z).d < 7 || before.clearing(x, z)) continue;
       if (Math.hypot(x - MOUNTAIN_STATION.x, z - MOUNTAIN_STATION.z) < 24 || Math.hypot(x - JUNGLE_STATION.x, z - JUNGLE_STATION.z) < 24) continue;
+      if (onRun(x, z)) { let q = x; while (onRun(q, z, 24)) q += 4; return new THREE.Vector3(q, heightAt(q, z), z); } // nobody lives on the ski run
       return new THREE.Vector3(x, heightAt(x, z), z);
     }
     return null;
@@ -286,9 +287,9 @@ export class Wild {
     const tries = 150000;
     for (let k = 0; k < tries; k++) {
       const x = rr(WILD.x0 + 60, WILD.x1 - 4), z = rr(WILD.z0 + 60, WILD.z1 - 60);
-      const y = heightAt(x, z), sl = slopeAt(x, z), m = mountainness(x, z), rd = routeDist(x, z);
+      const y = before.height(x, z), sl = before.slope(x, z), m = mountainness(x, z), rd = routeDist(x, z);
       const ds = Math.min(Math.hypot(x - MOUNTAIN_STATION.x, z - MOUNTAIN_STATION.z), Math.hypot(x - JUNGLE_STATION.x, z - JUNGLE_STATION.z));
-      if (ds < 26 || sl > 0.5 || inClearing(x, z)) continue;
+      if (ds < 26 || sl > 0.5 || before.clearing(x, z)) continue;
       if (x < -540 && x > -700 && z < -280 && z > -680 && trailNear(x, z).d < 6) continue; // keep the mission trail clear
       const jungle = m < 0.3 && z > -120;
       const o: Inst = { x, y, z, s: 1, ry: rnd() * 6.28 };
@@ -307,10 +308,10 @@ export class Wild {
         else if (r < 0.27 && rd > 4 && flowers.length < 1600) { o.s = rr(0.9, 1.6); o.c = pick(FLOWER); flowers.push(o); }
         else if (r < 0.2715 && rd > 14 && shrooms.length < 90) { o.s = rr(0.9, 1.4); o.c = pick([0xff4d6d, 0xb388ff, 0xff7a59, 0x5ce1e6]); shrooms.push(o); }
       } else {
-        const r = rnd();
-        if (r < 0.05 && rd > 10 && y < 150 && sl < 0.42 && pines.length + snowy.length < 2600) { o.s = rr(1.0, 2.2); o.sy = rr(0.75, 1.5); o.c = pick([0x2a8a72, 0x237a5e, 0x3b9a6a, 0x2f7f4f, 0x4a9a5a]); (y > 60 ? snowy : pines).push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(1.5 * o.s, 0.35 * o.s).setTranslation(x, y + 1.5 * o.s, z)).handle); }
-        else if (r < 0.062 && rd > 6 && rocks.length < 800) { o.s = rr(0.6, 2.6); o.y -= o.s * 0.35; rocks.push(o); if (o.s > 1.2) world.createCollider(RAPIER.ColliderDesc.ball(o.s * 0.8).setTranslation(x, o.y + o.s * 0.3, z)); }
-        else if (r < 0.09 && m < 0.75 && y < 70 && flowers.length < 1600) { o.s = rr(0.7, 1.1); o.c = pick(FLOWER); flowers.push(o); }
+        const r = rnd(), now = heightAt(x, z), free = !onRun(x, z) && (Math.abs(now - y) < 0.01 || slopeAt(x, z) < 0.5); o.y = now; // the ski run is not a place for trees
+        if (r < 0.05 && rd > 10 && y < 150 && sl < 0.42 && pines.length + snowy.length < 2600) { o.s = rr(1.0, 2.2); o.sy = rr(0.75, 1.5); o.c = pick([0x2a8a72, 0x237a5e, 0x3b9a6a, 0x2f7f4f, 0x4a9a5a]); if (free) { (now > 60 || Math.abs(now - y) > 4 ? snowy : pines).push(o); thin.add(world.createCollider(RAPIER.ColliderDesc.cylinder(1.5 * o.s, 0.35 * o.s).setTranslation(x, now + 1.5 * o.s, z)).handle); } }
+        else if (r < 0.062 && rd > 6 && rocks.length < 800) { o.s = rr(0.6, 2.6); o.y -= o.s * 0.35; if (free) rocks.push(o); if (free && o.s > 1.2) world.createCollider(RAPIER.ColliderDesc.ball(o.s * 0.8).setTranslation(x, o.y + o.s * 0.3, z)); }
+        else if (r < 0.09 && m < 0.75 && y < 70 && flowers.length < 1600) { o.s = rr(0.7, 1.1); o.c = pick(FLOWER); if (free) flowers.push(o); }
       }
     }
     // the crowns leaves fall from: the middle, how wide, how high over the ground
