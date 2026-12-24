@@ -40,8 +40,8 @@ function palmParts() {
 // ---------- street lamp: a stalk with a glowing eye ----------
 function lampParts(S) {
   const pole = merge([tf(new THREE.CylinderGeometry(0.09, 0.16, 6.2, 10), 0, 3.1, 0), tf(new THREE.CylinderGeometry(0.26, 0.3, 0.7, 12), 0, 0.35, 0),
-    taperTube([[0, 6.1, 0], [0.1, 6.9, 0], [0.8, 7.3, 0], [1.6, 7.1, 0]], 0.09, 0.07, 10, 8), tf(new THREE.SphereGeometry(0.42, 16, 10, 0, PI * 2, 0, PI / 2), 1.7, 7.0, 0)]);
-  const bulb = tf(new THREE.SphereGeometry(0.34, 16, 10), 1.7, 6.95, 0);
+    taperTube([[0, 6.1, 0], [0.1, 6.9, 0], [0.8, 7.3, 0], [1.6, 7.1, 0]], 0.09, 0.07, 8, 6), tf(new THREE.SphereGeometry(0.42, 16, 5, 0, PI * 2, 0, PI / 2), 1.7, 7.0, 0)]);
+  const bulb = tf(new THREE.SphereGeometry(0.34, 14, 8), 1.7, 6.95, 0);
   S.lampHead = mat(0xfff3d0, { roughness: 0.3, emissive: 0xffc56e, emissiveIntensity: 0 }); S.nightMats.push([S.lampHead, 7]);
   return [[pole, mat(0x39445e, { roughness: 0.5, metalness: 0.5 })], [bulb, S.lampHead, false]];
 }

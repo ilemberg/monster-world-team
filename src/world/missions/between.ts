@@ -68,7 +68,7 @@ function swirl(S: Stage, root: THREE.Group) {
   // the poles of the ball are the middle of the swirl: its arms are slanting lines in the picture
   for (let a = 0; a < 6; a++) for (let w = 0; w < 9; w++) { x.strokeStyle = ['#ff9be8', '#7fd8ff', '#ffe08a'][a % 3]; x.globalAlpha = 0.035; x.lineWidth = 12 + w * 9; for (const o of [-W, 0, W]) { x.beginPath(); for (let i = 0; i <= 60; i++) { const v = i / 60, u = ((a / 6 + 0.32 * Math.log(v + 0.06) + 1.2) % 1e9) * W + o; if (i) x.lineTo(u, v * H); else x.moveTo(u, v * H); } x.stroke(); x.beginPath(); for (let i = 0; i <= 60; i++) { const v = i / 60, u = (a / 6 + 0.32 * Math.log(v + 0.06) + 0.2) * W + o; if (i) x.lineTo(u, v * H); else x.moveTo(u, v * H); } x.stroke(); } }
   x.fillStyle = '#ffffff'; for (let i = 0; i < 420; i++) { const v = 0.05 + Math.random() * 0.95; x.globalAlpha = 0.25 + Math.random() * 0.6; x.beginPath(); x.ellipse(Math.random() * W, v * H, (0.5 + Math.random() * 1.1) / Math.max(0.25, sin(v * PI)), 0.5 + Math.random() * 1.1, 0, 0, TAU); x.fill(); } x.globalAlpha = 1;
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; const geo = new THREE.SphereGeometry(320, 48, 32), mat = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, toneMapped: false }), m = new THREE.Mesh(geo, mat), hold = new THREE.Group(); m.userData.noCollide = m.userData.noHide = true; hold.position.set(22, 12, 145); hold.quaternion.setFromUnitVectors(V(0, 1, 0), V(0.2, 0.1, 1).normalize()); hold.add(m); root.add(hold); S.every((dt) => { m.rotation.y += dt * 0.035; }); S.after(() => { geo.dispose(); mat.dispose(); map.dispose(); });
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; const geo = new THREE.SphereGeometry(320, 48, 32), mat = skyMat(map), m = new THREE.Mesh(geo, mat), hold = new THREE.Group(); m.userData.noCollide = m.userData.noHide = true; hold.position.set(22, 12, 145); hold.quaternion.setFromUnitVectors(V(0, 1, 0), V(0.2, 0.1, 1).normalize()); hold.add(m); root.add(hold); S.every((dt) => { m.rotation.y += dt * 0.035; }); S.after(() => { geo.dispose(); mat.dispose(); map.dispose(); });
 }
 
 export type Between = ReturnType<typeof makeBetween>;
@@ -92,4 +92,11 @@ const HAZE = new THREE.Color(), DEEP = new THREE.Color();
 /** The violet sky of this place, for a camera that is in it. */
 export function veil(fog: THREE.FogExp2, sky: Record<string, { value: any }>, stars: { opacity: number }, eye: THREE.Vector3) {
   if (eye.y < BETWEEN.y - 60 || Math.hypot(eye.x - BETWEEN.x, eye.z - BETWEEN.z - 140) > 420) return; HAZE.setHex(0xa566e0); DEEP.setHex(0x1c1052); fog.color.copy(HAZE); fog.density = 0.0066; sky.bottom.value.copy(HAZE); sky.top.value.copy(DEEP); sky.uCov.value = 0.62; stars.opacity = Math.max(stars.opacity, 0.85);
+}
+
+const skyMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, toneMapped: false });
+/** While loading: the sky in there needs a shader that nothing else has, so it is built before anybody plays. */
+export function warmBetween(scene: THREE.Scene) {
+  const c = document.createElement('canvas'); c.width = c.height = 2; const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), skyMat(map)); m.position.y = -50; scene.add(m);
+  return () => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); map.dispose(); };
 }

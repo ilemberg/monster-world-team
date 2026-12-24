@@ -23,6 +23,7 @@ import { heightAt, trailAt, trailNear, TRAIL_END } from './terrain';
 import { say, monsterVoice, stopVoice } from '../audio/voice';
 import type { Quest } from '../ui/missionButton';
 import { thin, noClimb } from '../engine/thin';
+import { fuse } from './fuse';
 
 type World = InstanceType<R['World']>;
 export interface MissionState { phase: number; crew: number; gates: number; cave: boolean }
@@ -212,7 +213,7 @@ export class Mission {
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); sign.scale.set(3, 0.75, 1); sign.position.y = 6.2; g.add(sign);
       g.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
-      g.visible = false;
+      fuse(g, this.bars.map((q) => q.b)); g.visible = false;
       this.group.add(g); this.jail = g;
       this.jailU = { p: JAIL_POS.clone().add(new THREE.Vector3(0, 3.4, 0)), reach: 4.2, verb: () => 'Talk', name: VILLAIN, use: () => { say(pick(['Sorry for taking the babies! I just wanted friends.', 'This jail is so silly. Polka dots!', 'Will you play with me next time?', 'I promise to only use my fire breath for toasting marshmallows!']), GRUMBO); this.bossTalkT = 2.5; } };
     }

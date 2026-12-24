@@ -198,11 +198,12 @@ export class Wild {
   /** the child is riding (or flying) this one */
   riding: Critter | null = null;
 
+  /** the ground out there */ readonly land: THREE.Mesh;
   constructor(scene: THREE.Scene, RAPIER: R, world: World, private sp: Sparkles) {
     scene.add(this.group);
     // the ground
     const tm = terrainMesh(T.grassBump ?? null);
-    this.group.add(tm.mesh);
+    this.group.add(tm.mesh); this.land = tm.mesh;
     world.createCollider(RAPIER.ColliderDesc.trimesh(tm.verts, tm.idx)!);
     this.flora(RAPIER, world);
     this.addCritters();

@@ -1,6 +1,6 @@
 // What every ride in the theme park has in common, and the crowd that sits on all of them.
 import * as THREE from 'three';
-import { coarse, bakeMonster } from '../../actors/bake';
+import { coarse, bakeMonster, Flock } from '../../actors/bake';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Player } from '../../actors/player';
@@ -35,7 +35,7 @@ const LOOKS: Record<string, unknown>[] = [
 let shapes: THREE.BufferGeometry[][] | null = null;
 /** All the monsters in the park as a few shapes: every ride says each frame where its riders are. */
 export class Riders {
-  private all: THREE.InstancedMesh[] = []; /** the camera: monsters further off than this get the simple shape (null: never) */ eye: THREE.Vector3 | null = null; private far = 42; private n: number[] = [];
+  private all: THREE.InstancedMesh[] = []; /** the camera: monsters further off than this get the simple shape */ eye: THREE.Vector3 = Flock.eye; private far = 42; private n: number[] = [];
   private m = new THREE.Matrix4(); private s = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion();
   constructor(parent: THREE.Object3D, max = 26) {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }); shine({ material: mat } as unknown as THREE.Object3D, 0.3); const make = (g: THREE.BufferGeometry) => { const o = new THREE.InstancedMesh(g, mat, max); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.count = 0; o.userData.noCollide = o.userData.keep = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(o); return o; };
@@ -49,7 +49,7 @@ export class Riders {
   lie(i: number, p: THREE.Vector3, q: THREE.Quaternion, size = 1) { this.put(LOOKS.length + i % LOOKS.length, p, q, size, 0); }
   /** one that walks or stands */
   stand(i: number, p: THREE.Vector3, h: number, roll = 0, squash = 0, size = 1, wild = false) { this.put((wild ? 0 : LOOKS.length) + i % LOOKS.length, p, this.q.setFromEuler(this.e.set(0, h, roll)), size, squash); }
-  private put(i: number, p: THREE.Vector3, q: THREE.Quaternion, size: number, sq: number) { if (this.eye && this.eye.distanceToSquared(p) > (this.far * size) ** 2) i += LOOKS.length * 2; const o = this.all[i], k = this.n[i]; if (k >= o.instanceMatrix.count) return; o.setMatrixAt(k, this.m.compose(p, q, this.s.set(size * (1 + sq * 0.5), size * (1 - sq), size * (1 + sq * 0.5)))); this.n[i]++; }
+  private put(i: number, p: THREE.Vector3, q: THREE.Quaternion, size: number, sq: number) { if (this.eye.distanceToSquared(p) > (this.far * size) ** 2) i += LOOKS.length * 2; const o = this.all[i], k = this.n[i]; if (k >= o.instanceMatrix.count) return; o.setMatrixAt(k, this.m.compose(p, q, this.s.set(size * (1 + sq * 0.5), size * (1 - sq), size * (1 + sq * 0.5)))); this.n[i]++; }
   end() { this.all.forEach((o, i) => { o.count = this.n[i]; o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true; }); }
 }
 

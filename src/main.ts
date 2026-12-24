@@ -55,7 +55,8 @@ import { MissionButton } from './ui/missionButton';
 import { LearnUi } from './ui/learnUi';
 import { buildWindows } from './world/windows';
 import { INSIDE } from './world/inside';
-import { Flock } from './actors/bake';
+import { coarse, Flock } from './actors/bake';
+import { warmBetween } from './world/missions/between';
 import { Music } from './audio/music';
 import { Pet } from './actors/pet';
 import { Care } from './learn/care';
@@ -185,7 +186,7 @@ import { Binoculars, FACTS, type Sight } from './world/binoculars';
 // @ts-ignore preview code is plain JS
 import { inDriveway, inLot } from './world/v2/city.js';
 import { planSwoop, flySwoop, type Swoop, type SwoopWish } from './world/swoop';
-import { inDesert, PARTY, PARTY_ROAD, wildWater } from './world/terrain';
+import { DESERT, inDesert, PARTY, PARTY_ROAD, wildWater } from './world/terrain';
 // @ts-ignore preview code is plain JS
 import { riverDist } from './world/v2/geo.js';
 // @ts-ignore preview code is plain JS
@@ -2027,6 +2028,9 @@ async function main() {
   culler.zone(airport.group, new THREE.Box3(new THREE.Vector3(236, 0, -470), new THREE.Vector3(505, 30, 24)), 190);
   culler.zone(home.group, new THREE.Box3(new THREE.Vector3(-81, home.y, 51), new THREE.Vector3(-51, home.y + 8, 81)), 90, 2.5);
   culler.many(city.S.city, new THREE.Box3(new THREE.Vector3(-230, -5, -230), new THREE.Vector3(230, 120, 230)), 330);
+  // the land far out: not in the city's mirror, and the hundreds of cactuses in simple shapes until the child comes near
+  { const box = new THREE.Box3(new THREE.Vector3(DESERT.x0, 0, DESERT.z0), new THREE.Vector3(DESERT.x1, 40, DESERT.z1)); for (const o of desert.group.children as THREE.Mesh[]) { if (!o.isMesh) continue; o.geometry.computeBoundingSphere(); const many = (o as unknown as THREE.InstancedMesh).isInstancedMesh; if (many || o.geometry.boundingSphere!.radius > 6) culler.away(o, box, 110, many && o.castShadow ? coarse(o.geometry, 0.3) : undefined); } }
+  culler.away(wild.land, new THREE.Box3().setFromObject(wild.land)); culler.away(ocean.floor, new THREE.Box3().setFromObject(ocean.floor));
   culler.rest(scene, player.mesh);
   for (const h of thin) { const c = world.getCollider(h); if (c && !c.parent()?.isKinematic()) c.setCollisionGroups(SOFT); } // trees and posts give way to cars
   const quality = new Quality((r) => { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); city.resize(); });
@@ -2389,7 +2393,7 @@ async function main() {
     photographer(renderer); if (all) {
       photograph(); await windows.load;
       // things that are only there now and then: rain, turbo flames, the rocket's fire, faded train pillars
-      const p = player.position, undo = [weather.warm(), deco.warm(scene), year.air.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p)], faint = seeThrough.faint(), cloth = wardrobe(); scene.add(faint, cloth);
+      const p = player.position, undo = [weather.warm(), deco.warm(scene), year.air.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p), warmBetween(scene)], faint = seeThrough.faint(), cloth = wardrobe(); scene.add(faint, cloth);
       await step('programs'); await buildPrograms(renderer, scene, camera, (k) => void step('programs', k));
       dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); await dressing.warm(learner?.p.wear, cloth); scene.add(cloth);
       updateMatrices(scene); await step('send'); await sendAll(renderer, scene, camera, (k) => void step('send', k));
