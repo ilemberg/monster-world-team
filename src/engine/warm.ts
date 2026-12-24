@@ -71,3 +71,8 @@ export async function sendAll(renderer: Renderer, scene: THREE.Scene, camera: TH
   }
   for (const { o } of all) delete o.userData.lit;
 }
+
+/** A room is gone: give back what its own `dispose` does not know of, above all the big shadow pictures of its lamps (16 MB each). */
+export function letGo(scene: THREE.Scene) {
+  scene.traverse((o) => { if ((o as THREE.Light).isLight) (o as THREE.Light).dispose(); else if ((o as THREE.InstancedMesh).isInstancedMesh && !o.userData.keep) (o as THREE.InstancedMesh).dispose(); });
+}
