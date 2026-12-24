@@ -19,7 +19,7 @@ import { lerp, sstep } from './v2/core.js';
 import type { R } from '../engine/physics';
 import { SOFT } from '../engine/thin';
 import { updateMatrices } from '../engine/cull';
-import { buildPrograms, sendAll } from '../engine/warm';
+import { buildPrograms, sendAll, letGo } from '../engine/warm';
 import { step } from '../ui/loading';
 import { Paper } from '../fx/paper';
 
@@ -187,7 +187,9 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     fragmentShader: 'uniform vec3 top; uniform vec3 bottom; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP; void main(){ vec3 d=normalize(vP); vec3 c=mix(bottom,top,pow(max(d.y,0.0),0.6)); c=mix(c,ground,smoothstep(0.0,-0.25,d.y)); c+=sunCol*pow(max(dot(d,sunDir),0.0),60.0)*3.0; gl_FragColor=vec4(c,1.0); }',
   });
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), envMat));
-  const envCache = new Map<string, THREE.Texture>(); let envWait = 0, envNow = '';
+  // One picture, painted over each time the sky changes. A new one each time was never given back to the
+  // graphics card (4 MB, about 160 times in a day of the game); rooms and the dressing room share it.
+  let envWait = 0, envNow = '', envPic: THREE.WebGLRenderTarget | null = null; { const P = pmrem as unknown as { _allocateTarget(): THREE.WebGLRenderTarget }, make = P._allocateTarget.bind(pmrem); P._allocateTarget = () => (envPic ??= make()); }
 
   const cA = new THREE.Color(), cB = new THREE.Color(), white = new THREE.Color(0xffffff), grassC = new THREE.Color(0x8fd07a);
   /** the colours of the season's sky by day (year/year.ts) */
@@ -233,15 +235,13 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     dark += (darkTo - dark) * Math.min(1, dt * 0.9); const dim = 1 - 0.62 * dark * n; S.hemi.intensity *= dim; S.dir.intensity *= dim; S.rim.intensity *= dim;
     // the light from the sky is a small picture of its own: while the weather turns, a new one three times a second is plenty
     envWait -= dt;
-    if (!envCache.has(k.key) && (envWait <= 0 || !scene.environment)) {
+    if (envNow !== k.key && (envWait <= 0 || !scene.environment)) {
       envWait = 0.35; envNow = k.key;
-      if (envCache.size > 5) { const old = envCache.keys().next().value!; envCache.get(old)!.dispose(); envCache.delete(old); }
       envMat.uniforms.top.value.copy(k.top); envMat.uniforms.bottom.value.copy(k.bot); envMat.uniforms.ground.value.copy(grassC).lerp(k.bot, 0.5).multiplyScalar(0.55);
       envMat.uniforms.sunDir.value.copy(sunDir); envMat.uniforms.sunCol.value.copy(k.sun).multiplyScalar(n > 0.5 ? 0.5 : 2.0);
-      envCache.set(k.key, pmrem.fromScene(envScene, 0.02).texture);
+      scene.environment = pmrem.fromScene(envScene, 0.02).texture;
     }
-    if (envCache.has(k.key)) envNow = k.key;
-    scene.environment = envCache.get(envNow)!; scene.environmentIntensity = lerp(0.8, 0.6, n) * dim;
+    scene.environmentIntensity = lerp(0.8, 0.6, n) * dim;
     S.sunDir = sunDir; S.skyK = k;
     const su = S.skyMat.uniforms;
     su.uSunDir.value.copy(sunDir); su.uSunCol.value.copy(k.sun); su.uNight.value = sstep(0.3, 0.8, n); su.uCov.value = k.cov;
@@ -266,6 +266,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     /** the world as a colouring book (mission 12) */ paper,
     /** Draw a different scene (a room) through the same post-processing, or the city again with null. */
     show(other: THREE.Scene | null, made = false) {
+      const was = renderPass.scene; if (was !== scene && was !== other) letGo(was); // the room the child just left
       renderPass.scene = other ?? scene; ao.scene = other ?? scene; const n = ++turn; ready = true;
       if (!other || made || ((window as any).__noLoop && !/[?&]warm/.test(location.search))) return;
       ready = false; void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, Infinity)).catch((e) => console.error('ERR room', e)).then(() => { if (n === turn) ready = true; });

@@ -412,6 +412,9 @@ async function main() {
   const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; const suit = suits?.look ?? trying; player.restyle((suit ? { ...learner.p.wear, suit } : learner.p.wear) as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
     let k = await learnUi.pickKid(); while (k === 'code') { await typeCode(learnUi); k = await learnUi.pickKid(); }
+    if (learner && k !== learner.p.name) { // what the other child was in the middle of ends here: its questions, prizes and borrowed things are not for this one
+      tales?.stage.end(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null);
+    }
     setWho(k); learner = new Learner(k); dress();
     mission?.load(); mission2?.load(); saga?.load(); base.load(); ghost.soon();
     await ensurePet();
@@ -1525,6 +1528,7 @@ async function main() {
     if (sky.up(p)) { const e = sky.best(p) ?? spots.best(p); return e ? e.u : null; } // over the streets: nothing from down there
     // what a mission or a story needs right now goes before everything that happens to stand near (the party stage, a door, a car, a monster walking by)
     if (!fests.on) for (const q of [saga!, tales!, mission, mission2]) { const e = q?.best(p); if (e?.first) return e.u; }
+    if (fests.on) { const e = fests.best(p); if (e) return e.u; } // the holiday game the child is playing, likewise
     // outside: building doors and cars
     for (const b of doors) {
       if (Math.abs(b.door[0] - p.x) > 4 || Math.abs(b.door[1] - p.z) > 4 || Math.abs(p.y - (b.y ?? 0)) > 2) continue;
