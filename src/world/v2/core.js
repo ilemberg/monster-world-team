@@ -61,7 +61,13 @@ export const G = {
   cyl: new THREE.CylinderGeometry(1, 1, 1, 24),
   box: new THREE.BoxGeometry(1, 1, 1),
 };
-export function rbox(w, h, d, r = 0.3) { return new RoundedBoxGeometry(w, h, d, 4, r); }
+// Working one out takes a millisecond or more, a copy next to nothing: the last 150 sizes are kept.
+const boxes = new Map();
+export function rbox(w, h, d, r = 0.3) {
+  const k = w + ',' + h + ',' + d + ',' + r; let b = boxes.get(k); if (b) boxes.delete(k); else b = new RoundedBoxGeometry(w, h, d, 4, r);
+  boxes.set(k, b); if (boxes.size > 150) boxes.delete(boxes.keys().next().value);
+  const g = new THREE.BufferGeometry().copy(b); g.type = b.type; return g;
+}
 
 export function textPlane(lines, w, h, o = {}) {
   const c = document.createElement('canvas');

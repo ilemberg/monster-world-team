@@ -72,10 +72,18 @@ export function bakeMonster(spec: Record<string, unknown>, pose: Record<string, 
 
 /** The same shape with far fewer corners: all that lie in one little cube become one. */
 export function coarse(g: THREE.BufferGeometry, cell: number) {
-  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, ids = new Map<string, number>(), sum: number[][] = [], of: number[] = [];
-  for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v / cell)).join(); let n = ids.get(k); if (n === undefined) { ids.set(k, n = sum.length); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); } const s = sum[n]; [P, N, C].forEach((a, q) => { s[q * 3] += a.getX(i); s[q * 3 + 1] += a.getY(i); s[q * 3 + 2] += a.getZ(i); }); s[9]++; of.push(n); }
-  const idx: number[] = [], seen = new Set<string>(), n = g.index ? g.index.count : P.count; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((q) => of[g.index ? g.index.getX(i + q) : i + q]); if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const k = [...t].sort((a, b) => a - b).join(); if (seen.has(k)) continue; seen.add(k); idx.push(...t); }
-  const o = new THREE.BufferGeometry(), put = (name: string, q: number) => o.setAttribute(name, new THREE.Float32BufferAttribute(sum.flatMap((s) => { const v = new THREE.Vector3(s[q], s[q + 1], s[q + 2]); if (q === 3) v.normalize(); else v.divideScalar(s[9]); return [v.x, v.y, v.z]; }), 3)); put('position', 0); put('normal', 3); put('color', 6); o.setIndex(idx); return o;
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, n = P.count, ids = new Map<number, number>(), of = new Uint32Array(n), sum = new Float64Array(n * 9), hits = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) { // one number for each cube: 17 bits a side
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = ((Math.round(x / cell) + 65536) * 131072 + Math.round(y / cell) + 65536) * 131072 + Math.round(z / cell) + 65536; let q = ids.get(k); if (q === undefined) ids.set(k, q = m++);
+    const o = q * 9; sum[o] += x; sum[o + 1] += y; sum[o + 2] += z; sum[o + 3] += N.getX(i); sum[o + 4] += N.getY(i); sum[o + 5] += N.getZ(i); if (C) { sum[o + 6] += C.getX(i); sum[o + 7] += C.getY(i); sum[o + 8] += C.getZ(i); } hits[q]++; of[i] = q;
+  }
+  const idx: number[] = [], seen = new Set<number>(), len = g.index ? g.index.count : n; for (let i = 0; i < len; i += 3) {
+    const a = of[g.index ? g.index.getX(i) : i], b = of[g.index ? g.index.getX(i + 1) : i + 1], c = of[g.index ? g.index.getX(i + 2) : i + 2]; if (a === b || b === c || a === c) continue;
+    const lo = Math.min(a, b, c), hi = Math.max(a, b, c), k = (lo * 131072 + (a + b + c - lo - hi)) * 131072 + hi; if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c);
+  }
+  const p = new Float32Array(m * 3), v = new Float32Array(m * 3), c = new Float32Array(m * 3);
+  for (let i = 0; i < m; i++) { const o = i * 9, l = Math.hypot(sum[o + 3], sum[o + 4], sum[o + 5]) || 1; for (let q = 0; q < 3; q++) { p[i * 3 + q] = sum[o + q] / hits[i]; v[i * 3 + q] = sum[o + 3 + q] / l; c[i * 3 + q] = sum[o + 6 + q] / hits[i]; } }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(v, 3)); if (C) o.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.setIndex(idx); return o;
 }
 
 /** How each one of a crowd stands: place, turn, and a stretch for bounces. */

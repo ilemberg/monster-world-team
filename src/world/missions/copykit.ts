@@ -73,9 +73,10 @@ export function copyShape(p: Pose = {}, w: Wear = source()) { const r = robotKid
 export class Copies {
   readonly flocks: (Flock | null)[]; private n: number[];
   constructor(readonly parent: THREE.Object3D, private poses: Pose[], private most: number, private light = 20, private wear?: Wear) { this.flocks = poses.map(() => null); this.n = poses.map(() => 0); }
-  private make(i: number) { const f = this.flocks[i] = new Flock(copyShape(this.poses[i], this.wear), this.most, this.parent); f.mesh.userData.noCollide = f.mesh.userData.noHide = true; f.light(this.light, 0.075); f.done(0); }
+  private make(i: number, light = true) { const f = this.flocks[i] = new Flock(copyShape(this.poses[i], this.wear), this.most, this.parent); f.mesh.userData.noCollide = f.mesh.userData.noHide = true; if (light) f.light(this.light, 0.075); else this.plain = i; f.done(0); }
+  /** the one whose simple shape for far away is still to be made (the frame after) */ private plain = -1;
   all() { this.flocks.forEach((f, i) => { if (!f) this.make(i); }); return this; }
-  begin() { this.n.fill(0); const i = this.flocks.indexOf(null); if (i >= 0) this.make(i); }
+  begin() { this.n.fill(0); if (this.plain >= 0) { this.flocks[this.plain]!.light(this.light, 0.075); this.plain = -1; return; } const i = this.flocks.indexOf(null); if (i >= 0) this.make(i, false); }
   set(pose: number, x: number, y: number, z: number, yaw: number, size = 1, squash = 0, pitch = 0, roll = 0) { const f = this.flocks[pose], i = this.n[pose]; if (!f || i >= f.n) return; f.set(i, x, y, z, pitch, yaw, roll, size, squash); this.n[pose]++; }
   /** the same, turned any way at all: on a loop, on the side of a wall */
   put(pose: number, p: THREE.Vector3, q: THREE.Quaternion, size = 1) { const f = this.flocks[pose], i = this.n[pose]; if (!f || i >= f.n) return; f.put(i, p, q, size); this.n[pose]++; }

@@ -13,6 +13,9 @@ type Actor = { g: THREE.Object3D; far: number; parts: Part[]; lod: number; /** o
 const STAND = 32;
 type Zone = { box: THREE.Box3; far: number; parts: Part[]; on: boolean };
 
+/** still at 0, 0, 0: whoever owns it has not put it anywhere yet (it does so when the child comes near) */
+const nowhere = (g: THREE.Object3D) => { if (g.position.x || g.position.y || g.position.z || !g.parent) return false; const e = g.parent.matrixWorld.elements; return !e[12] && !e[13] && !e[14]; };
+
 const s = new THREE.Vector3();
 function partsOf(root: THREE.Object3D, maxR = Infinity) {
   const out: Part[] = [];
@@ -46,12 +49,17 @@ export class Culler {
   /** The things of a place that are drawn many at once and never left out by themselves (trees, birds, lamps). */
   many(root: THREE.Object3D, box: THREE.Box3, far: number) { this.zones.push({ box, far, parts: partsOf(root).filter((p) => (p.o as THREE.InstancedMesh).isInstancedMesh && !p.o.frustumCulled), on: true }); }
 
+  /** One big thing that stands far out, too large for a zone: from `far` metres on it stays out of the water's mirror
+   *  (which looks no further than 160 m), and is drawn in a simpler shape when there is one. */
+  away(o: THREE.Mesh, box: THREE.Box3, far = 170, simple?: THREE.BufferGeometry) { o.userData.cast = o.castShadow; this.distant.push({ o, box, far, near: o.geometry, simple, layer: o.layers.mask, on: false }); }
+  private distant: { o: THREE.Mesh; box: THREE.Box3; far: number; near: THREE.BufferGeometry; simple?: THREE.BufferGeometry; layer: number; on: boolean }[] = [];
+
   /** Once, when the world is built: tiny things cast no shadow and are left out of the mirror. */
   static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } for (const p of partsOf(scene, 0.55)) if (p.layer === 0) { p.o.layers.set(SMALL); if (p.r < 0.26) p.o.castShadow = false; } }
 
   /** Last: every other thing in the world, each hidden once it is far enough to be a speck. */
   rest(scene: THREE.Scene, never: THREE.Object3D) {
-    const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) { for (const p of a.parts) mine.add(p.o); const st = (a as Actor).stand; if (st) mine.add(st.o); }
+    const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) { for (const p of a.parts) mine.add(p.o); for (const w of this.distant) mine.add(w.o); const st = (a as Actor).stand; if (st) mine.add(st.o); }
     for (const p of partsOf(scene, 6)) if (!mine.has(p.o) && p.layer <= SMALL) this.loose.push({ ...p, on: true });
   }
 
@@ -63,12 +71,16 @@ export class Culler {
     }
     this.actors.forEach((a, i) => {
       if ((i + this.k) % 4 && a.lod >= 0) return; // a quarter of them each frame
-      const d = a.g.position.distanceTo(cam), lod = d > a.far ? 3 : d > a.far * 0.45 ? 2 : d > a.far * 0.2 ? 1 : 0;
+      const d = nowhere(a.g) ? Infinity : a.g.position.distanceTo(cam), lod = d > a.far ? 3 : d > a.far * 0.45 ? 2 : d > a.far * 0.2 ? 1 : 0;
       const st = a.stand, far = !!st && d > (st.on ? STAND - 3 : STAND); if (lod === a.lod && (!st || st.on === far)) return;
       a.lod = lod; a.g.visible = lod < 3; if (st) { st.on = far; st.o.layers.set(far ? 0 : HIDDEN); }
       const min = [0, 0.09, 0.2, 0][lod];
       for (const p of a.parts) p.o.layers.set(p.r < min || (far && st!.body.has(p.o)) ? HIDDEN : p.layer);
     });
+    for (const w of this.distant) {
+      const on = w.box.distanceToPoint(cam) > w.far; if (on === w.on) continue;
+      w.on = on; if (on) w.o.layers.set(SMALL); else w.o.layers.mask = w.layer; if (w.simple) { w.o.geometry = on ? w.simple : w.near; w.o.castShadow = on ? false : !!w.o.userData.cast; }
+    }
     for (const z of this.zones) {
       const on = z.box.distanceToPoint(cam) < z.far; if (on === z.on) continue;
       z.on = on; for (const p of z.parts) p.o.layers.set(on ? p.layer : HIDDEN);

@@ -112,7 +112,7 @@ export class SpaceBase {
     this.smoke = new Smoke(scene, 420, 0xf4f5fa, 0.08, 3, -0.2);
     // the two guards
     ([{ color: 0x5b7fd8, shape: 'pear', eyes: 1, iris: 0x2f9e44, top: 'horns', teeth: 'fang', brows: true, acc: 'cap', accColor: 0x23305a, size: 1.25 }, { color: 0xe08a4a, shape: 'bean', eyes: 3, iris: 0x7048e8, top: 'stalks', teeth: 'one', brows: true, acc: 'cap', accColor: 0x23305a, size: 1.05 }] as any[]).forEach((spec, i) => {
-      const gm = makeMonster(spec); gm.g.traverse((o: any) => { if (o.isMesh) o.castShadow = true; }); this.group.add(gm.g); const p = new THREE.Vector3(x0 - 2.4, Y + 0.16, GATE.z + (i ? 2.4 : -2.4));
+      const gm = makeMonster(spec); gm.g.traverse((o: any) => { if (o.isMesh) o.castShadow = true; }); this.group.add(gm.g); const p = new THREE.Vector3(x0 - 2.4, Y + 0.16, GATE.z + (i ? 2.4 : -2.4)); gm.g.position.copy(p);
       this.guards.push({ m: gm, p, home: p.clone(), u: { p: new THREE.Vector3(), reach: 4.2, verb: () => 'Talk to the guards', name: 'guards', use: () => { void this.halt(); } } });
     });
   }
