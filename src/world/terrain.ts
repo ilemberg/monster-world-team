@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { islandAt } from './islandShape';
 import { isleAt } from './isles/shape';
 import { inDrake, drakeAt } from './drake/shape';
+import { RUN_TOP, carveRun, inRunBox, runHeight, runNear } from './pisteLine';
 
 /** The wild area (x0..x1, z0..z1; the sizes must divide by CELL, or the ground stops short of the city and leaves a hole). Outside it the flat land of the city carries on. */
 export const WILD = { x0: -1398, x1: -228, z0: -1000, z1: 900 };
@@ -123,6 +124,8 @@ export const SKI_BASE = new THREE.Vector3(-524, 11 + LAND_Y, -304), SKI_TOP = ne
 /** The chair lift's two ends. */
 export const LIFT_A = new THREE.Vector3(-508, 11 + LAND_Y, -306), LIFT_B = new THREE.Vector3(-536, 112 + LAND_Y, -536);
 const smoothSki = new THREE.CatmullRomCurve3(SKI.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal').getSpacedPoints(70);
+/** Is this the ski hill's part of the world: the old slope, the lift, the long run? */
+export const inSki = (x: number, z: number) => x > -640 && x < -440 && z > -580 && z < -270 || onRun(x, z, 30);
 /** The run's points in order, 0 (top) to 1 (bottom). */
 export function skiAt(u: number, out = new THREE.Vector3()) { const f = Math.max(0, Math.min(69.999, u * 70)), i = Math.floor(f); return out.copy(smoothSki[i]).lerp(smoothSki[i + 1], f - i); }
 /** How far from the middle of the run, its height there, and how far down it (0..1); null when nowhere near. */
@@ -137,8 +140,13 @@ export function skiNear(x: number, z: number) {
   for (const [p, hh, uu] of [[SKI_BASE, 11, 1], [LIFT_A, 11, 1], [SKI_TOP, 112, 0], [LIFT_B, 112, 0]] as const) { const q = Math.max(0, Math.hypot(x - p.x, z - p.z) - 6); if (q < d) { d = q; h = hh; u = uu; } }
   return { d, h, u };
 }
+/** where the lift goes on to: the top of the long run (pisteLine.ts) */
+export const LIFT_C = new THREE.Vector3(RUN_TOP.x, RUN_TOP.y, RUN_TOP.z);
 /** Under the lift's cable (no trees there). */
-const underLift = (x: number, z: number) => { const dx = LIFT_B.x - LIFT_A.x, dz = LIFT_B.z - LIFT_A.z, k = ((x - LIFT_A.x) * dx + (z - LIFT_A.z) * dz) / (dx * dx + dz * dz); return k > -0.05 && k < 1.05 && Math.hypot(x - LIFT_A.x - dx * k, z - LIFT_A.z - dz * k) < 6; };
+const under = (A: THREE.Vector3, B: THREE.Vector3, x: number, z: number) => { const dx = B.x - A.x, dz = B.z - A.z, k = ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz); return k > -0.05 && k < 1.05 && Math.hypot(x - A.x - dx * k, z - A.z - dz * k) < 6; };
+const underLift = (x: number, z: number) => under(LIFT_A, LIFT_B, x, z);
+/** On the long run, close beside it, on its top or under the upper lift. */
+export const onRun = (x: number, z: number, more = 18) => { if (!inRunBox(x, z)) return false; const r = runNear(x, z); return !!r && r.d < more || Math.hypot(x - RUN_TOP.x, z - RUN_TOP.z) < more + 3 || under(LIFT_B, LIFT_C, x, z); };
 // ---------- the horse ranch and its forest trail (world/horses) ----------
 /** The ranch: a flat yard at the edge of the forest, right beside the city. */
 export const RANCH = { x: -279, z: 214, hx: 31, hz: 27, y: 3 + LAND_Y };
@@ -175,7 +183,8 @@ const PADS = [{ p: HERMIT, r: 13, out: 34 }, { p: CABIN, r: 11, out: 32 }, { p: 
 /** the stone monster whose mouth is the way into the mountain caves (world/caves/mouth.ts) */
 export const CAVE = { x: -748, z: -292.5, y: 6.1 };
 export const atCave = (x: number, z: number, more = 0) => Math.abs(x - CAVE.x) < 6.4 + more && z > CAVE.z - 14 && z < CAVE.z + 9 + more;
-export const inClearing = (x: number, z: number) => ranchOut(x, z) < 5 || !!horseNear(x, z, 7.5) || byWater(x, z) || atCave(x, z, 4) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
+export const inClearing = (x: number, z: number) => clearing(x, z) || onRun(x, z);
+const clearing = (x: number, z: number) => ranchOut(x, z) < 5 || !!horseNear(x, z, 7.5) || byWater(x, z) || atCave(x, z, 4) || (skiNear(x, z)?.d ?? 99) < 13 || underLift(x, z) || PADS.some(({ p, r }) => Math.hypot(x - p.x, z - p.z) < r + 3);
 
 // ---------- lakes, ponds and rivers ----------
 /** Villages sit round these: water height `y`, water radius `r`, and `pad` metres of flat ground round it. */
@@ -263,9 +272,12 @@ let grid: Float32Array | null = null;
 function ensureGrid() {
   if (grid) return grid;
   grid = new Float32Array((NX + 1) * (NZ + 1)); horseHeights();
-  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) grid[j * (NX + 1) + i] = shape(WILD.x0 + i * CELL, WILD.z0 + j * CELL);
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = WILD.x0 + i * CELL, z = WILD.z0 + j * CELL, h = shape(x, z), y = grid[j * (NX + 1) + i] = carveRun(x, z, h); if (y !== h) changed.set(j * (NX + 1) + i, h); }
   return grid;
 }
+/** what the mountain was like before the long run was laid into it: the trees and animals are still dealt out by that, so that all the others stay where they always were (wild.ts) */
+const changed = new Map<number, number>(); let old = false;
+export const before = { height: (x: number, z: number) => { if (!inRunBox(x, z)) return heightAt(x, z); old = true; const y = heightAt(x, z); old = false; return y; }, slope: (x: number, z: number) => { if (!inRunBox(x, z)) return slopeAt(x, z); old = true; const y = slopeAt(x, z); old = false; return y; }, clearing };
 /** Ground height at (x, z): the terrain in the wild, the flat land elsewhere (0 in the city). Matches the mesh exactly. */
 export function heightAt(x: number, z: number) {
   if (inDesert(x, z)) return duneAt(x, z);
@@ -275,9 +287,11 @@ export function heightAt(x: number, z: number) {
   const g = ensureGrid();
   const fx = (x - WILD.x0) / CELL, fz = (z - WILD.z0) / CELL;
   const i = Math.min(NX - 1, Math.floor(fx)), j = Math.min(NZ - 1, Math.floor(fz)), u = fx - i, v = fz - j;
-  const a = g[j * (NX + 1) + i], b = g[j * (NX + 1) + i + 1], c = g[(j + 1) * (NX + 1) + i], d = g[(j + 1) * (NX + 1) + i + 1];
+  const q = j * (NX + 1) + i; let a = g[q], b = g[q + 1], c = g[q + NX + 1], d = g[q + NX + 2]; if (old) { a = changed.get(q) ?? a; b = changed.get(q + 1) ?? b; c = changed.get(q + NX + 1) ?? c; d = changed.get(q + NX + 2) ?? d; }
   // two triangles per cell, split from b to c (same as the mesh)
-  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  const y = u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  if (!old && inRunBox(x, z)) { const r = runHeight(x, z); if (r != null && r > y) return r; } // the ski run lies on top of it (piste.ts)
+  return y;
 }
 // ---------- the desert's dunes, on their own grid ----------
 const DNX2 = (DESERT.x1 - DESERT.x0) / CELL, DNZ2 = (DESERT.z1 - DESERT.z0) / CELL;
@@ -331,7 +345,7 @@ export function slopeAt(x: number, z: number) {
 
 /** How snowy the ground is, 0 to 1: the mountains from half way up, and the dell round the cabin. */
 export function snowAt(x: number, z: number, y = heightAt(x, z), s = slopeAt(x, z), nz = fbm(x / 20, z / 20, 2)) {
-  const sk = skiNear(x, z), run = sk ? 1 - ss(11, 20, sk.d + nz * 6) : 0;
+  const sk = skiNear(x, z), lr = inRunBox(x, z) ? runNear(x, z) : null, run = Math.max(sk ? 1 - ss(11, 20, sk.d + nz * 6) : 0, lr ? 1 - ss(15, 25, lr.d + nz * 7) : 0, 1 - ss(16, 28, Math.hypot(x - RUN_TOP.x, z - RUN_TOP.z)));
   return Math.max(run, ss(46, 72, y + nz * 26 - s * 34), 1 - ss(20, 55, Math.hypot(x - CABIN.x, z - CABIN.z) + nz * 14), 1 - ss(30, 58, Math.hypot(x + 880, z + 90) + nz * 14));
 }
 

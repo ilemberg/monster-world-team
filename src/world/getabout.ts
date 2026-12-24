@@ -13,6 +13,7 @@ import { dockModel } from './rideModel';
 import { makeRide, type Parked, type Rides, type Stand } from './rides';
 import { partsOf, type Car } from './cars';
 import type { CarLook } from './carLook';
+import { RUN_LINE, RUN_TOP } from './pisteLine';
 import { PARTY, SKI_BASE, SKI_TOP, FUN_GATE } from './terrain';
 import { RANCH } from './terrain';
 import { ISLE } from './islandShape';
@@ -41,7 +42,7 @@ export const SPOTS: Spot[] = [
   { x: -728, z: -284, yaw: -P / 2, go: ['quad', 'quad'] }, { x: -447, z: 392, yaw: 0, go: ['quad', 'bike'] },
   { x: RANCH.x + 41, z: RANCH.z + 19, yaw: P / 2, go: [{ style: 'pickup', acc: 0, paint: 'red', horn: 'moo' }, 'quad'] },
   // the ski hill, below and on top
-  { x: SKI_BASE.x + 2, z: SKI_BASE.z + 15, yaw: P, go: ['sled', 'sled', 'sled'] }, { x: SKI_TOP.x - 8, z: SKI_TOP.z - 1, yaw: 0, go: ['sled', 'sled'] },
+  { x: SKI_BASE.x + 2, z: SKI_BASE.z + 15, yaw: P, go: ['sled', 'sled', 'sled'] }, { x: SKI_TOP.x - 8, z: SKI_TOP.z - 1, yaw: 0, go: ['sled', 'sled'] }, { x: RUN_TOP.x - 8, z: RUN_TOP.z + 6, yaw: RUN_LINE[0].yaw, go: ['sled', 'sled'] },
   // the fun park is big: at the stop, at the gate and at the ends of its streets
   { x: -1479, z: -321, yaw: P / 2, go: ['dock', 'ebike'] }, { x: FUN_GATE.x + 17, z: FUN_GATE.z - 14, yaw: P, go: ['dock', 'bike'] }, { x: -1752, z: -272, yaw: P / 2, go: ['dock'] }, { x: -1754, z: -428, yaw: -P / 2, go: ['dock'] }, { x: -1752, z: -172, yaw: -P / 2, go: ['dock'] },
   // the desert: train stop, and the party's gate

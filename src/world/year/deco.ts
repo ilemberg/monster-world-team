@@ -188,8 +188,21 @@ export class Deco {
     this.group.visible = out; if (!out) return;
     if (Math.abs(at.x - this.px) + Math.abs(at.z - this.pz) > 7) { this.px = at.x; this.pz = at.z; this.pack(at); }
     // something flies in a wide circle over wherever the child is
-    const f = this.im.flyer, n = 3; f.count = n; for (let i = 0; i < n; i++) { const a = this.t * 0.055 * (1 + i * 0.13) + i * 2.1, r = 62 + i * 22, x = Math.round(at.x / 160) * 160 + Math.cos(a) * r, z = Math.round(at.z / 160) * 160 - Math.sin(a) * r, y = Math.max(0, at.y) + 38 + i * 9 + Math.sin(this.t * 0.7 + i) * 2.5; f.setMatrixAt(i, this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(Math.sin(this.t * 0.9 + i) * 0.08, a + PI, 0.16)), this.s.setScalar(1.5 * hk + 0.001))); } f.instanceMatrix.needsUpdate = true;
+    const f = this.im.flyer;
+    if (MONTHS[this.m].fest === 'winter') this.santa(f, dt, at, hk);
+    else {
+      const n = 3; f.count = n; for (let i = 0; i < n; i++) { const a = this.t * 0.055 * (1 + i * 0.13) + i * 2.1, r = 62 + i * 22, x = Math.round(at.x / 160) * 160 + Math.cos(a) * r, z = Math.round(at.z / 160) * 160 - Math.sin(a) * r, y = Math.max(0, at.y) + 38 + i * 9 + Math.sin(this.t * 0.7 + i) * 2.5; f.setMatrixAt(i, this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(Math.sin(this.t * 0.9 + i) * 0.08, a + PI, 0.16)), this.s.setScalar(1.5 * hk + 0.001))); } f.instanceMatrix.needsUpdate = true;
+    }
     if (speed > 1.5 && at.y < 2) for (const k of ['spotA', 'spotB'] as const) for (const s of this.sites[k]) if (Math.abs(s.x - at.x) < 1.2 && Math.abs(s.z - at.z) < 1.2 && Math.hypot(s.x - at.x, s.z - at.z) < 1.05) { this.bump(this.p.set(s.x, s.y + 1, s.z)); break; }
+  }
+  /** Santa is a rare sight (ilya, 2026-12-24: he saw too many): one sleigh crosses the sky about every five minutes, then nobody for a long time */
+  private santaT = 150; private from = new THREE.Vector3(); private way = 0; private se = new THREE.Euler(0, 0, 0, 'YXZ');
+  private santa(f: THREE.InstancedMesh, dt: number, at: THREE.Vector3, hk: number) {
+    const LONG = 26, was = this.santaT; this.santaT -= dt; if (this.santaT < -LONG) this.santaT = 260 + Math.random() * 80;
+    if (was > 0 && this.santaT <= 0) { this.way = Math.random() * PI * 2; const side = (Math.random() - 0.5) * 60; this.from.set(at.x - Math.sin(this.way) * 210 + Math.cos(this.way) * side, Math.max(0, at.y) + 52, at.z - Math.cos(this.way) * 210 - Math.sin(this.way) * side); }
+    if (this.santaT > 0 || this.santaT < -LONG) { f.count = 0; return; }
+    const u = -this.santaT / LONG, d = u * 420, size = 1.7 * hk * Math.min(1, u * 9, (1 - u) * 9) + 0.001; f.count = 1;
+    f.setMatrixAt(0, this.m4.compose(this.p.set(this.from.x + Math.sin(this.way) * d, this.from.y + Math.sin(u * PI) * 14 + Math.sin(this.t * 0.9) * 1.5, this.from.z + Math.cos(this.way) * d), this.q.setFromEuler(this.se.set(-Math.cos(u * PI) * 0.12, this.way, 0)), this.s.setScalar(size))); f.instanceMatrix.needsUpdate = true;
   }
   private pack(at: THREE.Vector3) {
     for (const k of SLOTS) { if (k === 'flyer') continue; const [max, far] = MAX[k], im = this.im[k]; let l = this.sites[k].filter((s) => (s.x - at.x) ** 2 + (s.z - at.z) ** 2 < far * far); if (l.length > max) { l.sort((a, b) => (a.x - at.x) ** 2 + (a.z - at.z) ** 2 - (b.x - at.x) ** 2 - (b.z - at.z) ** 2); l = l.slice(0, max); }

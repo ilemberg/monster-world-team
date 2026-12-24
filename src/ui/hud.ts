@@ -127,6 +127,7 @@ export const HOW: Record<string, [string, string]> = {
   climb: ['Up to climb, Space to leap, down and Space to let go', 'Up to climb, ✕ to leap, down and ✕ to let go'],
   board: ['Space to jump, Space again in the air for flips, land on benches and walls to GRIND, Shift for TURBO', '✕ to jump, ✕ again in the air for flips, land on benches and walls to GRIND, R2 for TURBO'],
   skates: ['Space to jump, Space again in the air for flips, land on benches and walls to GRIND, Shift for TURBO', '✕ to jump, ✕ again in the air for flips, land on benches and walls to GRIND, R2 for TURBO'],
+  skirun: ['A and D to steer, Space to JUMP, again in the air for a FLIP, Shift goes FASTER, S slows down', 'Stick to steer, ✕ to JUMP, ✕ again in the air for a FLIP, R2 goes FASTER, pull back to slow down'],
   snowboard: ['Point downhill! A and D to turn, Space to jump, Shift for TURBO, V puts it away', 'Point downhill! Stick to turn, ✕ to jump, R2 for TURBO, d-pad down puts it away'],
   skis: ['Point downhill! A and D to turn, Space to jump, Shift for TURBO, V puts them away', 'Point downhill! Stick to turn, ✕ to jump, R2 for TURBO, d-pad down puts them away'],
   slide: ['A and D to swing up the sides, hold Space to go FASTER', 'Stick to swing up the sides, hold ✕ to go FASTER'],
