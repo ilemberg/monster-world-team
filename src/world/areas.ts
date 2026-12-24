@@ -3,7 +3,8 @@
 // tools/map/areas.mjs (public/areas/<id>.webp, 16 by 9): make one again when its part changes.
 import * as THREE from 'three';
 import type { Place } from '../ui/map';
-import { DESERT_STATION, FUN_STATION, LIFT_A, PARTY, RANCH, SKI_TOP } from './terrain';
+import { DESERT_STATION, FUN_STATION, LIFT_A, PARTY, RANCH, inSki } from './terrain';
+import { runAt } from './pisteLine';
 import { ROOM_ORIGIN as O } from './interiors';
 import { DINO, KING, NEST as MABEL } from './isles/dino/plan';
 import { BIG, BOOM, ROPE } from './isles/dino/big/plan';
@@ -92,7 +93,7 @@ export function makeAreas(T: AreaStuff): Area[] {
       pl('Dusty', '🤠', ranch(DUSTY.u, DUSTY.v + 2), 3), pl('Horse barn', '🐴', ranch(BARN.u, BARN.v + BARN.D / 2 + 2), 3.5, ranch(BARN.u, BARN.v)), pl('Tack shop', '🛒', ranch(SHOP.u, SHOP.v + 5), 3, ranch(SHOP.u, SHOP.v)), pl('Horse salon', '💇', ranch(SALON.u, SALON.v + 5), 3, ranch(SALON.u, SALON.v)), pl('Bucky', '🤪', ranch(BUCKY.u, BUCKY.v - 3), 3, ranch(BUCKY.u, BUCKY.v)), pl('Baby horses', '🍼', ranch((PEN.u0 + PEN.u1) / 2, PEN.v0 - 3), 3.5, ranch((PEN.u0 + PEN.u1) / 2, (PEN.v0 + PEN.v1) / 2)), pl('Forest race', '🏁', V(-305, 250), 4),
     ] },
     { id: 'desert', name: 'Party desert', icon: '🎉', x: PARTY.x - 18, z: PARTY.z + 2, w: 210, has: (p) => near(PARTY.x, PARTY.z, 120)(p) && p.z < -400, places: [pl('Dance floor', '🕺', T.floor, 5), pl('The DJ', '🎧', T.dj, 4), pl('The band', '🎸', T.band, 5), pl('Party stall', '🎈', T.stall, 4), pl('Train', '🚝', V(DESERT_STATION.x + 5, DESERT_STATION.z), 6)] },
-    { id: 'ski', name: 'Ski hill', icon: '⛷️', x: -520, z: -420, w: 520, has: (p) => p.x > -640 && p.x < -440 && p.z > -580 && p.z < -270, places: [pl('Ski lift', '🚡', V(LIFT_A.x + 1, LIFT_A.z + 3), 4), pl('Top of the hill', '⛷️', V(SKI_TOP.x, SKI_TOP.z), 7), pl('Skis and boards', '🎿', T.hut, 5), pl('Ski race', '🏁', T.race, 6, V(SKI_TOP.x - 16, SKI_TOP.z + 26)), pl('Flying sleigh', '🛷', T.sleigh, 5)] },
+    { id: 'ski', name: 'Ski hill', icon: '⛷️', x: -540, z: -590, w: 1130, has: (p) => inSki(p.x, p.z), places: [pl('Ski lift', '🚡', V(LIFT_A.x + 1, LIFT_A.z + 3), 4), pl('Top of the hill', '⛷️', runAt(2).p, 9), pl('Skis and boards', '🎿', T.hut, 5), pl('Ski race', '🏁', T.race, 6, runAt(120, 26).p), pl('Flying sleigh', '🛷', T.sleigh, 5)] },
     { id: 'secret', name: 'Secret island', icon: '🌋', sea: true, x: ISLE.x, z: ISLE.z - 12, w: 620, has: near(ISLE.x, ISLE.z, 190), places: [pl('Boat dock', '⛵', V(LANDING.x, LANDING.z + 6), 7), pl('Old temple', '🏛️', V(TEMPLE.x, TEMPLE.z), 9), pl('Landing strip', '🛬', V((STRIP.x0 + STRIP.x1) / 2, STRIP.z), 9)] },
     { id: 'under', name: 'Underground', icon: '🍄', x: O.x, z: O.z - 72, w: 330, room: 'THE UNDERGROUND', has: () => false, lift: { lo: under(LIFT.x, LIFT.z), hi: ROOM(LIFT.x, LIFT.z, LIFT.top), up: 'Ride the mushroom up!', down: 'Ride the mushroom down!' }, places: [
       inn('Digby the mole', '🔦', under(-3.6, -5)), inn('Mushroom hall', '🍄', under(-8, -48), 6), inn('Glowing mushrooms', '🌸', under(-66, -44), 7), inn('Mushroom village', '🏘️', under(62, -42), 5), inn('King Moldwin', '👑', under(60.6, -37)), inn('The King’s cart', '🛤️', under(64.5, -31), 3.5), inn('Glowing lake', '🏝️', under(-34, -112), 6, ), inn('Sleeping giant', '🎵', under(4, -134), 6), inn('Noodle the worm', '🐛', under(58, -110), 6), inn('Grubble’s vault', '💰', under(36.5, -69), 4), inn('Up to the park', '🚪', ROOM(0, 8.6, LIFT.top), 1.8),

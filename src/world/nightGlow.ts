@@ -10,7 +10,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SMALL } from '../engine/cull';
 import { LAMPS, glow } from './groundFx';
 import { grassy } from './groundDetail';
-import { atCave, DESERT, LAKES, PARTY, PARTY_ROAD, SKI_BASE, SKI_TOP, TRAIL_END, byWater, heightAt, inDesert, inWild, mountainness, onRanch, skiAt, skiNear, slopeAt, snowAt, trailAt, trailNear, wildWater } from './terrain';
+import { RUN_LEN, RUN_TOP, runAt } from './pisteLine';
+import { atCave, DESERT, LAKES, PARTY, PARTY_ROAD, SKI_BASE, TRAIL_END, byWater, heightAt, inDesert, inWild, mountainness, onRanch, onRun, skiAt, skiNear, slopeAt, snowAt, trailAt, trailNear, wildWater } from './terrain';
 import { OCEAN_Y, SEA, seaFloor } from './ocean';
 import { BASE } from './spaceBase';
 import { PIER } from './megaYacht';
@@ -114,7 +115,7 @@ export class NightGlow {
     this.lanterns = this.inst(lan.geo(), mat, 34); for (let i = 0; i < 34; i++) this.lanterns.setColorAt(i, this.c.set([GOLD, 0xff8a3c, PINK, GOLD, 0xffd36a, CORAL][i % 6]));
     // searchlights: one or two over every big place, so you always see where to go
     const Y = 0.4, B = (x: number, z: number, c: number, h = 230, y = Y, v = 0.12, tilt = 0.2, r = 1) => ({ x, y, z, c, h, v, tilt, r });
-    this.spots = [B(-17, -17, PINK), B(17, -17, CYAN, 230, Y, -0.1), B(322, -110, 0xdfe9ff, 200, 14, 0.7, 0.75), B(BASE.x0 + 12, BASE.z0 + 10, MINT, 260, 11, 0.21, 0.3), B(480, 186, MINT, 260, 11, -0.17, 0.34), B(SKI_TOP.x - 12, SKI_TOP.z - 8, CYAN, 260, SKI_TOP.y + 1, 0.15, 0.26), B(SKI_BASE.x - 14, SKI_BASE.z + 12, BLUE, 220, SKI_BASE.y, -0.12), B(PARTY.x - 34, PARTY.z - 26, VIOLET, 280, Y, 0.3, 0.32), B(PARTY.x + 34, PARTY.z - 26, PINK, 280, Y, -0.34, 0.32), B(28, 408, GOLD, 220, Y, 0.1), B(-610, 300, LIME, 240, heightAt(-610, 300), 0.11), B(-470, 474, MINT, 200, heightAt(-470, 474), -0.13)];
+    this.spots = [B(-17, -17, PINK), B(17, -17, CYAN, 230, Y, -0.1), B(322, -110, 0xdfe9ff, 200, 14, 0.7, 0.75), B(BASE.x0 + 12, BASE.z0 + 10, MINT, 260, 11, 0.21, 0.3), B(480, 186, MINT, 260, 11, -0.17, 0.34), B(RUN_TOP.x - 10, RUN_TOP.z - 4, CYAN, 260, RUN_TOP.y + 0.5, 0.15, 0.26), B(SKI_BASE.x - 14, SKI_BASE.z + 12, BLUE, 220, SKI_BASE.y, -0.12), B(PARTY.x - 34, PARTY.z - 26, VIOLET, 280, Y, 0.3, 0.32), B(PARTY.x + 34, PARTY.z - 26, PINK, 280, Y, -0.34, 0.32), B(28, 408, GOLD, 220, Y, 0.1), B(-610, 300, LIME, 240, heightAt(-610, 300), 0.11), B(-470, 474, MINT, 200, heightAt(-470, 474), -0.13)];
     const cone = new THREE.CylinderGeometry(8, 0.5, 1, 20, 1, true).translate(0, 0.5, 0);
     this.beams = new THREE.InstancedMesh(cone, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uN: this.u.uN },
       vertexShader: 'varying float vH; varying float vE; varying vec3 vC; void main() { vH = position.y; vC = instanceColor; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(instanceMatrix) * vec3(normal.x, 0.0, normal.z)); vE = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -196,6 +197,7 @@ export class NightGlow {
     for (let z = PARTY_ROAD.z0; z > PARTY_ROAD.z1; z -= 13) for (const s of [-1, 1]) put('post', PARTY_ROAD.x + s * 7, heightAt(PARTY_ROAD.x + s * 7, z) - 0.05, z, s > 0 ? PINK : VIOLET);
     for (let s = 6, i = 0; s < TRAIL_END - 4; s += 13, i++) { const p = trailAt(s), e = i % 2 ? 2.6 : -2.6, x = p.x + Math.cos(p.dir) * e, z = p.z - Math.sin(p.dir) * e; put('post', x, heightAt(x, z) - 0.06, z, 0xffb060, 0.8); }
     { const a = new THREE.Vector3(), b = new THREE.Vector3(); for (let i = 1; i < 44; i++) { const u = i / 45; skiAt(u, a); skiAt(u + 0.01, b); const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; for (const s of [-1, 1]) { const x = a.x - (dz / l) * s * 9.4, z = a.z + (dx / l) * s * 9.4; if (i % 3 === 0) put('post', x, heightAt(x, z) - 0.05, z, s > 0 ? CYAN : PINK); else put('stud', x, heightAt(x, z), z, s > 0 ? CYAN : PINK, 1.6); } } }
+    { const c = (e: number) => (e > 0 ? CYAN : PINK); for (let s = 18, i = 0; s < RUN_LEN - 8; s += 9, i++) for (const e of [-1, 1]) { const { p } = runAt(s, e * 10.7); if (i % 3 === 0) put('post', p.x, p.y - 0.1, p.z, c(e)); else put('stud', p.x, p.y, p.z, c(e), 1.6); } }
     // lotus lights on the lakes
     for (const l of LAKES) { const n = Math.round(l.r / 2.6); for (let i = 0; i < n; i++) { const a = i * 2.4, r = l.r * (0.42 + 0.46 * hash(i, l.x, 3)); put('lotus', l.x + Math.cos(a) * r, l.y + 0.03, l.z + Math.sin(a) * r, [PINK, GOLD, CYAN, VIOLET][i % 4], 0.8 + hash(i, l.z, 1) * 0.5, a); } }
     { const pos: number[] = []; for (const [a, b, sag] of this.wires) { let was: THREE.Vector3 | null = null; for (let i = 0; i <= 8; i++) { const p = a.clone().lerp(b, i / 8); p.y -= Math.sin((i / 8) * Math.PI) * sag - 0.08; if (was) pos.push(was.x, was.y, was.z, p.x, p.y, p.z); was = p; } }
@@ -208,7 +210,7 @@ export class NightGlow {
       const gi = cx * (CHUNK / C) + i, gj = cz * (CHUNK / C) + j, h = hash(gi, gj, 1), x = (gi + 0.15 + hash(gi, gj, 2) * 0.7) * C, z = (gj + 0.15 + hash(gi, gj, 3) * 0.7) * C, v = hash(gi, gj, 4), ry = hash(gi, gj, 5) * 6.28;
       // they grow in patches: glades full of light, with dark woods between
       const patch = Math.sin(x * 0.031 + Math.sin(z * 0.017) * 2) * Math.sin(z * 0.029 + 1.3) * 0.5 + 0.5, near = <T,>(l: T[]) => l[Math.floor((Math.sin(x * 0.02) * Math.cos(z * 0.023) * 0.5 + 0.5) * l.length * 0.999 + v * 1.4) % l.length];
-      if (atCave(x, z, 1)) continue; // the stone terrace before the caves
+      if (atCave(x, z, 1) || onRun(x, z, 14)) continue; // the stone terrace before the caves, the ski run
       const f = seaFloor(x, z);
       if (f != null) { if (f > OCEAN_Y + 0.12) { if (h < 0.16) out.push({ k: 'shell', x, y: f + 0.02, z, s: 0.8 + v * 0.6, ry, c: near(SEAS) }); } else if (f < -3.2 && f > -30 && h < 0.2) out.push({ k: 'anemone', x, y: f - 0.03, z, s: 0.9 + v * 1.1, ry, c: near(SEAS) }); continue; }
       if (inDesert(x, z)) { if (h < 0.1 && Math.hypot(x - PARTY.x, z - PARTY.z) > 72 && Math.abs(x - PARTY_ROAD.x) > 11 && wildWater(x, z) == null && !byWater(x, z) && x > DESERT.x0 + 20 && x < DESERT.x1 - 20) out.push({ k: 'cactus', x, y: heightAt(x, z) - 0.05, z, s: 0.8 + v * 0.8, ry, c: near(HOT) }); continue; }
