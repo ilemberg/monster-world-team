@@ -58,8 +58,8 @@ export class Culler {
   static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } for (const p of partsOf(scene, 0.55)) if (p.layer === 0) { p.o.layers.set(SMALL); if (p.r < 0.26) p.o.castShadow = false; } }
 
   /** Last: every other thing in the world, each hidden once it is far enough to be a speck. */
-  rest(scene: THREE.Scene, never: THREE.Object3D) {
-    const mine = new Set<THREE.Object3D>(); never.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) { for (const p of a.parts) mine.add(p.o); for (const w of this.distant) mine.add(w.o); const st = (a as Actor).stand; if (st) mine.add(st.o); }
+  rest(scene: THREE.Scene, ...never: THREE.Object3D[]) {
+    const mine = new Set<THREE.Object3D>(); for (const n of never) n.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) { for (const p of a.parts) mine.add(p.o); for (const w of this.distant) mine.add(w.o); const st = (a as Actor).stand; if (st) mine.add(st.o); }
     for (const p of partsOf(scene, 6)) if (!mine.has(p.o) && p.layer <= SMALL) this.loose.push({ ...p, on: true });
   }
 

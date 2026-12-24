@@ -18,6 +18,7 @@ export class Particles {
   private next = 0;
   private nextRing = 0;
 
+  /** the camera: puffs that come close to it get small, so they never cover the picture */ eye: THREE.Vector3 | null = null;
   constructor(scene: THREE.Scene) {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, opacity: 0.85, depthWrite: false });
     this.im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat, N);
@@ -46,12 +47,12 @@ export class Particles {
   }
 
   /** A puff of dust at the feet. power 0..1 */
-  dust(pos: THREE.Vector3, power = 0.5, color: THREE.ColorRepresentation = 0xd9cdb8) {
+  dust(pos: THREE.Vector3, power = 0.5, color: THREE.ColorRepresentation = 0xd9cdb8, grow = 0.35) {
     const n = Math.round(2 + power * 8);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, sp = (0.4 + Math.random() * 0.8) * (0.6 + power);
       this.spawn(pos.x + Math.cos(a) * 0.15, pos.y + 0.05, pos.z + Math.sin(a) * 0.15, Math.cos(a) * sp, 0.3 + Math.random() * 0.5 * power, Math.sin(a) * sp,
-        0.5 + Math.random() * 0.4, 0.06 + 0.06 * power, 0.35, -0.6, color);
+        0.5 + Math.random() * 0.4, 0.06 + 0.06 * power, grow, -0.6, color);
     }
   }
 
@@ -80,7 +81,7 @@ export class Particles {
       p.vy += p.g * dt;
       p.vx *= 1 - 2 * dt; p.vz *= 1 - 2 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      const k = p.life / p.max, s = p.size * (1 + (1 - k) * p.grow * 4) * Math.min(1, k * 3);
+      const k = p.life / p.max, s = p.size * (1 + (1 - k) * p.grow * 4) * Math.min(1, k * 3) * (this.eye ? Math.max(0, Math.min(1, (Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z) - 0.8) / 4)) : 1);
       this.m4.compose(this.v.set(p.x, p.y, p.z), this.q, this.sc.setScalar(s));
       this.im.setMatrixAt(i, this.m4); any = true;
     });
