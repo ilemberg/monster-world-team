@@ -169,7 +169,8 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
   const floor = mesh(new THREE.BoxGeometry(RW, 0.2, RD), mat(0xffffff, { map: floorTex(pal.floor, pal.accent[0]), roughness: pal.floor === 'carpet' ? 0.95 : 0.4 }), root, 0, -0.1, 0);
   floor.castShadow = false;
   solid(RW + 4, 0.4, RD + 4, 0, -0.2, 0);
-  const wt = wallTex(pal.wall, pal.wall2).clone(); wt.repeat.set(RW / 2.5, RH / 2.5); wt.needsUpdate = true;
+  const pics: THREE.Texture[] = [], mine = <T extends THREE.Texture>(t: T) => { pics.push(t); return t; }; // pictures made for this visit only
+  const wt = mine(wallTex(pal.wall, pal.wall2).clone()); wt.repeat.set(RW / 2.5, RH / 2.5); wt.needsUpdate = true;
   const wallM = mat(0xffffff, { map: wt, roughness: 0.85 }), trimM = mat(new THREE.Color(pal.wall2).multiplyScalar(0.8).getHex(), { roughness: 0.6 });
   const wall = (w: number, h: number, x: number, z: number, ry: number) => { const m = mesh(new THREE.BoxGeometry(w, h, 0.3), wallM, root, x, h / 2, z); m.rotation.y = ry; return m; };
   wall(RW + 0.6, RH, 0, -D2 - 0.15, 0); wall(RD, RH, -W2 - 0.15, 0, Math.PI / 2); wall(RD, RH, W2 + 0.15, 0, Math.PI / 2);
@@ -184,7 +185,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
   // the way out: a low arch over the doorway and a mat with an arrow (kept low so it never hides the child)
   const doorG = group(0, D2 + 0.1);
   mesh(new THREE.BoxGeometry(0.3, lowH + 0.3, 0.42), trimM, doorG, -1.15, (lowH + 0.3) / 2, 0); mesh(new THREE.BoxGeometry(0.3, lowH + 0.3, 0.42), trimM, doorG, 1.15, (lowH + 0.3) / 2, 0);
-  const exitSign = mesh(new THREE.PlaneGeometry(1.4, 0.45), new THREE.MeshBasicMaterial({ map: tex(canvas(256, 80, (x: CanvasRenderingContext2D) => { x.fillStyle = '#2f9e44'; x.fillRect(0, 0, 256, 80); x.fillStyle = '#fff'; x.font = '700 50px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('EXIT', 128, 44); })), toneMapped: false }), doorG, 0, lowH + 0.25, 0.0);
+  const exitSign = mesh(new THREE.PlaneGeometry(1.4, 0.45), new THREE.MeshBasicMaterial({ map: mine(tex(canvas(256, 80, (x: CanvasRenderingContext2D) => { x.fillStyle = '#2f9e44'; x.fillRect(0, 0, 256, 80); x.fillStyle = '#fff'; x.font = '700 50px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('EXIT', 128, 44); }))), toneMapped: false }), doorG, 0, lowH + 0.25, 0.0);
   exitSign.rotation.x = -0.5; exitSign.position.z = -0.3;
   const doorPanel = exitSign;
   const mat2 = mesh(new THREE.BoxGeometry(2.0, 0.03, 1.1), fabric(pal.accent[1]), root, 0, 0.015, D2 - 0.6); mat2.castShadow = false;
@@ -204,7 +205,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
   // pictures on the side walls
   for (const s of [-1, 1]) {
     const col = '#' + new THREE.Color(pick(pal.accent)).getHexString();
-    const pic = mesh(new THREE.PlaneGeometry(1.3, 1.0), new THREE.MeshStandardMaterial({ map: tex(canvas(128, 100, (x: CanvasRenderingContext2D) => monsterPic(x, 128, 100, col))), roughness: 0.6 }), root, s * (W2 - 0.07), 2.2, 1.2);
+    const pic = mesh(new THREE.PlaneGeometry(1.3, 1.0), new THREE.MeshStandardMaterial({ map: mine(tex(canvas(128, 100, (x: CanvasRenderingContext2D) => monsterPic(x, 128, 100, col)))), roughness: 0.6 }), root, s * (W2 - 0.07), 2.2, 1.2);
     pic.rotation.y = -s * Math.PI / 2; const f = mesh(new THREE.BoxGeometry(0.06, 1.15, 1.45), darkWood, root, s * (W2 - 0.01), 2.2, 1.2); void f;
   }
 
@@ -358,7 +359,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
     const doorM = mat(0xd5dae2, { metalness: 0.85, roughness: 0.22 });
     const dl = mesh(rbox(1.0, 2.78, 0.06, 0.02), doorM, g, -0.5, 1.4, 0.06), dr = mesh(rbox(1.0, 2.78, 0.06, 0.02), doorM, g, 0.5, 1.4, 0.06);
     const cv = canvas(128, 64, (x: CanvasRenderingContext2D) => { x.fillStyle = '#111'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#ff9a3a'; x.font = '700 44px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(here, 64, 34); });
-    const disp = mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshBasicMaterial({ map: tex(cv), toneMapped: false }), g, 0, 3.05, 0.18); void disp;
+    const disp = mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshBasicMaterial({ map: mine(tex(cv)), toneMapped: false }), g, 0, 3.05, 0.18); void disp;
     stops.forEach((st, i) => {
       const bx = i === 0 ? -1.6 : i === 1 ? 1.6 : 0;
       const pg = group(i === 2 ? 1.6 : bx, -D2 + 0.08); if (i === 2) pg.position.y += 0.55; mesh(rbox(0.3, 0.5, 0.05, 0.02), frameM, pg, 0, 1.25, 0); const b2 = mesh(G.sph, glow(new THREE.Color(i === 0 ? 0x7fd8ff : i === 1 ? 0xffd23f : 0xff8ad0)), pg, 0, 1.25 + (st.to > 0 && i > 0 ? 0.08 : -0.08), 0.04); b2.scale.setScalar(0.06);
@@ -389,7 +390,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       usables.push({ p: at(-W2 + 1.0, 1.5, -1.0), reach: 1.5, name: 'mailboxes', verb: () => 'Check mail', use: () => roomHooks.toast?.('📬 ' + LETTERS[li++ % LETTERS.length]) });
       // a fish tank with monster fish
       { const g = group(-3.4, -4.7); mesh(rbox(2.2, 0.8, 0.8, 0.04), darkWood, g, 0, 0.4, 0); solid(2.2, 2.0, 0.8, -3.4, 1.0, -4.7);
-        const glass = mesh(new THREE.BoxGeometry(2.1, 1.0, 0.7), new THREE.MeshPhysicalMaterial({ color: 0x9fe2ff, transparent: true, opacity: 0.35, roughness: 0.05, transmission: 0.2 }), g, 0, 1.32, 0); glass.castShadow = false;
+        const glass = mesh(new THREE.BoxGeometry(2.1, 1.0, 0.7), new THREE.MeshPhysicalMaterial({ color: 0x9fe2ff, transparent: true, opacity: 0.35, roughness: 0.05 }), g, 0, 1.32, 0); glass.castShadow = false;
         const fish: THREE.Object3D[] = []; let feed = 0;
         for (let i = 0; i < 6; i++) { const f = new THREE.Group(); const bd = mesh(G.sph, pmat(pal.accent[i % 3], { roughness: 0.3, clearcoat: 1 }), f); bd.scale.set(0.12, 0.08, 0.05); const tl = mesh(G.cone, pmat(pal.accent[(i + 1) % 3]), f, -0.13, 0, 0); tl.scale.set(0.05, 0.08, 0.03); tl.rotation.z = Math.PI / 2; const e = mesh(G.sph, whiteM, f, 0.07, 0.02, 0.03); e.scale.setScalar(0.03); g.add(f); fish.push(f); }
         anims.push((dt, tt) => { feed = Math.max(0, feed - dt); fish.forEach((f, i) => { const a = tt * (0.5 + i * 0.1) + i * 1.7; f.position.set(Math.sin(a) * 0.85, feed > 0 ? 1.7 : 1.1 + Math.sin(a * 1.7) * 0.2, Math.cos(a * 0.7) * 0.2); f.rotation.y = Math.cos(a) > 0 ? 0 : Math.PI; }); });
@@ -405,7 +406,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       sofa(-4.4, 1.5, Math.PI, 3.0, pal.accent[0]);
       { const g = group(-4.4, -2.4); mesh(rbox(2.6, 0.5, 0.5, 0.05), darkWood, g, 0, 0.25, 0); solid(2.6, 0.5, 0.5, -4.4, 0.25, -2.4);
         mesh(rbox(2.3, 1.3, 0.08, 0.03), blackM, g, 0, 1.25, 0);
-        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 144; const c2 = cv.getContext('2d')!; const t2 = new THREE.CanvasTexture(cv); t2.colorSpace = THREE.SRGBColorSpace;
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 144; const c2 = cv.getContext('2d')!; const t2 = mine(new THREE.CanvasTexture(cv)); t2.colorSpace = THREE.SRGBColorSpace;
         const scr = new THREE.MeshBasicMaterial({ color: 0x111118, toneMapped: false }); mesh(new THREE.PlaneGeometry(2.16, 1.18), scr, g, 0, 1.25, 0.045);
         // controllers on the table
         for (const s of [-1, 1]) { const pad = mesh(rbox(0.22, 0.05, 0.12, 0.02), mat(s < 0 ? 0x3d8bff : 0xff5d73), g, s * 0.5, 0.52, 0.1); void pad; }
@@ -444,7 +445,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
         usables.push({ p: at(6.6, 1.5, 0.4), reach: 1.4, name: 'closet', verb: () => 'Change clothes', use: () => roomHooks.onCloset?.() }); }
       { table(-2.6, -4.85, 1.4, 0.7, woodM); chair(-2.6, -4.0, Math.PI, acc[1]);
         const g = group(-2.6, -4.95, 0, 0.82); mesh(rbox(0.5, 0.03, 0.34, 0.01), metalM, g, 0, 0.015, 0.05); const lid = new THREE.Group(); lid.position.set(0, 0.03, -0.12); lid.rotation.x = -0.25; g.add(lid); mesh(rbox(0.5, 0.33, 0.02, 0.01), metalM, lid, 0, 0.17, 0);
-        const cv = document.createElement('canvas'); cv.width = 128; cv.height = 80; const c2 = cv.getContext('2d')!; const t2 = new THREE.CanvasTexture(cv); t2.colorSpace = THREE.SRGBColorSpace;
+        const cv = document.createElement('canvas'); cv.width = 128; cv.height = 80; const c2 = cv.getContext('2d')!; const t2 = mine(new THREE.CanvasTexture(cv)); t2.colorSpace = THREE.SRGBColorSpace;
         const scr = new THREE.MeshBasicMaterial({ color: 0x111118, toneMapped: false }); mesh(new THREE.PlaneGeometry(0.44, 0.27), scr, lid, 0, 0.17, 0.012);
         let on = false, tt2 = 0; anims.push((dt) => { if (!on) return; tt2 += dt; monsterPic(c2, 128, 80, ['#ff7eb6', '#58c86a', '#ffd23f'][Math.floor(tt2 / 2.5) % 3], tt2); c2.fillStyle = '#ff3d3d'; c2.fillRect(0, 0, 128, 12); c2.fillStyle = '#fff'; c2.font = '700 10px Fredoka'; c2.fillText('MonsterTube', 4, 10); t2.needsUpdate = true; });
         usables.push({ p: at(-2.6, 1.4, -4.2), reach: 1.2, name: 'laptop', verb: () => (on ? 'Close the laptop' : 'Watch MonsterTube'), use: () => { on = !on; scr.map = on ? t2 : null; scr.color.set(on ? 0xffffff : 0x111118); scr.needsUpdate = true; } }); }
@@ -582,7 +583,7 @@ export function buildRoom(RAPIER: R, world: World, b: { name: string; color: num
       cam.lookAt(cam.userData.look);
     },
     dispose() {
-      jobEnd();
+      jobEnd(); for (const t of pics) t.dispose();
       for (const bd of bodies) world.removeRigidBody(bd);
       scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.keep && m.geometry !== G.sph && m.geometry !== G.box && m.geometry !== G.cyl && m.geometry !== G.cone) m.geometry.dispose(); });
     },
