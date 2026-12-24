@@ -33,8 +33,8 @@ export class MissionButton {
     if (html === this.shown) return; this.shown = html; this.el.innerHTML = html; this.el.style.display = q ? 'flex' : 'none'; this.el.classList.toggle('waits', !!q?.waits);
   }
 
-  async open() {
-    const q = this.k.now(); if (!q || this.hidden || this.opening || this.k.ui.open) return;
+  async open(q = this.k.now()) {
+    if (!q || this.hidden || this.opening || this.k.ui.open) return;
     if (q.waits) {
       const b = this.k.blocked(); if (b && b !== 'out') { this.k.ui.toast(b, 2.6); return; }
       if (b) { this.next = { go: q.go, t: 25, out: 0 }; return; } q.go(); this.k.onGo(); return;

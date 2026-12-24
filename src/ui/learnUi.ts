@@ -355,7 +355,9 @@ export class LearnUi {
   /** when the last card went away: the key that closed it does nothing else */ closedAt = -1e9;
   hideCard() { this.closedAt = performance.now(); this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
 
+  /** a card the child may leave: another one takes its place */ private instead: (() => void) | null = null;
   private showCard(html: string) {
+    const f = this.instead; this.instead = null; f?.();
     this.card.style.display = 'block'; this.card.classList.remove('shake'); this.card.innerHTML = html;
     this.focusI = 0;
   }
@@ -369,7 +371,7 @@ export class LearnUi {
     this.onRepeat = () => { if (speak) say(speak); };
     this.setFocus(0);
     return new Promise((res) => {
-      const done = (i: number) => { this.card.classList.remove('wide'); this.hideCard(); this.duel.classList.remove('on'); res(i); };
+      const done = (i: number) => { this.instead = null; this.card.classList.remove('wide'); this.hideCard(); this.duel.classList.remove('on'); res(i); }; if (leave) this.instead = () => res(-1);
       this.card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => done(Number(b.dataset.i))));
       this.onKey = (e) => { if (leave && !e.repeat && (e.code === 'Escape' || e.code === leave)) { e.stopImmediatePropagation?.(); done(-1); return; } if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
     });

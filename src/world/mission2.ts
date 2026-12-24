@@ -136,16 +136,16 @@ export class Mission2 {
   private nearRide(max: number): Ride2 | null { const p = this.k.player.position; let b: Ride2 | null = null, bd = max; for (const r of this.k.rides()) { const d = Math.hypot(r.g.position.x - p.x, r.g.position.z - p.z); if (d < bd && (max > 1e6 || d < r.reach)) { bd = d; b = r; } } return b; }
 
   // ---------- the action button ----------
-  best(p: THREE.Vector3): { u: Usable; d: number } | null {
+  best(p: THREE.Vector3): { u: Usable; d: number; first?: boolean } | null {
     if (this.busy || !this.k.learner()) return null; const ph = this.st.phase, f = (q: THREE.Vector3) => Math.hypot(q.x - p.x, q.z - p.z);
     if (this.on) {
-      if (ph === STEP2.NEWS && f(this.k.tvPos) < 4.5) return { u: this.uTv, d: f(this.k.tvPos) - 1 };
-      if (ph === STEP2.DIG) { const d = Math.hypot(TEMPLE.x - p.x, TEMPLE.z - p.z); if (d < 3.6) { this.uX.p.set(TEMPLE.x, p.y + 2, TEMPLE.z); return { u: this.uX, d: -1 }; } }
-      if (ph === STEP2.CARRY) { const r = this.nearRide(60); if (r) { this.uLoad.p.copy(r.g.position).add(new THREE.Vector3(0, 3.4, 0)); this.uLoad.name = r.name; this.uLoad.use = () => this.loadUp(r); return { u: this.uLoad, d: -5 }; } }
-      if (ph === STEP2.PARTY && this.danceT <= 0) { if (Math.hypot(PARTY.x - p.x, PARTY.z - p.z) > 34 || f(this.pos) > 6) return null; this.uOld.verb = () => 'Dance'; this.uOld.p.copy(this.pos).setY(this.pos.y + 3.3); return { u: this.uOld, d: -1 }; }
+      if (ph === STEP2.NEWS && f(this.k.tvPos) < 4.5) return { u: this.uTv, d: f(this.k.tvPos) - 1, first: true };
+      if (ph === STEP2.DIG) { const d = Math.hypot(TEMPLE.x - p.x, TEMPLE.z - p.z); if (d < 3.6) { this.uX.p.set(TEMPLE.x, p.y + 2, TEMPLE.z); return { u: this.uX, d: -1, first: true }; } }
+      if (ph === STEP2.CARRY) { const r = this.nearRide(60); if (r) { this.uLoad.p.copy(r.g.position).add(new THREE.Vector3(0, 3.4, 0)); this.uLoad.name = r.name; this.uLoad.use = () => this.loadUp(r); return { u: this.uLoad, d: -5, first: true }; } }
+      if (ph === STEP2.PARTY && this.danceT <= 0) { if (Math.hypot(PARTY.x - p.x, PARTY.z - p.z) > 34 || f(this.pos) > 6) return null; this.uOld.verb = () => 'Dance'; this.uOld.p.copy(this.pos).setY(this.pos.y + 3.3); return { u: this.uOld, d: -1, first: true }; }
     }
     if (ph === STEP2.PARTY) return null;
-    const d = f(this.pos) - 0.8; if (d > 3.4 || Math.abs(p.y - this.pos.y) > 3) return null; this.uOld.verb = () => 'Talk'; this.uOld.p.copy(this.pos).setY(this.pos.y + 3.3); return { u: this.uOld, d };
+    const d = f(this.pos) - 0.8; if (d > 3.4 || Math.abs(p.y - this.pos.y) > 3) return null; this.uOld.verb = () => 'Talk'; this.uOld.p.copy(this.pos).setY(this.pos.y + 3.3); return { u: this.uOld, d, first: this.on && ph === STEP2.FOREST };
   }
   private speak(text: string, secs = 4) { say(text, VOICE); this.k.ui.toast(text, secs); this.talkT = secs; }
   private card(pic: string, title: string, text: string, opts: string[], spoken?: string) { return this.k.ui.story(pic, `<p style="font-size:30px;font-weight:700;margin:4px 0">${title}</p><p style="font-size:22px;margin:4px 0">${text}</p>`, opts.map((t) => ({ text: t })), spoken ?? `${title} ${text}`); }

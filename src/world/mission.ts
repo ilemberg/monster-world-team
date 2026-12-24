@@ -256,7 +256,11 @@ export class Mission {
       const p = trailAt(CREW_AT[i]); w.pos.set(p.x, heightAt(p.x, p.z), p.z); w.yaw = p.dir + Math.PI;
       w.body.setNextKinematicTranslation(here ? { x: w.pos.x, y: w.pos.y + 0.35 * w.m.size + w.r, z: w.pos.z } : { x: 0, y: -500 - i * 5, z: 0 });
     });
-    const b = this.boss, onTrail = ph >= PHASE.MUD && ph <= PHASE.BOSS, jailed = ph >= PHASE.PARTY;
+    this.placeBoss();
+  }
+  /** Grumbo alone, for when one of the crew is still running off */
+  private placeBoss() {
+    const ph = this.st.phase, b = this.boss, onTrail = ph >= PHASE.MUD && ph <= PHASE.BOSS, jailed = ph >= PHASE.PARTY;
     b.m.g.visible = onTrail || jailed && !this.out;
     if (jailed) { b.pos.copy(JAIL_POS); b.pos.y = 0.3; b.yaw = Math.atan2(-JAIL_POS.x, -JAIL_POS.z); }
     else if (onTrail) { const p = trailAt(this.bossS); b.pos.set(p.x + Math.cos(p.dir) * this.bossSide, 0, p.z - Math.sin(p.dir) * this.bossSide); b.pos.y = heightAt(b.pos.x, b.pos.z); b.yaw = p.dir + Math.PI; }
@@ -307,13 +311,13 @@ export class Mission {
   }
 
   // ---------- the action button ----------
-  best(p: THREE.Vector3): { u: Usable; d: number } | null {
+  best(p: THREE.Vector3): { u: Usable; d: number; first?: boolean } | null {
     if (!this.learner() || this.busy || this.duel.active) return null;
     const ph = this.st.phase, flat = (q: THREE.Vector3) => Math.hypot(q.x - p.x, q.z - p.z);
-    let best: { u: Usable; d: number } | null = null;
-    const consider = (u: Usable, d: number) => { if (d <= u.reach && (!best || d < best.d)) best = { u, d }; };
+    let best: { u: Usable; d: number; first?: boolean } | null = null;
+    const consider = (u: Usable, d: number, first = false) => { if (d <= u.reach && (!best || d < best.d)) best = { u, d, first }; };
     if (Math.abs(p.x) < 60 && Math.abs(p.z) < 60) {
-      if (ph === PHASE.NEWS) consider(this.tvU, flat(TV_POS));
+      if (ph === PHASE.NEWS) consider(this.tvU, flat(TV_POS), true);
       if (this.jail.visible && !this.out) consider(this.jailU, flat(JAIL_POS));
       return best;
     }
@@ -324,11 +328,11 @@ export class Mission {
       if (d <= this.crewU.reach && (!best || d < best.d)) {
         this.crewU.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); this.crewU.name = w.name;
         this.crewU.use = () => { void this.crewDuel(i); };
-        best = { u: this.crewU, d };
+        best = { u: this.crewU, d, first: true };
       }
     });
-    if (ph === PHASE.GATES) { const g = this.gates[this.st.gates]; if (g && !g.opening) consider(g.u, flat(g.u.p)); }
-    if (ph === PHASE.BOSS && this.bossRun == null) { this.bossU.p.copy(this.boss.pos).add(new THREE.Vector3(0, (this.boss.m.top + 0.6) * this.boss.m.g.scale.y, 0)); consider(this.bossU, flat(this.boss.pos) - this.boss.r); }
+    if (ph === PHASE.GATES) { const g = this.gates[this.st.gates]; if (g && !g.opening) consider(g.u, flat(g.u.p), true); }
+    if (ph === PHASE.BOSS && this.bossRun == null) { this.bossU.p.copy(this.boss.pos).add(new THREE.Vector3(0, (this.boss.m.top + 0.6) * this.boss.m.g.scale.y, 0)); consider(this.bossU, flat(this.boss.pos) - this.boss.r, true); }
     if (!this.st.cave && ph >= PHASE.MUD) { const c = this.chest.getWorldPosition(new THREE.Vector3()); this.chestU.p.copy(c).add(new THREE.Vector3(0, 1.6, 0)); consider(this.chestU, flat(c)); }
     return best;
   }
@@ -365,7 +369,7 @@ export class Mission {
     if (n >= 3) {
       this.ui.toast(`🎉 The crew is gone! Keep going up the trail!`, 3.5);
       this.st.phase = PHASE.MUD; this.save(); this.objective(true); this.setTv();
-      this.bossS = MUD_TOP; this.bossSide = 0;
+      this.bossS = MUD_TOP; this.bossSide = 0; this.placeBoss();
     } else { this.ui.toast(`${c.name} ran away! ${3 - n} more to go.`, 3); this.objective(true); }
   }
   private runOff: { w: Walker; from: THREE.Vector3; dir: THREE.Vector3; t: number } | null = null;
@@ -516,7 +520,8 @@ export class Mission {
 
     // Grumbo on the trail
     const b = this.boss;
-    if (b.m.g.visible && (ph === PHASE.MUD || ph === PHASE.GATES || ph === PHASE.BOSS)) {
+    if (ph === PHASE.MUD || ph === PHASE.GATES || ph === PHASE.BOSS) {
+      if (!b.m.g.visible) this.placeBoss(); // without him on the trail the mission could never end
       let step = 0;
       if (this.bossRun != null) {
         const dir = Math.sign(this.bossRun - this.bossS); this.bossS += dir * Math.min(Math.abs(this.bossRun - this.bossS), 10 * dt); step = 1;

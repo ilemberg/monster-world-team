@@ -38,7 +38,7 @@ export class Tales {
   near(p: THREE.Vector3, max: number) { let b: { id: TaleId; a: Actor } | null = null, bd = max; for (const [a, id] of this.hosts) { const d = Math.hypot(a.at.x - p.x, a.at.z - p.z); if (d < bd && !this.won(id) && !a.stage) { bd = d; b = { id, a }; } } return b; }
   get busy() { return !!this.stage.on || this.asking; }
 
-  best(p: THREE.Vector3): { u: Usable; d: number } | null {
+  best(p: THREE.Vector3): { u: Usable; d: number; first?: boolean } | null {
     if (this.stage.on) return this.stage.best(p); if (this.asking || !this.k.learner()) return null; let b: Actor | null = null, bd = 3.6; for (const a of this.hosts.keys()) { const d = Math.hypot(a.at.x - p.x, a.at.z - p.z); if (d < bd && a.show && !a.stage && Math.abs(a.at.y - p.y) < 4) { bd = d; b = a; } } if (!b) return null;
     const a = b; this.u.p.set(a.at.x, a.at.y + a.lift + a.tall + (this.cast.star(a) ? 1.9 : 0.9), a.at.z); this.u.verb = () => (this.won(this.hosts.get(a)!) ? 'Talk' : 'Help'); this.u.name = a.name; this.u.use = () => { void this.start(this.hosts.get(a)!); }; return { u: this.u, d: bd - 1.6 };
   }
