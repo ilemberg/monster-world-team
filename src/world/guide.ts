@@ -89,10 +89,10 @@ export class Guide {
   }
   /** Where the arrows end just now: the place itself, or the lift, the plane, the door on the way there. */ get end(): THREE.Vector3 { return this.to; }
   /** A spot on the way, so many metres ahead of the child, at the height of the ground (in the air: straight on). For Boo, who
-   *  flies in front. Says how far it still is, or -1 when there is no way to show. */
+   *  flies in front. Says how far it still is, or -1 when there is no way to show, -2 while it still looks for one. */
   front(ahead: number, at: THREE.Vector3, by: By, o: THREE.Vector3): number {
     if (!this.dest || by === 'ride' || by === 'in' || this.key === '') return -1;
-    if (by !== 'air' && this.way.length < 2 && this.walk.busy) return -1; // still looking for the way round
+    if (by !== 'air' && this.way.length < 2 && this.walk.busy) return -2; // still looking for the way round
     if (by === 'air' || this.way.length < 2) {
       const d = dist(at, this.to), u = Math.min(1, ahead / (d || 1)); o.set(at.x + (this.to.x - at.x) * u, at.y, at.z + (this.to.z - at.z) * u);
       if (by === 'air') o.y += Math.max(-14, Math.min(14, (this.to.y + 3 - at.y) * u)); else o.y = this.floor(o.x, at.y, o.z); return d;

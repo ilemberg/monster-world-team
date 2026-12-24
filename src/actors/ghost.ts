@@ -137,7 +137,7 @@ export class Ghost {
     if (!this.key || this.key !== key) return false;
     const foot = a.by === 'foot', air = a.by === 'air', far = foot ? Math.min(13, 6.5 + this.v * 0.5) * a.size + a.saddle * 2 : air ? Math.min(48, 24 + this.v * 0.4) : Math.min(40, 13 + this.v * 0.6);
     this.reach += Math.max((foot ? -16 : -30) * dt, Math.min((foot ? 10 : 24) * dt, (this.seen ? far : (foot ? 1.6 : 8) * a.size) - this.reach));
-    const left = g.front(this.reach, a.kid, a.by, this.spot); if (left < 0) return false; this.end.copy(g.end);
+    const left = g.front(this.reach, a.kid, a.by, this.spot); this.near = left === -2; if (this.near) return true; if (left < 0) return false; this.end.copy(g.end);
     const w = this.want.copy(this.spot), over = left < this.reach + 1; w.y += foot ? (over ? 2.9 : 1.75) * a.size : air ? 1.5 : 3.6; if (foot) w.y = Math.max(w.y, a.kid.y + 0.9 * a.size) + a.saddle;
     // round a corner he comes nearer, until the child sees him and can walk straight to him (looked at now and then)
     if (!air && this.n++ % 3 === 0) { const high = 0.8 * a.size, c = this.eye.copy(a.kid); c.y += foot ? 0.3 * a.size : 1.2; this.seen = this.open(a, a.camera.position, w, 1.5) && this.open(a, c, this.to.set(this.spot.x, this.spot.y + (foot ? high : 1.4), this.spot.z), 0.6); }
@@ -152,7 +152,7 @@ export class Ghost {
   }
   private f = new THREE.Vector3(); private eye = new THREE.Vector3(); private to = new THREE.Vector3();
   private open(a: Around, from: THREE.Vector3, to: THREE.Vector3, near: number) { const v = this.dir.copy(to).sub(from), l = v.length(); if (l < 0.5) return true; const h = a.clear(from, v.divideScalar(l), l); return h === null || h > l - near; }
-  private side = 0;
+  private side = 0; private near = false;
   private inView(a: Around, w: THREE.Vector3) {
     const c = a.camera, f = c.getWorldDirection(this.f), l = Math.hypot(f.x, f.z); this.aside = false; if (l < 0.15) return; const fx = f.x / l, fz = f.z / l, x = w.x - c.position.x, z = w.z - c.position.z;
     const ang = Math.atan2(x * fz - z * fx, x * fx + z * fz), lim = Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) * 0.62; const kx = w.x - a.kid.x, kz = w.z - a.kid.z, turn = Math.atan2(kx * fz - kz * fx, kx * fx + kz * fz); if (Math.abs(ang) <= lim && Math.abs(turn) < 1.5) { this.side = 0; return; } this.aside = true;
@@ -199,7 +199,8 @@ export class Ghost {
     const w = this.want; let joy = 0;
     if (!leading && this.endT > 0) { this.endT -= dt; w.copy(this.end); w.y += 2.6 * size; out = true; if (Math.hypot(this.end.x - kid.x, this.end.z - kid.z) < 3.4 * size) { this.endT = Math.min(this.endT, 1.3); joy = 1; } if (this.endT <= 0) this.poof(); }
     const here = !this.hidden && a.show && (!!this.idea || leading || this.endT > 0 || this.leaving > 0);
-    if (!out) w.set(hx, hy, hz); if (this.leaving > 0 && !this.idea && !leading) w.copy(this.pos);
+    if (!out || leading && this.near) w.set(hx, hy, hz); // (the way is not known yet: he waits beside the child)
+    if (this.leaving > 0 && !this.idea && !leading) w.copy(this.pos);
     if (this.vis <= 0 && here || jump) this.pos.set(hx, hy, hz);
     this.vis = Math.max(0, Math.min(1, this.vis + (here ? dt * 3 : -dt * 2.5))); if (!a.show || this.hidden) this.vis = 0;
     this.g.visible = this.vis > 0.01; this.bub.s.visible = this.g.visible && here && (this.sayT > 0 || this.leaving > 0) && a.free; if (!this.g.visible) return;
@@ -207,7 +208,7 @@ export class Ghost {
     if (!jump && a.by !== 'foot') { this.pos.x += dx * 0.94; this.pos.y += dy * 0.94; this.pos.z += dz * 0.94; }
     const p = this.pos, d = p.distanceTo(w), sp = Math.min(d * 3.2, Math.max(7, this.v * 1.5 + 6) * size, d / (dt || 1)), k = d > 0.001 ? sp * dt / d : 0, ex = w.x - p.x, ez = w.z - p.z; p.x += ex * k; p.y += (w.y - p.y) * k; p.z += ez * k;
     // (on the way there he is nearer than his spot: not over the edge of the picture either)
-    if (leading && !this.aside) this.lower(a, p, Math.min(this.spot.y, kid.y));
+    if (leading && !this.aside && !this.near) this.lower(a, p, Math.min(this.spot.y, kid.y));
     const cam = a.camera.position, big = Math.max(size > 1 ? size * 0.6 : 1, Math.min(a.by === 'foot' ? 5 * size : a.by === 'air' ? 10 : 3.4, p.distanceTo(cam) / (a.by === 'air' ? 10 : 11))), waits = out && sp < 2.2;
     this.g.position.set(p.x, p.y + Math.sin(this.t * 2.2) * 0.12 * big, p.z); this.g.scale.setScalar(big); this.bub.s.scale.set(0.42 / big, 0.1575 / big, 1); this.body.scale.setScalar(0.2 + this.vis * 0.8);
     // forward while he flies, back to the child while he waits, or where one has to turn to
