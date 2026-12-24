@@ -94,7 +94,7 @@ export class SkyWalk {
       k1.box(2.5, 3.3, 0.5, 0x5b3fd0, p.x, p.y + 1.65, p.z + (n === 'top' ? 0 : 0.1)).box(0.92, 2.5, 0.12, 0xcfd6e4, p.x - 0.48, p.y + 1.27, p.z + 0.36).box(0.92, 2.5, 0.12, 0xcfd6e4, p.x + 0.48, p.y + 1.27, p.z + 0.36).ball(0.42, 0xf0ecff, p.x, p.y + 3.55, p.z + 0.1).ball(0.2, 0x15162e, p.x, p.y + 3.55, p.z + 0.44).cone(0.2, 0.6, 0xffc928, p.x - 0.75, p.y + 3.6, p.z, { rz: 0.3 }).cone(0.2, 0.6, 0xffc928, p.x + 0.75, p.y + 3.6, p.z, { rz: -0.3 });
       if (n === 'top') k1.box(2.5, 3.3, 1.6, 0x6d50e0, p.x, p.y + 1.65, p.z - 0.8), this.box(p.x, p.y + 1.7, p.z - 0.6, 1.25, 1.7, 0.95); else this.box(p.x, p.y + 1.7, p.z + 0.1, 1.25, 1.7, 0.3);
       const go = (j: number) => { const [q] = doors[j]; this.k.elevator(V(q.x, q.y + 0.05, q.z + 1.7), 0, ['', 'Sky walk', 'The very top'][j]); };
-      if (i === 0) this.usables.push({ p: V(p.x - 0.7, p.y + 2.9, p.z + 1.1), reach: 1.7, verb: () => 'Ride up to the giant slide', use: () => go(2) }, { p: V(p.x + 1.3, p.y + 2.9, p.z + 1.1), reach: 1.7, verb: () => 'Ride up to the sky walk', use: () => go(1) });
+      if (i === 0) this.usables.push(this.slideUp = { p: V(p.x - 0.7, p.y + 2.9, p.z + 1.1), reach: 1.7, verb: () => 'Ride up to the giant slide', use: () => go(2) }, { p: V(p.x + 1.3, p.y + 2.9, p.z + 1.1), reach: 1.7, verb: () => 'Ride up to the sky walk', use: () => go(1) });
       if (i === 1) this.usables.push({ p: V(p.x - 0.7, p.y + 2.9, p.z + 1.1), reach: 1.7, verb: () => 'Ride up to the giant slide', use: () => go(2) }, { p: V(p.x + 1.3, p.y + 2.9, p.z + 1.1), reach: 1.7, verb: () => 'Ride down to the street', use: () => go(0) });
       if (i === 2) this.usables.push({ p: V(p.x, p.y + 2.9, p.z + 1.1), reach: 1.9, verb: () => 'Ride down', use: () => go(1) });
     });
@@ -259,6 +259,8 @@ export class SkyWalk {
   /** a place on the slide, so many metres in front of the child who is on it */ ahead(m: number) { return this.P[Math.min(this.P.length - 1, Math.floor(this.s + m))]; }
   /** up on a roof or a walkway of this place */
   up(p: THREE.Vector3) { return p.y > 20 && p.x > -82 && p.x < 40 && p.z > -82 && p.z < 52; }
+  /** the street elevator's button up to the giant slide, for a child at its doors */
+  toSlide(p: THREE.Vector3): Usable | null { return !this.ride && p.y < 3 && Math.hypot(p.x - this.door.x, p.z - this.door.z - 1.1) < 3 ? this.slideUp : null; } private slideUp!: Usable;
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (this.ride) return null; let b: { u: Usable; d: number } | null = null; for (const u of this.usables) { if (p.y > u.p.y || u.p.y - p.y > 4) continue; const d = Math.hypot(u.p.x - p.x, u.p.z - p.z); if (d < u.reach && (!b || d < b.d) && u.verb()) b = { u, d }; } return b;
   }

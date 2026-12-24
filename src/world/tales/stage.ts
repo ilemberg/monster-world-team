@@ -160,7 +160,7 @@ export class Stage {
 
   // ---------- going places ----------
   /** what to do now: the round picture top left, the way on the map, and Boo's idea */
-  aim(text: string, icon: string, at: THREE.Vector3 | null = null, how = '') { this.goal = { text, icon, at, how }; this.lead(); this.paint(); }
+  aim(text: string, icon: string, at: THREE.Vector3 | null = null, how = '') { this.wants = null; this.goal = { text, icon, at, how }; this.lead(); this.paint(); }
   lead() { const g = this.goal; if (!g || this.paused) return; if (g.at && Math.hypot(g.at.x - this.k.where().x, g.at.z - this.k.where().z) > 14) this.k.map.go({ name: g.text, icon: g.icon, p: g.at }); else this.k.map.clear(); }
   /** All of these, in any order; `each` hears how many are done. */
   async visit(l: Thing[], each?: (n: number, of: number, t: Thing) => void) { let n = 0; await this.live(new Promise<void>((done, fail) => { const tok = this.tok; this.things = l.map((q) => ({ ...q, on: async (t: Thing) => { try { await q.on?.(q); } catch (e) { fail(e); return; } if (tok !== this.tok) return; if (q.again && !q.done) { t.done = false; return; } n++; each?.(n, l.length, q); if (n === l.length) done(); } })); })); this.things = []; }
@@ -213,7 +213,7 @@ export class Stage {
   }
   /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
   scene() {
-    if (!this.k.held()) this.k.player.carry = null; this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.k.held()) this.k.player.carry = null; this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = this.wants = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of [...this.actors]) if (a.stage === this && a.side == null && a.chain == null) { a.goHome(); this.actors.delete(a); } this.k.player.act = null;
   }
   /** nothing to do right now: no picture, no way */ quiet() { this.goal = null; this.k.map.clear(); this.paint(); }
@@ -222,7 +222,7 @@ export class Stage {
   /** it is over, or the child has had enough */
   end() {
     if (!this.on) return; this.tok++; this.on = null; { const h = this.mine, p = this.k.player; if (h) { this.mine = null; this.k.drop(h); h.off(); p.carry = p.seat = p.orient = null; } } // nobody stays stuck in a film that has no story any more
-    if (!this.k.held()) this.k.player.carry = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
+    if (!this.k.held()) this.k.player.carry = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = this.wants = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
   /** for the mission button: what is to be done, and a way to stop */
@@ -240,10 +240,12 @@ export class Stage {
   pause(v: boolean) { if (v === this.paused) return; this.paused = v; this.group.visible = !v; for (const a of this.actors) if (a.stage === this) a.show = v ? 0 : 1; this.paint(); if (!v) this.lead(); }
   idea() { const g = this.goal; return g && !this.paused ? { text: g.text, how: g.how || 'Follow the arrows.', at: g.at ? () => g.at! : null } : null; }
 
+  /** a button that is not the story's own but that it needs now (an elevator); gone with the next `aim` */ wants: ((p: THREE.Vector3) => Usable | null) | null = null;
   /** `first` = the story needs it now: it goes before everything else that happens to be near */
   best(p: THREE.Vector3): { u: Usable; d: number; first?: boolean } | null {
     if (!this.on || this.paused) return null; let b: Thing | null = null, bd = 1e9; for (const t of this.things) if (t.verb && !t.done) { const d = Math.hypot(t.p.x - p.x, t.p.z - p.z); if (d < (t.reach ?? 3) && d < bd && Math.abs(t.p.y - p.y) < 5) { b = t; bd = d; } }
     if (b) { const t = b; this.thingU.p.set(t.p.x, Math.max(t.p.y, p.y) + (t.tall ?? 2.6), t.p.z); this.thingU.verb = () => t.verb!; this.thingU.use = () => { t.done = true; void t.on?.(t); }; return { u: this.thingU, d: bd - 1.8, first: true }; }
+    { const u = this.wants?.(p); if (u) return { u, d: Math.hypot(u.p.x - p.x, u.p.z - p.z) - 1.8, first: true }; }
     const h = this.host; if (h && h.show && h.talkT <= 0 && h.side == null && h.chain == null && this.goal && !this.things.length) { const d = Math.hypot(h.at.x - p.x, h.at.z - p.z); if (d < 3) { this.hostU.p.set(h.at.x, h.at.y + h.tall + 0.9, h.at.z); this.hostU.use = () => { void this.say(h, this.goal!.text).catch(() => {}); }; return { u: this.hostU, d: d - 1 }; } } return null;
   }
   private farT = 0; private nearest = 1e9; private off = false; /** how far the child is from what there is to do */ dist = 1e9;
