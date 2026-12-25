@@ -31,6 +31,7 @@ export class Guide {
   get dest(): Goal | null { const w = this.why; return w && this.goals[w]; }
   /** a story or a job is going on: only its own places count until it is over */ private on = false; set only(v: boolean) { if (v !== this.on) { this.on = v; this.fresh(); } }
   get picked() { return this.goals.pick; }
+  /** where a story, a job or the mission wants the child */ get task() { return this.goals.job ?? this.goals.mission; }
   /** the piece of the way the child is on now (null: straight to the end) */ leg: Leg | null = null;
   /** what is first on the way from here */ legs: (g: Goal, at: THREE.Vector3, by: By) => Leg | null = () => null;
   /** the child is there */ onArrive: (name: string, why: Why) => void = () => {};

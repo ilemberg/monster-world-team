@@ -19,12 +19,13 @@ export class MissionButton {
 
   constructor(private k: {
     ui: LearnUi; now: () => Quest | null; /** the sign on the pad or the key for it */ key: () => string;
-    /** null: go ahead. 'out': leave this room first. Anything else is said instead. */ blocked: () => 'out' | string | null; leave: () => void; /** on the way: Boo tells how */ onGo: () => void;
+    /** null: go ahead. 'out': leave this room first. Anything else is said instead. */ blocked: () => 'out' | string | null; leave: () => void; /** on the way: Boo tells how */ onGo: () => void; /** a child with the Hopper can be there at once (null: not from here) */ hop?: () => (() => void) | null;
   }) {
     this.el.id = 'mw-mission'; this.el.setAttribute('aria-label', 'Mission'); this.el.style.display = 'none'; document.body.append(this.el);
     this.el.addEventListener('click', () => { this.el.blur(); void this.open(); });
   }
 
+  /** what it shows */ now() { return this.k.now(); }
   /** Each frame: the picture, and what waits for the door. */
   update(dt: number) {
     if (this.hidden !== this.was) { this.was = this.hidden; this.t = 0; }
@@ -39,8 +40,9 @@ export class MissionButton {
       const b = this.k.blocked(); if (b && b !== 'out') { this.k.ui.toast(b, 2.6); return; }
       if (b) { this.next = { go: q.go, t: 25, out: 0 }; return; } q.go(); this.k.onGo(); return;
     }
-    this.opening = true; let i = 0;
-    try { i = await this.k.ui.story(q.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${q.text}</p>`, [{ text: "Let's go!" }, ...(q.later ? [{ text: q.stop ?? 'Later' }] : [])], q.text, 'KeyN'); } finally { this.opening = false; }
-    stopVoice(); if (i === 1) q.later?.(); else if (i === 0) { q.go(); this.k.onGo(); }
+    this.opening = true; let i = 0; const hop = this.k.hop?.() ?? null;
+    try { i = await this.k.ui.story(q.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0">${q.text}</p>`, [...(hop ? [{ text: '🌀 Hop!' }] : []), { text: "Let's go!" }, ...(q.later ? [{ text: q.stop ?? 'Later' }] : [])], hop ? `${q.text} Hop there, or go with me?` : q.text, 'KeyN'); } finally { this.opening = false; }
+    stopVoice(); if (hop && i === 0) { q.go(); hop(); return; } if (hop && i > 0) i--;
+    if (i === 1) q.later?.(); else if (i === 0) { q.go(); this.k.onGo(); }
   }
 }
