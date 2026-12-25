@@ -51,7 +51,7 @@ export class Player {
   /** sitting on something: where, and which way the child faces */
   seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
   /** riding an animal: it carries the child faster and jumps higher; height = the saddle above the ground */
-  mount: { speed: number; jump: number; height: number } | null = null;
+  mount: { speed: number; jump: number; height: number; /** it swims on top of deep water (the child's own pet) */ float?: boolean } | null = null;
   /** a robot suit's power (world/isles/suits.ts): how much faster, how high a jump (0 = as always) and how much more for every jump right after landing, how big, how fast it flies */
   power: { speed: number; jump: number; more: number; size: number; fly: number } | null = null; private hops = 0; private landT = 9;
   /** while seated on a ride that tips and rolls (the coaster): the whole child turns with it */
@@ -305,6 +305,7 @@ export class Player {
     this.wade = this.waterY == null || this.overWater ? 0 : Math.max(0, Math.min(1.2, (this.waterY - feet) / tall));
     const swim = tall === 1 && !this.mount && !this.overWater && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.35 && feet < this.waterY + 0.2;
     this.swimming = swim;
+    const paddle = !!this.mount?.float && this.waterY != null && this.seaFloorY != null && this.waterY - this.seaFloorY > 1.5 && feet < this.waterY - 0.9 && this.vel.y < 3;
     if (!swim) this.diving = false;
     // movement relative to the camera
     const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
@@ -349,7 +350,8 @@ export class Player {
       this.jetThrust += ((up ? 1 : 0.35) - this.jetThrust) * Math.min(1, dt * 8);
       this.vel.y += (want - this.vel.y) * Math.min(1, dt * (up ? 3.2 : 2.2));
       if (this.jetDrop) { this.ray.origin = { x: this.body.translation().x, y: feet, z: this.body.translation().z }; this.ray.dir = { x: 0, y: -1, z: 0 }; if (this.world.castRay(this.ray, 7, true, undefined, undefined, this.collider)) this.vel.y = Math.max(this.vel.y, -5); }
-    } else if (!swim) this.vel.y += GRAVITY * this.gravityK * dt;
+    } else if (paddle) this.vel.y += (Math.max(-5, Math.min(5, (this.waterY! - 1.1 - feet) * 4)) - this.vel.y) * Math.min(1, dt * 8);
+    else if (!swim) this.vel.y += GRAVITY * this.gravityK * dt;
     if (!this.jetFlying) { this.jetThrust = 0; this.jetDrop = false; }
 
     // shoves decay quickly
@@ -366,7 +368,7 @@ export class Player {
     const mv = this.ctrl.computedMovement();
     const t = this.body.translation();
     this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
-    this.grounded = this.ctrl.computedGrounded() || onWater;
+    this.grounded = this.ctrl.computedGrounded() || onWater || paddle;
     if (this.grounded) this.flung = false;
     if (this.wheels) {
       // up a ramp and off the end: keep the climb and fly
@@ -381,7 +383,7 @@ export class Player {
     }
     this.landed = !wasGrounded && this.grounded && fallSpeed > 2 ? fallSpeed : 0;
     if (this.landed) this.squash = Math.max(this.squash, Math.min(1, this.landed / 12)); this.landT = this.grounded ? (wasGrounded ? this.landT + dt : 0) : this.landT;
-    if (this.grounded && this.vel.y < 0 && !swim) this.vel.y = -1;
+    if (this.grounded && this.vel.y < 0 && !swim && !paddle) this.vel.y = -1;
     if (!this.grounded && mv.y > desired.y + 1e-4 && this.vel.y > 0) this.vel.y = 0; // bonked a ceiling
 
     // pushing into a river bank while wading: hop up and out

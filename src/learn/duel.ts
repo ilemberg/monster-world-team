@@ -309,7 +309,7 @@ export class Duel {
       if (kind === 'race') await this.dash(true, RACE_LEN + 1.5);
       const won = this.earned + (opts.coins ?? WIN_COINS);
       L.addCoins(won); this.earned = 0;
-      if (L.petAfterGame()) { this.pet()?.grow(); this.ui.toast(`⭐ ${this.pet()?.name} grew up! ⭐`, 3); }
+      if (L.petAfterGame()) { const big = L.p.pet!.stage === 'big'; this.pet()?.grow(L.p.pet!.stage); if (!big) this.ui.toast(`⭐ ${this.pet()?.name} grew up! ⭐`, 3); } // (big enough to ride: main.ts celebrates that after the game)
       const pt = this.pet(); if (pt) pt.mood = L.petMood;
       this.onCoins();
       this.mPose.emo = 'laugh';
@@ -679,7 +679,7 @@ export class Duel {
     // beside the child, on the camera's side so it is seen
     const cy = this.camYaw() + Math.PI, cam = new THREE.Vector3(Math.sin(cy), 0, Math.cos(cy));
     const side = new THREE.Vector3(Math.cos(f), 0, -Math.sin(f)); if (side.dot(cam) < 0) side.multiplyScalar(-1);
-    const to = p.clone().addScaledVector(side, 1.0).add(new THREE.Vector3(Math.sin(f) * 0.6, 0, Math.cos(f) * 0.6));
+    const to = p.clone().addScaledVector(side, pet.stage === 'big' ? 1.45 : 1.0).add(new THREE.Vector3(Math.sin(f) * 0.6, 0, Math.cos(f) * 0.6));
     if (this.kind === 'race') to.copy(p).addScaledVector(this.raceDir, -1.1).addScaledVector(this.side, 0.5);
     const from = pet.m.g.position.clone(), s0 = pet.m.g.scale.x, s1 = Math.max(0.45, pet.size);
     pet.mode = 'free'; pet.pose = { cheer: 1, emo: 'happy' };
