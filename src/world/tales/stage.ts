@@ -115,6 +115,7 @@ let styled = false;
 
 export class Stage {
   /** the story that is on */ on: string | null = null; /** another story goes first: this one waits */ paused = false; goal: Goal | null = null; things: Thing[] = []; t = 0; /** the right button of the question on screen (for tests) */ quizNow: number | null = null; /** where to go or jump now (for tests) */ spotNow: THREE.Vector3 | null = null; /** how far to the side the child flies (for tests) */ latNow = 0; /** how full something is (for tests) */ fullNow = 0; /** what the child carries */ load: THREE.Object3D | null = null; loadR = 0.4;
+  /** what is said when the child walks off or stops it, instead of the host's words */ bye: string | null = null;
   /** a story is over */ onEnd: () => void = () => {};
   /** the monster the story belongs to: talking to it says the goal again */ host: Actor | null = null;
   private tok = 0; private waits: { f: (dt: number) => boolean; r: () => void }[] = []; private each: ((dt: number) => void)[] = []; private own: { o: THREE.Object3D; keep: boolean }[] = []; private solids: any[] = []; private ends: (() => void)[] = []; private actors = new Set<Actor>();
@@ -208,7 +209,7 @@ export class Stage {
 
   // ---------- start and end ----------
   async run(id: string, host: Actor | null, play: (S: Stage) => Promise<void>): Promise<boolean> {
-    if (this.on) this.end(); this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
+    if (this.on) this.end(); this.bye = null; this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
     try { await play(this); won = tok === this.tok; } catch (e) { if (e !== STOP) console.error(e); } if (tok === this.tok) this.end(); return won;
   }
   /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
@@ -228,12 +229,12 @@ export class Stage {
   /** for the mission button: what is to be done, and a way to stop */
   quest(): Quest | null {
     const g = this.goal; if (!this.on || !g || this.paused) return null;
-    return { icon: g.icon, text: g.text, go: () => this.lead(), later: () => { this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
+    return { icon: g.icon, text: g.text, go: () => this.lead(), later: () => { this.end(); this.onLater(); this.k.ui.toast(this.bye ?? '👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
   }
   /** Esc or ○ in the middle of a game: go on, or do it another time */
   halt(): Quest | null {
     if (!this.on || this.paused) return null; const q = this.quest(); if (q) return q;
-    return { icon: '🎮', text: 'Do you want to go on?', go: () => {}, later: () => { this.end(); this.onLater(); this.k.ui.toast('👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
+    return { icon: '🎮', text: 'Do you want to go on?', go: () => {}, later: () => { this.end(); this.onLater(); this.k.ui.toast(this.bye ?? '👋 Come back any time!', 2.2); }, stop: this.kind === 'mission' ? 'Later' : 'Stop this' };
   }
   private paint() { if (this.paused || this.hide || this.off) this.card.style.visibility = 'hidden'; else this.card.style.visibility = ''; }
   set hidden(v: boolean) { if (v !== this.hide) { this.hide = v; this.paint(); } }
@@ -255,7 +256,7 @@ export class Stage {
     if (d > 1e8) for (const a of this.actors) if (a.stage === this) d = Math.min(d, Math.hypot(a.at.x - q.x, a.at.z - q.z));
     this.dist = d; if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
     const off = this.farT > (to ? 25 : 4); if (off !== this.off) { this.off = off; this.paint(); }
-    if (this.farT > (to ? 180 : 45) && this.kind !== 'mission' && !this.k.ui.open) { const h = this.host; this.farT = 0; this.end(); if (h) this.k.ui.toast(`👋 ${h.name}: Come back any time!`, 2.6); }
+    if (this.farT > (to ? 180 : 45) && this.kind !== 'mission' && !this.k.ui.open) { const h = this.host; this.farT = 0; this.end(); if (h || this.bye) this.k.ui.toast(this.bye ?? `👋 ${h!.name}: Come back any time!`, 2.6); }
   }
   update(dt: number, out: boolean) {
     if (!this.on || this.paused) { if (this.arrows.count) this.arrows.count = 0; return; } this.t += dt; this.group.visible = out; const p = this.kid; this.gone(dt); if (!this.on) return;
