@@ -374,7 +374,7 @@ export class Player {
     if (this.wheels) {
       // up a ramp and off the end: keep the climb and fly
       const vy = mv.y / dt, go = Math.hypot(desired.x, desired.z), got = Math.hypot(mv.x, mv.z);
-      if (wasGrounded && !this.grounded && this.rise > 2 && this.vel.y <= 0) { this.vel.y = Math.min(13, this.rise + 1.5); this.trick = 0.001; }
+      if (wasGrounded && !this.grounded && this.rise > 2 && this.vel.y <= 0) { this.vel.y = Math.min(this.wheels.hover ? 4 : 13, this.rise + 1.5); this.trick = 0.001; }
       this.rise = this.grounded ? this.rise + (vy - this.rise) * 0.35 : Math.max(0, this.rise - dt * 20);
       if (this.rise > 1.5) this.ctrl.disableSnapToGround(); else if (!onWater) this.ctrl.enableSnapToGround(0.3);
       if (go > 0.04 && got < go * 0.45 && this.rise < 1) { if (this.roll > 7) this.squash = 0.6; this.roll *= 0.5; } // ran into something
@@ -437,7 +437,7 @@ export class Player {
     if (!a.jump || this.stunt || this.airTime < COYOTE + 0.02) return;
     const fx = Math.sin(this.facing), fz = Math.cos(this.facing), al = wish.x * fx + wish.z * fz, sd = wish.x * fz - wish.z * fx;
     const kind = Math.abs(al) > 0.45 && Math.abs(al) >= Math.abs(sd) ? (al > 0 ? 'front' : 'back') : Math.abs(sd) > 0.45 ? 'spin' : 'grab';
-    if (this.lifts < 2) { this.lifts++; this.vel.y = Math.max(this.vel.y, 7.6); }
+    if (this.lifts < 2 && !this.wheels?.hover) { this.lifts++; this.vel.y = Math.max(this.vel.y, 7.6); }
     // time it so the feet are down again before the landing
     const p = this.position; this.ray.origin = { x: p.x, y: p.y + 0.3, z: p.z }; this.ray.dir = { x: 0, y: -1, z: 0 };
     const h = this.world.castRay(this.ray, 40, true, undefined, undefined, this.collider), fall = Math.max(0, (h?.timeOfImpact ?? 40) - 0.3), air = (this.vel.y + Math.sqrt(Math.max(0, this.vel.y * this.vel.y - 2 * GRAVITY * this.gravityK * fall))) / (-GRAVITY * this.gravityK);
@@ -455,7 +455,7 @@ export class Player {
   /** Coming down on something long and narrow (a bench, a wall, a rail, the fountain's rim) on a board or skates: lock on and slide. */
   private seekGrind(dt: number) {
     this.grindCD = Math.max(0, this.grindCD - dt); const w = this.wheels!;
-    if ((w.kind !== 'board' && w.kind !== 'skates' && w.kind !== 'hover') || this.vel.y > 1 || this.grindCD > 0 || this.roll < 1.5) return false;
+    if ((w.kind !== 'board' && w.kind !== 'skates') || this.vel.y > 1 || this.grindCD > 0 || this.roll < 1.5) return false;
     const p = this.position, fx = Math.sin(this.facing), fz = Math.cos(this.facing), drop = Math.max(0.16, -this.vel.y * dt * 1.6);
     for (const o of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
       const x = p.x + fz * o + fx * 0.2, z = p.z - fx * o + fz * 0.2, y = this.topAt(x, z, p.y, 0.4, drop); if (y == null) continue;

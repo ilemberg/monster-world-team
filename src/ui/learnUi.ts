@@ -142,6 +142,8 @@ const css = `
 #mw-mission { position: fixed; top: 66px; left: 14px; width: 50px; height: 50px; z-index: 12; background: #23305aee; color: #fff; font: 600 25px Fredoka, system-ui, sans-serif; padding: 0; border: 0; border-radius: 50%; box-shadow: 0 4px 14px #0004; display: none; align-items: center; justify-content: center; cursor: pointer; }
 #mw-mission.waits { background: #ff5ca8; box-shadow: 0 0 0 4px #ffd23f, 0 4px 14px #0004; animation: mwcall 2.4s ease-in-out infinite; }
 #mw-mission b { position: absolute; right: -10px; bottom: -8px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; background: #fff; color: #23305a; border-radius: 8px; font-size: 15px; line-height: 24px; box-shadow: 0 2px 0 #0003; }
+#mw-way { position: fixed; top: 66px; left: 74px; min-height: 50px; max-width: min(330px, 30vw); z-index: 11; display: none; align-items: center; gap: 10px; padding: 6px 16px 6px 12px; border: 0; border-radius: 18px; background: #23305ad9; color: #fff; font: 500 17px/1.2 Fredoka, system-ui, sans-serif; text-align: left; box-shadow: 0 4px 14px #0004; cursor: pointer; }
+#mw-way i { flex: none; width: 34px; height: 34px; } #mw-way i svg { width: 100%; height: 100%; display: block; } #mw-way b { font-weight: 600; } #mw-way em { font-style: normal; color: #ffd23f; font-weight: 700; margin-right: 8px; white-space: nowrap; } #mw-way small { display: block; font-size: 15px; color: #ffe9a8; margin-top: 2px; }
 @keyframes mwcall { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-7px) rotate(-8deg); } 80% { transform: none; } 88% { transform: translateY(-4px) rotate(8deg); } }
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
@@ -164,7 +166,7 @@ const css = `
 #mw-shop .it.on { background: #d9f7d0; } #mw-shop .it.on .pr { color: #2f9e44; }
 #mw-shop .it.poor { opacity: .55; }
 /* the dressing room: the child on the left, everything to wear on the right */
-#mw-shop.look { background: none; display: block; } body:has(#mw-shop.look) :is(#mw-badge, #mw-mission) { display: none !important; }
+#mw-shop.look { background: none; display: block; } body:has(#mw-shop.look) :is(#mw-badge, #mw-mission, #mw-way) { display: none !important; }
 #mw-shop.look .mir { position: absolute; inset: 0 52% 0 0; cursor: grab; } #mw-shop.look .mir:active { cursor: grabbing; }
 #mw-shop.look .box { position: absolute; right: 2vw; top: 3vh; bottom: 3vh; width: 50vw; box-sizing: border-box; max-width: none; max-height: none; overflow: hidden; display: flex; flex-direction: column; padding: 16px 18px 12px; }
 #mw-shop.look .head { font-size: 28px; gap: 14px; } #mw-shop.look .head .mw-b { font-size: 20px; padding: 8px 16px; }
@@ -175,6 +177,11 @@ const css = `
 #mw-shop.look .it .sw { position: static; width: 62px; height: 62px; border: 5px solid #fff; box-shadow: 0 2px 0 #0002; } #mw-shop.look .it .pr { font-size: 15px; min-height: 17px; }
 #mw-shop.look .it.try { background: #ffe9a8; } #mw-shop.look .it.try .pr { color: #b35c00; font-weight: 700; }
 #mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; }
+/* the backpack */
+#mw-shop.bag .box { width: 860px; max-width: 94vw; box-sizing: border-box; } #mw-shop.bag .head .x { margin-left: auto; font-size: 22px; padding: 8px 18px; }
+#mw-shop.bag .tabs { display: flex; align-items: stretch; gap: 10px; margin: 12px 0 16px; } #mw-shop.bag .tab { flex: 1; font-size: 20px; padding: 8px 6px; line-height: 1.15; } #mw-shop.bag .tab i { display: block; font-style: normal; font-size: 34px; }
+#mw-shop.bag .lr { align-self: center; background: #23305a; color: #fff; border-radius: 10px; padding: 4px 9px; font-size: 16px; }
+#mw-shop.bag .grid { grid-template-columns: repeat(4, 1fr); min-height: 270px; align-content: start; } #mw-shop.bag .it { font-size: 20px; padding: min(14px, 1.2vh) 6px; } #mw-shop.bag .it .ic { font-size: min(54px, 6.4vh); line-height: 1.15; }
 /* parent peek */
 #mw-peek { background: #0b1020ee; color: #fff; place-items: start center; overflow: auto; padding: 30px; }
 #mw-peek .wrap { max-width: 980px; width: 100%; }
@@ -249,7 +256,7 @@ export class LearnUi {
     const bs = this.buttons(); if (!bs.length) return;
     this.focusI = Math.max(0, Math.min(bs.length - 1, i));
     bs.forEach((b, k) => b.classList.toggle('f', k === this.focusI));
-    if (this.shop.classList.contains('look')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
+    if (this.shop.classList.contains('look') || this.shop.classList.contains('bag')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
   }
   private focusOn(b: HTMLButtonElement | null) { const i = this.buttons().indexOf(b as HTMLButtonElement); if (i >= 0) this.setFocus(i); }
   private move(dx: number, dy: number) {
@@ -276,6 +283,7 @@ export class LearnUi {
     const choose = usualPad ? a.jump : a.action, again = usualPad ? a.action : a.jump;
     if (choose || (again && !this.onRepeat)) this.buttons()[this.focusI]?.click();
     else if (again) this.onRepeat?.();
+    { const z = Math.sign(a.zoom); if (z && z !== this.tabHeld) this.onTab?.(z); this.tabHeld = z; }
     if (a.help) this.onHelp?.();
     this.padHeld = a.hold;
   }
@@ -378,6 +386,26 @@ export class LearnUi {
       this.onKey = (e) => { if (leave && !e.repeat && (e.code === 'Escape' || e.code === leave)) { e.stopImmediatePropagation?.(); done(-1); return; } if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
     });
   }
+
+  /** The backpack: a few pockets, each with big pictures. The best things for this place are green. `leave`: this key, Esc or ○ closes it. L1 and R1 turn to the next pocket. */
+  bag<T extends { text: string; good?: boolean }>(tabs: { icon: string; name: string; items: T[] }[], speak: string, leave: string, pad: boolean): Promise<T | null> {
+    const sh = this.shop; let tab = 0; sh.classList.add('on', 'bag'); say(speak);
+    return new Promise((res) => {
+      const done = (it: T | null) => { sh.classList.remove('on', 'bag'); this.onKey = this.onTab = null; res(it); };
+      const draw = (onTab = false) => {
+        const side = (s: string) => (pad && tabs.length > 1 ? `<b class="lr">${s}</b>` : '');
+        sh.innerHTML = `<div class="box"><div class="head"><span>🎒</span><button class="mw-b no x">Close</button></div>${tabs.length > 1 ? `<div class="tabs">${side('L1')}${tabs.map((t, i) => `<button class="mw-b tab${i === tab ? ' on' : ''}" data-t="${i}"><i>${t.icon}</i>${t.name}</button>`).join('')}${side('R1')}</div>` : ''}
+          <div class="grid">${tabs[tab].items.map((b, i) => { const k = b.text.indexOf(' '); return `<button class="mw-b it${b.good ? ' on' : ''}" data-i="${i}"><span class="ic">${b.text.slice(0, k)}</span><span class="nm">${b.text.slice(k + 1)}</span></button>`; }).join('')}</div></div>`;
+        sh.querySelector<HTMLElement>('.x')!.onclick = () => done(null);
+        sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => { b.onclick = () => { tab = Number(b.dataset.t); draw(true); }; });
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { b.onclick = () => done(tabs[tab].items[Number(b.dataset.i)]); });
+        this.focusOn(onTab ? sh.querySelector<HTMLButtonElement>('.tab.on') : sh.querySelector<HTMLButtonElement>('.it'));
+      };
+      draw(); this.onTab = (d) => { tab = (tab + d + tabs.length) % tabs.length; draw(); };
+      this.onKey = (e) => { if (e.repeat) return; if (e.code === 'Escape' || e.code === leave) { e.stopImmediatePropagation?.(); done(null); } else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
+    });
+  }
+  /** L1 (-1) or R1 (1) was pressed */ private onTab: ((d: number) => void) | null = null; private tabHeld = 0;
 
   /** A card with its own content: buttons with data-i, maybe a box to type in (Enter presses the green button, 0), and
    *  buttons with the class "hold" that only work when held down for 3 seconds. -1 = closed with Esc or ○. */

@@ -116,6 +116,7 @@ export class WorldMap {
 #mw-map .pl.door { width:calc(8.8% / var(--z)); font-size:calc(min(5.1vw, 8.6vh) / var(--z)); }
 #mw-map .pl span { display:none; position:absolute; left:50%; top:106%; transform:translateX(-50%); white-space:nowrap; font-weight:600; font-size:calc(20px / var(--z)); line-height:1.2; color:#fff; background:#23305a; border-radius:.6em; padding:.2em .6em; }
 #mw-map .pl:hover span, #mw-map .pl.sel span { display:block; }
+#mw-map .pl.low span { top:auto; bottom:106%; } #mw-map .pl.lft span { left:25%; transform:none; } #mw-map .pl.rgt span { left:auto; right:25%; transform:none; }
 #mw-map .you { position:absolute; width:calc(4% / var(--z)); aspect-ratio:1; transform:translate(-50%,-50%); z-index:2; pointer-events:none; }
 #mw-map .you svg { overflow:visible; border-radius:0; }
 #mw-map .ask { position:absolute; inset:0; z-index:6; display:flex; align-items:center; justify-content:center; border-radius:28px; background:#23305a77; }
@@ -205,7 +206,10 @@ export class WorldMap {
       }
       if (!moved) break; for (const it of L) if (to !== 'city') { it.x = Math.max(0.03, Math.min(0.97, it.x)); it.y = Math.max(0.05, Math.min(0.95, it.y)); }
     }
-    for (const it of L) { it.el.style.left = `${it.x * 100}%`; it.el.style.top = `${it.y * 100}%`; }
+    for (const it of L) { it.el.style.left = `${it.x * 100}%`; it.el.style.top = `${it.y * 100}%`;
+      // the name stays on the picture: above the place at the lower edge, to the inside at the sides
+      const x = to === 'city' ? 0.5 + (it.x - CITY_AT[0]) * ZOOM : it.x, y = to === 'city' ? 0.5 + (it.y - CITY_AT[1]) * ZOOM : it.y, c = it.el.classList; c.toggle('low', y > 0.83); c.toggle('lft', x < 0.13 || typeof to !== 'string' && x < 0.16); c.toggle('rgt', x > 0.86);
+    }
   }
 
   /** Show what is picked. */

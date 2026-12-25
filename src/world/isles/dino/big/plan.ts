@@ -17,7 +17,7 @@ export const MAMA = { x: 4, z: -98, r: 9.5 };
 /** the ranger's hut with the jeep, the shell horn that calls Colossa, the hot spring that shoots you up the volcano */
 export const HUT = { x: -80, z: -26 }, HORN = { x: -76, z: 26 }, HORN1 = { x: 57, z: 34 }, GEYSER = { x: 46, z: 24 };
 /** the rope bridge in world places: from the right toe of the first island to the left toe of this one */
-export const ROPE = { x0: 1481, z0: 519, x1: 1564, z1: 532, y: 9.2, sag: 2.1, /** how long the ramps at both ends are */ ramp: 14 };
+export const ROPE = { x0: 1481, z0: 519, x1: 1564, z1: 532, y: 9.2, sag: 2.1, /** half as wide as it is */ half: 3.6, /** how long the ramps at both ends are */ ramp: 14 };
 const TOES: [number, number, number, number, number, number][] = [[-30, -10, -110, -80, 48, 27], [2, -24, 6, -118, 44, 27]];
 const seg = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => { const dx = bx - ax, dz = bz - az, t = cl(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return [Math.hypot(x - ax - dx * t, z - az - dz * t), t]; };
 const join = (a: number, b: number, k: number) => { const h = cl(0.5 + (b - a) / (2 * k)); return b + (a - b) * h - k * h * (1 - h); };
@@ -69,7 +69,7 @@ export function bigGround(wx: number, wz: number) {
   return y;
 }
 /** how high the rope bridge hangs at a place, or null beside it */
-export function ropeAt(wx: number, wz: number): number | null { const dx = ROPE.x1 - ROPE.x0, dz = ROPE.z1 - ROPE.z0, L = Math.hypot(dx, dz), t = ((wx - ROPE.x0) * dx + (wz - ROPE.z0) * dz) / (L * L), u = Math.abs((wx - ROPE.x0) * dz - (wz - ROPE.z0) * dx) / L; if (u > 2 || t < 0 || t > 1) return null; return ROPE.y - ROPE.sag * 4 * t * (1 - t); }
+export function ropeAt(wx: number, wz: number): number | null { const dx = ROPE.x1 - ROPE.x0, dz = ROPE.z1 - ROPE.z0, L = Math.hypot(dx, dz), t = ((wx - ROPE.x0) * dx + (wz - ROPE.z0) * dz) / (L * L), u = Math.abs((wx - ROPE.x0) * dz - (wz - ROPE.z0) * dx) / L; if (u > ROPE.half + 0.4 || t < 0 || t > 1) return null; return ROPE.y - ROPE.sag * 4 * t * (1 - t); }
 /** nothing may grow or stand here */
 export function bigKeep(x: number, z: number, r = 0) { return bigCoast(x, z) > -8 - r || inBoom(x, z) || ROAD.near(x, z)[0] < 5.6 + r || RUN.near(x, z)[0] < 9 + r || walkAt(x, z) < 2.4 + r || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 + r || Math.hypot(x - MAMA.x, z - MAMA.z) < MAMA.r + 5 + r || Math.hypot(x - HUT.x, z - HUT.z) < 11 + r || Math.hypot(x - HORN.x, z - HORN.z) < 8 + r || Math.hypot(x - GEYSER.x, z - GEYSER.z) < 6 + r; }
 
