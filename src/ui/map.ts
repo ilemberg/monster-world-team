@@ -124,7 +124,7 @@ export class WorldMap {
 #mw-map .ask button { font:700 26px Fredoka,system-ui,sans-serif; color:#23305a; background:#fff; border:4px solid #d8dced; border-radius:18px; padding:12px 26px; cursor:pointer; }
 #mw-map .ask button:first-of-type { background:#e8e2ff; } #mw-map .ask button.sel, #mw-map .ask button:hover { border-color:#ffc928; background:#fff3c4; }
 #mw-map .first { background:radial-gradient(#bfe8ff,#8fc8f5); } #mw-map .first .pl { width:15%; font-size:min(8.6vw, 14.6vh); }
-#mw-map .first .pl span { font-size:30px; top:94%; }
+#mw-map .first .pl span { font-size:30px; top:94%; } #mw-map .first .pl:hover, #mw-map .first .pl.sel { scale:1.08; }
 #mw-map .x { position:absolute; right:-10px; top:-10px; width:56px; height:56px; border-radius:50%; border:0; background:#ff5d73; color:#fff; font-size:24px; cursor:pointer; z-index:4; }`;
     document.head.appendChild(st);
     // ---------- the corner map ----------
@@ -155,7 +155,7 @@ export class WorldMap {
   /** eight places to choose from, the mission first, and the door to the full map */
   start(places: Place[], quest: { icon: () => string | null; go: () => void }) {
     const el = this.first = document.createElement('div'); el.className = 'land first'; el.style.display = 'none'; this.clip.appendChild(el); this.quest = quest;
-    const at = (i: number) => [0.2 + (i % 3) * 0.3, 0.17 + Math.floor(i / 3) * 0.31] as const;
+    const at = (i: number) => [0.2 + (i % 3) * 0.3, 0.18 + Math.floor(i / 3) * 0.305] as const;
     this.button(el, 'first', 'Mission', '⭐', ...at(0), () => { this.toggle(false); quest.go(); });
     places.forEach((pl, i) => this.button(el, 'first', pl.name, pl.icon, ...at(i + 1), () => this.choose(pl), '', pl));
     this.button(el, 'first', 'All places', '🗺️', ...at(places.length + 1), () => this.page(this.usual()));

@@ -1721,7 +1721,7 @@ async function main() {
     return S.size ? (x: number, z: number) => S.has(k(x, z)) : null;
   };
   const guide = new Guide(scene, RAPIER, world, { route, cars: carsNear, blocks: [[54, 340, 110, 388], [118, 366, 138, 386], [-80, 370, 16, 388], [-213, 330, -124, 394], [392, 104, 492, 196], [336, 218, 530, 340]], sail: (a, b) => (boat ? sail.way(a, b) : [b]), ground: (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y), wet: (x, z, y) => x < 3000 && (oceanAt(x, z) && y < OCEAN_Y + 0.6 || waterAt(x, z) != null || wildWater(x, z) != null), land: (x, z) => (x > 3000 ? null : oceanAt(x, z) ? OCEAN_Y : heightAt(x, z)) });
-  const easyWay = new EasyWay(); let lookedT = 9;
+  const easyWay = new EasyWay(); let lookedT = 9, moored = false;
   const worldMap = new WorldMap(mapPlaces, guide); guide.onChange = () => worldMap.paint();
   // ---------- the Hopper (won in mission 5): from here to any place on the map at once ----------
   /** the younger child: getting about is made easier (ilya, 2026-12-25) */
@@ -2031,7 +2031,7 @@ async function main() {
     },
     blocked: () => busy || room ? 'out' : tales!.stage.on || fests.on || lots!.jobs.cur || race?.phase || trouble.busy || friends.busy || onRide() || base.fly || duel.active || care.active ? 'First we finish this!' : null,
     onGo: () => { guide.clear('pick'); guide.clear('hint'); ghost.call(); if (easy()) ghost.back(); },
-    hop: () => { const g = guide.task, at = player.position; if (!easy() || room || !g || g.p.x > 3000 || Math.hypot(g.p.x - at.x, g.p.z - at.z) < 40 || !['foot', 'swim'].includes(stageTools.how())) return null; return () => { guide.clear('pick'); ghost.back(); hop({ name: g.name, icon: g.icon, p: g.p, high: g.high, off: 3 }); }; },
+    hop: () => { if (easy() && !guide.task && !tales!.stage.on && !saga!.stage.on) { if (mission?.quest()) mission.remind(); else if (mission2?.quest()) mission2.remind(); } const g = guide.task, at = player.position; if (!easy() || room || !g || g.p.x > 3000 || Math.hypot(g.p.x - at.x, g.p.z - at.z) < 40 || !['foot', 'swim'].includes(stageTools.how())) return null; return () => { guide.clear('pick'); ghost.back(); hop({ name: g.name, icon: g.icon, p: g.p, high: g.high, off: 3 }); }; },
     way: () => {
       const g = guide.dest, w = guide.why, own = w === 'pick' || w === 'hint', at = drive ? drive.position : boat ? ocean.boat.pos : flight ? flight.pos : player.position;
       if (room && guideBy === 'in' && !guide.leg && !own && !tales!.stage.on) return { turn: null, meters: null, first: '🚪 Go outside' };
@@ -2201,6 +2201,9 @@ async function main() {
     fishing.hands = busy || learnUi.open ? { x: 0, y: 0, hold: false } : { x: actions.moveX, y: actions.moveY, hold: actions.hold };
     actions = { ...actions, action: false, tool: 0, wings: false };
     wayOut(dt, actions);
+    if (easy() && boat && guide.leg?.id.startsWith('moor')) { // at the pier of the island: how to get out
+      const near = Math.hypot(guide.leg.p.x - ocean.boat.pos.x, guide.leg.p.z - ocean.boat.pos.z) < 20; if (near && !moored) ghost.tell('We made it! Press E to get out.'); moored = near;
+    } else moored = false;
     if (easy() && !busy && !learnUi.open && !duel.active && !care.active && !worldMap.open && !player.climbing && !player.script && !seaside!.held && !race?.phase && !fishing.on && !subNow()) {
       const w = drive ? drive.heading : boat ? ocean.boat.yaw : null; actions = easyWay.steer(dt, actions, { at: drive ? drive.position : boat ? ocean.boat.pos : player.position, by: guideBy, guide, camYaw: cam.yaw, heading: w, speed: Math.abs(drive ? drive.speed : boat ? ocean.boat.speed : Math.hypot(player.vel.x, player.vel.z)), looks: lookedT < 0.1 });
     }
@@ -2502,7 +2505,7 @@ async function main() {
   (window as any).game = {
     voiceInfo, say: speak, sounds, sfx, sfxLog, humming, soundsReady, windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, saga, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
-    SPANS, missionButton, hop, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
+    SPANS, missionButton, easyWay, hop, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     input,
