@@ -3,6 +3,7 @@
 // One height grid drives the ground mesh, its collider and every "how high is the
 // ground here?" question (animals, plants, the train's pillars).
 import * as THREE from 'three';
+import { groundTint } from './grass';
 import { islandAt } from './islandShape';
 import { isleAt } from './isles/shape';
 import { inDrake, drakeAt } from './drake/shape';
@@ -333,7 +334,7 @@ export function desertMesh(bump: THREE.Texture | null) {
   for (let j = 0; j < DNZ2; j++) for (let i = 0; i < DNX2; i++) { const a = j * w + i, b = a + 1, c2 = a + w, d = c2 + 1; idx.set([a, c2, b, b, c2, d], q); q += 6; }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, bumpMap: bump ?? undefined, bumpScale: 1.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  mesh.receiveShadow = true; mesh.userData.noCollide = true;
+  mesh.receiveShadow = true; mesh.userData.noCollide = true; mesh.material.userData.ground = 2;
   return { mesh, verts: pos, idx };
 }
 /** Steepness: 0 flat, 1 a cliff. */
@@ -379,8 +380,8 @@ export function terrainMesh(bump: THREE.Texture | null) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, bumpMap: bump ?? undefined, bumpScale: 0.6 }); mat.userData.plant = 1;
+  geo.computeVertexNormals(); groundTint({ x0: WILD.x0, z0: WILD.z0, cell: CELL, nx: NX, nz: NZ, col });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, bumpMap: bump ?? undefined, bumpScale: 0.6 }); mat.userData.plant = 1; mat.userData.ground = 1;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.castShadow = false;
   mesh.userData.noCollide = true; // it gets its own collider (built straight from these arrays)
