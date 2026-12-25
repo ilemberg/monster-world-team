@@ -3,6 +3,7 @@ import { WILD, DESERT, PARTY_ROAD } from '../terrain';
 import { DRAKE } from '../drake/shape';
 import { AIRPORT } from '../airport';
 import { SEA } from '../ocean';
+import { BAY } from '../park/bay';
 import { rng, mat, glow, mesh, G, rbox, lerp, pmat, taperTube, instanced } from './core.js';
 import { canvas, tex, rep, T } from './tex.js';
 import { waterMat, fallMat, WU } from './water.js';
@@ -84,7 +85,7 @@ export function buildWorld(scene) {
   // ---------- land ----------
   const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 }); grassM.userData.plant = 1; grassM.userData.ground = 1;
   // flat land everywhere except the wild lands west of the city (terrain.ts builds those)
-  for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, SEA.z0], [SEA.x1, 3200, SEA.z0, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
+  for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, SEA.z0], [SEA.x1, 3200, SEA.z0, 2400], [-2600, WILD.x0, -2400, BAY.z0], [-2600, BAY.x0, BAY.z0, BAY.z1], [BAY.x1, WILD.x0, BAY.z0, BAY.z1], [-2600, WILD.x0, BAY.z1, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
   /** GAME: Dragon Land (world/drake/shape.ts) keeps its corner free. The dice still roll, so nothing else moves. */
   const drakeNear = (x, z, r) => x + r > DRAKE.x0 && x - r < DRAKE.x1 && z + r > DRAKE.z0 && z - r < DRAKE.z1;
   const wildNear = (x, z, r) => (x - r < DESERT.x1 && x + r > DESERT.x0 && z + r > DESERT.z0 && z - r < DESERT.z1) || (Math.abs(x - PARTY_ROAD.x) < 7 + r && z < PARTY_ROAD.z0 && z > PARTY_ROAD.z1) || (x - r < WILD.x1 && x + r > WILD.x0 && z + r > WILD.z0 && z - r < WILD.z1) || (x - r < AIRPORT.x1 && x + r > AIRPORT.x0 && z + r > AIRPORT.z0 && z - r < AIRPORT.z1) || (z + r > SEA.z0 - 12 && x + r > SEA.x0 && x - r < SEA.x1);
