@@ -20,7 +20,12 @@ export class EasyWay {
     if (l < 0.3) { this.own = 0; return a; }
     if (Math.abs(Math.atan2(a.moveX, a.moveY)) > 0.5) { if ((this.own += dt) > 0.25) { this.on = false; this.free = wheels ? 1.2 : 3; } return a; }
     this.own = 0;
-    const left = g.front(wheels ? 7 + k.speed * 0.55 : 2.5 + k.speed * 0.25, k.at, k.by, this.p); if (left < (g.why === 'job' ? 4 : 1.5)) return a; // close to what a story wants the child looks and picks alone
+    const left = g.front(wheels ? 7 + k.speed * 0.55 : 2.5 + k.speed * 0.25, k.at, k.by, this.p), leg = g.leg, off0 = leg && !wheels ? Math.hypot(leg.p.x - k.at.x, leg.p.z - k.at.z) : 0;
+    // at the lift and on the platform the child stands on the spot, even with the stick still held, and comes back to it
+    if (leg && !wheels && /^(train |platform)/.test(leg.id) && left < 3) {
+      if (off0 < 1.2) { this.steers = this.on; return this.on ? { ...a, moveX: 0, moveY: 0 } : a; }
+      this.p.copy(leg.p);
+    } else if (left < (g.why === 'job' ? 4 : 1.5)) return a; // close to what a story wants the child looks and picks alone
     const want = Math.atan2(this.p.x - k.at.x, this.p.z - k.at.z), face = k.heading ?? k.camYaw + Math.PI, off = turn(want - face);
     if (!this.on) { if (this.free > 0 || Math.abs(off) > 1) return a; this.on = true; }
     this.steers = true;

@@ -1573,7 +1573,8 @@ async function main() {
     for (const st of train.stations) {
       if (p.y < st.ground + 2) { const d = dist(st.lift); if (d < liftUsable.reach && d < bd) { liftUsable.p.copy(st.lift).add(new THREE.Vector3(0, 3.0, 0)); liftUsable.name = st.name; liftUsable.use = () => liftUp(st); best = liftUsable; bd = d; } }
       else if (Math.abs(p.y - st.top) < 1.2) {
-        const d = dist(st.bridgeSpot); if (d < downUsable.reach && d < bd) { downUsable.p.copy(st.bridgeSpot).add(new THREE.Vector3(0, 2.2, 0)); downUsable.name = st.name; downUsable.use = () => liftDown(st); best = downUsable; bd = d; }
+        const d = dist(st.bridgeSpot); if (d < downUsable.reach && d < bd && !(easy() && guide.leg?.id === 'platform')) { // (a younger child who waits for the train is not sent down again)
+          downUsable.p.copy(st.bridgeSpot).add(new THREE.Vector3(0, 2.2, 0)); downUsable.name = st.name; downUsable.use = () => liftDown(st); best = downUsable; bd = d; }
         if (train.at !== st && train.called !== st) { const d3 = dist(st.deckSpot); if (d3 < callUsable.reach && d3 < bd) { callUsable.p.copy(st.deckSpot).add(new THREE.Vector3(0, 2.2, 0)); callUsable.name = st.name; callUsable.use = () => { train.call(st); learnUi.toast('🚝 The train is on its way!', 2.4); }; best = callUsable; bd = d3; } }
         if (train.at === st && train.doors > 0.9) { const o = train.doorSpots(st).out, d2 = dist(o) - 1.2; if (d2 < onUsable.reach - 1.2 && d2 < bd) { onUsable.p.copy(o).add(new THREE.Vector3(0, 2.4, 0)); onUsable.name = 'train'; onUsable.use = () => getOn(st); best = onUsable; bd = d2; } }
       }
@@ -1721,7 +1722,7 @@ async function main() {
     return S.size ? (x: number, z: number) => S.has(k(x, z)) : null;
   };
   const guide = new Guide(scene, RAPIER, world, { route, cars: carsNear, blocks: [[54, 340, 110, 388], [118, 366, 138, 386], [-80, 370, 16, 388], [-213, 330, -124, 394], [392, 104, 492, 196], [336, 218, 530, 340]], sail: (a, b) => (boat ? sail.way(a, b) : [b]), ground: (x, z) => groundAt(x, z) ?? Math.max(heightAt(x, z), OCEAN_Y), wet: (x, z, y) => x < 3000 && (oceanAt(x, z) && y < OCEAN_Y + 0.6 || waterAt(x, z) != null || wildWater(x, z) != null), land: (x, z) => (x > 3000 ? null : oceanAt(x, z) ? OCEAN_Y : heightAt(x, z)) });
-  const easyWay = new EasyWay(); let lookedT = 9, moored = false;
+  const easyWay = new EasyWay(); let lookedT = 9, moored = false, trainIn = false;
   const worldMap = new WorldMap(mapPlaces, guide); guide.onChange = () => worldMap.paint();
   // ---------- the Hopper (won in mission 5): from here to any place on the map at once ----------
   /** the younger child: getting about is made easier (ilya, 2026-12-25) */
@@ -1838,7 +1839,7 @@ async function main() {
     if (C === 'dragon' && to === C && g.high && g.p.y > drakes!.land.lift.hi - 14 && at.y < g.p.y - 12 && g.p.y > heightAt(g.p.x, g.p.z) + 8) return { id: 'cloud', p: V(drakes!.land.lift.x, drakes!.land.lift.z), say: 'Ride the cloud up!' };
     return far(C, to, g, at) ?? (inside(G) ? wayTo(G, at) : null);
   };
-  guide.onLeg = (l) => { if (!l.say) return; hud.title(l.say); if (easy()) ghost.tell(`${drive || mounted ? 'Press E to get out. ' : ''}${l.say}${/^(Hop|Take|Ride|Go down|Touch)/.test(l.say) ? ' Press E!' : ''}`); };
+  guide.onLeg = (l) => { if (l.id === 'platform' && easy()) ghost.tell('The train is coming! Wait here with me.'); if (!l.say) return; hud.title(l.say); if (easy()) ghost.tell(`${drive || mounted ? 'Press E to get out. ' : ''}${l.say}${/^(Hop|Take|Ride|Go down|Touch)/.test(l.say) ? ' Press E!' : ''}`); };
   awards = new Awards({ ui: learnUi, learner: () => learner, onCoins: coinsShown, places: mapPlaces, inCity: (p) => Math.abs(p.x) < 232 && Math.abs(p.z) < 232, wear: (id) => { const it = item(id); if (learner && it) { learner.p.wear[it.slot] = id; learner.save(); dress(); } },
     confetti: (big) => { const p = player.position; sparkles.burst(p.clone().add(new THREE.Vector3(0, 2.2, 0)), big ? 110 : 50, [0xffe14d, 0xff5ca8, 0x5ce1ff, 0x7bdc6a, 0xffffff], big ? 7 : 5, 0.14, -4); }, lead: (id) => tales?.leadTo(id), ready: (id) => !!tales?.ready(id) });
   /** the stop the train should bring the child to */
@@ -2201,6 +2202,7 @@ async function main() {
     fishing.hands = busy || learnUi.open ? { x: 0, y: 0, hold: false } : { x: actions.moveX, y: actions.moveY, hold: actions.hold };
     actions = { ...actions, action: false, tool: 0, wings: false };
     wayOut(dt, actions);
+    if (easy()) { const open = guide.leg?.id === 'platform' && !ride && !!train.at && train.doors > 0.9 && train.at.deckSpot.distanceTo(player.position) < 12; if (open && !trainIn) ghost.tell('The train is here! Press E to get on!'); trainIn = open; }
     if (easy() && boat && guide.leg?.id.startsWith('moor')) { // at the pier of the island: how to get out
       const near = Math.hypot(guide.leg.p.x - ocean.boat.pos.x, guide.leg.p.z - ocean.boat.pos.z) < 20; if (near && !moored) ghost.tell('We made it! Press E to get out.'); moored = near;
     } else moored = false;
