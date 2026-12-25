@@ -4,9 +4,9 @@
 // Three of their loops were never built anywhere: the heart, the loop made of loops and the knot.
 import * as THREE from 'three';
 import { Layout } from './track';
-import { BAY_Y, BOOM, SKULL } from './bay';
+import { BOOM, SKULL } from './bay';
 
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, UP = V(0, 1, 0);
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 type Pt = [number, number, number];
 const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -17,7 +17,7 @@ function shape(l: Layout, name: string, at: Pt, h: number, n: number, f: (u: num
 
 // ---------- MANTA DIVE ----------
 export function manta() {
-  const l = new Layout(), z = -58, X = -1664, D = Math.PI / 180;
+  const l = new Layout(), z = -58, X = -1664;
   l.mark('home').go([-1628, 3.3, z], [-1636, 3.3, z], [-1646, 3.3, z], [-1656, 3.3, z]).mark('lift').go([X, 3.6, z], [X - 9, 5, z + 2.5], [X - 17, 9, z + 9], [X - 21, 15, z + 20], [X - 21, 23, z + 33], [X - 18, 32, z + 47], [X - 13, 42, z + 61], [X - 7, 51, z + 76]).mark('top').go([X - 2, 57, z + 92], [X, 59.5, z + 108], [X, 60, z + 120]);
   // the pretzel: a loop that goes down instead of up, on your back at the bottom of it
   shape(l, 'pretzel', [X, 60, z + 130], 0, 14, (u) => { const a = u * TAU; return [25 * Math.sin(a) * (1 + 0.12 * Math.cos(a)), -27 * (1 - Math.cos(a)), 11 * u]; });
@@ -81,4 +81,3 @@ export function bat() {
 function knotAt(u: number) { const { R, r, off } = KNOT, t = u * TAU, q = 2 * t, e = R + r * Math.cos(3 * t); return V(KNOT.x + off / 2 * (1 - ss(0, 0.17, u) - ss(0.83, 1, u)) + r * Math.sin(3 * t) * ss(0, 0.12, u) * ss(0, 0.12, 1 - u), KNOT.y + R + r - e * Math.cos(q), KNOT.z + e * Math.sin(q)); }
 export const knotUp = (p: THREE.Vector3) => V(0, KNOT.y + KNOT.R + KNOT.r - p.y, KNOT.z - p.z);
 
-export { UP, BAY_Y };

@@ -45,7 +45,7 @@ export class ScreamBay {
     { const { pos, idx } = bayMesh(), g = new THREE.BufferGeometry(), n = pos.length / 3, col = new Float32Array(n * 3), c = new THREE.Color(), dry = new THREE.Color(0xe9d3a0), wet = new THREE.Color(0xc9ac78), low = new THREE.Color(0x7fa99a), deep = new THREE.Color(0x2f6f86), grass = new THREE.Color(0x7fbf5a), ash = new THREE.Color(0x5a4a55);
       for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], e = Math.min(x - BAY.x0, BAY.x1 - x, z - BAY.z0, BAY.z1 - z); c.copy(dry).lerp(grass, ss(9 - e, 0, 9)).lerp(wet, ss(-y, 0.9, 1.4)).lerp(low, ss(-y, 1.4, 4)).lerp(deep, ss(-y, 6, 20)); const v = Math.hypot(x - BOOM.x, z - BOOM.z); c.lerp(ash, 0.75 * ss(148 - v, 0, 30)).multiplyScalar(0.94 + hash(i) * 0.12); col.set([c.r, c.g, c.b], i * 3); }
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); const f = new THREE.Mesh(g, seaLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { glow: 0.05 })); f.receiveShadow = true; G.add(f); k.shape(pos, idx); }
-    const plane = () => new THREE.PlaneGeometry(BAY.x1 - BAY.x0 - 2, BAY.z1 - BAY.z0 - 2), at = V((BAY.x0 + BAY.x1) / 2, BAY_Y, (BAY.z0 + BAY.z1) / 2);
+    /** pieces under 60 m: the mirror picture is only made while one of them is in view */ const plane = () => new THREE.PlaneGeometry(BAY.x1 - BAY.x0 - 2, BAY.z1 - BAY.z0 - 2, 16, 16), at = V((BAY.x0 + BAY.x1) / 2, BAY_Y, (BAY.z0 + BAY.z1) / 2);
     this.water = new THREE.Mesh(plane(), waterMat({ worldUv: true, uvScale: [0.045, 0.045], flow: [0.006, 0.014], bump: 0.55, deep: 0x074a86, shallow: 0x18a6c6, alpha: 0.72 })); this.water.rotation.x = -PI / 2; this.water.position.copy(at); this.water.renderOrder = 2; G.add(this.water);
     this.underside = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.6, side: THREE.BackSide, depthWrite: false, fog: true })); this.underside.rotation.x = -PI / 2; this.underside.position.copy(at).setY(BAY_Y - 0.01); G.add(this.underside);
     const lava = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.lavaU, vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -182,7 +182,7 @@ export class ScreamBay {
   /** `near`: how far the child is from the bay */
   update(dt: number, cam: THREE.Vector3, near: number, night: number) {
     const on = near < 480; this.group.visible = on; if (!on) return; const t = this.t += dt; this.lavaU.uT.value = t * 0.5; void night;
-    const kid = this.k.player.mesh.position, under = cam.y < BAY_Y, V3 = this.v; this.wet.visible = cam.y < 24 && Math.hypot(cam.x + 1580, cam.z - 170) < 190 || Math.hypot(cam.x - TOWER.x, cam.z - TOWER.z - 40) < 70 && cam.y < 10; const dv = Math.hypot(cam.x - BOOM.x, cam.z - BOOM.z); this.hall.visible = dv < 60 || Math.abs(cam.x - CANAL) < 40 && cam.z < BOOM.z && cam.z > 0 || cam.y > 95 && dv < 160;
+    const kid = this.k.player.mesh.position, V3 = this.v; this.wet.visible = cam.y < 24 && Math.hypot(cam.x + 1580, cam.z - 170) < 190 || Math.hypot(cam.x - TOWER.x, cam.z - TOWER.z - 40) < 70 && cam.y < 10; const dv = Math.hypot(cam.x - BOOM.x, cam.z - BOOM.z); this.hall.visible = dv < 60 || Math.abs(cam.x - CANAL) < 40 && cam.z < BOOM.z && cam.z > 0 || cam.y > 95 && dv < 160;
     for (const e of this.eyes) { e.g.getWorldPosition(V3); if (V3.distanceToSquared(cam) > 160 * 160) continue; this.o.position.copy(V3); this.o.lookAt(kid); e.g.parent!.getWorldQuaternion(this.q); this.o.quaternion.premultiply(this.q.invert()); e.g.quaternion.slerp(this.o.quaternion, Math.min(1, dt * 4)); }
     if (this.hall.visible) {
       this.king.rotation.y = Math.atan2(kid.x - this.king.position.x, kid.z - this.king.position.z); this.king.position.y = Math.sin(t * 1.3) * 0.7 - 0.4; this.hands.forEach((h, i) => { h.position.y = 3.2 + Math.sin(t * 3 + i * PI) * 1.6; h.rotation.z = Math.sin(t * 5 + i) * 0.3; });
@@ -198,7 +198,7 @@ export class ScreamBay {
       const M = this.T.manta.track, a = M.at('roll'), d = M.s - a, u = d > -30 && d < 26 ? ss(d, -26, -3) * (1 - ss(d, 8, 26)) : 0, f = M.frame(a + 7), far = 27 - u * 19.5; if (u > 0.85 && this.snap <= 0) { this.snap = 1; if (M.kid) sfx('crash', { vol: 0.7, rate: 0.6 }); } if (!u) this.snap = 0;
       this.shark.position.set(f.p.x + far, f.p.y - 1 + Math.sin(t * 0.8) * 0.8, f.p.z + (1 - u) * Math.sin(t * 0.5) * 8); this.shark.rotation.set(Math.sin(t * 0.8 + 1) * 0.06, -PI / 2 + (1 - u) * Math.sin(t * 0.5 + 1.2) * 0.5, u * 0.3); this.tail.rotation.y = Math.sin(t * (3 + u * 9)) * (0.35 + u * 0.3);
     }
-    void under; this.skim(dt);
+    this.skim(dt);
   }
   private spread = 0;
   /** a train that runs low over the water tears it open; one that dives in or bursts out throws up a wall of it */
