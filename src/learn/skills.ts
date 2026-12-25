@@ -2,7 +2,7 @@
 // A skill is small (one fact, one spelling pattern). Each item has an id the engine
 // tracks, a step on the ladder, and makes a question when asked.
 
-import { makeTopic, type Sub, type Topic } from './topics';
+import { makeTopic, topicReady, type Sub, type Topic } from './topics';
 import { NUMBERS, WORDS, SCIENCE, WORLD } from './grade3';
 import { EARS, BUILD, STORY } from './early';
 import { written } from '../audio/speech/sounds';
@@ -10,6 +10,8 @@ import { written } from '../audio/speech/sounds';
 export type Track = 'math' | 'reading';
 
 export interface Question {
+  /** which of its topic's questions this is */
+  v?: number;
   item: string;            // the skill item this question practises
   step: number;
   /** sort: put `things` in `bins`; match: join the `pairs` */
@@ -111,7 +113,7 @@ export function mathQuestion(item: string): Question {
       example: `<p>${a} × ${b} is ${a} groups of ${b}.</p><p>${Array.from({ length: a }, () => b).join(' + ')} = <b>${a * b}</b></p>` };
   }
   if (kind === 'd') {
-    const [t, a] = rest.split('/').map(Number), q = t / a;
+    let [t, a] = rest.split('/').map(Number), q = t / a; if (Math.random() < 0.5) [a, q] = [q, a]; // 42 ÷ 6 and 42 ÷ 7 are one fact, asked both ways
     return { item, step: 2, kind: 'number', prompt: `${t} ÷ ${a}`, answer: String(q),
       why: (g) => { const n = Number(g); return n * a > t ? `${a} × ${n} = ${n * a}. That's more than ${t}.` : n * a < t ? `${a} × ${n} = ${n * a}. That's less than ${t}.` : ''; },
       hint: `<p>Share ${t} pies with ${a} monsters. How many each?</p>${rows(a, q)}`,
@@ -206,6 +208,13 @@ export function mathQuestion(item: string): Question {
   }
   if (rest === 'compare') {
     if (d < 3) return mathQuestion(item); // halves have only one piece to compare
+    if (Math.random() < 0.5) { // the same top: here the bigger bottom is the smaller piece
+      let e = d; while (e === d) e = [3, 4, 5, 6, 8, 10][ri(0, 5)]; const n = ri(1, Math.min(d, e) - 1), lo = Math.min(d, e);
+      return { item, step: 6, kind: 'choice', prompt: `Which is bigger?`, answer: `${n}/${lo}`, choices: shuffle([{ label: `${n}/${d}` }, { label: `${n}/${e}` }]),
+        why: (g) => (g ? `Cut into ${Math.max(d, e)} pieces, each piece is smaller than when you cut into ${lo}.` : ''),
+        hint: `${bar(n, d)}${bar(n, e, '#2ec4b6')}<p>The same number of pieces. Which pieces are bigger?</p>`,
+        example: `<p>Both have ${n} ${n === 1 ? 'piece' : 'pieces'}. Fewer cuts make bigger pieces, so <b>${n}/${lo}</b> is bigger.</p>` };
+    }
     let a = ri(1, d - 1), b = ri(1, d - 1); while (b === a) b = ri(1, d - 1);
     const big = Math.max(a, b);
     return { item, step: 6, kind: 'choice', prompt: `Which is bigger?`, answer: `${big}/${d}`,
@@ -223,12 +232,15 @@ export function mathQuestion(item: string): Question {
 // ---------------- reading ----------------
 // All 26 letters in the usual phonics order (s a t p i n first, because they already make words). A letter is
 // taught by its sound; the first two or three words of each have the clearest pictures. x is heard at the end.
+// No little picture shows an igloo or ink, so these two are drawn (only for a card: signs and balloons in the world cannot show them).
+const IGLOO = '<svg viewBox="0 0 100 100" style="width:1em;height:1em;vertical-align:-.12em"><path d="M8 82a42 46 0 0 1 84 0z" fill="#dff3ff" stroke="#5aa7d6" stroke-width="4" stroke-linejoin="round"/><path d="M12 64h76M20 48h60M36 38v10M62 38v10M28 48v16M50 48v10M72 48v16M20 64v18M80 64v18M50 36v12" stroke="#8cc7ea" stroke-width="3" fill="none"/><path d="M30 84v-10a20 20 0 0 1 40 0v10z" fill="#eefaff" stroke="#5aa7d6" stroke-width="4"/><path d="M38 84v-9a12 12 0 0 1 24 0v9z" fill="#2c5d86"/><path d="M2 84h96" stroke="#bfe4f7" stroke-width="7" stroke-linecap="round"/></svg>';
+const INK = '<svg viewBox="0 0 100 100" style="width:1em;height:1em;vertical-align:-.12em"><path d="M14 86a10 7 0 0 1 12-8q30-6 58 1a9 6 0 0 1-2 12H22a9 6 0 0 1-8-5z" fill="#3b3fb0"/><path d="M36 30h28v12q20 6 20 24v12a8 8 0 0 1-8 8H24a8 8 0 0 1-8-8V66q0-18 20-24z" fill="#e8f1ff" stroke="#4a5a8a" stroke-width="4" stroke-linejoin="round"/><path d="M20 62q30 6 60 0v15a5 5 0 0 1-5 5H25a5 5 0 0 1-5-5z" fill="#3b3fb0"/><rect x="33" y="16" width="34" height="15" rx="4" fill="#6b4a2b"/><rect x="30" y="58" width="40" height="17" rx="3" fill="#fff"/><path d="M50 60q6 7 0 12q-6-5 0-12z" fill="#3b3fb0"/></svg>';
 const FIRST: Record<string, [string, string][]> = {
   s: [['sun', '☀️'], ['sock', '🧦'], ['snail', '🐌'], ['seal', '🦭']],
   a: [['apple', '🍎'], ['ant', '🐜'], ['alligator', '🐊']],
   t: [['tiger', '🐯'], ['tent', '⛺'], ['turtle', '🐢'], ['tooth', '🦷']],
   p: [['pig', '🐷'], ['pizza', '🍕'], ['pear', '🍐'], ['penguin', '🐧']],
-  i: [['igloo', '🛖'], ['ink', '🖋️']],
+  i: [['igloo', IGLOO], ['ink', INK]],
   n: [['nose', '👃'], ['nest', '🪺'], ['nut', '🥜'], ['net', '🥅']],
   m: [['moon', '🌙'], ['mouse', '🐭'], ['milk', '🥛'], ['monkey', '🐵']],
   d: [['dog', '🐶'], ['duck', '🦆'], ['door', '🚪'], ['dinosaur', '🦕']],
@@ -258,14 +270,14 @@ export const LETTERS = Object.keys(FIRST);
 // three-letter words with clear pictures
 export const CVC: [string, string][] = [
   ['cat', '🐱'], ['dog', '🐶'], ['pig', '🐷'], ['sun', '☀️'], ['hat', '🎩'], ['bat', '🦇'], ['bus', '🚌'], ['bed', '🛏️'],
-  ['fox', '🦊'], ['map', '🗺️'], ['box', '📦'], ['web', '🕸️'], ['hen', '🐔'], ['net', '🥅'], ['pan', '🍳'], ['bug', '🐛'],
+  ['fox', '🦊'], ['map', '🗺️'], ['box', '📦'], ['web', '🕸️'], ['hen', '🐔'], ['net', '🥅'], ['bag', '👜'], ['bug', '🐛'],
   ['rat', '🐀'], ['cap', '🧢'], ['van', '🚐'], ['ant', '🐜'], ['ten', '🔟'], ['leg', '🦵'], ['nut', '🥜'], ['mug', '☕'],
-  ['log', '🪵'], ['egg', '🥚'], ['cup', '🥤'], ['pen', '🖊️'], ['jam', '🍯'], ['six', '6️⃣'], ['cot', '🛏️'], ['kid', '🧒'],
+  ['log', '🪵'], ['egg', '🥚'], ['cup', '🥤'], ['pen', '🖊️'], ['hut', '🛖'], ['six', '6️⃣'], ['cot', '🛏️'], ['kid', '🧒'],
   ['pin', '📌'], ['man', '👨'], ['nap', '😴'], ['sad', '😢'], ['mad', '😡'],
 ];
 const cvcPic = Object.fromEntries(CVC);
 // close look-alikes, for picking the right picture
-const NEAR: Record<string, string[]> = { pin: ['pig', 'pan'], man: ['map', 'pan'], nap: ['map', 'cap'], sad: ['mad', 'sun'], mad: ['sad', 'map'], cat: ['cap', 'hat'], cap: ['cat', 'map'], hat: ['cat', 'bat'], bat: ['hat', 'rat'], rat: ['bat', 'cat'], pig: ['pen', 'pan'], pan: ['pen', 'pig'], pen: ['pan', 'hen'], hen: ['pen', 'ten'], ten: ['hen', 'net'], net: ['nut', 'ten'], nut: ['net', 'bug'], dog: ['log', 'fox'], log: ['dog', 'leg'], leg: ['log', 'egg'], fox: ['box', 'dog'], box: ['fox', 'bus'], bus: ['box', 'bug'], bug: ['bus', 'mug'], mug: ['bug', 'cup'], cup: ['mug', 'cap'], sun: ['bus', 'nut'] };
+const NEAR: Record<string, string[]> = { pin: ['pig', 'pen'], man: ['map', 'mad'], bag: ['bug', 'bat'], hut: ['hat', 'nut'], nap: ['map', 'cap'], sad: ['mad', 'sun'], mad: ['sad', 'map'], cat: ['cap', 'hat'], cap: ['cat', 'map'], hat: ['cat', 'bat'], bat: ['hat', 'rat'], rat: ['bat', 'cat'], pig: ['pen', 'pin'], pen: ['pin', 'hen'], hen: ['pen', 'ten'], ten: ['hen', 'net'], net: ['nut', 'ten'], nut: ['net', 'bug'], dog: ['log', 'fox'], log: ['dog', 'leg'], leg: ['log', 'egg'], fox: ['box', 'dog'], box: ['fox', 'bus'], bus: ['box', 'bug'], bug: ['bus', 'mug'], mug: ['bug', 'cup'], cup: ['mug', 'cap'], sun: ['bus', 'nut'] };
 
 const READ_ITEMS: { id: string; step: number }[] = [];
 LETTERS.forEach((l) => READ_ITEMS.push({ id: `first:${l}`, step: 1 }));
@@ -360,7 +372,7 @@ export function readingQuestion(item: string): Question {
     // hear the sound, find the letter
     if (way < 0.35) return { ...base, prompt: '', picture: '👂', say: `Which letter says /${x}/?`, choices: letters };
     // see the letter, find a picture that starts with it
-    if (way < 0.6 && !end) {
+    if (way < 0.6 && !end && ![x, ...other].includes('i')) {
       const [w, p] = words[ri(0, 1)], wrong = other.map((l) => FIRST[l][ri(0, 1)]), name = (l: string) => [[w, p], ...wrong].find((c) => c[0] === l);
       return { ...base, prompt: x, say: `Which one starts with /${x}/?`, answer: w, choices: shuffle([[w, p], ...wrong]).map(([label, q]) => ({ label, pic: q, say: '', hideLabel: true } as any)), hint: `<p class="word">${x}</p><p>Say the name of each picture. Listen to the start.</p>`, hintSay: `/${x}/.`,
         example: `${big(p)}<p>${mark(w)} starts with <b>${x}</b></p>`, praise: `/${x}/... ${w}!`, why: (g) => (g !== w && name(g) ? `That is ${g}. It starts with ${g[0]}.` : ''), whySay: (g) => (g !== w && name(g) ? `That is ${g}. It starts with /${g[0]}/.` : '') };
@@ -406,7 +418,9 @@ const ALL = Object.fromEntries((['math', 'reading'] as Track[]).map((t) => [t, S
 export const isTopic = (id: string) => id in TOPIC;
 export const topicName = (id: string) => TOPIC[id]?.name;
 
-export function makeQuestion(track: Track, item: string) { return TOPIC[item] ? makeTopic(TOPIC[item]) : track === 'math' ? mathQuestion(item) : readingQuestion(item); }
+/** may this topic be asked while the letters in `left` are still to come? */
+export const readable = (id: string, left: string[]) => topicReady(TOPIC[id], left);
+export function makeQuestion(track: Track, item: string, want?: number, left?: string[]) { return TOPIC[item] ? makeTopic(TOPIC[item], want, left) : track === 'math' ? mathQuestion(item) : readingQuestion(item); }
 export const ITEMS = (t: Track) => ALL[t];
 
 /** The same question with three answers to pick from (Balloon pop). */
