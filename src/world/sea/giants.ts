@@ -7,6 +7,7 @@ import { SERPENT, STRING, jelly, lantern, serpent, turtle, RAIN } from './bodies
 import { Inky, type Trick } from './inky';
 import { MAGIC, type MagicId, type SeaMagic } from './magic';
 import { gateQuestion } from '../isles/race/gates';
+import { plainSounds } from '../../audio/speech/sounds';
 import { soapBubble } from '../reef';
 import { OCEAN_Y, tide } from '../ocean';
 import type { Film, Hold } from '../beach/house';
@@ -168,7 +169,7 @@ export class SeaGiants {
   }
   private async riddle(o: One, L: Learner, html: (t: string, big?: boolean) => string, intro: string) {
     const q = gateQuestion(L), t0 = performance.now(); o.b.say(`${intro} ${q.say}`); this.right = q.right; let tries = 0;
-    for (;;) { const i = await this.k.ui.story(q.a.q.picture ?? o.icon, html(q.a.q.prompt || q.say, true), q.answers.map((a) => ({ text: a.pic ? `<span style="font-size:52px">${a.pic}</span>` : `<span style="font-size:34px">${a.label}</span>` })), ''); if (!tries++) L.answer(q.a, i === q.right, false, performance.now() - t0); if (i === q.right) break; o.b.say(pick(['Almost! Try another one!', 'Ooh, not that one. One more time!', 'Close! Have another look!'])); await this.wait(0.7); }
+    for (;;) { const i = await this.k.ui.story(q.a.q.picture ?? o.icon, html(q.a.q.prompt || plainSounds(q.say, '🔊'), true), q.answers.map((a) => ({ text: a.pic ? `<span style="font-size:52px">${a.pic}</span>` : `<span style="font-size:34px">${a.label}</span>` })), ''); if (!tries++) L.answer(q.a, i === q.right, false, performance.now() - t0); if (i === q.right) break; o.b.say(pick(['Almost! Try another one!', 'Ooh, not that one. One more time!', 'Close! Have another look!'])); await this.wait(0.7); }
     this.right = -1; this.k.sp.burst(this.kid(), 50, undefined, 4, 0.14, -2);
   }
   private kid() { if (this.lifts) return this.ink.kid(); const b = this.k.boat(); return b ? b.clone().setY(b.y + 2) : this.k.player.position.clone().setY(this.k.player.position.y + 1); }

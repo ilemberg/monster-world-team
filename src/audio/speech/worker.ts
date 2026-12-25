@@ -6,7 +6,7 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { Speech, RATE } from './core';
 
-export const STORE = 'mw-voice-1', LINES = 'mw-voice-lines-1', PARTS = 4, KEEP = 900;
+export const STORE = 'mw-voice-1', LINES = 'mw-voice-lines-2', PARTS = 4, KEEP = 900;
 export type Ask = { id: number; text: string; mix: string; speed: number } | { stop: number };
 export type Tell = { ready: true; threads: number; /** seconds of work for a second of speech */ pace: number } | { failed: string } | { id: number; i: number; pcm: Float32Array; words: [number, number][]; gap: number; last: boolean } | { id: number; none: true };
 const post = (m: Tell, move: Transferable[] = []) => (self as unknown as Worker).postMessage(m, move);
@@ -21,14 +21,15 @@ let voice: Speech | null = null, dropped = -1; const queue: Exclude<Ask, { stop:
 const lines = caches.open(LINES).catch(() => null); let count = -1;
 
 async function start() {
-  const bufs = await Promise.all([kept('/voice/voices.bin'), ...Array.from({ length: PARTS }, (_, i) => kept(`/voice/model-${i}.bin`))]);
-  const [voices, ...model] = bufs, all = new Uint8Array(model.reduce((s, b) => s + b.byteLength, 0)); let o = 0; for (const b of model) { all.set(new Uint8Array(b), o); o += b.byteLength; }
+  void caches.delete('mw-voice-lines-1').catch(() => {}); // lines from before 2026-12-25 still say "suh"
+  const bufs = await Promise.all([kept('/voice/voices.bin'), kept('/voice/sounds.bin'), ...Array.from({ length: PARTS }, (_, i) => kept(`/voice/model-${i}.bin`))]);
+  const [voices, sounds, ...model] = bufs, all = new Uint8Array(model.reduce((s, b) => s + b.byteLength, 0)); let o = 0; for (const b of model) { all.set(new Uint8Array(b), o); o += b.byteLength; }
   const cores = navigator.hardwareConcurrency || 4, threads = self.crossOriginIsolated ? Math.max(2, Math.min(8, Math.floor(cores / 2) - 1)) : 1;
   ort.env.wasm.numThreads = threads; ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, location.origin).href, mjs: new URL(mjsUrl, location.origin).href };
   // no spinning: threads that wait give their core back to the game
   const s = await ort.InferenceSession.create(all, { executionProviders: ['wasm'], graphOptimizationLevel: 'all', extra: { session: { intra_op: { allow_spinning: '0' } } } });
   const run = async (tokens: BigInt64Array, style: Float32Array, speed: number) => { const r = await s.run({ tokens: new ort.Tensor('int64', tokens, [1, tokens.length]), style: new ort.Tensor('float32', style, [1, 256]), speed: new ort.Tensor('float32', [speed], [1]) }); return { audio: r.audio.data as Float32Array, durations: r.durations.data as Float32Array }; };
-  const v = new Speech(run, voices); for await (const x of v.say('Hello!', 'af_heart', 1)) void x; // the first time is slow
+  const v = new Speech(run, voices, sounds); for await (const x of v.say('Hello!', 'af_heart', 1)) void x; // the first time is slow
   const t = performance.now(); let secs = 0; for await (const x of v.say('Hello! I am ready to talk to you now.', 'af_heart', 1)) secs += x.pcm.length / RATE;
   voice = v; post({ ready: true, threads, pace: (performance.now() - t) / 1000 / secs }); void next();
 }

@@ -5,6 +5,7 @@
 import { makeTopic, type Sub, type Topic } from './topics';
 import { NUMBERS, WORDS, SCIENCE, WORLD } from './grade3';
 import { EARS, BUILD, STORY } from './early';
+import { written } from '../audio/speech/sounds';
 
 export type Track = 'math' | 'reading';
 
@@ -27,6 +28,11 @@ export interface Question {
   units?: string[];
   /** a short line about this particular mistake ("that's 7 × 7, one more group of 7!") */
   why?: (given: string) => string;
+  /** the card that teaches something new, when it says more than the example: what it shows and what is said */
+  teach?: { html: string; say: string };
+  /** said with the first hint, and after a wrong answer ("/s/" = the sound of the letter) */
+  hintSay?: string;
+  whySay?: (given: string) => string;
   /** said after a right answer (blending the word back slowly) */
   praise?: string;
   /** a drawing above the answers (clock, graph, map), and a short text to read first */
@@ -215,7 +221,8 @@ export function mathQuestion(item: string): Question {
 }
 
 // ---------------- reading ----------------
-// words with a picture; the first eight letters come first, as in the plan
+// All 26 letters in the usual phonics order (s a t p i n first, because they already make words). A letter is
+// taught by its sound; the first two or three words of each have the clearest pictures. x is heard at the end.
 const FIRST: Record<string, [string, string][]> = {
   s: [['sun', '☀️'], ['sock', '🧦'], ['snail', '🐌'], ['seal', '🦭']],
   a: [['apple', '🍎'], ['ant', '🐜'], ['alligator', '🐊']],
@@ -225,7 +232,28 @@ const FIRST: Record<string, [string, string][]> = {
   n: [['nose', '👃'], ['nest', '🪺'], ['nut', '🥜'], ['net', '🥅']],
   m: [['moon', '🌙'], ['mouse', '🐭'], ['milk', '🥛'], ['monkey', '🐵']],
   d: [['dog', '🐶'], ['duck', '🦆'], ['door', '🚪'], ['dinosaur', '🦕']],
+  g: [['goat', '🐐'], ['gorilla', '🦍'], ['ghost', '👻'], ['guitar', '🎸']],
+  o: [['octopus', '🐙'], ['otter', '🦦'], ['olive', '🫒']],
+  c: [['cat', '🐱'], ['cow', '🐄'], ['car', '🚗'], ['cake', '🎂']],
+  k: [['key', '🔑'], ['kite', '🪁'], ['kangaroo', '🦘'], ['koala', '🐨']],
+  e: [['egg', '🥚'], ['elephant', '🐘'], ['elf', '🧝']],
+  u: [['umbrella', '☂️'], ['up', '⬆️']],
+  r: [['robot', '🤖'], ['rabbit', '🐰'], ['rainbow', '🌈'], ['rocket', '🚀']],
+  h: [['hat', '🎩'], ['horse', '🐴'], ['house', '🏠'], ['heart', '❤️']],
+  b: [['bear', '🐻'], ['banana', '🍌'], ['bus', '🚌'], ['balloon', '🎈']],
+  f: [['fish', '🐟'], ['fox', '🦊'], ['fire', '🔥'], ['foot', '🦶']],
+  l: [['lion', '🦁'], ['lemon', '🍋'], ['leaf', '🍃'], ['ladybug', '🐞']],
+  j: [['jellyfish', '🪼'], ['jar', '🫙'], ['jacket', '🧥']],
+  v: [['volcano', '🌋'], ['violin', '🎻'], ['van', '🚐'], ['vampire', '🧛']],
+  w: [['worm', '🪱'], ['watermelon', '🍉'], ['wolf', '🐺'], ['web', '🕸️']],
+  y: [['yo-yo', '🪀'], ['yarn', '🧶'], ['yawn', '🥱']],
+  z: [['zebra', '🦓'], ['zombie', '🧟'], ['zero', '0️⃣']],
+  q: [['queen', '👸'], ['question', '❓'], ['quiet', '🤫']],
+  x: [['fox', '🦊'], ['box', '📦'], ['six', '6️⃣']],
 };
+/** letters that can stand for the same sound: never two of them to pick from */
+const SAME = ['ckq', 'xs', 'xk', 'xc'];
+const alike = (a: string, b: string) => SAME.some((s) => s.includes(a) && s.includes(b));
 export const LETTERS = Object.keys(FIRST);
 // three-letter words with clear pictures
 export const CVC: [string, string][] = [
@@ -233,10 +261,11 @@ export const CVC: [string, string][] = [
   ['fox', '🦊'], ['map', '🗺️'], ['box', '📦'], ['web', '🕸️'], ['hen', '🐔'], ['net', '🥅'], ['pan', '🍳'], ['bug', '🐛'],
   ['rat', '🐀'], ['cap', '🧢'], ['van', '🚐'], ['ant', '🐜'], ['ten', '🔟'], ['leg', '🦵'], ['nut', '🥜'], ['mug', '☕'],
   ['log', '🪵'], ['egg', '🥚'], ['cup', '🥤'], ['pen', '🖊️'], ['jam', '🍯'], ['six', '6️⃣'], ['cot', '🛏️'], ['kid', '🧒'],
+  ['pin', '📌'], ['man', '👨'], ['nap', '😴'], ['sad', '😢'], ['mad', '😡'],
 ];
 const cvcPic = Object.fromEntries(CVC);
 // close look-alikes, for picking the right picture
-const NEAR: Record<string, string[]> = { cat: ['cap', 'hat'], cap: ['cat', 'map'], hat: ['cat', 'bat'], bat: ['hat', 'rat'], rat: ['bat', 'cat'], pig: ['pen', 'pan'], pan: ['pen', 'pig'], pen: ['pan', 'hen'], hen: ['pen', 'ten'], ten: ['hen', 'net'], net: ['nut', 'ten'], nut: ['net', 'bug'], dog: ['log', 'fox'], log: ['dog', 'leg'], leg: ['log', 'egg'], fox: ['box', 'dog'], box: ['fox', 'bus'], bus: ['box', 'bug'], bug: ['bus', 'mug'], mug: ['bug', 'cup'], cup: ['mug', 'cap'], sun: ['bus', 'nut'] };
+const NEAR: Record<string, string[]> = { pin: ['pig', 'pan'], man: ['map', 'pan'], nap: ['map', 'cap'], sad: ['mad', 'sun'], mad: ['sad', 'map'], cat: ['cap', 'hat'], cap: ['cat', 'map'], hat: ['cat', 'bat'], bat: ['hat', 'rat'], rat: ['bat', 'cat'], pig: ['pen', 'pan'], pan: ['pen', 'pig'], pen: ['pan', 'hen'], hen: ['pen', 'ten'], ten: ['hen', 'net'], net: ['nut', 'ten'], nut: ['net', 'bug'], dog: ['log', 'fox'], log: ['dog', 'leg'], leg: ['log', 'egg'], fox: ['box', 'dog'], box: ['fox', 'bus'], bus: ['box', 'bug'], bug: ['bus', 'mug'], mug: ['bug', 'cup'], cup: ['mug', 'cap'], sun: ['bus', 'nut'] };
 
 const READ_ITEMS: { id: string; step: number }[] = [];
 LETTERS.forEach((l) => READ_ITEMS.push({ id: `first:${l}`, step: 1 }));
@@ -254,6 +283,10 @@ const DIG: [string, string, string[]][] = [
 ];
 const digPic = Object.fromEntries(DIG.map(([w, p]) => [w, p]));
 const digUnits = Object.fromEntries(DIG.map(([w, , u]) => [w, u]));
+/** the sounds of a word, one after the other: "c... a... t" (gg is one sound) */
+const unitsOf = (w: string): string[] => digUnits[w] ?? w.match(/(.)\1|./g)!;
+/** The letters a child needs to have met before this word can be read or spelled (sentences and tricky words need none: they come after all the letters). */
+export function lettersIn(item: string): string[] { const [k, w] = item.split(':'); return /^(last|read|spell|read2|spell2)$/.test(k) ? [...new Set(w)] : []; }
 const DIG_NEAR: Record<string, string[]> = { ship: ['shop', 'chips'], shop: ['ship', 'chips'], fish: ['dish', 'ship'], shell: ['sled', 'ship'], chick: ['chips', 'clock'], chips: ['ship', 'chick'], bath: ['bat', 'thumb'], thumb: ['drum', 'bath'], frog: ['flag', 'crab'], crab: ['drum', 'frog'], drum: ['crab', 'thumb'], flag: ['frog', 'sled'], star: ['swan', 'sled'], sled: ['shell', 'star'], swan: ['star', 'sled'], clock: ['chick', 'crab'] };
 DIG.forEach(([w]) => { READ_ITEMS.push({ id: `read2:${w}`, step: 5 }); READ_ITEMS.push({ id: `spell2:${w}`, step: 5 }); });
 // step 6: tricky words; the odd part is coloured
@@ -279,7 +312,7 @@ export function readingQuestion(item: string): Question {
     const u = digUnits[x];
     return { item, step: 5, kind: 'choice', prompt: x, say: 'Read the word. Pick its picture.', answer: x,
       choices: opts.map((w) => ({ label: w, pic: digPic[w] ?? cvcPic[w] ?? '❓', say: '', hideLabel: true } as any)),
-      hint: `<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join(' ')}</p><p>The colored letters make one sound together.</p>`,
+      hint: `<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join(' ')}</p><p>The colored letters make one sound together.</p>`, hintSay: u.map((p) => `/${p}/`).join(' '),
       example: `<p class="word">${x}</p>${big(digPic[x])}<p>${u.join('… ')}… ${x}!</p>`,
       praise: `${u.join('... ')}... ${x}!`,
       why: (g) => (g && g !== x ? `That picture is ${g}. This word is ${x}: ${u.join('… ')}.` : '') };
@@ -287,7 +320,7 @@ export function readingQuestion(item: string): Question {
   if (kind === 'spell2') {
     const u = digUnits[x], extra = shuffle(['sh', 'ch', 'th', 'a', 'e', 'o', 'r', 'l', 't', 's'].filter((t) => !u.includes(t))).slice(0, 3);
     return { item, step: 5, kind: 'tiles', prompt: '', say: `${x}. Spell ${x}.`, picture: digPic[x], answer: x, units: u, tiles: shuffle([...u, ...extra]),
-      hint: `${big(digPic[x])}<p>Say it slowly: ${u.join('… ')}</p><p>Some tiles have two letters for one sound.</p>`,
+      hint: `${big(digPic[x])}<p>Say it slowly: ${u.join('… ')}</p><p>Some tiles have two letters for one sound.</p>`, hintSay: `${u.join('... ')}... ${x}!`, praise: `${u.join('... ')}... ${x}!`,
       example: `${big(digPic[x])}<p class="word">${u.map((p) => (p.length > 1 ? `<b class="hl">${p}</b>` : p)).join('')}</p>` };
   }
   if (kind === 'trick') {
@@ -311,15 +344,30 @@ export function readingQuestion(item: string): Question {
       praise: `${text}!` };
   }
   if (kind === 'first') {
-    const [word, pic] = FIRST[x][ri(0, FIRST[x].length - 1)];
-    const letters = shuffle([x, ...pickOther(LETTERS, [x], 2)]);
-    return { item, step: 1, kind: 'choice', prompt: '', say: `${word}. What does ${word} start with?`, picture: pic, answer: x,
-      why: (g) => (g && g !== x ? `${word} starts with ${x}. ${g} is a different sound.` : ''),
-      choices: letters.map((l) => ({ label: l, say: l })),
-      hint: `${big(pic)}<p>Say it slowly: <b>${word[0]}</b>…${word.slice(1)}</p>`,
-      example: `${big(pic)}<p><b class="hl">${word[0]}</b>${word.slice(1)} starts with <b>${word[0]}</b></p>` };
+    const end = x === 'x', at = LETTERS.indexOf(x), words = FIRST[x], [word, pic] = words[ri(0, words.length - 1)];
+    // only letters taught before this one to pick from (the first four letters come as a group)
+    const met = LETTERS.slice(0, Math.max(4, at)).filter((l) => l !== x && !alike(l, x)), other = pickOther(met, [], 2);
+    const mark = (w: string) => (end ? `${w.slice(0, -1)}<b class="hl">${w.slice(-1)}</b>` : `<b class="hl">${x === 'q' ? 'qu' : w[0]}</b>${w.slice(x === 'q' ? 2 : 1)}`), does = end ? 'ends with' : 'starts with';
+    const base = { item, step: 1, kind: 'choice' as const, answer: x,
+      teach: { html: `<div class="letter">${x === 'q' ? 'qu' : x}</div><div class="pic">${words[0][1]} ${words[1][1]}</div><p style="font-size:34px">${mark(words[0][0])} &nbsp; ${mark(words[1][0])}</p>`,
+        say: x === 'q' ? `This is q. Q always brings its friend u. Together they say /q/. ${words[0][0]}. ${words[1][0]}.` : `This is ${x}. It says /${x}/. /${x}/... ${words[0][0]}. /${x}/... ${words[1][0]}.`.replace(end ? /\/x\/\.\.\. /g : /$^/, '') },
+      hint: `${big(pic)}<p>Say it slowly and listen to the ${end ? 'end' : 'start'}: ${mark(word)}</p>`, hintSay: end ? `${word}... /x/.` : `/${x}/... ${word}.`,
+      example: `${big(pic)}<p>${mark(word)} ${does} <b>${x}</b></p>`,
+      why: (g: string) => (g && g !== x ? `${word} ${does} ${x}. ${FIRST[g] ? `${g} says “${written(g)}”.` : ''}` : ''),
+      whySay: (g: string) => `${word} ${does} /${x}/.${FIRST[g] && g !== x ? ` That was ${g}: /${g}/.` : ''}`,
+      praise: `/${x}/... ${word}!` };
+    const letters = shuffle([x, ...other]).map((label) => ({ label })), way = Math.random();
+    // hear the sound, find the letter
+    if (way < 0.35) return { ...base, prompt: '', picture: '👂', say: `Which letter says /${x}/?`, choices: letters };
+    // see the letter, find a picture that starts with it
+    if (way < 0.6 && !end) {
+      const [w, p] = words[ri(0, 1)], wrong = other.map((l) => FIRST[l][ri(0, 1)]), name = (l: string) => [[w, p], ...wrong].find((c) => c[0] === l);
+      return { ...base, prompt: x, say: `Which one starts with /${x}/?`, answer: w, choices: shuffle([[w, p], ...wrong]).map(([label, q]) => ({ label, pic: q, say: '', hideLabel: true } as any)), hint: `<p class="word">${x}</p><p>Say the name of each picture. Listen to the start.</p>`, hintSay: `/${x}/.`,
+        example: `${big(p)}<p>${mark(w)} starts with <b>${x}</b></p>`, praise: `/${x}/... ${w}!`, why: (g) => (g !== w && name(g) ? `That is ${g}. It starts with ${g[0]}.` : ''), whySay: (g) => (g !== w && name(g) ? `That is ${g}. It starts with /${g[0]}/.` : '') };
+    }
+    return { ...base, prompt: '', picture: pic, say: end ? `${word}. Which letter is at the end of ${word}?` : `${word}. What does ${word} start with?`, choices: letters };
   }
-  const pic = cvcPic[x];
+  const pic = cvcPic[x], slow = `${unitsOf(x).join('... ')}... ${x}!`;
   if (kind === 'last') {
     const pos = Math.random() < 0.5 ? 2 : 1, letter = x[pos];
     const shown = x.split('').map((c, i) => (i === pos ? '_' : c)).join('');
@@ -327,7 +375,7 @@ export function readingQuestion(item: string): Question {
     const opts = shuffle([letter, ...pickOther(pool, [letter], 2)]);
     return { item, step: 2, kind: 'choice', prompt: shown, say: `${x}. Which letter is missing?`, picture: pic, answer: letter,
       choices: opts.map((l) => ({ label: l, say: l })),
-      hint: `${big(pic)}<p>Say it slowly: ${x.split('').join('… ')}</p>`,
+      hint: `${big(pic)}<p>Say it slowly: ${unitsOf(x).join('… ')}</p>`, hintSay: slow, praise: slow,
       example: `${big(pic)}<p>${x.split('').map((c, i) => (i === pos ? `<b class="hl">${c}</b>` : c)).join('')}</p>` };
   }
   if (kind === 'read') {
@@ -335,15 +383,15 @@ export function readingQuestion(item: string): Question {
     const opts = shuffle([x, ...near]);
     return { item, step: 3, kind: 'choice', prompt: x, say: 'Read the word. Pick its picture.', answer: x,
       choices: opts.map((w) => ({ label: '', pic: cvcPic[w] ?? '❓', say: '' })).map((c, i) => ({ ...c, label: opts[i], hideLabel: true } as any)),
-      hint: `<p class="word">${x.split('').join(' ')}</p><p>Say each sound, then blend them.</p>`,
-      example: `<p class="word">${x}</p>${big(pic)}<p>${x.split('').join('… ')}… ${x}!</p>`,
-      praise: `${x.split('').join('... ')}... ${x}!`,
+      hint: `<p class="word">${x.split('').join(' ')}</p><p>Say each sound, then blend them.</p>`, hintSay: unitsOf(x).map((u) => `/${u}/`).join(' '),
+      example: `<p class="word">${x}</p>${big(pic)}<p>${unitsOf(x).join('… ')}… ${x}!</p>`,
+      praise: slow,
       why: (g) => { if (!g || g === x) return ''; const k = [0, 1, 2].find((j) => g[j] !== x[j]); return k == null ? '' : `That picture is ${g}. Look at the ${['first', 'middle', 'last'][k]} letter: ${x[k]}, not ${g[k]}.`; } };
   }
   // spell with tiles
   const tiles = shuffle([...x.split(''), ...pickOther('abcdefghijklmnoprstuvw'.split(''), x.split(''), 2)]);
   return { item, step: 4, kind: 'tiles', prompt: '', say: `${x}. Spell ${x}.`, picture: pic, answer: x, tiles,
-    hint: `${big(pic)}<p>Say it slowly: ${x.split('').join('… ')}</p>`,
+    hint: `${big(pic)}<p>Say it slowly: ${x.split('').join('… ')}</p>`, hintSay: slow, praise: slow,
     example: `${big(pic)}<p class="word">${x}</p>` };
 }
 
