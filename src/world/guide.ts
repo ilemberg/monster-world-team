@@ -88,7 +88,9 @@ export class Guide {
     if (this.walk.busy && this.walk.step(this.way.length < 2 ? 3 : 1.6)) this.take();
     // the beam and the arrows
     this.beam.visible = show && by !== 'ride' && by !== 'in'; this.beam.position.copy(this.to); const h = inRoom && by !== 'air' ? 7 : 160; this.beam.children[0].scale.y = this.beam.children[1].scale.y = h; const k = (1 + (this.t * 0.8 % 1) * 0.6) * (inRoom || (g.r ?? 12) < 6 ? 0.55 : 1); this.ring.scale.set(k, k, k);
-    this.lay(at, show && (by === 'foot' || by === 'car' || by === 'boat'), by); if (show && by === 'air') this.sky(at);
+    this.look.copy(at); const land = by === 'foot' || by === 'car' || by === 'boat';
+    let back = false; if (show && this.view && this.fast && land && this.way.length > 1) { const L = this.cum[this.cum.length - 1], p = this.spot(Math.min(L, this.s + 14), this.b); back = L - this.s > 16 && Math.abs(this.turn(at, p).d) > (this.back ? 0.6 : 0.85); if (back) this.a2.set(p.x, at.y, p.z).sub(at).setLength(200).add(at); } this.back = back;
+    this.lay(at, show && land && !back, by); if (show && this.view && by === 'air') this.sky(at, this.to, true); else if (back) this.sky(at, this.a2, false); // the way goes on behind the child: arrows that bend round to it
     this.ahead.length = 0; for (let i = 0; i < this.way.length; i++) if (this.cum[i] > this.s + 1) this.ahead.push(this.way[i]); this.ahead.push(...this.rest); if (!this.ahead.length) this.ahead.push(this.to);
   }
   /** Where the arrows end just now: the place itself, or the lift, the plane, the door on the way there. */ get end(): THREE.Vector3 { return this.to; }
@@ -147,12 +149,23 @@ export class Guide {
   // ---------- the arrows ----------
   private ray: InstanceType<R['Ray']>; private fixed: number;
   private spot(s: number, o: P3) { let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const a = this.way[i - 1], b = this.way[i], u = Math.max(0, Math.min(1, (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1] || 1))); o.x = a.x + (b.x - a.x) * u; o.z = a.z + (b.z - a.z) * u; const ya = Number.isNaN(a.y) ? NaN : a.y; o.y = Number.isNaN(b.y) ? ya : (Number.isNaN(ya) ? b.y : ya + (b.y - ya) * u); return o; }
+  private back = false; private a2 = new THREE.Vector3();
   private floor(x: number, y: number, z: number) { const o = this.ray.origin; o.x = x; o.y = y + 1.8; o.z = z; const h = this.world.castRay(this.ray, 6, true, this.fixed); return h && h.timeOfImpact > 0.02 ? o.y - h.timeOfImpact : this.k.land(x, z, y) ?? y; }
   private a: P3 = { x: 0, y: 0, z: 0 }; private b: P3 = { x: 0, y: 0, z: 0 };
-  /** In the air: a row of arrows from the child toward the goal, a little tipped up so the camera behind sees them. */
-  private sky(at: THREE.Vector3) {
-    const dx = this.to.x - at.x, dz = this.to.z - at.z, d = Math.hypot(dx, dz) || 1, dy = Math.max(-0.5, Math.min(0.3, (this.to.y + 4 - at.y) / d)), yaw = Math.atan2(dx, dz), run = this.t * 6 % 5;
-    this.arrows.forEach((m, k) => { const s = 9 + k * 5 + run; m.userData.n = -1; m.visible = k < 6 && s < d - 4; if (!m.visible) return; m.position.set(at.x + dx / d * s, at.y + 1 + dy * s, at.z + dz / d * s); m.rotation.y = yaw; m.rotation.x = -Math.atan(dy) - 0.55; (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (s - 8) / 5, (40 - s) / 6) * 0.95; });
+  /** the camera, and whether the child rides, drives, sails or flies something (set each frame) */ view: THREE.Camera | null = null; fast = false; private look = new THREE.Vector3();
+  /** how far the camera stands behind: the arrows grow with it, so they look the same from every vehicle */
+  private get big() { const v = this.view; return v ? v.position.distanceTo(this.look) : 8; }
+  /** which way to turn from where the camera looks: 0 straight on, + to the left */
+  private turn(at: THREE.Vector3, to: P2) { const e = this.view!.matrixWorld.elements, h = Math.atan2(-e[8], -e[10]), d = Math.atan2(to.x - at.x, to.z - at.z) - h; return { h, d: Math.atan2(Math.sin(d), Math.cos(d)) }; }
+  /** A row of arrows in the air that begins in the middle of the picture and bends to where it goes, even when that is behind the child. */
+  private sky(at: THREE.Vector3, to: THREE.Vector3, air: boolean) {
+    const D = Math.hypot(to.x - at.x, to.z - at.z), { h, d } = this.turn(at, to), c = this.big, z = Math.max(0.9, Math.min(5, c / 9)), gap = 4.4 * z, first = 5 + c * 0.35, run = this.t * 1.3 % 1, dy = air ? Math.max(-0.07, Math.min(0.14, (to.y + 4 - at.y) / Math.max(D, 1))) : 0, bend = Math.max(-1.9, Math.min(1.9, d)), n = 6;
+    let x = at.x, up = Math.asin(Math.max(-1, Math.min(1, (this.view!.position.y - at.y) / Math.max(c, 1)))), tilt = Math.max(0.12, 0.85 - up), y = at.y + (air ? c * 0.13 : 1.4), q = at.z, yaw = h + bend * 0.12; const go = (m: number) => { x += Math.sin(yaw) * m; q += Math.cos(yaw) * m; y += dy * m; }; go(first + run * gap);
+    this.arrows.forEach((m, k) => {
+      m.userData.n = -1; const s = first + (k + run) * gap; m.visible = k < n && s < D - 4; if (!m.visible) return; const u = Math.min(1, (k + run + 0.4) / 3.2);
+      yaw = h + bend * (0.12 + 0.88 * u); m.position.set(x, y, q); m.rotation.y = yaw; m.rotation.x = -Math.atan(dy) - tilt; m.scale.setScalar(z); go(gap);
+      (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (k + run) * 2, n - k - run) * 0.85; // a little see-through: the world stays in the picture
+    });
   }
   private lay(at: THREE.Vector3, show: boolean, by: By) {
     if (this.way.length < 2) show = false; const L = this.cum[this.cum.length - 1] ?? 0, n0 = Math.floor((this.s + 1.6) / STEP) + 1;
@@ -162,7 +175,7 @@ export class Guide {
         m.userData.n = n; const p = this.spot(s, this.a), q = this.spot(Math.min(L, s + 1), this.b), y = Number.isNaN(p.y) ? at.y : p.y, f = this.floor(p.x, y, p.z), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, e = by === 'boat' ? f : this.floor(p.x + dx / l * 0.8, f, p.z + dz / l * 0.8), c = by === 'boat' ? f : this.floor(p.x - dx / l * 0.8, f, p.z - dz / l * 0.8), up = Math.max(-1.2, Math.min(1.2, e - c));
         m.position.set(p.x, Math.max(f, (e + c) / 2) + 0.14, p.z); m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -Math.atan2(up, 1.6);
       }
-      m.visible = true; (m.material as THREE.MeshBasicMaterial).opacity = (0.35 + 0.6 * Math.max(0, Math.sin(this.t * 6 - n * 0.8))) * (k === N - 1 ? Math.min(1, ((this.s + 1.6) / STEP) % 1 + 0.15) : 1);
+      m.visible = true; m.scale.setScalar(this.fast ? Math.max(1, Math.min(1.9, this.big / 8)) : 1); (m.material as THREE.MeshBasicMaterial).opacity = (0.35 + 0.6 * Math.max(0, Math.sin(this.t * 6 - n * 0.8))) * (k === N - 1 ? Math.min(1, ((this.s + 1.6) / STEP) % 1 + 0.15) : 1);
     }
   }
 }

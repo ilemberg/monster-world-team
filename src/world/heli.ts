@@ -23,7 +23,7 @@ export interface Heli {
   body: InstanceType<R['RigidBody']>; tilt: number; bank: number; awayT: number;
 }
 /** The state while the child flies one (the same record the planes use). */
-export interface HeliFlight { pos: THREE.Vector3; yaw: number; pitch: number; speed: number; vy: number; landing: boolean }
+export interface HeliFlight { pos: THREE.Vector3; yaw: number; pitch: number; speed: number; vy: number; landing: boolean; /** which hands were still busy when the landing began (they do not call it off), and how long it takes */ busy?: { up: boolean; stick: boolean; t: number } | null }
 export interface HeliEnv {
   /** how far to something solid */
   ahead: (from: THREE.Vector3, dir: THREE.Vector3, len: number) => number | null;
@@ -131,12 +131,12 @@ export class Helis {
   fly(h: Heli, f: HeliFlight, dt: number, a: Actions, env: HeliEnv): boolean {
     const gd = env.below(f.pos.x, f.pos.y + 1, f.pos.z), high = f.pos.y - gd.y, cl = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     // going down until it is low: it lands by itself; going up breaks a landing off
-    if (!f.landing && a.boost && !a.hold && high < 6 && f.vy < 0) f.landing = true; if (f.landing && a.hold) { f.landing = false; f.vy = Math.max(f.vy, 3); } if (!f.landing) this.spot = null;
+    if (!f.landing && a.boost && !a.hold && high < 6 && f.vy < 0) f.landing = true; if (!f.landing) f.busy = null; else { const b = f.busy ??= { up: a.hold, stick: Math.hypot(a.moveX, a.moveY) > 0.25, t: 0 }; b.t += dt; if (!a.hold) b.up = false; if (Math.hypot(a.moveX, a.moveY) < 0.2) b.stick = false; if (b.t > 7) b.stick = true; } if (f.landing && a.hold && !f.busy?.up) { f.landing = false; f.vy = Math.max(f.vy, 3); } if (!f.landing) this.spot = null;
     let fx = Math.sin(f.yaw), fz = Math.cos(f.yaw), touch = false;
     if (f.landing) {
       if (!this.spot) { const go = cl(f.speed * 0.4, -8, 16); this.spot = { ...this.place(f.pos.x + fx * go, f.pos.y + 1, f.pos.z + fz * go, env, gd.wet ? 26 : 13), vx: fx * f.speed, vz: fz * f.speed, moved: false }; }
       const s = this.spot;
-      if (Math.hypot(a.moveX, a.moveY) > 0.25) { s.x += (fx * a.moveY - fz * a.moveX) * 10 * dt; s.z += (fz * a.moveY + fx * a.moveX) * 10 * dt; const q = env.below(s.x, f.pos.y + 1, s.z); s.y = q.y; s.wet = q.wet; s.moved = true; }
+      if (Math.hypot(a.moveX, a.moveY) > 0.25 && !f.busy?.stick) { s.x += (fx * a.moveY - fz * a.moveX) * 10 * dt; s.z += (fz * a.moveY + fx * a.moveX) * 10 * dt; const q = env.below(s.x, f.pos.y + 1, s.z); s.y = q.y; s.wet = q.wet; s.moved = true; }
       else if (s.moved) { Object.assign(s, this.place(s.x, f.pos.y + 1, s.z, env, s.wet ? 26 : 8)); s.moved = false; }
       const dx = s.x - f.pos.x, dz = s.z - f.pos.z, d = Math.hypot(dx, dz), v = Math.min(15, d * 1.7), k = Math.min(1, dt * 3.2); s.vx += (dx / (d || 1) * v - s.vx) * k; s.vz += (dz / (d || 1) * v - s.vz) * k; f.pos.x += s.vx * dt; f.pos.z += s.vz * dt;
       const base = s.y + (s.wet ? 0.28 : 0), left = f.pos.y - base, wait = d > 2.2 ? Math.max(5, gd.y - base + 4) : 0, vy = left < wait ? (wait - left) * 2 : -Math.min(17, 1.5 + (left - wait) * 1.05); f.vy += (vy - f.vy) * Math.min(1, dt * 4); f.pos.y += f.vy * dt; f.speed = s.vx * fx + s.vz * fz; h.wet = s.wet && left < 14;

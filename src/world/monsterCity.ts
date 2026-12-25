@@ -49,6 +49,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   S.goods[0].visible = true; S.cageTop.position.y = 0; S.pickRing.visible = false;
   await step('walls');
   addColliders(scene, S, RAPIER, world);
+  // the walls have holes where the windows are (glass has no collider): a full block inside every building, right behind the wall, so nobody climbs in through a window
+  for (const b of S.facades) world.createCollider(RAPIER.ColliderDesc.cuboid((b.x1 - b.x0) / 2 - 0.1, (b.H + 1) / 2, (b.z1 - b.z0) / 2 - 0.1).setTranslation((b.x0 + b.x1) / 2, (b.H - 1) / 2 + 0.5, (b.z0 + b.z1) / 2));
 
   // ---------- post-processing, as in the video ----------
   const size = new THREE.Vector2();
