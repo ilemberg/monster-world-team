@@ -2021,7 +2021,7 @@ async function main() {
   // something to ride at every train stop, pier and gate outside the town
   const getabout = new Getabout(scene, { RAPIER, world, rides, groundAt, wet: (x, z) => waterAt(x, z) != null || wildWater(x, z) != null || oceanAt(x, z), newCar, settle: (c) => cars.settle(c), boats: ocean, sunk: () => isle.gone });
   weatherAll(scene, new Set<THREE.Object3D>([player.mesh, ...petBodies(), getabout.group, deco.group, fests.group, tales.cast.group, tales.stage.group, saga.stage.group, saga.dump.g, saga.house.group, saga.house.cloud, parade.group, wheel.group, snowballs.group, ...crowd.all.map((w) => w.m.g), ...cars.cars.map((c) => c.g), ...wild.critters.map((c) => c.g), ...city.S.life.puffs.map((p: any) => p.g), ...train.cars, ocean.group, ski.group, ski.sleigh.group, ninjas.group, spots.group, critters.group, desert.group, rides.group, fun.group, ...park.moving, villages.group, island.group, mission2.root, base.group, helis.group, drakes.land.clouds, drakes.minis.group, robots.group, ...roboMore.parts.map((q) => q.g), libr.group, raceIsle.group, dino.group, ...dinoMore.parts.map((q) => q.g), giantI.group, suits.group, toys.group, snacks.group, court.group, ...court.actors, ...seaside.houses.map((h) => h.inn), aqua.wetGroup, aqua.near, zoo.near, zoo.site.wet, ...horses.movers, ...express.lines.map((l) => l.plane.g), ...drakes.actors, ...lots.groups]));
-  Culler.tidy(scene); camera.layers.enable(TINY); camera.layers.enable(SMALL);
+  Culler.tidy(scene); Culler.dry(train.group, 2); Culler.dry(lots!.group, 1.6); Culler.dry(fests.group, 1.2); camera.layers.enable(TINY); camera.layers.enable(SMALL);
   // in a story nobody from the street stands right in front of the camera
   const offShot: THREE.Object3D[] = [], passers = [...crowd.all.flatMap((w) => (w.dog ? [w.m.g, w.dog.m.g] : [w.m.g])), ...rides.actors] as THREE.Object3D[], sv = new THREE.Vector3(), sd = new THREE.Vector3();
   const stepOut = (f: { eye: THREE.Vector3; at: THREE.Vector3 }) => { sd.subVectors(f.at, f.eye); const L = sd.length(); sd.divideScalar(L || 1); for (const g of passers) { if (!g.visible) continue; sv.copy(g.position).y += 0.9; sv.sub(f.eye); const t = sv.dot(sd); if (t < -1.5 || t > L - 1) continue; const side = Math.sqrt(Math.max(0, sv.lengthSq() - t * t)); if (side < (t < 6 ? 1.6 + t * 0.6 : 1.2)) { g.visible = false; offShot.push(g); } } };
@@ -2063,7 +2063,7 @@ async function main() {
   culler.away(wild.land, new THREE.Box3().setFromObject(wild.land)); culler.away(ocean.floor, new THREE.Box3().setFromObject(ocean.floor));
   culler.rest(scene, player.mesh, ghost.g, ...petBodies()); // Boo flies far ahead of a plane
   for (const h of thin) { const c = world.getCollider(h); if (c && !c.parent()?.isKinematic()) c.setCollisionGroups(SOFT); } // trees and posts give way to cars
-  const quality = new Quality((r) => { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); city.resize(); });
+  const quality = new Quality((r) => { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); city.resize(); ground.grass.share = r < 0.9 ? 0.5 : 1; }, renderer.getContext() as WebGL2RenderingContext);
   const FAR = new THREE.Vector3(1e5, -100, 1e5);
   let usable: Usable | null = null, jumped = false;
   let raceHands = { x: 0, y: 0, turbo: false, lookX: 0, lookY: 0, zoom: 0, act: false };
@@ -2430,7 +2430,7 @@ async function main() {
     simulate(dt); sounds(dt);
     drawUi();
     renderer.info.reset();
-    if (dressing?.on) dressing.render(dt); else if (!arcade.open) city.composer.render(dt); // an arcade game covers the whole screen
+    if (dressing?.on) dressing.render(dt); else if (!arcade.open) { quality.begin(); city.composer.render(dt); quality.end(); } // an arcade game covers the whole screen
     if (dbg.style.display === 'block') {
       const p = player.position;
       dbg.textContent = `fps ${fps.toFixed(0)}\n${voiceInfo()}\npos ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\ngrounded ${player.grounded}\ncalls ${renderer.info.render.calls}\ntime ${(city.timeOfDay * 24).toFixed(1)}h  AO ${city.ao.enabled ? 'on' : 'off'}${room ? `\nroom ${room.name} (${room.theme})` : ''}${drive ? `\ncar ${drive.speed.toFixed(1)} m/s` : ''}`;

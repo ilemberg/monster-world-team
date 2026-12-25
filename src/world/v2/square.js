@@ -282,7 +282,8 @@ export function buildSquare(scene, S, R, C) {
   };
   for (const [x, z] of [[-33, 101], [-25, 112], [-34, 121], [-17, 125], [35, 101], [38.5, 112], [34, 121], [17, 125], [-21, 99], [21, 99]]) S.tree(x, z, rr(1, 1.5));
   S.treeSpots = trees;
-  S.finishTrees = () => trees.forEach((list, key) => { const sh = shapes[Math.floor(key / 100)]; scatter(scene, [[sh.leaf, leafMats[key % 100]], [sh.trunk, trunkM]], list); });
+  // GAME: all trunks of one shape are one draw call, whatever colour the leaves on top have
+  S.finishTrees = () => { trees.forEach((list, key) => scatter(scene, [[shapes[Math.floor(key / 100)].leaf, leafMats[key % 100]]], list)); shapes.forEach((sh, i) => { const all = [...trees].filter(([key]) => Math.floor(key / 100) === i).flatMap(([, list]) => list); if (all.length) scatter(scene, [[sh.trunk, trunkM]], all); }); };
   const fc = [0xff6b9d, 0xfff06a, 0xffffff, 0xc59bff, 0xff9a4d, 0x7fd8ff];
   const flowers = instanced(G.sphLo, mat(0xffffff, { roughness: 0.7 }), 700, city);
   for (let i = 0; i < 700; i++) { const s = R() < 0.5 ? -1 : 1, x0 = s * rr(6, 39), z = rr(93.5, 127), x = isClear(x0, z) ? -x0 : x0; flowers.setAt(i, x, 0.12, z, rr(0.07, 0.13), fc[(R() * 6) | 0]); }

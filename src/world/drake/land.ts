@@ -2,6 +2,7 @@
 // float in the air with rainbow bridges between them, puffball trees, and clouds everywhere: a
 // wall of them all round, low ones that drift about, bouncy ones and one that lifts you up.
 import * as THREE from 'three';
+import { groundTint } from '../grass';
 import type { R } from '../../engine/physics';
 import { SOFT, thin } from '../../engine/thin';
 import { SMALL } from '../../engine/cull';
@@ -85,7 +86,8 @@ export class DrakeLand {
         const k = Math.hypot(x - CLOUD_MT.x, z - CLOUD_MT.z); if (y > 60) q.lerp(tile, 1 - ss(CLOUD_MT.top - 5, CLOUD_MT.top, k)); c.set([q.r, q.g, q.b], i * 3); uv.set([x / 6, z / 6], i * 2);
       }
       geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      const m = no(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, bumpMap: T.grassBump ?? null, bumpScale: 1.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))); m.receiveShadow = true; scene.add(m); m.name = 'dragon ground'; col(RAPIER.ColliderDesc.trimesh(pos, idx)!); }
+      groundTint({ x0: DRAKE.x0, z0: DRAKE.z0, cell: 5, nx: Math.round((DRAKE.x1 - DRAKE.x0) / 5), nz: Math.round((DRAKE.z1 - DRAKE.z0) / 5), col: c, all: true });
+      const m = no(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, bumpMap: T.grassBump ?? null, bumpScale: 1.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))); m.receiveShadow = true; scene.add(m); m.name = 'dragon ground'; (m.material as THREE.Material).userData.ground = 1; col(RAPIER.ColliderDesc.trimesh(pos, idx)!); }
     const rock = new Kit(), prop = new Kit(), glow = new Kit(), soft = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, bumpMap: T.rockBump ?? null, bumpScale: 0.8 });
     // ---------- pillars with a torch ----------
     PILLARS.forEach(([x, z, r, h], i) => {

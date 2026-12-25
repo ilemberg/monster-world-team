@@ -5,6 +5,7 @@
 // blocks far from the camera hide their small parts, so it stays quick to draw.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SMALL } from '../engine/cull';
 // @ts-ignore preview code is plain JS
 import { roofKind, special } from './v2/city.js';
 
@@ -143,7 +144,7 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
     }
   }
 
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), MIRRORED = new Set(['ledge', 'balcony', 'awning', 'parapet', 'hut']);
   const near: { x: number; z: number; g: THREE.Group; big: THREE.Group }[] = [];
   const all = new THREE.Group(); all.name = 'facades'; scene.add(all);
   for (const b of blocks.values()) {
@@ -152,6 +153,7 @@ export function buildFacades(scene: THREE.Scene, list: F[], buildings: any[]) {
       const im = new THREE.InstancedMesh(K[k].g, material, puts.length);
       puts.forEach((p, i) => { im.setMatrixAt(i, p.m); im.setColorAt(i, p.c); });
       im.castShadow = !!K[k].shadow && k !== 'pilaster'; im.receiveShadow = true; im.matrixAutoUpdate = false; im.computeBoundingSphere();
+      if (!MIRRORED.has(k)) im.layers.set(SMALL); // too fine for the rippling water
       (K[k].near ? small : big).add(im);
     }
     near.push({ x: b.x, z: b.z, g: small, big });
