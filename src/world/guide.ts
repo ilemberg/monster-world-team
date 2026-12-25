@@ -5,13 +5,14 @@
 // plane, the train or the door, then on from there.
 import * as THREE from 'three';
 import type { World } from '@dimforge/rapier3d-compat';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Walkway, type P3 } from '../engine/walkway';
 
 import type { R } from '../engine/physics';
 type P2 = { x: number; z: number };
-/** who wants to go there: a job or a story going on now, the child (picked on the map), a hint, the mission */
+/** who wants to go there: a job or a story going on now, the child (picked on the map), the mission, a hint */
 export type Why = 'job' | 'pick' | 'hint' | 'mission';
-const ORDER: Why[] = ['job', 'pick', 'hint', 'mission'];
+const ORDER: Why[] = ['job', 'pick', 'mission', 'hint'];
 /** how the child gets about now */
 export type By = 'foot' | 'car' | 'boat' | 'air' | 'ride' | /** inside a building: no arrows, but being there counts */ 'in';
 export interface Goal { name: string; icon: string; readonly p: THREE.Vector3; /** how near counts as there */ r?: number; /** the height matters (a room with floors, a rock in the sky) */ high?: boolean }
@@ -30,6 +31,7 @@ export class Guide {
   get why(): Why | null { return this.on ? (this.goals.job ? 'job' : null) : ORDER.find((w) => this.goals[w]) ?? null; }
   get dest(): Goal | null { const w = this.why; return w && this.goals[w]; }
   /** a story or a job is going on: only its own places count until it is over */ private on = false; set only(v: boolean) { if (v !== this.on) { this.on = v; this.fresh(); } }
+  has(w: Why) { return !!this.goals[w]; }
   get picked() { return this.goals.pick; }
   /** where a story, a job or the mission wants the child */ get task() { return this.goals.job ?? this.goals.mission; }
   /** the piece of the way the child is on now (null: straight to the end) */ leg: Leg | null = null;
@@ -52,8 +54,10 @@ export class Guide {
     pole(1.1, 0xffd23f, 0.35, 20); pole(0.4, 0xffffff, 0.5, 12);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.2, 40), glow(0xffd23f, 0.8)); this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.15; this.beam.add(this.ring); this.beam.visible = false; scene.add(this.beam);
     const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(1.0, -0.1); sh.lineTo(1.0, -0.75); sh.lineTo(0, 0.25); sh.lineTo(-1.0, -0.75); sh.lineTo(-1.0, -0.1); sh.closePath();
-    const g = new THREE.ShapeGeometry(sh); g.rotateX(Math.PI / 2);
-    for (let i = 0; i < N; i++) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); m.visible = false; m.renderOrder = 6; m.rotation.order = 'YXZ'; m.userData.n = -1; scene.add(m); this.arrows.push(m); }
+    // a yellow arrow with a dark edge, so it shows on sand, grass and snow alike
+    const paint = (s: THREE.Shape, k: number, y: number, c: number[]) => { const g = new THREE.ShapeGeometry(s); g.translate(0, -0.08, 0).scale(k, k, 1); g.rotateX(Math.PI / 2); g.translate(0, y, 0); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+    const g = mergeGeometries([paint(sh, 1.62, 0, [0.02, 0.03, 0.11]), paint(sh, 1.3, 0.02, [1, 0.64, 0.05])])!;
+    for (let i = 0; i < N; i++) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); m.visible = false; m.renderOrder = 6; m.rotation.order = 'YXZ'; m.userData.n = -1; scene.add(m); this.arrows.push(m); }
   }
 
   /** Lead somewhere. The child's own pick stays until they are there, whatever else wants the arrows in between. */
@@ -85,7 +89,7 @@ export class Guide {
     if (this.walk.busy && this.walk.step(this.way.length < 2 ? 3 : 1.6)) this.take();
     // the beam and the arrows
     this.beam.visible = show && by !== 'ride' && by !== 'in'; this.beam.position.copy(this.to); const h = inRoom && by !== 'air' ? 7 : 160; this.beam.children[0].scale.y = this.beam.children[1].scale.y = h; const k = (1 + (this.t * 0.8 % 1) * 0.6) * (inRoom || (g.r ?? 12) < 6 ? 0.55 : 1); this.ring.scale.set(k, k, k);
-    this.lay(at, show && (by === 'foot' || by === 'car' || by === 'boat'), by);
+    this.lay(at, show && (by === 'foot' || by === 'car' || by === 'boat'), by); if (show && by === 'air') this.sky(at);
     this.ahead.length = 0; for (let i = 0; i < this.way.length; i++) if (this.cum[i] > this.s + 1) this.ahead.push(this.way[i]); this.ahead.push(...this.rest); if (!this.ahead.length) this.ahead.push(this.to);
   }
   /** Where the arrows end just now: the place itself, or the lift, the plane, the door on the way there. */ get end(): THREE.Vector3 { return this.to; }
@@ -146,6 +150,11 @@ export class Guide {
   private spot(s: number, o: P3) { let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const a = this.way[i - 1], b = this.way[i], u = Math.max(0, Math.min(1, (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1] || 1))); o.x = a.x + (b.x - a.x) * u; o.z = a.z + (b.z - a.z) * u; const ya = Number.isNaN(a.y) ? NaN : a.y; o.y = Number.isNaN(b.y) ? ya : (Number.isNaN(ya) ? b.y : ya + (b.y - ya) * u); return o; }
   private floor(x: number, y: number, z: number) { const o = this.ray.origin; o.x = x; o.y = y + 1.8; o.z = z; const h = this.world.castRay(this.ray, 6, true, this.fixed); return h && h.timeOfImpact > 0.02 ? o.y - h.timeOfImpact : this.k.land(x, z, y) ?? y; }
   private a: P3 = { x: 0, y: 0, z: 0 }; private b: P3 = { x: 0, y: 0, z: 0 };
+  /** In the air: a row of arrows from the child toward the goal, a little tipped up so the camera behind sees them. */
+  private sky(at: THREE.Vector3) {
+    const dx = this.to.x - at.x, dz = this.to.z - at.z, d = Math.hypot(dx, dz) || 1, dy = Math.max(-0.5, Math.min(0.3, (this.to.y + 4 - at.y) / d)), yaw = Math.atan2(dx, dz), run = this.t * 6 % 5;
+    this.arrows.forEach((m, k) => { const s = 9 + k * 5 + run; m.userData.n = -1; m.visible = k < 6 && s < d - 4; if (!m.visible) return; m.position.set(at.x + dx / d * s, at.y + 1 + dy * s, at.z + dz / d * s); m.rotation.y = yaw; m.rotation.x = -Math.atan(dy) - 0.55; (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (s - 8) / 5, (40 - s) / 6) * 0.95; });
+  }
   private lay(at: THREE.Vector3, show: boolean, by: By) {
     if (this.way.length < 2) show = false; const L = this.cum[this.cum.length - 1] ?? 0, n0 = Math.floor((this.s + 1.6) / STEP) + 1;
     for (let k = 0; k < N; k++) {

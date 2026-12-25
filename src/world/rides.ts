@@ -29,19 +29,19 @@ const stands = (k: string | null): k is Stand => k === 'bike' || k === 'moto' ||
 /** four tyres or a wide track: it does not lean on a stand */ const flat = (k: Stand) => k === 'quad' || k === 'sled';
 /** what the child has in the backpack too */
 const packs = (k: Kind): k is 'board' | 'jet' | 'hover' => !stands(k);
-/** max and fast were made about a fifth slower for ilya (2026-12-23), in every car, boat and submarine too; the turbo stayed as it was, and so did everything that flies */
+/** max and fast were made about a fifth slower for ilya (2026-12-23), in every car, boat and submarine too; the turbo stayed as it was, and so did everything that flies. On 2026-12-25 he asked again: the quad bike and everything like it (all with an engine or pedals) about 40% slower, turbo too, and the hoverboard calm */
 export const WHEELS: Record<RideKind, Wheels> = {
   snowboard: { kind: 'snowboard', snow: true, max: 7, fast: 7, turbo: 34, acc: 7, turn: 2.6, glide: 1, jump: 8.5, up: 0.12 },
   skis: { kind: 'skis', snow: true, max: 8, fast: 8, turbo: 37, acc: 8, turn: 2.3, glide: 1, jump: 7.5, up: 0.08 },
   board: { kind: 'board', max: 8.2, fast: 12.3, turbo: 27, acc: 11, turn: 3.4, glide: 2.2, jump: 8, up: 0.2 },
   skates: { kind: 'skates', max: 7.8, fast: 11.5, turbo: 25, acc: 13, turn: 4.2, glide: 3, jump: 7.6, up: 0.12 },
-  bike: { kind: 'bike', max: 10.2, fast: 14.8, turbo: 26, acc: 10, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
-  ebike: { kind: 'ebike', max: 13.5, fast: 19.7, turbo: 36, acc: 15, turn: 2.7, glide: 4, jump: 7.5, up: 0.07 },
-  scooter: { kind: 'scooter', max: 11.5, fast: 16.4, turbo: 31, acc: 17, turn: 3.7, glide: 5, jump: 7, up: 0.22 },
-  hover: { kind: 'hover', hover: true, max: 11.5, fast: 17.2, turbo: 36, acc: 10, turn: 3.0, glide: 1.4, jump: 10, up: 0.42 },
-  moto: { kind: 'moto', max: 17.2, fast: 26.2, turbo: 46, acc: 16, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
-  quad: { kind: 'quad', max: 16.4, fast: 23.8, turbo: 43, acc: 17, turn: 2.8, glide: 7, jump: 8.5, up: 0.05 },
-  sled: { kind: 'sled', track: true, max: 18.9, fast: 27.1, turbo: 47, acc: 17, turn: 2.5, glide: 5, jump: 8.5, up: -0.12 },
+  bike: { kind: 'bike', max: 7.6, fast: 10.5, turbo: 17, acc: 8, turn: 2.9, glide: 3, jump: 7, up: 0.06 },
+  ebike: { kind: 'ebike', max: 8.6, fast: 12, turbo: 20, acc: 9, turn: 2.7, glide: 4, jump: 7.5, up: 0.07 },
+  scooter: { kind: 'scooter', max: 7.6, fast: 10.5, turbo: 18, acc: 9, turn: 3.7, glide: 5, jump: 7, up: 0.22 },
+  hover: { kind: 'hover', hover: true, max: 7, fast: 9.5, turbo: 15, acc: 6, turn: 2.3, glide: 4, jump: 6.5, up: 0.42 },
+  moto: { kind: 'moto', max: 10.5, fast: 15, turbo: 25, acc: 10, turn: 2.3, glide: 6, jump: 7.5, up: -0.04 },
+  quad: { kind: 'quad', max: 9.5, fast: 13.5, turbo: 22, acc: 9, turn: 2.8, glide: 7, jump: 8.5, up: 0.05 },
+  sled: { kind: 'sled', track: true, max: 11, fast: 15.5, turbo: 26, acc: 10, turn: 2.5, glide: 5, jump: 8.5, up: -0.12 },
 };
 const NAME: Record<string, string> = { board: 'skateboard', skates: 'roller skates', jet: 'jetpack', snowboard: 'snowboard', skis: 'skis', bike: 'bike', moto: 'motorcycle', ebike: 'e-bike', scooter: 'e-scooter', hover: 'hoverboard', quad: 'quad bike', sled: 'snowmobile' };
 /** what is in every backpack, in this order (ilya, 2026-12-23: never lost, never to be earned) */
@@ -103,6 +103,10 @@ const KERBS: [number, number, number][] = [
   [-171.2, 58, -1.57], [39.1, -190, 1.57], [-193, -92.8, 0], [27, -39.1, 3.14], [-146, 127.2, 0], [203, -171.2, 3.14], [-127.2, -203, -1.57], [171.2, 115, 1.57], [-39.1, -159, -1.57], [118, 39.1, 0], [162, -92.8, 0],
 ];
 const PAIRS: Stand[][] = [['moto', 'bike'], ['ebike', 'bike'], ['moto', 'ebike']];
+
+/** the pockets of the backpack */
+export type BagTab = 'rides' | 'fun' | 'mine' | 'set';
+const POCKETS: [BagTab, string, string][] = [['rides', '🛹', 'Rides'], ['fun', '✨', 'Magic and toys'], ['mine', '🏆', 'My things'], ['set', '⚙️', 'Settings']];
 
 export class Rides {
   group = new THREE.Group();
@@ -179,14 +183,15 @@ export class Rides {
   /** everyone has binoculars in the backpack */
   onBinoculars: () => void = () => {};
   /** more things in it: the dragon whistle once the child has a dragon friend */
-  more: () => { text: string; use(): void }[] = () => [];
+  more: () => { text: string; tab: BagTab; use(): void }[] = () => [];
   async backpack() {
     if (this.on || this.jet) { this.stop(); return; }
     // what fits here comes first, in green; nothing is ever left out
     const lands = this.k.lands(), good = [...new Set(lands.flatMap((l) => FITS[l]))].filter((g) => !(g === 'jet' && lands.includes('hall'))), gear = [...good, ...(['jetski', ...ALWAYS] as const).filter((g) => !good.includes(g))].filter((g) => !lands.includes('hall') || good.includes(g));
-    const bag = [...gear.map((g) => ({ text: g === 'jetski' ? '🌊 Jet ski' : `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}`, good: good.includes(g), use: () => (g === 'jetski' ? this.onJetSki() : this.wear(g)) })), ...(lands.includes('hall') ? [] : [{ text: '🔭 Binoculars', good: false, use: () => this.onBinoculars() }, ...this.more().map((m) => ({ ...m, good: false }))])];
-    const i = await this.k.ui.story('🎒', '<p style="font-size:30px;font-weight:700;margin:6px 0">What do you want to use?</p>', [...bag, { text: '✖️ Nothing', good: false }].map((b) => ({ text: b.text, good: b.good })), 'What do you want to use?', 'KeyV');
-    bag[i]?.use();
+    const all: { text: string; tab: BagTab; good?: boolean; use(): void }[] = [...gear.map((g) => ({ text: g === 'jetski' ? '🌊 Jet ski' : `${ICON[g]} ${NAME[g][0].toUpperCase()}${NAME[g].slice(1)}`, tab: 'rides' as const, good: good.includes(g), use: () => (g === 'jetski' ? this.onJetSki() : this.wear(g)) })), ...(lands.includes('hall') ? [] : [{ text: '🔭 Binoculars', tab: 'fun' as const, use: () => this.onBinoculars() }, ...this.more()])];
+    // four pockets, so there are only a few things to look at
+    const tabs = POCKETS.map(([id, icon, name]) => ({ icon, name, items: all.filter((b) => b.tab === id) })).filter((t) => t.items.length);
+    const it = await this.k.ui.bag(tabs, 'What do you want to use?', 'KeyV', this.k.usingPad()); it?.use();
   }
   wear(g: Gear) {
     const P = this.k.player; if (P.swimming && g !== 'jet' && g !== 'hover') { this.k.ui.toast(`🌊 The ${NAME[g]} ${g === 'skates' || g === 'skis' ? 'need' : 'needs'} dry ground. Out here, take the jet ski or the jetpack!`, 4); return; }
@@ -284,7 +289,7 @@ export class Rides {
       if (p.boosting && this.on && this.puff <= 0) { this.puff = 0.04; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.8, kid.y + 0.15, kid.z - Math.cos(p.facing) * 0.8), 2, [0xff8a3c, 0xffc928, 0xffffff], 1.2, 0.11, 0); }
       // dust from four big tyres, snow from the track
       if ((this.on === 'quad' || this.on === 'sled') && p.grounded && v > 9 && this.puff <= 0 && !p.boosting) { this.puff = 0.05; const f = p.facing, w = Math.random() < 0.5 ? 0.45 : -0.45, snow = p.onSnow; sp.burst(new THREE.Vector3(kid.x - Math.sin(f) * 0.9 + Math.cos(f) * w, kid.y + 0.12, kid.z - Math.cos(f) * 0.9 - Math.sin(f) * w), snow ? 4 : 1, snow ? [0xdfe9f8, 0xc4d4ea, 0xffffff] : [0xcdb58c, 0xb59f78], snow ? 2.2 : 0.9, 0.13, snow ? -5 : -1); }
-      if (this.on === 'moto' && v > 24 && this.puff <= 0) { this.puff = 0.05; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 1.1, kid.y + 0.4, kid.z - Math.cos(p.facing) * 1.1), 2, [0xff8a3c, 0xffc928], 1, 0.1, 0); }
+      if (this.on === 'moto' && v > 14 && this.puff <= 0) { this.puff = 0.05; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 1.1, kid.y + 0.4, kid.z - Math.cos(p.facing) * 1.1), 2, [0xff8a3c, 0xffc928], 1, 0.1, 0); }
       if (this.jetM) for (const f of this.jetM.flames!) { f.visible = p.jetFlying; f.scale.set(1, (0.4 + p.jetThrust * 1.2) * (0.85 + Math.random() * 0.3), 1); }
       if (p.jetFlying && p.jetThrust > 0.6 && this.puff <= 0) { this.puff = 0.06; sp.burst(new THREE.Vector3(kid.x - Math.sin(p.facing) * 0.4, kid.y + 0.4, kid.z - Math.cos(p.facing) * 0.4), 2, [0xffc928, 0xff8a3c, 0xffffff], 0.8, 0.12, -4); }
     }

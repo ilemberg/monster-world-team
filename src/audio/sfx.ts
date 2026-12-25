@@ -6,7 +6,7 @@
 // (engines, rain, the sea) and the child's own feet are watched in foley.ts.
 import { voiceLoud } from './voice';
 
-const KEY = 'mw.sounds', MASTER = 0.6, /** what goes on for a while stays under the music */ UNDER = 0.7, MOST = 22;
+const KEY = 'mw.sounds', /** all of them together (ilya, 2026-12-25: 0.6 was too loud) */ MASTER = 0.26, /** what goes on for a while stays under the music */ UNDER = 0.7, MOST = 22;
 export interface SfxOpts { at?: { x: number; y: number; z: number }; vol?: number; /** pitch, 1 = as made */ rate?: number; /** heard from this far away at full loudness, in meters */ near?: number; /** seconds from now */ wait?: number }
 /** the same sound again only after this many seconds; everything else: 0.05 */
 const REST: Record<string, number> = { sparkle: 0.28, shimmer: 1.2, harp: 2, splash1: 0.12, splash2: 0.16, splash3: 0.25, puff: 0.08, thump: 0.3, boom: 0.14, whistle: 0.2, toot: 0.18, cheer: 1.6, coin: 0.06, click: 0.04, right: 0.4, wrong: 0.4, find: 1.5, win: 2.5, level: 2.5, open: 0.25, close: 0.25, crash: 0.35, land: 0.15, boing: 0.12, zap: 0.12, bubble: 0.2, ball: 0.09, till: 0.4, pop: 0.05, bird: 0.5 };

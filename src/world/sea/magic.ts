@@ -1,6 +1,6 @@
 // The magic of the five giants of the sea. Once a giant has given it, it stays in the backpack ("My
 // magic") and works everywhere outside, on land and in the water: F or △. Nothing hurts anybody.
-//   wave: a big wave comes up under the child and carries it along
+//   wave: a big wave comes up under the child and carries it along; only on water, and turbo makes it faster
 //   bubble: monsters close by float up in soap bubbles; hold the button and the child does too
 //   rainbow: everybody close by turns all colours and paint splashes over the ground
 //   garden: giant flowers and bouncy mushrooms grow up all round
@@ -24,7 +24,7 @@ import type { Particles } from '../../fx/particles';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), pick = <T,>(a: readonly T[]) => a[(Math.random() * a.length) | 0], rand = (a: number, b: number) => a + Math.random() * (b - a), cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export type MagicId = 'wave' | 'bubble' | 'rainbow' | 'garden' | 'star';
 export const MAGIC: { id: MagicId; name: string; icon: string; from: string; how: [string, string] }[] = [
-  { id: 'wave', name: 'Wave magic', icon: '🌊', from: 'Wavy', how: ['Press F to ride a BIG WAVE', 'Press △ to ride a BIG WAVE'] },
+  { id: 'wave', name: 'Wave magic', icon: '🌊', from: 'Wavy', how: ['On the water: press F to ride a BIG WAVE, hold Shift for TURBO', 'On the water: press △ to ride a BIG WAVE, hold R2 for TURBO'] },
   { id: 'bubble', name: 'Bubble magic', icon: '🫧', from: 'Grandma Shell', how: ['Press F for BUBBLES, hold it to fly in one', 'Press △ for BUBBLES, hold it to fly in one'] },
   { id: 'rainbow', name: 'Rainbow magic', icon: '🌈', from: 'Inky', how: ['Press F to paint everybody', 'Press △ to paint everybody'] },
   { id: 'garden', name: 'Garden magic', icon: '🌷', from: 'Jilly', how: ['Press F to grow GIANT FLOWERS', 'Press △ to grow GIANT FLOWERS'] },
@@ -38,7 +38,7 @@ const PLANTS = 96, SPLATS = 54, NBUB = 8, STARS = 5, GROW = 17;
 export class SeaMagic {
   readonly group = new THREE.Group(); on: MagicId | null = null; /** something of it is going on */ busy = false;
   private t = 0; private cool = 0; private was = false; private held = 0; private talk = 0; private mine = false; private a = V(); private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = V(); private col = new THREE.Color();
-  private wave: { t: number; yaw: number; slow: number } | null = null; private waveM: THREE.Mesh; private foam = 0;
+  private wave: { t: number; yaw: number; slow: number; dry: number; fast: number } | null = null; private waveM: THREE.Mesh; private foam = 0;
   private bubs: { w: Walker | null; t: number; p: THREE.Vector3; r: number }[] = []; private bubM: THREE.InstancedMesh; private mineBub: { t: number; y: number } | null = null;
   private painted = new Map<Walker, { t: number; m: { m: THREE.MeshStandardMaterial; e: number; i: number }[] }>(); private splats: { p: THREE.Vector3; r: number; t: number; a: number; c: number }[] = []; private splatM: THREE.InstancedMesh; private ringT = -1; private ringAt = V();
   private plants: { k: number; p: THREE.Vector3; t: number; s: number; a: number; wait: number; seen: number; c: number }[] = []; private plantM: THREE.InstancedMesh[] = [];
@@ -72,15 +72,16 @@ export class SeaMagic {
   private floor(x: number, y: number, z: number) { const g = this.k.below(x, y, z), w = this.k.water(x, z); return w != null ? Math.max(g, w) : g; }
 
   /** `out`: on foot or swimming with free hands. `fire`: F or △ held. */
-  update(dt: number, out: boolean, fire: boolean, turn: number) {
+  update(dt: number, out: boolean, fire: boolean, turn: number, turbo = false) {
     this.t += dt; this.cool -= dt; this.talk -= dt; this.bubbles(dt); this.paint(dt); this.grow(dt); this.fall(dt); this.works.update(dt, this.works_ > 0); this.works_ -= dt;
     const id = this.on, P = this.k.player, live = !!id && out && !P.carry && !P.seat; if (!live) { if (this.mine || this.wave) this.calm(); this.busy = false; return; }
     const press = fire && !this.was; this.was = fire; this.held = fire ? this.held + dt : 0; if (press && !this.wave && this.cool <= 0) this.cast(id!);
-    if (this.wave) this.ride(dt, press && this.wave.t > 0.6, turn); if (id === 'bubble') this.float(dt, fire); this.busy = !!this.wave || !!this.mineBub;
+    if (this.wave) this.ride(dt, press && this.wave.t > 0.6, turn, turbo); if (id === 'bubble') this.float(dt, fire); this.busy = !!this.wave || !!this.mineBub;
   }
   private cast(id: MagicId) {
-    const P = this.k.player, p = P.position, S = this.k.sp; P.act = { throwArm: 0.35, emo: 'laugh' }; const act = P.act; setTimeout(() => { if (P.act === act) P.act = null; }, 550);
-    if (id === 'wave') { this.k.stopRides(); this.wave = { t: 0, yaw: P.facing, slow: 0 }; this.cool = 0.4; this.mine = true; this.k.cam.kick(0.04, 0.3); if (P.vel.y < 6) P.bounce(6.5); if (this.talk <= 0) { this.talk = 6; say(pick(["Surf's up!", 'Here comes the big one!', 'Whoosh! Wheee!']), { pitch: 1.4, rate: 1.05 }); } }
+    const P = this.k.player, p = P.position, S = this.k.sp; if (id === 'wave' && !this.wet(p)) { this.cool = 0.8; this.k.ui.toast('🌊 A wave needs WATER! Go into the sea or the river.', 3); return; }
+    P.act = { throwArm: 0.35, emo: 'laugh' }; const act = P.act; setTimeout(() => { if (P.act === act) P.act = null; }, 550);
+    if (id === 'wave') { this.k.stopRides(); this.wave = { t: 0, yaw: P.facing, slow: 0, dry: 0, fast: 0 }; this.cool = 0.4; this.mine = true; this.k.cam.kick(0.04, 0.3); if (P.vel.y < 6) P.bounce(6.5); if (this.talk <= 0) { this.talk = 6; say(pick(["Surf's up!", 'Here comes the big one!', 'Whoosh! Wheee!']), { pitch: 1.4, rate: 1.05 }); } }
     if (id === 'bubble') { this.cool = 0.5; let n = 0; this.near(p, 15, (w) => { if (this.bubs.some((b) => b.w === w)) return; const b = this.bubs.find((q) => !q.w); if (!b) return; b.w = w; b.t = -0.12 * n++; b.p.set(w.pos.x, w.pos.y, w.pos.z); if (n === 1) this.line(w, ['I am flying! Hee hee!', 'Whoa! Where is the floor?', 'I am a balloon!', 'Look at me! Up, up, up!']); }); S.burst(this.a.set(p.x, p.y + 1.2, p.z), 40, [0xd9f6ff, 0xffffff, 0xffc4f0], 4, 0.14, 1.4); }
     if (id === 'rainbow') { this.cool = 1.6; this.ringT = 0; this.ringAt.copy(p); S.burst(this.a.set(p.x, p.y + 1, p.z), 90, RAIN, 8, 0.18, -5); this.k.cam.kick(0.04, 0.2); }
     if (id === 'garden') { this.cool = 2.2; for (const q of this.plants) if (q.t < GROW - 1) q.t = GROW - 1; let n = 0; for (let i = 0; i < 62 && this.plants.length < PLANTS * 2; i++) { const a = i * 2.39996, r = 2.1 + Math.sqrt(i) * 1.45, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, y = this.floor(x, p.y + 2.2, z); if (y > p.y + 1.6 || y < p.y - 3.5) continue; const kind = i % 9 === 4 ? 2 : i % 2; this.plants.push({ k: kind, p: V(x, y, z), t: 0, s: kind === 2 ? rand(0.9, 1.3) : rand(0.75, 1.5), a: a * 3, wait: r * 0.07, seen: 1, c: (i * 5 + (i >> 2)) % PETAL.length }); n++; } this.near(p, 14, (w) => { this.silly(w, 'dance', 4); this.line(w, ['Flowers! Flowers everywhere!', 'It smells like bubble gum!', 'So pretty! Achoo!', 'I want to live here!']); }); void n; S.burst(this.a.set(p.x, p.y + 0.6, p.z), 50, [0x9bff7a, 0xffe04a, 0xff9ad0], 5, 0.13, -1); }
@@ -88,14 +89,19 @@ export class SeaMagic {
   }
 
   // ---------- the wave ----------
-  private ride(dt: number, stop: boolean, turn: number) {
+  /** in the water or right over it (not up on a pier or a bridge) */
+  private wet(p: THREE.Vector3) { const w = this.k.water(p.x, p.z); return w != null && p.y < w + 1.2 && this.k.below(p.x, p.y + 1.2, p.z) < w - 0.1; }
+  private ride(dt: number, stop: boolean, turn: number, turbo: boolean) {
     const w = this.wave!, P = this.k.player, p = P.position; w.t += dt; const g = this.floor(p.x, p.y + 1.2, p.z), up = Math.min(1, w.t / 0.5), out = Math.max(0, w.t - 5.6), high = 2.35 * up * (1 - out / 0.6) + Math.sin(w.t * 3.4) * 0.12; w.yaw -= turn * dt * 2.1;
     const v = Math.hypot(P.vel.x, P.vel.z); w.slow = w.t > 0.8 && v < 4 ? w.slow + dt : 0;
-    if (stop || w.t > 6.1 || w.slow > 0.35) { this.k.fx.splash(V(p.x, g + 0.4, p.z), g + 0.1, 1.2); this.k.sp.burst(this.a.set(p.x, g + 1.4, p.z), 60, [0xffffff, 0x9fe4ff, 0x4fc0f0], 6, 0.15, -8); this.k.cam.kick(0.05, 0.25); this.calm(); this.cool = 0.7; this.was = true; P.bounce(4); return; }
-    this.mine = true; P.arms = this.surf; P.power = { speed: 1, jump: 0, more: 0, size: 1, fly: 1 }; P.floatV = cl((g + high - p.y) * 7, -9, 10); const s = 17 * up, k = Math.min(1, dt * 10); P.vel.x += (Math.sin(w.yaw) * s - P.vel.x) * k; P.vel.z += (Math.cos(w.yaw) * s - P.vel.z) * k; P.facing = w.yaw;
+    // it runs out on the beach, and goes on longer while the turbo burns
+    { const h = this.k.water(p.x, p.z); w.dry = h == null || this.k.below(p.x, p.y + 1.2, p.z) > h - 0.1 ? w.dry + dt : 0; } w.fast += ((turbo ? 1 : 0) - w.fast) * Math.min(1, dt * 5); if (turbo && w.t > 2 && w.t < 5.6) w.t -= dt;
+    if (stop || w.t > 6.1 || w.slow > 0.35 || w.dry > 0.12) { this.k.fx.splash(V(p.x, g + 0.4, p.z), g + 0.1, 1.2); this.k.sp.burst(this.a.set(p.x, g + 1.4, p.z), 60, [0xffffff, 0x9fe4ff, 0x4fc0f0], 6, 0.15, -8); this.k.cam.kick(0.05, 0.25); this.calm(); this.cool = 0.7; this.was = true; P.bounce(4); return; }
+    this.mine = true; P.arms = this.surf; P.power = { speed: 1, jump: 0, more: 0, size: 1, fly: 1 }; P.floatV = cl((g + high - p.y) * 7, -9, 10); const s = (17 + 15 * w.fast) * up, k = Math.min(1, dt * 10); P.vel.x += (Math.sin(w.yaw) * s - P.vel.x) * k; P.vel.z += (Math.cos(w.yaw) * s - P.vel.z) * k; P.facing = w.yaw;
     const M = this.waveM; M.visible = true; M.position.set(p.x, p.y - high - 0.1, p.z); M.rotation.set(0, w.yaw, turn * 0.05); M.scale.set(1, Math.max(0.03, (high + 0.15) / 2.35), 0.6 + up * 0.4);
+    if (w.fast > 0.3 && Math.random() < dt * 40) this.k.sp.burst(V(p.x - Math.sin(w.yaw) * 1.2, p.y + 0.3, p.z - Math.cos(w.yaw) * 1.2), 3, [0xff8a3c, 0xffc928, 0xffffff], 1.6, 0.13, 0);
     this.foam -= dt; if (this.foam <= 0) { this.foam = 0.05; const q = rand(-4.2, 4.2), h = high * (1 - (q / 5.4) ** 2); this.k.sp.burst(V(p.x + Math.sin(w.yaw) * 1.8 + Math.cos(w.yaw) * q, g + h + 0.5, p.z + Math.cos(w.yaw) * 1.8 - Math.sin(w.yaw) * q), 4, [0xffffff, 0xd8f4ff, 0x9fe4ff], 2.6, 0.13, -7); if (Math.random() < 0.3) this.k.fx.splash(V(p.x - Math.sin(w.yaw) * 3 + Math.cos(w.yaw) * q, g + 0.05, p.z - Math.cos(w.yaw) * 3 - Math.sin(w.yaw) * q), g + 0.05, 0.4); }
-    this.near(p, 4.6, (o) => { if (o.silly?.kind === 'bounce') return; this.silly(o, 'bounce', 2); o.lift = 2.6; this.line(o, ['Whoa! A wave! In here?', 'Splash! Again, again!', 'I am all wet! Ha ha!', 'Take me with you!']); });
+    this.near(p, 4.6, (o) => { if (o.silly?.kind === 'bounce') return; this.silly(o, 'bounce', 2); o.lift = 2.6; this.line(o, ['Whoa! A big wave!', 'Splash! Again, again!', 'I am all wet! Ha ha!', 'Take me with you!']); });
   }
 
   // ---------- the bubbles ----------
