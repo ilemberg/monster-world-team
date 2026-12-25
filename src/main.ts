@@ -353,7 +353,9 @@ async function main() {
   const park = new Park(scene, {
     sp: sparkles, fx, player, cam, ui: learnUi, learner: () => learner, onCoins: coinsShown, usingPad: () => input.usingPad,
     solid: (x, y, z, hx, hy, hz, ry = 0) => { staticBox(RAPIER, world, x, y, z, hx, hy, hz, ry); }, round: (x, y, z, r, hh) => { world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z)); },
+    shape: (pos, idx) => { const c = RAPIER.ColliderDesc.trimesh(pos, idx); if (c) world.createCollider(c); },
   }, { nightMats: city.S.nightMats, title: (t) => hud.title(t) });
+  city.waters.push(park.bay.water, park.bay.underside);
   // the walkways over the plaza and the giant slide
   // grand fronts for the special buildings, and what is inside them
   await step('halls');
@@ -2337,7 +2339,7 @@ async function main() {
       else if (seaside!.ride) cam.ride(dt, seaside!.ride.seat, seaside!.ride.eye, seaside!.ride.speed);
       else if (seaside!.view) { const v = seaside!.view; if (v.q) cam.ride(dt, v.p, v.q, v.fast ?? 0); else cam.update(dt, v.p, v.h, v.v, v.far, !!v.chase); }
       else if (park.games.busy) cam.film(park.games.shot3());
-      else if (park.riding) { const v = park.view(); if (v.q && v.on) cam.ride(dt, v.p, v.q, v.fast ?? 0, v.rail); else { if (v.pitch != null && cam.manualT > 2.5) cam.pitch += (v.pitch - cam.pitch) * Math.min(1, dt * 2); cam.update(dt, v.p, v.h, v.v, v.far, v.chase); } }
+      else if (park.riding) { const v = park.view(); if (v.q && v.on) cam.ride(dt, v.p, v.q, v.fast ?? 0, v.rail, v.tip, v.turn); else { if (v.pitch != null && cam.manualT > 2.5) cam.pitch += (v.pitch - cam.pitch) * Math.min(1, dt * 2); cam.update(dt, v.p, v.h, v.v, v.far, v.chase); } }
       else if (home.ride) { const v = home.view(); cam.update(dt, v.p, v.h, v.v, v.far, false); }
       else if (jetRide) { const v = airport.view(); cam.update(dt, v.p.clone().add(new THREE.Vector3(0, 4, 0)), v.h, v.v, 24, !airport.parked); }
       else if (express!.held) { const v = express!.view(); cam.update(dt, v.p, v.h, v.v, v.far, true); }

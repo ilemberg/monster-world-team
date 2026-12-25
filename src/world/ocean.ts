@@ -16,6 +16,7 @@ import { makeSpeedBoat } from './boats';
 import { MegaYacht, PIER, buildPier } from './megaYacht';
 import { flame } from './planeModel';
 import { Reef, seaLit, type Bare } from './reef';
+import { BAY, bayAt } from './park/bay';
 import { Kit } from './kit';
 import { SeaLife } from './seaLife';
 import { islandAt } from './islandShape';
@@ -73,6 +74,7 @@ function ensure() {
 }
 /** Sea floor (or sand) height; null outside the beach area. */
 export function seaFloor(x: number, z: number): number | null {
+  if (x < BAY.x1) return bayAt(x, z); // Scream Bay, the sea of the Fun Park
   if (x <= SEA.x0 || x >= SEA.x1 || z <= SEA.z0 || z >= SEA.z1) return null;
   const g = ensure(), fx = (x - SEA.x0) / CELL, fz = (z - SEA.z0) / CELL;
   const i = Math.min(NX - 1, Math.floor(fx)), j = Math.min(NZ - 1, Math.floor(fz)), u = fx - i, v = fz - j;
@@ -82,7 +84,7 @@ export function seaFloor(x: number, z: number): number | null {
   return isl != null && isl > y ? isl : y;
 }
 /** Is there sea here (the floor under the surface)? */
-export function oceanAt(x: number, z: number) { const f = seaFloor(x, z); return f != null && f < tide.y - 0.02; }
+export function oceanAt(x: number, z: number) { const f = seaFloor(x, z); return f != null && f < (x < BAY.x1 ? OCEAN_Y : tide.y) - 0.02; }
 
 /** how high something lies that floats at `top` when the sea is there; `up` = its belly over the sand */
 export function floats(x: number, z: number, top: number, up: number) { return tide.y > OCEAN_Y - 0.6 ? top : Math.max(tide.y, (seaFloor(x, z) ?? OCEAN_Y) + up); }

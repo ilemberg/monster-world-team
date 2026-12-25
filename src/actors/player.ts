@@ -50,7 +50,7 @@ export class Player {
   private jumpBuf = 0;
   private stride = 0;
   /** sitting on something: where, and which way the child faces */
-  seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean } | null = null;
+  seat: { x: number; y: number; z: number; facing: number; spin?: number; legsOut?: boolean; /** another way to sit: hanging, lying down */ pose?: (kid: any, t: number) => void } | null = null;
   /** riding an animal: it carries the child faster and jumps higher; height = the saddle above the ground */
   mount: { speed: number; jump: number; height: number; /** it swims on top of deep water (the child's own pet) */ float?: boolean } | null = null;
   /** a robot suit's power (world/isles/suits.ts): how much faster, how high a jump (0 = as always) and how much more for every jump right after landing, how big, how fast it flies */
@@ -735,7 +735,7 @@ export class Player {
       const knee = this.seat.legsOut ? 0.25 : 1.45; // in a car the legs stretch out under the dashboard
       for (let i = 0; i < 2; i++) { this.kid.legs[i].rotation.x = -1.45; this.kid.knees[i].rotation.x = knee; }
       this.kid.inner.position.y = 0;
-      if (this.armsSeated) this.arms?.(this.kid, this.t);
+      if (this.armsSeated) this.arms?.(this.kid, this.t); this.seat.pose?.(this.kid, this.t);
       if (!this.orient) this.mesh.position.y = this.seat.y - 0.82; // upside down it turns about the hips (above)
       return;
     }
