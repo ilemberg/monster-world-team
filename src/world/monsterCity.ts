@@ -76,7 +76,12 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'uniform sampler2D tDiffuse; uniform float vig; uniform float sat; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); float l=dot(c.rgb,vec3(.2126,.7152,.0722)); c.rgb=mix(vec3(l),c.rgb,sat); vec2 d=vUv-.5; c.rgb*=1.0-vig*dot(d,d)*1.5; gl_FragColor=c; }',
   }));
-  composer.addPass(new OutputPass());
+  const last = new OutputPass() as OutputPass & { uniforms: Record<string, THREE.IUniform>; material: THREE.RawShaderMaterial };
+  // By day the picture ends in softer tones: white walls and yellow signs keep their colour in the noon sun.
+  // `uDay` 1 = that, 0 = the film look the nights, rooms, caves and space were made with.
+  last.uniforms.uDay = { value: 0 };
+  last.material.fragmentShader = last.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform float uDay;').replace('gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );', 'gl_FragColor.rgb = mix( ACESFilmicToneMapping( gl_FragColor.rgb ), NeutralToneMapping( gl_FragColor.rgb * 1.16 ), uDay );');
+  composer.addPass(last);
   const resize = () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.getDrawingBufferSize(size);
@@ -148,7 +153,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     mirrorCam.position.set(cp.x, 2 * h - cp.y, cp.z);
     vB.copy(cp).add(vA); vB.y = 2 * h - vB.y;
     mirrorCam.up.set(0, 1, 0); mirrorCam.lookAt(vB);
-    mirrorCam.far = 160; mirrorCam.updateProjectionMatrix(); mirrorCam.updateMatrixWorld();
+    // rippling water shows no more than the houses round it, and every metre further costs the processor dearly
+    const reach = h > -1 ? 92 : 115; mirrorCam.far = reach; mirrorCam.updateProjectionMatrix(); mirrorCam.updateMatrixWorld();
     S.sky.layers.enable(SKY_LAYER);
     WU.uTexMat.value.copy(bias).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
     WU.uReflY.value = h;
@@ -159,7 +165,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     // the sky dome first (it is far beyond the mirror's reach), then the world near the water on top
     const oldAuto = renderer.autoClear; renderer.autoClear = false;
     mirrorCam.far = 4000; mirrorCam.updateProjectionMatrix(); mirrorCam.layers.set(SKY_LAYER); renderer.render(scene, mirrorCam);
-    mirrorCam.far = 160; mirrorCam.updateProjectionMatrix(); cutAt(h); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
+    mirrorCam.far = reach; mirrorCam.updateProjectionMatrix(); cutAt(h); mirrorCam.layers.set(0); renderer.clearDepth(); renderer.render(scene, mirrorCam);
     renderer.autoClear = oldAuto;
     renderer.setRenderTarget(oldTarget); renderer.shadowMap.needsUpdate = oldShadow;
     for (const w of waters) w.visible = true;
@@ -174,6 +180,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     const other = renderPass.scene !== scene;
     if (!other) { scene.matrixWorldAutoUpdate = false; updateMatrices(scene); }
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = other || frameN++ % 2 === 0; // shadows every other frame, the frames the mirror rests, so every frame costs the same
+    last.uniforms.uDay.value = other ? 0 : noon * (1 - (paper.on && !paper.hush ? Math.min(1, paper.k * 3) : 0));
     paper.frame(renderPass.camera as THREE.PerspectiveCamera); reflect(); composerRender(dt);
   };
 
@@ -210,6 +217,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
 
   let clock = DAY_SECONDS * 0.1; // start in the morning light
   let still = false, dark = 0, darkTo = 0;
+  /** 1 by day, 0 at night: how much of the calm daylight there is */ let noon = 0;
   let wt = 100;
 
   function update(dt: number, focus: THREE.Vector3) {
@@ -219,9 +227,11 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.skyMat.uniforms.top.value.copy(k.top); S.skyMat.uniforms.bottom.value.copy(k.bot);
     scene.fog!.color.copy(k.bot).lerp(k.top, 0.12);
     S.hemi.color.copy(k.top).lerp(white, 0.55); S.hemi.groundColor.copy(grassC).lerp(k.bot, 0.4); S.hemi.intensity = k.hemi * 0.3;
+    // the noon sun is bright, not blinding: the light goes back a little where it is strongest
+    noon = 1 - sstep(0.1, 0.7, n); const calm = noon * sstep(2.6, 4, k.si);
     const ea = k.el * 1.25;
     sunDir.set(Math.cos(ea) * Math.sin(k.az), Math.sin(ea), Math.cos(ea) * Math.cos(k.az));
-    S.dir.color.copy(k.sun); S.dir.intensity = k.si;
+    S.dir.color.copy(k.sun); S.dir.intensity = k.si * (1 - 0.3 * calm);
     S.dir.target.position.set(focus.x, 0, focus.z);
     S.dir.position.copy(S.dir.target.position).addScaledVector(sunDir, 420);
     S.dir.target.updateMatrixWorld();
@@ -230,7 +240,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.dir.shadow.normalBias = 0.05; S.dir.shadow.radius = 2.5;
     camera.getWorldDirection(vTmp);
     S.rim.target.position.copy(focus); S.rim.position.copy(focus).addScaledVector(vTmp, 30).add(new THREE.Vector3(0, 22, 0)); S.rim.target.updateMatrixWorld();
-    S.rim.color.copy(k.sun).lerp(white, 0.5); S.rim.intensity = lerp(1.1, 0.7, n);
+    S.rim.color.copy(k.sun).lerp(white, 0.5); S.rim.intensity = lerp(1.1, 0.7, n) * (1 - 0.5 * calm);
     // a night without lamps is darker than others (mission 3)
     dark += (darkTo - dark) * Math.min(1, dt * 0.9); const dim = 1 - 0.62 * dark * n; S.hemi.intensity *= dim; S.dir.intensity *= dim; S.rim.intensity *= dim;
     // the light from the sky is a small picture of its own: while the weather turns, a new one three times a second is plenty

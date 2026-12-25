@@ -5,7 +5,7 @@
 // the way goes from letter to letter until a word is ready.
 import * as THREE from 'three';
 import { say } from '../../audio/voice';
-import { Mold, pick, PI, shuffle, TAU, V, type Stage } from '../tales/stage';
+import { Mold, pick, PI, shuffle, TAU, V, type Stage, xId } from '../tales/stage';
 import { loud } from './babytalk';
 import { mix, ss, yell } from './ghostkit';
 import { march, pieShape, TWO } from './m11';
@@ -97,8 +97,8 @@ export const program: Act = async (S, M) => {
   let old: Awaited<ReturnType<typeof play>> | null = null, pies = 0;
   for (let n = 0; n < l.length; n++) {
     if (n === 1 && S.math) await S.tell('two', 'So many cards! That is a lot to think. Can you say: do it <b>again</b>? That is called a <b>loop</b>!', ['A loop! ➰']); if (old) { old.hide(); if (S.math) { head.clear(); for (let k = 0; k < pies; k++) { const m = S.mesh(pieShape(), 0, k * 0.22, 0, 0, head); m.scale.setScalar(0.62); } } } old = await play(S, l[n], stand, n, head); if (S.math) { pies = head.children.length; }
-    if (S.math && n === 1) await S.quiz({ who: 'two', text: `You gave me <b>4 cards</b>. I did them <b>${l[n].times} times</b>. How many cards did I do?`, choices: shuffleRight(4 * l[n].times, [4 + l[n].times, 4 * l[n].times + 4, 4 * l[n].times - 4]).l, right: lastRight, hint: `4 cards, ${l[n].times} times. That is 4 times ${l[n].times}!` });
-    if (S.math && n === 2) await S.quiz({ who: 'two', text: 'All the way round! <b>3 steps</b> and <b>1 turn</b>, <b>4 times</b>. How many <b>steps</b> did I walk?', choices: shuffleRight(12, [16, 7, 9]).l, right: lastRight, hint: 'Only the steps count, not the turns. 3 steps, 4 times!' });
+    if (S.math && n === 1) await S.quiz({ who: 'two', text: `You gave me <b>4 cards</b>. I did them <b>${l[n].times} times</b>. How many cards did I do?`, choices: shuffleRight(4 * l[n].times, [4 + l[n].times, 4 * l[n].times + 4, 4 * l[n].times - 4]).l, right: lastRight, hint: `4 cards, ${l[n].times} times. That is 4 times ${l[n].times}!`, skill: xId(4, l[n].times) });
+    if (S.math && n === 2) await S.quiz({ who: 'two', text: 'All the way round! <b>3 steps</b> and <b>1 turn</b>, <b>4 times</b>. How many <b>steps</b> did I walk?', choices: shuffleRight(12, [16, 7, 9]).l, right: lastRight, hint: 'Only the steps count, not the turns. 3 steps, 4 times!', skill: xId(3, 4) });
   }
   // down again, with all the pies on its head
   const F = V(3.2, y, 15.2); S.every(() => { if (head.visible) { head.position.set(two.at.x, two.at.y + 2.0 + two.lift, two.at.z); head.rotation.y = two.yaw; head.rotation.z = Math.sin(S.t * 3) * 0.05; } }); high = false; yell('You did it, Two! Come down!'); const f0 = two.at.clone(); let v = 0; two.pose = { out: 1 }; const k0 = V(stand.x, stand.y, stand.z), k1 = V(F.x - 1.9, y + 0.05, F.z + 1.0); old!.g.visible = false; S.puff(V(0.6, Y, -0.6), 60, [0xbfe6ff, 0xffffff]);

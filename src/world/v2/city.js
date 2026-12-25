@@ -339,7 +339,15 @@ export function buildCity(scene, S, R) {
 }
 
 // merge static meshes by material and map cell, so the renderer issues far fewer draw calls
-export function bake(scene, roots, cell = 150) {
+export function bake(scene, roots, cell = 150, own = new Set()) {
+  // GAME: things of one plain colour share a material, and the colour moves onto their corners: a third of the draw calls.
+  // `own` = materials that change while playing (lit windows, wet streets), they stay as they are.
+  const paints = new Map(), OFF = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'envMap'];
+  const paintOf = m => {
+    if (own.has(m) || !m.isMeshStandardMaterial || m.vertexColors || m.transparent || m.polygonOffset || m.alphaTest || m.flatShading || Object.hasOwn(m, 'onBeforeCompile') || Object.keys(m.userData).length || m.emissive.getHex() || OFF.some(k => m[k]) || m.sheen || m.transmission || m.iridescence) return null;
+    const key = [m.type, m.roughness.toFixed(2), m.metalness.toFixed(2), m.clearcoat ?? 0, m.clearcoatRoughness ?? 0, m.side].join('|');
+    let k = paints.get(key); if (!k) { k = m.clone(); k.color.set(0xffffff); k.vertexColors = true; paints.set(key, k); } return k;
+  };
   const buckets = new Map(), m3 = new THREE.Matrix3(), v = new THREE.Vector3(), gone = [];
   const add = mesh => {
     const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, idx = g.index;
@@ -349,13 +357,13 @@ export function bake(scene, roots, cell = 150) {
     const groups = multi ? g.groups : [{ start: 0, count: idx ? idx.count : pos.count, materialIndex: 0 }];
     const cx = Math.floor(mw.elements[12] / cell), cz = Math.floor(mw.elements[14] / cell);
     for (const gr of groups) {
-      const m = mats[gr.materialIndex], key = m.uuid + ':' + cx + ':' + cz + (mesh.castShadow ? 's' : 'n');
-      let b = buckets.get(key); if (!b) buckets.set(key, b = { m, p: [], n: [], u: [], cast: mesh.castShadow });
+      const was = mats[gr.materialIndex], paint = paintOf(was), m = paint ?? was, key = m.uuid + ':' + cx + ':' + cz + (mesh.castShadow ? 's' : 'n');
+      let b = buckets.get(key); if (!b) buckets.set(key, b = { m, p: [], n: [], u: [], c: paint ? [] : null, cast: mesh.castShadow });
       for (let i = gr.start; i < gr.start + gr.count; i++) {
         const k = idx ? idx.getX(i) : i;
         v.fromBufferAttribute(pos, k).applyMatrix4(mw); b.p.push(v.x, v.y, v.z);
         v.fromBufferAttribute(nor, k).applyMatrix3(m3).normalize(); b.n.push(v.x, v.y, v.z);
-        b.u.push(uv ? uv.getX(k) : 0, uv ? uv.getY(k) : 0);
+        if (b.c) b.c.push(was.color.r, was.color.g, was.color.b); else b.u.push(uv ? uv.getX(k) : 0, uv ? uv.getY(k) : 0);
       }
     }
     return true;
@@ -364,7 +372,7 @@ export function bake(scene, roots, cell = 150) {
   for (const r of roots) walk(r);
   for (const o of gone) o.parent.remove(o);
   for (const b of buckets.values()) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); if (b.c) g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
     const m = new THREE.Mesh(g, b.m); m.castShadow = b.cast; m.receiveShadow = true; scene.add(m);
   }
   return buckets.size;

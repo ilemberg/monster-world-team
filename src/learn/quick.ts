@@ -19,7 +19,7 @@ export async function askOne(ui: LearnUi, L: Learner, title: string, icon: strin
     if (a.isNew) { await Promise.race([ui.example(a, reading), quitP]); if (quit) return null; }
     const ans = await Promise.race([ui.ask(a, reading, note), quitP]);
     if (!ans) return null;
-    const res = L.answer(a, ans.right, ans.helped, ans.ms);
+    const res = L.answer(a, ans.right, ans.helped, ans.ms, ans.think);
     if (res.levelUp) ui.toast('⭐ New level! ⭐');
     if (ans.right) { ui.right(rightText); await new Promise((r) => setTimeout(r, 900)); return true; }
     ui.hideCard();
