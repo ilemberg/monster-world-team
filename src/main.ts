@@ -1556,6 +1556,7 @@ async function main() {
     // what a mission or a story needs right now goes before everything that happens to stand near (the party stage, a door, a car, a monster walking by)
     if (!fests.on) for (const q of [saga!, tales!, mission, mission2]) { const e = q?.best(p); if (e?.first) return e.u; }
     if (fests.on) { const e = fests.best(p); if (e) return e.u; } // the holiday game the child is playing, likewise
+    { const e = blocko?.best(p); if (e) return e.u; } // his hand lies ready: it goes before a snowball in the child's own hand
     // outside: building doors and cars
     for (const b of doors) {
       if (Math.abs(b.door[0] - p.x) > 4 || Math.abs(b.door[1] - p.z) > 4 || Math.abs(p.y - (b.y ?? 0)) > 2) continue;

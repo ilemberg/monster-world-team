@@ -58,7 +58,8 @@ export class Blocko {
   }
   // ---------- the saved game ----------
   /** another child plays, or the game was just opened: he is where this child left him */
-  load() { if (this.mine) this.free(); this.smoke.clear(); this.filming = false; const s = this.k.learner()?.p.blocko ?? 0; this.secs = s >= TIME ? GONE : s; this.reset(s >= TIME ? 'gone' : s > 0 ? 'stand' : 'tower'); }
+  load() { if (this.mine) { this.free(); this.k.player.teleport(SITE.x, 0.3, SITE.z - 38, PI); } // the ride belonged to the other child: this one starts on the street
+    this.smoke.clear(); this.filming = false; const s = this.k.learner()?.p.blocko ?? 0; this.secs = s >= TIME ? GONE : s; this.reset(s >= TIME ? 'gone' : s > 0 ? 'stand' : 'tower'); }
   private save(n = this.secs) { const l = this.k.learner(); if (!l) return; l.p.blocko = Math.max(l.p.blocko ?? 0, n); l.save(); this.sinceSave = 0; }
   private reset(m: Mode) {
     const b = this.body; this.mode = m; this.modeT = 0; this.v = this.spin = this.alt = this.vy = this.hand = this.jets = this.squash = this.wave = this.dance = this.gag = 0; this.fly = false; this.spotOk = false; this.told = 0; this.jokeT = 14; b.pos.set(SITE.x, 0, SITE.z); b.yaw = PI; b.hip = HIP; b.lean = b.twist = b.roll = b.sway = b.hipZ = b.headYaw = b.headPitch = 0; b.k = m === 'tower' ? 0 : 1; b.lid = m === 'tower' ? 1 : 0; b.g.scale.setScalar(1); this.plant();
@@ -148,9 +149,11 @@ export class Blocko {
   // ---------- goodbye ----------
   private goodbye() {
     this.save(GONE); this.secs = GONE; this.mode = 'bye'; this.modeT = 0; this.vy = 0; const P = this.k.player, me = P.position, near = this.k.out() && this.k.foot() && !this.k.S.hold && Math.hypot(me.x - this.body.pos.x, me.z - this.body.pos.z) < 170; if (!near) { this.tell('Goodbye, little friend! I am flying home!', 5); return; }
-    this.tell('My five minutes are over. Now I fly home to my star.', 5); this.snap = true; const dir = Math.atan2(this.body.pos.x - me.x, this.body.pos.z - me.z), hit = this.k.cam.probe?.(V(me.x, me.y + 1.5, me.z), V(-Math.sin(dir), 0, -Math.cos(dir)), 13) ?? null, back = Math.max(4, Math.min(12, (hit ?? 13) - 1)); this.film({ end: () => { P.act = null; if (this.mode === 'bye') this.modeT = Math.max(this.modeT, 11); }, step: () => { P.facing = dir; P.act = { emo: this.modeT < 9 ? 'happy' : 'wow', cheer: this.modeT > 5 ? 0.9 : 0.2 }; return this.mode === 'bye' && this.modeT < 24; }, shot: () => {
+    this.tell('My five minutes are over. Now I fly home to my star.', 5); this.snap = true; const dir = Math.atan2(this.body.pos.x - me.x, this.body.pos.z - me.z), sn = Math.sin(dir), cs = Math.cos(dir), UP = 2.9; // over the railings of the bridges
+    const room = (side: number) => { const w = V(-sn * 12 + cs * side, UP - 1.5, -cs * 12 - sn * side).normalize(); return this.k.cam.probe?.(V(me.x, me.y + 1.5, me.z), w, 13) ?? 13; }, left = room(2.5), right = room(-2.5), side = left >= right ? 2.5 : -2.5, back = Math.max(4, Math.min(12, Math.max(left, right) - 1));
+    this.film({ end: () => { P.act = null; if (this.mode === 'bye') this.modeT = Math.max(this.modeT, 11); }, step: () => { P.facing = dir; P.act = { emo: this.modeT < 9 ? 'happy' : 'wow', cheer: this.modeT > 5 ? 0.9 : 0.2 }; return this.mode === 'bye' && this.modeT < 24; }, shot: () => {
       const m = this.modeT, h = this.body.world('chest', this.a.set(0, 24, 0)), e = this.eye, c = this.at, k = ss(9.8, 13.5, m), d = back * (1 - k * 0.35); // the small child and the whole giant in one picture, then after him into the sky
-      e.set(me.x - Math.sin(dir) * d + Math.cos(dir) * 2.5, me.y + 1.5, me.z - Math.cos(dir) * d - Math.sin(dir) * 2.5); const y = me.y + (h.y - me.y) * (0.38 + 0.62 * k); if (this.snap) { c.set(h.x, y, h.z); this.snap = false; } c.lerp(this.b.set(h.x, y, h.z), 0.12); return { eye: e, at: c, fov: 88 - k * 18 - ss(13, 19, m) * 30 }; } });
+      e.set(me.x - sn * d + cs * side, me.y + UP, me.z - cs * d - sn * side); const y = me.y + (h.y - me.y) * (0.38 + 0.62 * k); if (this.snap) { c.set(h.x, y, h.z); this.snap = false; } c.lerp(this.b.set(h.x, y, h.z), 0.12); return { eye: e, at: c, fov: 88 - k * 18 - ss(13, 19, m) * 30 }; } });
   }
   private bye(dt: number) {
     const m = this.modeT, b = this.body, was = m - dt, hit = (s: number) => was < s && m >= s; this.hand = Math.max(0, this.hand - dt); this.wave = m > 1.5 && m < 8 ? 1 : 0; if (m < 8) { const P = this.k.player.position; this.v = 0; this.spin = clamp(wrap(Math.atan2(P.x - b.pos.x, P.z - b.pos.z) - b.yaw) * 1.4, -0.7, 0.7); b.yaw = wrap(b.yaw + this.spin * dt); }
