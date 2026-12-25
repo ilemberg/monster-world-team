@@ -119,6 +119,7 @@ import { ISLE, LANDING, shoreFrom, isle } from './world/islandShape';
 import { hullGap, landing } from './world/boatDrive';
 import { SkiHill } from './world/skiHill';
 import { Park } from './world/park/park';
+import { inVolcano } from './world/park/bay';
 import type { Carousel } from './world/park/spins';
 import { SkyWalk } from './world/skyWalk';
 import { buildFronts } from './world/fronts';
@@ -2370,7 +2371,7 @@ async function main() {
     }
     missionButton.hidden = !learner || binoc.on || duel.active || learnUi.open || care.active || worldMap.open || !!base.fly || !(saga?.stage.on || tales?.stage.on) && (!!race?.phase || fishing.on || !!fests.on || onRide()); missionButton.update(dt);
     deco.update(dt, drive ? drive.position : player.position, city.S.skyK?.night ?? 0, !room, drive ? 0 : Math.hypot(player.vel.x, player.vel.z));
-    year.update(dt, drive ? drive.position : player.position, drive ? (drive.flying ? 0 : Math.abs(drive.speed)) : player.grounded ? Math.hypot(player.vel.x, player.vel.z) : 0, camera.position, { out: !room && !sheltered && !lots!.under(camera.position) && !race!.covered && park.high.k < 0.2, night: city.S.skyK?.night ?? 0, landed: player.landed > 2, dry: isDry(player.position.x, player.position.z) || player.position.y < -4 || inDrake(player.position.x, player.position.z) || player.position.z > 470 });
+    year.update(dt, drive ? drive.position : player.position, drive ? (drive.flying ? 0 : Math.abs(drive.speed)) : player.grounded ? Math.hypot(player.vel.x, player.vel.z) : 0, camera.position, { out: !room && !sheltered && !lots!.under(camera.position) && !race!.covered && park.high.k < 0.2, night: city.S.skyK?.night ?? 0, landed: player.landed > 2, dry: isDry(player.position.x, player.position.z) || player.position.y < -4 || inDrake(player.position.x, player.position.z) || player.position.z > 470 || inVolcano(player.position) });
     weather.update(dt, city.S.life?.lastWt ?? 0, camera.position.clone().lerp(focus === FAR ? camera.position : focus, 0.5), !!room || !!saga?.away || lots!.under(camera.position) || seaside!.inside || race!.covered || sheltered, coldAt(focus.x, focus.z), cam.yaw + Math.PI);
     if (!room) drakes!.land.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, camera.position, city.S.skyK?.night ?? 0);
     if (!room) park.high.veil(scene.fog as THREE.FogExp2, city.S.skyMat.uniforms, city.S.starMat, city.S.skyK?.night ?? 0, [city.S.rain, weather.flakes]);

@@ -36,3 +36,5 @@ export function bayMesh() {
 /** The volcano's walls as [how far from the middle, how high], from the foot over the rim; and the hall inside, from the rim down. */
 export const BOOM_OUT: [number, number][] = [[102, -1], [96, 3], [84, 13], [66, 31], [48, 52], [33, 71], [22, 86], [17, 93]];
 export const BOOM_IN: [number, number][] = [[17, 93], [13.5, 89], [12.6, 76], [13.5, 64], [18, 50], [30, 35], [41, 20], [46, 9], [47, 1]];
+/** inside the hollow volcano: no weather in there */
+export const inVolcano = (p: { x: number; y: number; z: number }) => p.y < BOOM.top && Math.hypot(p.x - BOOM.x, p.z - BOOM.z) < 48;
