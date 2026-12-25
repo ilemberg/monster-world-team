@@ -197,6 +197,9 @@ import { riverDist } from './world/v2/geo.js';
 // @ts-ignore preview code is plain JS
 import { Court } from './world/court';
 import { HOME_XZ, isClear, onCourt } from './world/v2/city.js';
+import { Slides } from './world/slides';
+import { Tower } from './world/playstore/tower';
+import { buildPlayStore, PLAY_LIFT } from './world/playstore/inside';
 
 async function main() {
   startVoices(); startSounds(); // beside everything else, does not hold it up
@@ -373,6 +376,7 @@ async function main() {
     toys: () => buildToyStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, toys: () => toys!, pet: () => pet, hat: () => pet?.wear(learner?.p.petHat) }),
     octo: () => buildOcto(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, roof: () => octoFloor(true) }), sleepy: () => buildSleepy(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, sleep: () => nap(), night: () => city.S.skyK?.night ?? 0 }),
     aqua: () => buildAqua(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, shop: () => void openShop('Gift shop', 'shop', 'aqua'), face: (n) => { dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); const suit = suits?.look ?? trying, w = learner?.p.wear; return dressing.snap({ ...DEFAULT_WEAR, ...w, ...(suit ? { suit } : {}) } as any, 'face', n); } }),
+    play: () => buildPlayStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, lift: (to) => playLift(to) }),
     cozy: () => buildCozyStore(RAPIER, world, scene.environment as THREE.Texture, hallTools),
     books: () => buildBookStore(RAPIER, world, scene.environment as THREE.Texture, { ...hallTools, read: (s, price) => shelves.read(s, price) }),
     caves: () => buildCaves(RAPIER, world, scene.environment as THREE.Texture, hallTools, { top: () => outOnTop() }),
@@ -389,6 +393,7 @@ async function main() {
   const onRide = () => !!home.ride || park.busy || !!sky.ride || !!lots?.busy || !!drakes?.held || !!express?.held || !!robots?.held || !!race?.held || !!fishing?.on || !!seaside?.held;
   let drakes: Drakes | null = null;
   let seaside: Seaside | null = null, raceHi: Welcome | null = null, court: Court | null = null, aqua: Aqua | null = null, zoo: Zoo | null = null, horses: Horses | null = null, toys: Toys | null = null, snacks: Snacks | null = null, express: Express | null = null, robots: RobotIsle | null = null, libr: LibraryIsle | null = null, dino: DinoIsle | null = null, giantI: GiantIsle | null = null, suits: Suits | null = null, heroes: HeroPowers | null = null, /** a hero suit that is only being tried on, in the store */ trying: string | null = null, raceIsle: RaceIsle | null = null, race: Race | null = null;
+  let tower: Tower, slides: Slides;
   let lots: Lots | null = null, caveMouth: CaveMouth | null = null;
   let petsAway = false; // the pets wait at home while the child is in the spaceship
   await step('space');
@@ -430,7 +435,7 @@ async function main() {
   async function choose() {
     let k = await learnUi.pickKid(); while (k === 'code') { await typeCode(learnUi); k = await learnUi.pickKid(); }
     if (learner && k !== learner.p.name) { // what the other child was in the middle of ends here: its questions, prizes and borrowed things are not for this one
-      tales?.stage.end(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null);
+      tales?.stage.end(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null); slides?.stop();
     }
     setWho(k); learner = new Learner(k); dress();
     mission?.load(); mission2?.load(); saga?.load(); base.load(); ghost.soon();
@@ -613,6 +618,16 @@ async function main() {
       if (roof) { city.show(null); player.teleport(o.x, o.y, o.z, 0); player.home.copy(o); cam.setIndoor(false); cam.snap(o, 0.5); }
       else { room = OWN.octo(); roomDoor = b; room.onExit = () => leave(); const at = new THREE.Vector3(ROOM_ORIGIN.x + OCTO_LIFT.x, ROOM_ORIGIN.y + 0.05, ROOM_ORIGIN.z + OCTO_LIFT.z); player.teleport(at.x, at.y, at.z, 0); player.home.set(room.spawn.x, room.spawn.y + 1, room.spawn.z); city.show(room.scene); cam.setIndoor(false); cam.snap(at, 0.4); }
       const into = room ? room.scene : scene; into.add(player.mesh); pet?.moveTo(into); pet2?.moveTo(into); pet3?.moveTo(into); sparkles.moveTo(into); sfx('ding'); hud.title(roof ? 'Hotel roof' : b.name);
+    }), fade(false));
+  }
+  /** the PLAY STORE's elevator: 0 into the store, 1 the slide deck, 2 the very top */
+  function playLift(to: number) {
+    if (busy || onRide()) return; const b = buildings.find((q) => q.own?.kind === 'play');
+    play(fade(true), doIt(() => {
+      if (room?.held) room.throwHeld(player); player.seat = null; rides.stop();
+      if (to) { room?.dispose(); room = null; city.show(null); const o = to === 1 ? tower.out.deck : tower.out.top; const w = -2.2; player.teleport(o.x, o.y + 0.05, o.z + 1.8, w + Math.PI); player.home.set(o.x, o.y + 1, o.z + 1.8); cam.setIndoor(false); cam.snap(player.position, w); } // looking along the floor at a slide, not into the elevator's wall
+      else { room = OWN.play(); roomDoor = b; room.onExit = () => leave(); const at = new THREE.Vector3(ROOM_ORIGIN.x + PLAY_LIFT.x, ROOM_ORIGIN.y + 0.05, ROOM_ORIGIN.z + PLAY_LIFT.z); player.teleport(at.x, at.y, at.z, PLAY_LIFT.h); player.home.set(room.spawn.x, room.spawn.y + 1, room.spawn.z); city.show(room.scene); cam.setIndoor(false); cam.snap(at, PLAY_LIFT.h + Math.PI); }
+      const into = room ? room.scene : scene; into.add(player.mesh); pet?.moveTo(into); pet2?.moveTo(into); pet3?.moveTo(into); sparkles.moveTo(into); ghost.moveTo(into); sfx('ding'); hud.title(to === 1 ? 'Slide deck' : to ? 'The very top' : b.name);
     }), fade(false));
   }
   /** sleep in a bed: black screen, then it is night, or morning */
@@ -1374,6 +1389,7 @@ async function main() {
     out.push({ text: 'There is a party in the desert! It never stops!', how: 'Take the sky train to Party Desert, or go north out of the city. You can dance, pick the songs, and play in the band!', at: () => desert.gate });
     out.push({ text: 'There is a FUN PARK past the mountains! Roller coasters, bumper cars and a giant wheel!', how: 'Take the sky train to Fun Park. Pick it on the map and the train goes straight there. All the rides are free!', at: () => (p.x < -1300 ? FUN_GATE : st!.lift) });
     out.push({ text: 'There is a GIANT SLIDE that goes round and round a whole skyscraper!', how: 'Press E by the purple elevator to ride up to the very top. Then slide down into the balls!', at: () => sky.door });
+    out.push(learner?.p.found?.includes('slide:mega') ? { text: 'The PLAY STORE has dinosaurs you can RIDE! And cars! And a giant playground!', how: 'Look for the tower of giant letter blocks and go in at the red door. You can play with everything!', at: () => doorOf('play') } : { text: 'Did you see the tower of giant blocks? A MEGA SLIDE starts at the very top!', how: 'Go to the PLAY STORE and press E by the purple elevator. Lean to catch the stars!', at: () => tower.out.street });
     out.push({ text: 'Did you know you can walk over the streets, from roof to roof?', how: 'Press E by the bubble next to the fountain square. It floats you up to the sky walk!', at: () => sky.bubble });
     out.push({ text: 'In the Natural History Museum the dinosaur bones can DANCE!', how: 'It is by the square: look for the T. rex in the wall. Press E at things to make them move, and ask the professor for a treasure hunt!', at: () => doorOf('nature') });
     out.push({ text: 'There is a whole world UNDER the city! A stone giant is asleep down there!', how: 'Go to the giant mushroom in the park and press E at its door. Digby the mole shows you around.', at: () => new THREE.Vector3(underGate.b.door[0] + 1.5, 0, underGate.b.door[1]) });
@@ -1666,6 +1682,7 @@ async function main() {
     { name: 'Game store', icon: '🎮', p: doorOf('games'), at: V(-26, -116) },
     { name: 'Superhero store', icon: '🦸', p: doorOf('heroes'), at: V(26, -116) },
     { name: 'Toy store', icon: '🧸', p: doorOf('toys'), at: V(26, -150) },
+    { name: 'Play Store', icon: '🎠', p: doorOf('play'), at: V(-110, -66) },
     { name: 'Furniture store', icon: '🛋️', p: doorOf('cozy'), at: V(-26, -150) },
     { name: 'Book store', icon: '📚', p: doorOf('books'), at: V(-15, 62) },
     { name: 'Underground', icon: '🍄', p: V(underGate.b.door[0] + 2.2, underGate.b.door[1]), at: V(-28, 100) },
@@ -1963,6 +1980,12 @@ async function main() {
   doors.push(...seaside.hotel.doors); seaside.hotel.onLift = () => octoFloor(false);
   seaside.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c)); dino.S = seaside.S; giantI.S = seaside.S;
   raceHi = new Welcome(raceIsle!.group, seaside.S, { out: () => !!race?.phase, cheer: () => { raceIsle!.cheer = 1; }, nightMats: city.S.nightMats }); seaside.more.push(raceHi); raceHi.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s));
+  // the PLAY STORE, the tallest building of all, and the slides from building to building
+  await step('playstore');
+  const playMats = city.S.nightMats.length;
+  tower = new Tower(scene, RAPIER, world, { nightMats: city.S.nightMats, lift: (to) => playLift(to) }); seaside.more.push(tower); tower.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
+  slides = new Slides(scene, RAPIER, world, { sp: sparkles, player, cam, ui: learnUi, learner: () => learner, pay: (n) => roomHooks.pay!(n), S: seaside.S, startle: (at, r) => crowd.startle(at, r), nightMats: city.S.nightMats }); seaside.more.push(slides); slides.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s));
+  for (const q of city.S.nightMats.slice(playMats)) q[2] = 1;
   // the basketball court in the park: monsters to play with, 2 on 2 and 3 on 3
   await step('court');
   court = new Court(scene, RAPIER, world, seaside.S); court.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
@@ -2028,7 +2051,7 @@ async function main() {
   for (const w of crowd.all) { culler.actor(w.m.g, 95, w.far); if (w.dog) culler.actor(w.dog.m.g, 70); }
   for (const g of rides.actors) culler.actor(g, 130, rides.fars.get(g)); for (const g of getabout.movers) culler.actor(g, 170); for (const g of tales.actors) culler.actor(g, 220);
   for (const g of ski.actors) culler.actor(g, 130); for (const g of snacks.actors) culler.actor(g, 110); for (const g of ski.sleigh.actors) culler.actor(g, 240); for (const g of snowballs.actors) culler.actor(g, 100);
-  culler.zone(court.group, court.place.box, 170, Infinity); for (const g of court.actors) culler.actor(g, 130);
+  culler.zone(slides.near, slides.box, 260, Infinity); culler.zone(court.group, court.place.box, 170, Infinity); for (const g of court.actors) culler.actor(g, 130);
   culler.zone(seaside.group, seaside.box, 330, Infinity); culler.zone(aqua.group, aqua.box, 420, Infinity); culler.zone(zoo.group, zoo.box, 430, Infinity); horses.zones((g, box, far) => culler.zone(g, box, far, Infinity)); for (const h of horses.steeds) culler.actor(h.rig.g, 170); culler.zone(ski.group, ski.box, 260); for (const q of ski.piste.parts) culler.zone(q.g, q.box, 460, Infinity); culler.zone(park.group, park.box, 320);
   sky.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k)); for (const l of fronts.lights) night.put('bulb', l.x, l.y, l.z, l.c);
   culler.zone(caveMouth.group, caveMouth.box, 330); caveMouth.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k));
@@ -2275,7 +2298,7 @@ async function main() {
     fleet.update(dt, focus === FAR ? player.position : focus, !!room); helis.update(dt, camera.position); travel.update(dt, camera.position, focus); if (!room) strays(dt, focus);
     packSki(); getabout.update(); rides.update(dt, !player.sky && (!room || !!room.wheels) && !busy && !duel.active && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && (!onRide() || !!ski.ride.way) && !player.seat && !desert.playing, focus);
     fun.update(dt, player.position, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped);
-    park.night = city.S.skyK?.night ?? 0; park.update(dt, room ? FAR : focus); sky.update(dt, room ? FAR : focus, !room && !drive && !flight && !onRide()); if (!room) fronts.update(dt, cam.camera.position); ski.update(dt, focus); snowballs.hush = fests.on; snowballs.update(dt, !room);
+    park.night = city.S.skyK?.night ?? 0; park.update(dt, room ? FAR : focus); sky.update(dt, room ? FAR : focus, !room && !drive && !flight && !onRide()); if (!room) { fronts.update(dt, cam.camera.position); tower.update(dt, cam.camera.position); slides.update(dt); } ski.update(dt, focus); snowballs.hush = fests.on; snowballs.update(dt, !room);
     villages.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide(), jumped); jumped = false;
     island.update(dt, focus, !room && !drive && !flight && !boat && !onTrain && !jetRide && !onRide() && !player.seat);
     onlyByBoat();
@@ -2465,7 +2488,7 @@ async function main() {
   { const q = worldMap.areas.find((a) => a.id === 'deep')!.places.find((o) => o.name === 'Submarine')!, dock = q.p, at = new THREE.Vector3(); Object.defineProperty(q, 'p', { get: () => { const s = deepRoom()?.sub.pos; return s ? at.copy(s).setY(deepFloor(s.x, s.z)).add(ROOM_ORIGIN) : dock; } }); }
   (window as any).game = { grass: ground.grass,
     voiceInfo, say: speak, sounds, sfx, sfxLog, humming, soundsReady, windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
-    get raceHi() { return raceHi; }, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, saga, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
+    get raceHi() { return raceHi; }, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, saga, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, slides, tower, playLift, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     hop, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
     get room() { return room; }, get drive() { return drive; }, get busy() { return busy; },
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
