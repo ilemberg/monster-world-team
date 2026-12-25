@@ -24,6 +24,7 @@ const SIDE = 3.3, NEAR = 1.7, LEASH = 5.5;
 const BACK = 0.3, SINK = 0.16;
 
 const UP = new THREE.Vector3(), turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+const ABOUT = new THREE.Quaternion(0, 1, 0, 0);
 export class Pet {
   m: any;
   name: string;
@@ -150,7 +151,8 @@ export class Pet {
       this.packSpot(player, this.pos);
       g.position.copy(this.pos); this.yaw = player.facing + Math.PI; g.rotation.set(0, this.yaw, 0);
       // the child lies on its back: the baby lies on its tummy
-      if (player.orient && player.seat && UP.set(0, 1, 0).applyQuaternion(player.orient).y < 0.6) { g.quaternion.copy(player.orient); g.position.copy(UP.set(0, 0.62, 0.34).applyQuaternion(player.orient).add(player.mesh.position)); }
+      if (player.orient && player.seat?.pose) { g.quaternion.copy(player.orient).multiply(ABOUT); g.position.copy(UP.set(0, 0.72, -0.3).applyQuaternion(player.orient).add(player.mesh.position)); } // hanging or lying on the belly: it stays on the back
+      else if (player.orient && player.seat && UP.set(0, 1, 0).applyQuaternion(player.orient).y < 0.6) { g.quaternion.copy(player.orient); g.position.copy(UP.set(0, 0.62, 0.34).applyQuaternion(player.orient).add(player.mesh.position)); }
       g.visible = !driving || this.stage === 'baby';
       poseMonster(this.m, this.t, { emo, wave: this.mood === 'happy' ? Math.max(0, Math.sin(this.t * 0.7)) * 0.6 : 0, eyesClosed: this.mood === 'sleepy' && Math.sin(this.t * 0.5) > 0 });
       return;

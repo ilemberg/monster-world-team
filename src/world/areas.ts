@@ -52,12 +52,12 @@ const live = (name: string, icon: string, at: () => THREE.Vector3, r = 5): Place
 export function makeAreas(T: AreaStuff): Area[] {
   const pl = (name: string, icon: string, p: THREE.Vector3, r = 5, at?: THREE.Vector3): Place => ({ name, icon, p: p.clone(), r, at });
   const home = (id: string, r = 6) => pl('Plane home', '✈️', T.lines.find((l) => l.id === id)!.isle, r);
-  const RIDE: Record<string, [string, string]> = { 'the giant wheel': ['Giant wheel', '🎡'], 'the merry-go-round': ['Merry-go-round', '🎠'], 'the flying swings': ['Flying swings', '🎐'], 'the pirate ship': ['Pirate ship', '🏴‍☠️'], 'the big drop': ['Big drop', '🗼'], 'the spinning cups': ['Spinning cups', '☕'], 'the bumper cars': ['Bumper cars', '🚗'], 'SKY SCREAMER': ['Sky Screamer', '🚀'], 'LOOPY LIZARD': ['Loopy Lizard', '🦎'], 'MOUNTAIN MINER': ['Mountain Miner', '⛏️'], 'SPLASH LOGS': ['Splash Logs', '🪵'] };
+  const RIDE: Record<string, [string, string]> = { 'the giant wheel': ['Giant wheel', '🎡'], 'the merry-go-round': ['Merry-go-round', '🎠'], 'the flying swings': ['Flying swings', '🎐'], 'the pirate ship': ['Pirate ship', '🏴‍☠️'], 'the big drop': ['Big drop', '🗼'], 'the spinning cups': ['Spinning cups', '☕'], 'the bumper cars': ['Bumper cars', '🚗'], 'SKY SCREAMER': ['Sky Screamer', '🚀'], 'LOOPY LIZARD': ['Loopy Lizard', '🦎'], 'MOUNTAIN MINER': ['Mountain Miner', '⛏️'], 'SPLASH LOGS': ['Splash Logs', '🪵'], 'MANTA DIVE': ['Manta Dive', '🌊'], 'VOLCANO BLAST': ['Volcano Blast', '🌋'], 'BAT FLIP': ['Bat Flip', '🦇'] };
   const ROOM = (x: number, z: number, y: number) => new THREE.Vector3(O.x + x, O.y + y, O.z + z), under = (x: number, z: number) => ROOM(x, z, UN.floorAt(x, z)), cave = (x: number, z: number) => ROOM(x, z, CV.floorAt(x, z)), deep = (x: number, z: number) => ROOM(x, z, DP.floorAt(x, z));
   const inn = (name: string, icon: string, p: THREE.Vector3, r = 4): Place => ({ name, icon, p, r, high: true });
   const DR: Record<string, string> = { ember: '🔥', glacia: '❄️', bubbles: '🫧', zapp: '⚡', prisma: '🌈', king: '👑' };
   return [
-    { id: 'funpark', name: 'Fun Park', icon: '🎡', x: -1760, z: -285, w: 700, has: (p) => p.x < -1430 && p.x > -2070 && p.z > -620 && p.z < 0, places: [
+    { id: 'funpark', name: 'Fun Park', icon: '🎡', x: -1760, z: -262, w: 860, has: (p) => p.x < -1430 && p.x > -2070 && p.z > -620 && p.z < 0, places: [
       ...T.park.rides.map((r) => { const [n, i] = RIDE[r.name] ?? [r.name, '🎢'], d = r.out.clone().sub(r.at).setY(0).normalize(); return pl(n, i, r.at.clone().addScaledVector(d, 1.6), 4.5); }),
       ...T.park.games.booths.map((b) => pl(b.name[0] + b.name.slice(1).toLowerCase(), b.icon, b.u.p.clone().setY(0), 4)),
       pl('Train home', '🚝', V(FUN_STATION.x + 1, FUN_STATION.z + 7), 6),

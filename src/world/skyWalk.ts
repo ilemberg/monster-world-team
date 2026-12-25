@@ -24,7 +24,8 @@ export interface SkyTools {
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), lerp = THREE.MathUtils.lerp;
 const RAINBOW = [0xff5d73, 0xff9f43, 0xffd84d, 0x5fd38a, 0x45b8f2, 0x9a7bff], TOWER = { x: -66, z: -66 };
-const OFF = 26.5;  // the ring's walkways run this far from the middle of the plaza
+/** half as wide as a walkway: wide and easy to walk (ilya, 2026-12-25) */ const WIDE = 2.5;
+const OFF = 27.4;  // the ring's walkways run this far from the middle of the plaza
 const LAPS = 4.12; // how often the slide goes round
 
 export class SkyWalk {
@@ -61,7 +62,7 @@ export class SkyWalk {
       side(g.n, x0, x1, (a, e) => this.rail(k1, glass, V(a, b.y, z0), V(e, b.y, z0), c)); side(g.s, x0, x1, (a, e) => this.rail(k1, glass, V(a, b.y, z1), V(e, b.y, z1), c));
       side(g.w, z0, z1, (a, e) => this.rail(k1, glass, V(x0, b.y, a), V(x0, b.y, e), c)); side(g.e, z0, z1, (a, e) => this.rail(k1, glass, V(x1, b.y, a), V(x1, b.y, e), c));
     };
-    const G = 1.45, floor = (b: Body & { y: number }, c: number, c2: number, step = 2.2) => { const nx = Math.round((b.x1 - b.x0 - 1) / step), nz = Math.round((b.z1 - b.z0 - 1) / step), w = (b.x1 - b.x0 - 1) / nx, d = (b.z1 - b.z0 - 1) / nz; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) k1.box(w - 0.04, 0.05, d - 0.04, (i + j) % 2 ? c : c2, b.x0 + 0.5 + (i + 0.5) * w, b.y, b.z0 + 0.5 + (j + 0.5) * d); };
+    const G = WIDE + 0.1, floor = (b: Body & { y: number }, c: number, c2: number, step = 2.2) => { const nx = Math.round((b.x1 - b.x0 - 1) / step), nz = Math.round((b.z1 - b.z0 - 1) / step), w = (b.x1 - b.x0 - 1) / nx, d = (b.z1 - b.z0 - 1) / nz; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) k1.box(w - 0.04, 0.05, d - 0.04, (i + j) % 2 ? c : c2, b.x0 + 0.5 + (i + 0.5) * w, b.y, b.z0 + 0.5 + (j + 0.5) * d); };
     const bench = (x: number, y: number, z: number, ry: number, c: number) => { small.origin(x, y, z, ry).box(1.9, 0.1, 0.5, c, 0, 0.5, 0).box(1.9, 0.5, 0.1, c, 0, 0.85, -0.24, { rx: -0.12 }); for (const s of [-1, 1]) small.box(0.1, 0.5, 0.45, 0x5b6480, s * 0.8, 0.25, 0); small.origin(0, 0, 0); this.box(x, y + 0.4, z, 0.95, 0.4, 0.3, ry); };
     const tub = (x: number, y: number, z: number, w: number, d: number, n: number) => { small.box(w, 0.6, d, 0xc98a5a, x, y + 0.3, z).box(w - 0.15, 0.06, d - 0.15, 0x5a3d28, x, y + 0.6, z); for (let i = 0; i < n; i++) { const a = x + ((i * 0.618) % 1 - 0.5) * (w - 0.5), c = z + ((i * 0.377) % 1 - 0.5) * (d - 0.4), h = 0.25 + (i % 3) * 0.14; small.cyl(0.02, 0.03, h, 0x3f9e4f, a, y + 0.62 + h / 2, c, {}, 5).ball(0.13, RAINBOW[i % 6], a, y + 0.66 + h, c, { sy: 0.7 }).ball(0.2, i % 2 ? 0x4fae6a : 0x6cc26a, a + 0.12, y + 0.66, c + 0.08, { sy: 0.7 }); } this.box(x, y + 0.35, z, w / 2, 0.35, d / 2); };
     // north west: a garden over the plaza
@@ -81,7 +82,7 @@ export class SkyWalk {
     bench(-62.4, MU.y, -33.4, 0, 0x9a7bff); bench(-55.4, MU.y, -17, -Math.PI / 2, 0x45b8f2); tub(-53.2, MU.y, -13, 2.6, 2.6, 18);
     // over the street: a field of giant pinwheels
     floor(SC, 0xb9e6f2, 0xa3dbec); fence(SC, { n: [[-58, G]], e: [[OFF, G]], s: [[-57, G]] }, 0x45b8f2);
-    const pins: THREE.Vector3[] = []; for (let i = 0; i < 9; i++) { const x = -62.9 + (i % 3) * 1.4 + (i > 5 ? 6.2 : 0), z = 11.6 + (i * 5.3) % 13, h = 2 + (i % 3) * 0.8; if (Math.abs(x + 58) < 1.7) continue; small.cyl(0.05, 0.07, h, 0xffffff, x, SC.y + h / 2, z, {}, 7); pins.push(V(x, SC.y + h, z + 0.12)); }
+    const pins: THREE.Vector3[] = []; for (let i = 0; i < 9; i++) { const x = -62.9 + (i % 3) * 1.4 + (i > 5 ? 6.2 : 0), z = 11.6 + (i * 5.3) % 13, h = 2 + (i % 3) * 0.8; if (Math.abs(x + 58) < WIDE + 0.4) continue; small.cyl(0.05, 0.07, h, 0xffffff, x, SC.y + h / 2, z, {}, 7); pins.push(V(x, SC.y + h, z + 0.12)); }
     { const q = new Kit(); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; q.add(new THREE.ConeGeometry(0.3, 0.95, 4), RAINBOW[i], Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0, { rz: a - Math.PI / 2 + 0.35, sz: 0.25 }); } q.ball(0.14, 0xffffff, 0, 0, 0.08); this.wheels = new THREE.InstancedMesh(q.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), pins.length); shine(this.wheels, 0.5); this.wheels.userData.pins = pins; this.wheels.frustumCulled = false; this.near.add(this.wheels); }
     for (const [x, z, c] of [[-62.4, 32.6, 0xff9f43], [-62.2, 29.4, 0x5fd38a]]) { for (const s of [-1, 1]) small.cyl(0.08, 0.1, 1.7, 0x8a5a36, x + s * 1.5, SC.y + 0.85, z); small.cyl(0.55, 0.55, 2.5, c, x, SC.y + 0.95, z, { rz: Math.PI / 2, sy: 1, sz: 0.5, sx: 0.35 }, 12); this.box(x, SC.y + 0.5, z, 1.4, 0.5, 0.45); this.spots.push(V(x, SC.y + 0.86, z)); }
 
@@ -122,7 +123,7 @@ export class SkyWalk {
     k.origin(0, 0, 0); glass.origin(0, 0, 0); this.beam(a.clone().setY(a.y + 0.75), b.clone().setY(b.y + 0.75), 0.07, 0.75, true);
   }
   private bridge(k: Kit, glass: Kit, bd: Kit, a: THREE.Vector3, b: THREE.Vector3, rise: number) {
-    const len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.round(len / 2), at = (u: number) => a.clone().lerp(b, u).setY(lerp(a.y, b.y, u) + rise * 4 * u * (1 - u)), side = V(-(b.z - a.z) / len, 0, (b.x - a.x) / len), W = 1.35, id = this.paths.length;
+    const len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.round(len / 2), at = (u: number) => a.clone().lerp(b, u).setY(lerp(a.y, b.y, u) + rise * 4 * u * (1 - u)), side = V(-(b.z - a.z) / len, 0, (b.x - a.x) / len), W = WIDE, id = this.paths.length;
     this.paths.push({ a, b, rise });
     for (let i = 0; i < n; i++) {
       const p = at(i / n), q = at((i + 1) / n), l = p.distanceTo(q), d = q.clone().sub(p).normalize(), m = this.frame(d).setPosition(p.clone().lerp(q, 0.5)); k.at.copy(m); glass.at.copy(m);
@@ -132,7 +133,7 @@ export class SkyWalk {
     }
     // hoops to walk through, all colours, with bulbs on them, and a keel like a smile underneath
     const hoops = Math.max(1, Math.round(len / 8)); for (let i = 0; i < hoops; i++) { const u = (i + 0.5) / hoops, p = at(u), h = Math.atan2(b.x - a.x, b.z - a.z); k.origin(p.x, p.y, p.z, h).add(new THREE.TorusGeometry(W + 0.12, 0.11, 7, 22, Math.PI), RAINBOW[(i + id) % 6], 0, 1.1, 0, { sy: 1.25 }); for (const s of [-1, 1]) k.cyl(0.11, 0.11, 1.2, RAINBOW[(i + id) % 6], s * (W + 0.12), 0.5, 0, {}, 7); bd.origin(p.x, p.y, p.z, h); for (let j = 1; j < 9; j++) { const g = (j / 9) * Math.PI; bd.ball(0.1, RAINBOW[j % 6], Math.cos(g) * (W + 0.12), 1.1 + Math.sin(g) * (W + 0.12) * 1.25 + 0.12, 0); } }
-    k.origin(0, 0, 0); if (len > 30) { const pts = Array.from({ length: 13 }, (_, i) => { const u = i / 12; return at(u).add(V(0, -0.35 - Math.sin(u * Math.PI) * 2.6, 0)); }); for (const s of [-1, 1]) { const c = new THREE.CatmullRomCurve3(pts.map((p) => p.clone().addScaledVector(side, s * 0.8))); k.add(new THREE.TubeGeometry(c, 40, 0.16, 6), 0x9a7bff); } for (let i = 1; i < 12; i++) { const p = at(i / 12), q = pts[i]; k.cyl(0.06, 0.06, p.y - q.y, 0xcfc6f2, p.x + side.x * 0.8, (p.y + q.y) / 2, p.z + side.z * 0.8, {}, 6).cyl(0.06, 0.06, p.y - q.y, 0xcfc6f2, p.x - side.x * 0.8, (p.y + q.y) / 2, p.z - side.z * 0.8, {}, 6); } }
+    k.origin(0, 0, 0); if (len > 30) { const pts = Array.from({ length: 13 }, (_, i) => { const u = i / 12; return at(u).add(V(0, -0.35 - Math.sin(u * Math.PI) * 2.6, 0)); }); for (const s of [-1, 1]) { const c = new THREE.CatmullRomCurve3(pts.map((p) => p.clone().addScaledVector(side, s * 1.7))); k.add(new THREE.TubeGeometry(c, 40, 0.16, 6), 0x9a7bff); } for (let i = 1; i < 12; i++) { const p = at(i / 12), q = pts[i]; k.cyl(0.06, 0.06, p.y - q.y, 0xcfc6f2, p.x + side.x * 1.7, (p.y + q.y) / 2, p.z + side.z * 1.7, {}, 6).cyl(0.06, 0.06, p.y - q.y, 0xcfc6f2, p.x - side.x * 1.7, (p.y + q.y) / 2, p.z - side.z * 1.7, {}, 6); } }
     const c = Math.max(1, Math.round(len / 4)); for (let i = 0; i < c; i++) { const p = at(i / c), q = at((i + 1) / c); if (!i) p.addScaledVector(q.clone().sub(p).normalize(), -0.5); if (i === c - 1) q.addScaledVector(q.clone().sub(at(i / c)).normalize(), 0.5); const dn = V(0, -0.2, 0); this.beam(p.clone().add(dn), q.clone().add(dn), W + 0.1, 0.2); for (const s of [-1, 1]) this.beam(p.clone().addScaledVector(side, s * (W + 0.05)).add(V(0, 0.75, 0)), q.clone().addScaledVector(side, s * (W + 0.05)).add(V(0, 0.75, 0)), 0.07, 0.75, true); }
   }
   private pad(p: THREE.Vector3, r: number, c: number) {
@@ -236,7 +237,7 @@ export class SkyWalk {
   private crowd() {
     const looks: Record<string, unknown>[] = [{ color: 0xff8a5c, shape: 'round', eyes: 1, top: 'horns', teeth: 'grin' }, { color: 0x58c8b8, shape: 'pear', eyes: 3, top: 'stalks', teeth: 'fang' }, { color: 0xc08cff, shape: 'egg', eyes: 2, top: 'ears', teeth: 'grin' }, { color: 0xffc44d, shape: 'bean', eyes: 2, top: 'antenna', teeth: 'grin' }];
     looks.forEach((l, i) => this.flock.push(new Flock(bakeMonster({ ...l, size: 0.8, seed: 520 + i }, { emo: 'happy', waveR: i % 2 ? 0.7 : 0 }), 6, this.near).light()));
-    for (let i = 0; i < 16; i++) this.folk.push({ path: i % 9, u: (i * 0.37) % 1, v: (0.9 + (i % 4) * 0.25) * (i % 2 ? 1 : -1), side: i % 2 ? 0.55 : -0.55, look: i % 4, wait: 0 });
+    for (let i = 0; i < 16; i++) this.folk.push({ path: i % 9, u: (i * 0.37) % 1, v: (0.9 + (i % 4) * 0.25) * (i % 2 ? 1 : -1), side: i % 2 ? 1.3 : -1.3, look: i % 4, wait: 0 });
   }
   /** once a frame: `kid` is where the child is, `out` they are on foot outside */
   update(dt: number, kid: THREE.Vector3, out: boolean) {

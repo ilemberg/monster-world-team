@@ -81,7 +81,7 @@ export class Snacks {
     this.left -= dt; if (this.left <= 0 || !live) { if (this.left <= 0) { S.burst(this.a.set(p.x, p.y + 1, p.z), 30, undefined, 4, 0.12, -3); if (id !== 'gum') say(pick(['Phew! Back to normal!', 'All gone! That was funny!']), { pitch: 1.35, rate: 1.05 }); } this.stop(); return; }
     const press = fire && !this.was, fx = Math.sin(P.facing), fz = Math.cos(P.facing), v = Math.hypot(P.vel.x, P.vel.z); this.was = fire; this.mine = true;
     const mouth = () => { P.mesh.updateMatrixWorld(true); return P.kid.head.localToWorld(this.a.set(0, -0.18, 0.5)); };
-    P.power = { speed: id === 'cake' ? 1.7 : id === 'cookie' ? 0.95 : id === 'lolly' ? 2.2 : id === 'pepper' ? 1.7 : 1, jump: id === 'cake' ? 13 : id === 'lolly' ? 10 : 0, more: 0, size: this.size, fly: 1 };
+    P.power = { speed: id === 'cake' ? 1.7 : id === 'lolly' ? 2.2 : id === 'pepper' ? 1.7 : 1.1, jump: id === 'cake' ? 13 : id === 'lolly' ? 10 : 0, more: 0, size: this.size, fly: 1 };
     switch (id) {
       case 'cake': this.step += v * dt; if (this.step > 3.2 && P.grounded) { this.step = 0; this.k.cam.kick(0.05, 0.2); S.burst(this.a.set(p.x, p.y + 0.15, p.z), 12, [0xffffff, 0xd8c8a8], 4, 0.14, -5); this.near(9, (w) => { this.react(w, 'bounce', 0.9, 0.9); this.line(w, ['A GIANT! Run!', 'Hello up there!', 'Do not step on me, please!', 'What did you eat?', 'The ground is shaking!']); }); } break;
       case 'cookie': this.near(4, (w) => { if (!w.silly && Math.random() < dt * 0.7) { this.react(w, 'wobble', 1.6); this.line(w, ['Aww! So tiny!', 'Is that a bug? No, it is a kid!', 'You are cute like a button!', 'Careful, little one!']); } }); break;
