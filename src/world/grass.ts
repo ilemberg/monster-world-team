@@ -103,7 +103,7 @@ export class Grass {
       for (let q = 0; q < per * per; q++) {
         const h1 = hash(X, Z, q * 3 + 20), h2 = hash(X, Z, q * 3 + 21), h3 = hash(X, Z, q * 3 + 22), x = X + ((q % per) + h1) * st, z = Z + (((q / per) | 0) + h2) * st, w = o + s.n++ * 4;
         P[w] = x; P[w + 1] = this.grows.y(x, z) - 0.03; P[w + 2] = z; P[w + 3] = h3;
-        T[w] = Math.sqrt(c.r) * 255; T[w + 1] = Math.sqrt(c.g) * 255; T[w + 2] = Math.sqrt(c.b) * 255; T[w + 3] = Math.min(255, high * lush * (0.75 + 0.5 * h1) * 205);
+        T[w] = Math.sqrt(c.r) * 255; T[w + 1] = Math.sqrt(c.g) * 255; T[w + 2] = Math.sqrt(c.b) * 255; T[w + 3] = Math.min(255, high * lush * (0.75 + 0.5 * h1) * 165);
       }
     }
     this.pos.addUpdateRange(o, PER * 4); this.tint.addUpdateRange(o, PER * 4); this.pos.needsUpdate = this.tint.needsUpdate = true;
