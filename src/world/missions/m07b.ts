@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { say } from '../../audio/voice';
 import { GIANT, GPIER } from '../isles/giant/plan';
 import { OCEAN_Y } from '../ocean';
-import { int, Mold, pick, PI, rand, shuffle, V, type Stage, xId } from '../tales/stage';
+import { int, Mold, pick, PI, rand, shuffle, V, type Stage, xId, wordIds } from '../tales/stage';
 import { ba, loud, snoop, thump, yell } from './babytalk';
 import { BABY_VOICE, type Dumpling } from './dumpling';
 import { hopTo } from './props';
@@ -64,8 +64,8 @@ const blocks: Act = async (S, M) => {
     const spots = [at(tableA, 4.7, 1.91), at(tableA, 4.7, 0.02), at(1.5, 5.9, 0), at(boxA, 5.0, 0.14)], used = shuffle([0, 1, 2, 3]), what = shuffle([0, 1, 2, 3, 4, 5]).slice(0, 4);
     for (let i = 0; i < 4; i++) {
       const b = all[what[i]], w = used[i], text = `Put the <b>${b.name}</b> ${PLACE[w]}.`; S.show(text); S.aim('Read the line and show Dumpling the block', '🧱', null, 'Which thing is in the line at the top? Move his hand to the block with that picture.'); if (!i) void say('Read the line at the top. Which block is it?', sn.voice);
-      for (let first = true; ; first = false) { const l = free(), c = all[l[await choose(l.length, (j) => all[free()[j]].home.clone(), l.indexOf(what[i]))]]; if (c === b) { S.score(first); break; } S.score(false); await no(`That is the ${c.name}. The line says: ${b.name}!`); } void say(`The ${b.name}! And where does it go?`, sn.voice); S.show(`Put the ${b.name} <b>${PLACE[w]}</b>.`); S.aim('Where does it go? Show him the place', '🧱', null, 'Read the end of the line: on, under, next to, or in?'); grab.b = b; sel = 1; cool = 0.4;
-      const up = V(0, 0.35, 0), order = [3, 1, 0, 2]; for (let first = true; ; first = false) { const c = order[await choose(4, (j) => spots[order[j]].clone().add(order[j] === 1 ? V() : up), order.indexOf(w))]; if (c === w) { S.score(first); break; } S.score(false); await no(`This is ${PLACE[c]}. But the line says: ${PLACE[w]}!`); } grab.b = null; b.done = true; b.home = spots[w].clone(); S.show(`Put the ${b.name} ${PLACE[w]}. ✅`); void say(`The ${b.name} is ${PLACE[w]}!`, sn.voice); await put(b, spots[w]); await yes();
+      for (let first = true; ; first = false) { const l = free(), c = all[l[await choose(l.length, (j) => all[free()[j]].home.clone(), l.indexOf(what[i]))]]; if (c === b) { S.score(first, wordIds(b.name)); break; } S.score(false, wordIds(b.name)); await no(`That is the ${c.name}. The line says: ${b.name}!`); } void say(`The ${b.name}! And where does it go?`, sn.voice); S.show(`Put the ${b.name} <b>${PLACE[w]}</b>.`); S.aim('Where does it go? Show him the place', '🧱', null, 'Read the end of the line: on, under, next to, or in?'); grab.b = b; sel = 1; cool = 0.4;
+      const up = V(0, 0.35, 0), order = [3, 1, 0, 2]; for (let first = true; ; first = false) { const c = order[await choose(4, (j) => spots[order[j]].clone().add(order[j] === 1 ? V() : up), order.indexOf(w))]; if (c === w) { S.score(first, 't:where'); break; } S.score(false, 't:where'); await no(`This is ${PLACE[c]}. But the line says: ${PLACE[w]}!`); } grab.b = null; b.done = true; b.home = spots[w].clone(); S.show(`Put the ${b.name} ${PLACE[w]}. ✅`); void say(`The ${b.name} is ${PLACE[w]}!`, sn.voice); await put(b, spots[w]); await yes();
     }
   }
   S.quiet(); await S.wait(0.4); S.k.title(S.math ? 'WHAT A TOWER!' : 'WELL DONE!'); D.clap = 1; S.cheer(2); await S.wait(1.6); D.clap = 0; D.wow = 1; void say('Bam?', BABY_VOICE); await S.wait(0.9); D.wow = 0; void say('BAM!', BABY_VOICE);

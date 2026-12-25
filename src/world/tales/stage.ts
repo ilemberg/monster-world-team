@@ -17,7 +17,10 @@ import type { Air } from '../year/air';
 import type { Film, Hold } from '../beach/house';
 import { askOne } from '../../learn/quick';
 import { thin } from '../../engine/thin';
-import { say, monsterVoice, type VoiceStyle } from '../../audio/voice';
+import { plain } from '../../learn/topics';
+import { wordIds } from '../../learn/engine';
+export { wordIds } from '../../learn/engine';
+import { isSpeaking, say, monsterVoice, type VoiceStyle } from '../../audio/voice';
 import type { Quest } from '../../ui/missionButton';
 import { decoMat } from '../year/deco';
 import { CENTRE } from '../year/fests';
@@ -110,7 +113,9 @@ export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** ho
 export interface Goal { text: string; icon: string; at: THREE.Vector3 | null; how: string }
 /** the ids of a times fact and of a division fact on Logan's learning ladder */
 export const xId = (a: number, b: number) => `x:${Math.min(a, b)}x${Math.max(a, b)}`, dId = (all: number, by: number) => `d:${all}/${Math.min(by, all / by)}`;
-export interface Quiz { who?: string; pic?: string; text: string; choices: string[]; right: number; /** said after a wrong one */ hint: string; good?: string; /** not spoken, for words the child has to read */ mute?: boolean; big?: boolean; /** what it practices for Logan: ids of the learning ladder (`xId`, `dId`, 'n:clock' ...) */ skill?: string | string[] }
+/** answers as they are read out: "a cat, a dog, or a pig?" */
+const listed = (l: string[]) => { const w = l.map((x) => plain(x).replace(/[.!?]+$/, '')).filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')}, or ${w[w.length - 1]}?` : w[0] ?? ''; };
+export interface Quiz { who?: string; pic?: string; text: string; choices: string[]; right: number; /** said after a wrong one */ hint: string; good?: string; /** not spoken, for words the child has to read */ mute?: boolean; big?: boolean; /** what it practices: ids of the child's learning ladder (`xId`, `dId`, 'n:clock' ..., `wordIds`, 'e:rhyme' ...) */ skill?: string | string[] }
 export const STOP = Symbol('stop');
 const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 12; display: none; font: 700 clamp(17px, 1.9vw, 34px)/1.15 Fredoka, system-ui, sans-serif; text-align: center; color: #23305a; pointer-events: none; max-width: 62vw; } #mw-tale .q { background: #fffbef; border-radius: 24px; padding: 10px 24px; box-shadow: 0 5px 0 #0003; display: inline-block; text-wrap: balance; } body.mw-telling #mw-toast { top: max(112px, var(--tale, 0px)); } #mw-tale .pic { font-size: 1.35em; vertical-align: middle; } #mw-tale b { color: #d6336c; } #mw-tale .off { opacity: .28; }`;
 let styled = false;
@@ -144,16 +149,22 @@ export class Stage {
   /** said out loud, with the words on screen; the story goes on when it is said */
   say(who: string | Actor, text: string, extra = 0) { const a = this.a(who), s = 1.1 + text.length * 0.062 + extra; a.talkT = Math.min(5, s - 0.4); void say(text, a.voice); this.k.ui.toast(`${a.name}: ${text}`, s); return this.wait(s); }
   /** a card: a tap goes on, with more than one button the number of the one tapped */
-  tell(who: string | Actor | null, text: string, buttons: string[] = ['OK!'], pic?: string, speak?: string) { const a = who ? this.a(who) : null; if (a) a.talkT = Math.min(5, 1 + text.length * 0.06); const v = a?.voice; if (v && speak == null) void say(text, v); return this.live(this.k.ui.story(pic ?? a?.face ?? '⭐', `<p style="font-size:26px;font-weight:700;margin:6px 0">${a ? `<span style="color:#d6336c">${a.name}</span><br>` : ''}${text}</p>`, buttons.map((t) => ({ text: t })), speak ?? (v ? undefined : text))); }
+  tell(who: string | Actor | null, text: string, buttons: string[] = ['OK!'], pic?: string, speak?: string) { const a = who ? this.a(who) : null; if (a) a.talkT = Math.min(5, 1 + text.length * 0.06); const v = a?.voice, told = this.math || buttons.length < 2 ? text : `${text} ... ${listed(buttons)}`; if (v && speak == null) void say(told, v); return this.live(this.k.ui.story(pic ?? a?.face ?? '⭐', `<p style="font-size:26px;font-weight:700;margin:6px 0">${a ? `<span style="color:#d6336c">${a.name}</span><br>` : ''}${text}</p>`, buttons.map((t) => ({ text: t })), speak ?? (v ? undefined : told))); }
   /** A question of the story's own. Wrong ones get a hint and another go. True when it was right at once. */
   async quiz(q: Quiz) {
-    let first = true; for (;;) { this.quizNow = q.right; const a = q.who ? this.a(q.who) : null; if (a && !q.mute) void say(q.text, a.voice); const i = await this.live(this.k.ui.story(q.pic ?? a?.face ?? '🤔', `<p style="font-size:28px;font-weight:700;margin:6px 0">${q.text}</p>`, q.choices.map((t) => ({ text: t })), a && !q.mute ? undefined : q.mute ? '' : q.text)); this.quizNow = null;
-      if (i === q.right) { this.score(first, q.skill); if (a) a.feel('laugh', 2.5); this.k.ui.toast(q.good ?? pick(['Yes!', 'Right!', 'You got it!', 'So smart!']), 1.6); this.sparkle(V(this.kid.x, this.kid.y + 1.8, this.kid.z), 26); await this.wait(0.7); return first; }
+    // Caleb: the answers are read to him, except words he has to read himself and can by now; such a word counts for his ladder
+    const own = !this.math && q.mute, help = own && !this.L.canRead(q.choices.join(' ')), text = this.math || q.mute ? q.text : `${q.text} ... ${listed(q.choices)}`, skill = q.skill ?? (own && !help ? wordIds(q.choices[q.right]) : undefined);
+    let first = true; for (;;) { this.quizNow = q.right; let open = true; const a = q.who ? this.a(q.who) : null; if (a && !q.mute) void say(text, a.voice); if (help) this.answers(() => open, listed(q.choices)); const i = await this.live(this.k.ui.story(q.pic ?? a?.face ?? '🤔', `<p style="font-size:28px;font-weight:700;margin:6px 0">${q.text}</p>`, q.choices.map((t) => ({ text: t })), a && !q.mute ? undefined : q.mute ? '' : text).finally(() => { open = false; })); this.quizNow = null;
+      if (i === q.right) { this.score(first, skill); if (a) a.feel('laugh', 2.5); this.k.ui.toast(q.good ?? pick(['Yes!', 'Right!', 'You got it!', 'So smart!']), 1.6); this.sparkle(V(this.kid.x, this.kid.y + 1.8, this.kid.z), 26); await this.wait(0.7); return first; }
       first = false; if (a) { a.feel('wow', 2); await this.say(a, q.hint); } else { void say(q.hint); this.k.ui.toast(q.hint, 2.6); await this.wait(2.4); } }
   }
+  /** say this when nobody is talking any more, if the card is still `open` */
+  private answers(open: () => boolean, text: string) { const t = Date.now(), f = () => { if (!open()) return; if (isSpeaking() && Date.now() - t < 12000) { setTimeout(f, 200); return; } void say(text); }; setTimeout(f, 300); }
+  /** what is said with a question whose answers stand on signs: Caleb hears them too while he can not read them yet */
+  aloud(text: string, l: string[]) { return this.math || this.L.canRead(l.join(' ')) ? text : `${text} ... ${listed(l)}`; }
   /** Questions from the learning ladder until one is right (the story stops when the child quits). */
   async ask(title: string, icon: string, note: string, right?: string) { for (;;) { const r = await this.live(askOne(this.k.ui, this.L, title, icon, note, right)); if (r) return; if (r === null) throw STOP; } }
-  /** a right or wrong move in a game counts as practice too; `skill` = what it was about, so that Logan's ladder learns from it */
+  /** a right or wrong move in a game counts as practice too; `skill` = what it was about, so that the child's ladder learns from it */
   score(right: boolean, skill?: string | string[]) { this.L.practice(right); if (skill?.length) this.L.shown(typeof skill === 'string' ? [skill] : skill, right); }
   /** big words at the top of the screen while something is going on */
   show(html: string | null) { if (!html || this.on) this.note(html); } // (never after the story is over)

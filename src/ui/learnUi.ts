@@ -444,7 +444,7 @@ export class LearnUi {
     if (q.picture) head += `<div class="pic">${q.picture}</div>`;
     const long = q.prompt.replace(/<[^>]+>/g, '').length;
     if (q.prompt) head += `<div class="q${long > 64 ? ' story' : long > 22 ? ' mid' : long > 9 ? ' small' : ''}">${q.prompt}${!q.picture ? sayBtn : ''}</div>`;
-    if (q.picture && sayBtn) head = head.replace(/(<div class="pic">[^<]*)/, `$1${sayBtn}`);
+    if (q.picture && sayBtn) head = head.replace(/(<div class="pic">(?:<svg.*?<\/svg>|[^<]*))/, `$1${sayBtn}`);
     if (!q.prompt && !q.picture && sayBtn) head += sayBtn;
     if (q.art) head += q.art;
     let body = '';
