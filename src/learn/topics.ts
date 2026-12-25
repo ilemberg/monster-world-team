@@ -5,7 +5,8 @@ import type { Question } from './skills';
 export type Sub = 'math' | 'numbers' | 'words' | 'science' | 'world' | 'reading' | 'ears' | 'build' | 'story';
 /** What a topic hands out; `makeTopic` fills in the rest. */
 export type Draft = Partial<Question> & { kind: Question['kind']; prompt: string; answer: string };
-export interface Topic { id: string; sub: Sub; step: number; name: string; /** a mini lesson, shown as the hint */ lesson: string; /** ready-made questions, and makers of random ones */ qs: (Draft | (() => Draft))[] }
+export interface Topic { id: string; sub: Sub; step: number; name: string; /** a mini lesson, shown as the hint */ lesson: string; /** ready-made questions, and makers of random ones (`ok` = the child knows all letters of this word) */ qs: (Draft | ((ok: (w: string) => boolean) => Draft))[];
+  /** what the child has to read by itself, question by question ('' = nothing): a question waits until all these letters were met */ reads?: string[]; /** the same for a topic that picks its letters itself: are there enough of them yet? */ ready?: (ok: (w: string) => boolean) => boolean }
 
 export const ri = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
 export const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -29,13 +30,18 @@ export const O = (prompt: string, units: string[], show = ' → '): (() => Draft
 /** A number to type in. */
 export const N = (prompt: string, answer: number, tip = '', art = ''): Draft => ({ kind: 'number', prompt, answer: String(answer), tip, art });
 
+/** does this word have none of the letters that are still to come? */
+const met = (left: string[]) => (w: string) => { const s = w.toLowerCase(); return !left.some((l) => s.includes(l)); };
+/** Can a child who has not met the letters in `left` do this topic? At least three of its questions, else always the same one comes. */
+export function topicReady(t: Topic, left: string[]) { const ok = met(left); return !left.length || (t.ready ? t.ready(ok) : !t.reads || t.reads.filter(ok).length >= 3); }
 /** Every ready-made question of a topic comes up once before any repeats. */
 export const topicQueue: Record<string, number[]> = {};
-export function makeTopic(t: Topic): Question {
-  const q = (topicQueue[t.id] ??= []); if (!q.length) q.push(...shuffle(t.qs.map((_, i) => i)));
-  const pick = t.qs[q.shift()!], d = typeof pick === 'function' ? pick() : pick;
+export function makeTopic(t: Topic, /** exactly this question */ want?: number, /** letters the child has not met yet */ left: string[] = []): Question {
+  const q = (topicQueue[t.id] ??= []), ok = met(left), can = (i: number) => !left.length || !t.reads || ok(t.reads[i]); if (!q.some(can)) q.splice(0, q.length, ...shuffle(t.qs.map((_, i) => i)));
+  if (want != null && want < t.qs.length) { const i = q.indexOf(want); if (i >= 0) q.splice(i, 1); q.unshift(want); }
+  const v = q.splice(want != null && want < t.qs.length ? 0 : Math.max(0, q.findIndex(can)), 1)[0], pick = t.qs[v], d = typeof pick === 'function' ? pick(ok) : pick;
   const tip = d.tip ?? '';
-  return { say: plain(d.prompt), hint: t.lesson, example: tip ? `<p>${tip}</p>${t.lesson}` : t.lesson, ...d, item: t.id, step: t.step, lesson: `<p style="font-size:32px"><b>${t.name}</b></p>${t.lesson}`, why: d.why ?? (tip ? () => tip : undefined) };
+  return { say: plain(d.prompt), hint: t.lesson, example: tip ? `<p>${tip}</p>${t.lesson}` : t.lesson, ...d, v, item: t.id, step: t.step, lesson: `<p style="font-size:32px"><b>${t.name}</b></p>${t.lesson}`, why: d.why ?? (tip ? () => tip : undefined) };
 }
 
 // ---------- drawings ----------
