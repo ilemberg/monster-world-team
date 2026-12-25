@@ -50,7 +50,7 @@ export const TIERS = [{ name: '', color: '#d9d4e4' }, { name: 'Bronze', color: '
 export const BADGES: Badge[] = [
   { id: 'explorer', name: 'Explorer', icon: '🗺️', what: 'places found', how: 'Go to places you have never been to.', steps: [5, 14, 26, 38], count: places },
   { id: 'brain', name: 'Brain power', icon: '🧠', what: 'right answers', how: 'Answer questions right.', steps: [40, 200, 800, 2500], count: rights },
-  { id: 'master', name: 'Know it all', icon: '🎓', what: 'things learned for good', how: 'Get the same thing right on different days.', steps: [5, 30, 90, 200], count: (p) => Object.values(p.items ?? {}).filter((i) => i.mastered).length },
+  { id: 'master', name: 'Know it all', icon: '🎓', what: 'things learned for good', how: 'Get the same thing right on different days.', steps: [5, 30, 90, 200], count: (p) => Object.values(p.items ?? {}).filter((i) => i.mastered || i.once).length },
   { id: 'hero', name: 'Hero', icon: '🦸', what: 'missions finished', how: 'Finish the big missions.', steps: [1, 3, 7, 12], count: missionsDone },
   { id: 'trophy', name: 'Adventurer', icon: '🏆', what: 'trophies', how: 'Help the monsters with a yellow star over their head.', steps: [2, 6, 11, TALES.length], count: trophies },
   { id: 'animals', name: 'Animal friend', icon: '🐾', what: 'animals met', how: 'Visit the zoo and look at animals with the binoculars.', steps: [6, 20, 40, 65], count: (p) => (p.spotted?.length ?? 0) + starts(p, 'zoo:', 'aqua:') + (p.dragons?.length ?? 0) + (p.horses?.length ?? 0) },

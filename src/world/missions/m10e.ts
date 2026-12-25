@@ -4,7 +4,7 @@
 // whose shadow is a word, and the picture for it. Behind the last door waits the giant, who is not one.
 import * as THREE from 'three';
 import { say } from '../../audio/voice';
-import { Mold, pick, PI, TAU, V, type Stage } from '../tales/stage';
+import { Mold, pick, PI, TAU, V, type Stage, xId } from '../tales/stage';
 import { loud } from './babytalk';
 import { byBed, farAway, fright, grumbo, ss, yell } from './ghostkit';
 import { PARK } from './m10';
@@ -97,7 +97,7 @@ export const tower: Act = async (S, M) => {
         await S.held({ get how() { return 'fit10'; }, lift: 99, shot: cam, step: (dt, x, y) => { yaw += x * 1.7 * dt; t = Math.max(L / 6.5, Math.min(L / 1.85, t + y * 2.3 * dt)); const m = Math.round(yaw / (PI / 2)) * (PI / 2) - yaw; if (Math.abs(x) < 0.2 && Math.abs(m) < 0.3) yaw += m * Math.min(1, dt * 6); if (Math.abs(y) < 0.2) { let b = TIMES[0]; for (const k of TIMES) if (Math.abs(L / k - t) < Math.abs(L / b - t)) b = k; t += (L / b - t) * Math.min(1, dt * 7); }
           let d = HO.yaw - yaw; const P = HO.half ? PI : TAU; d -= Math.round(d / P) * P; const k = L / t, turned = Math.abs(d) < 0.075, size = Math.abs(k - q.k) < 0.11; S.latNow = d; S.fullNow = L / q.k - t; S.spotNow = turn.position; hot = turned && size ? hot + dt : 0; (q.m.material as THREE.MeshBasicMaterial).color.setScalar(1 + Math.sin(S.t * 5) * 0.08);
           const near = TIMES.find((z) => Math.abs(k - z) < 0.06); if (turned && !size && near && Math.abs(y) < 0.2) { sad += dt; if (sad > 1.5 && told !== near) { told = near; slip = true; const w = `${lk.tall} times ${near} is ${lk.tall * near}. ${near < q.k ? 'Too small!' : 'Too big!'}`; void say(w); S.k.ui.toast(`${lk.tall} × ${near} = ${lk.tall * near} · ${near < q.k ? 'too small' : 'too big'}!`, 3); } } else sad = 0; return hot < 0.6; } });
-        S.score(!slip); S.spotNow = null; loud(S, 'CLICK!'); S.k.cam.kick(0.05, 0.2); void say(`${lk.tall} times ${q.k} is ${lk.tall * q.k}. ${pick(['It fits!', 'Exactly!', 'Perfect!'])}`); S.k.ui.toast(`✅ ${lk.tall} × ${q.k} = ${lk.tall * q.k}`, 2.4); S.sparkle(at(0, D - 0.6, H), 70, [0xffe14d, 0xffffff, 0xff8ac2], 7); void S.film(999, cam).catch(() => {}); await S.wait(1.5); q.ts = 0; await S.wait(0.35); S.k.hold(null);
+        S.score(!slip, xId(lk.tall, q.k)); S.spotNow = null; loud(S, 'CLICK!'); S.k.cam.kick(0.05, 0.2); void say(`${lk.tall} times ${q.k} is ${lk.tall * q.k}. ${pick(['It fits!', 'Exactly!', 'Perfect!'])}`); S.k.ui.toast(`✅ ${lk.tall} × ${q.k} = ${lk.tall * q.k}`, 2.4); S.sparkle(at(0, D - 0.6, H), 70, [0xffe14d, 0xffffff, 0xff8ac2], 7); void S.film(999, cam).catch(() => {}); await S.wait(1.5); q.ts = 0; await S.wait(0.35); S.k.hold(null);
       }
     } else {
       const deep = Array.from({ length: 60 }, () => (Math.random() - 0.5) * 1.7), hue = [0xff7ab8, 0x5cc8ff, 0xffb23a, 0x7be07a, 0xb58aff]; put(cubes(wd.w, deep, (i) => hue[i % 5], 0.35), cubes(wd.w, deep, () => 0x05030c, 0)); showing = true; t = L / 4; yaw = n === 1 ? -1.35 : 1.25; S.aim('Go to the lamp and turn the cubes!', '🕯️', null, 'Walk to the lamp. Then turn the cubes until their shadow is a word.'); void say(n ? 'Another mess of cubes! Go to the lamp.' : 'Go to the lamp.'); await walk({ things: [{ x: -2.4, v: D - 14.0, verb: 'Turn the cubes' }, { x: 2.4, v: D - 14.0, verb: 'Turn the cubes' }] }); place(); S.show('🔦 Turn the cubes until their shadow is a <b>word</b>!'); let hot = 0; 

@@ -10,6 +10,8 @@ import { written } from '../audio/speech/sounds';
 export type Track = 'math' | 'reading';
 
 export interface Question {
+  /** which of its topic's questions this is */
+  v?: number;
   item: string;            // the skill item this question practises
   step: number;
   /** sort: put `things` in `bins`; match: join the `pairs` */
@@ -111,7 +113,7 @@ export function mathQuestion(item: string): Question {
       example: `<p>${a} × ${b} is ${a} groups of ${b}.</p><p>${Array.from({ length: a }, () => b).join(' + ')} = <b>${a * b}</b></p>` };
   }
   if (kind === 'd') {
-    const [t, a] = rest.split('/').map(Number), q = t / a;
+    let [t, a] = rest.split('/').map(Number), q = t / a; if (Math.random() < 0.5) [a, q] = [q, a]; // 42 ÷ 6 and 42 ÷ 7 are one fact, asked both ways
     return { item, step: 2, kind: 'number', prompt: `${t} ÷ ${a}`, answer: String(q),
       why: (g) => { const n = Number(g); return n * a > t ? `${a} × ${n} = ${n * a}. That's more than ${t}.` : n * a < t ? `${a} × ${n} = ${n * a}. That's less than ${t}.` : ''; },
       hint: `<p>Share ${t} pies with ${a} monsters. How many each?</p>${rows(a, q)}`,
@@ -206,6 +208,13 @@ export function mathQuestion(item: string): Question {
   }
   if (rest === 'compare') {
     if (d < 3) return mathQuestion(item); // halves have only one piece to compare
+    if (Math.random() < 0.5) { // the same top: here the bigger bottom is the smaller piece
+      let e = d; while (e === d) e = [3, 4, 5, 6, 8, 10][ri(0, 5)]; const n = ri(1, Math.min(d, e) - 1), lo = Math.min(d, e);
+      return { item, step: 6, kind: 'choice', prompt: `Which is bigger?`, answer: `${n}/${lo}`, choices: shuffle([{ label: `${n}/${d}` }, { label: `${n}/${e}` }]),
+        why: (g) => (g ? `Cut into ${Math.max(d, e)} pieces, each piece is smaller than when you cut into ${lo}.` : ''),
+        hint: `${bar(n, d)}${bar(n, e, '#2ec4b6')}<p>The same number of pieces. Which pieces are bigger?</p>`,
+        example: `<p>Both have ${n} ${n === 1 ? 'piece' : 'pieces'}. Fewer cuts make bigger pieces, so <b>${n}/${lo}</b> is bigger.</p>` };
+    }
     let a = ri(1, d - 1), b = ri(1, d - 1); while (b === a) b = ri(1, d - 1);
     const big = Math.max(a, b);
     return { item, step: 6, kind: 'choice', prompt: `Which is bigger?`, answer: `${big}/${d}`,
@@ -406,7 +415,7 @@ const ALL = Object.fromEntries((['math', 'reading'] as Track[]).map((t) => [t, S
 export const isTopic = (id: string) => id in TOPIC;
 export const topicName = (id: string) => TOPIC[id]?.name;
 
-export function makeQuestion(track: Track, item: string) { return TOPIC[item] ? makeTopic(TOPIC[item]) : track === 'math' ? mathQuestion(item) : readingQuestion(item); }
+export function makeQuestion(track: Track, item: string, want?: number) { return TOPIC[item] ? makeTopic(TOPIC[item], want) : track === 'math' ? mathQuestion(item) : readingQuestion(item); }
 export const ITEMS = (t: Track) => ALL[t];
 
 /** The same question with three answers to pick from (Balloon pop). */

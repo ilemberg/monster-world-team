@@ -195,7 +195,7 @@ export type SplatKind = 'pie' | 'water' | 'race' | 'zap' | 'sneeze' | 'goo' | 'm
 const SPLAT_TITLE: Record<SplatKind, string> = { pie: 'Splat! 🥧', water: 'Splash! 💦', race: '# zooms ahead! 💨', zap: 'Zap! You went tiny! ✨', sneeze: 'Ah-CHOO! 🤧', goo: 'Gloop! Slime! 🟢', mud: 'Splodge! Mud! 🟤', fire: 'Whoosh! Tickly fire breath! 🔥' };
 export const BALLOON_CSS = ['#ff4d6d', '#3d8bff', '#ffb000'];
 export const BALLOON_HEX = [0xff4d6d, 0x3d8bff, 0xffb000];
-export interface Answer { right: boolean; helped: boolean; ms: number; given: string }
+export interface Answer { right: boolean; helped: boolean; ms: number; /** until the first key, click or move of the stick: typing is not thinking */ think: number; given: string }
 
 export class LearnUi {
   private who: HTMLDivElement; private duel: HTMLDivElement; private peek: HTMLDivElement; private shop: HTMLDivElement;
@@ -205,6 +205,7 @@ export class LearnUi {
   private navPrev = { x: 0, y: 0 };
   private onKey: ((e: KeyboardEvent) => void) | null = null;
   private onHelp: (() => void) | null = null;
+  /** when the child began to answer the question on the card */ private began = 0; private begin: (() => void) | null = null;
   private onRepeat: (() => void) | null = null;
   private toastT = 0; /** is a line of text up there now */ get toasting() { return this.toastT > 0; }
   /** true while a screen wants the controls (the world ignores them) */
@@ -253,7 +254,7 @@ export class LearnUi {
   }
   private focusOn(b: HTMLButtonElement | null) { const i = this.buttons().indexOf(b as HTMLButtonElement); if (i >= 0) this.setFocus(i); }
   private move(dx: number, dy: number) {
-    const bs = this.buttons(); if (!bs.length) return;
+    const bs = this.buttons(); if (!bs.length) return; this.begin?.();
     const cur = bs[this.focusI]?.getBoundingClientRect() ?? bs[0].getBoundingClientRect();
     const cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
     let best = -1, bd = Infinity;
@@ -352,7 +353,7 @@ export class LearnUi {
     this.duel.classList.add('on'); this.top.innerHTML = `<span>${name}</span><div id="mw-meter"><i></i></div><span>${icon}</span><button class="mw-b quit">✕ Quit <small>(Esc)</small></button>`; this.card.style.display = 'none';
     this.top.querySelector('.quit')!.addEventListener('click', () => this.onQuit?.());
   }
-  endDuel() { this.duel.classList.remove('on'); this.top.innerHTML = ''; this.onQuit = null; this.splatEl.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; stopVoice(); }
+  endDuel() { this.duel.classList.remove('on'); this.top.innerHTML = ''; this.onQuit = null; this.splatEl.classList.remove('on'); this.onKey = null; this.onHelp = null; this.onRepeat = null; this.begin = null; stopVoice(); }
   meter(v: number) { const i = this.top.querySelector<HTMLElement>('#mw-meter i'); if (i) i.style.width = `${Math.round(Math.min(1, v) * 100)}%`; }
   /** when the last card went away: the key that closed it does nothing else */ closedAt = -1e9;
   hideCard() { this.closedAt = performance.now(); this.card.style.display = 'none'; this.onKey = null; this.onHelp = null; this.onRepeat = null; }
@@ -435,7 +436,7 @@ export class LearnUi {
 
   /** Ask one question and wait for the child's answer. */
   ask(a: Asked, reading: boolean, note = '', balloons = false): Promise<Answer> {
-    const q = a.q, t0 = performance.now();
+    const q = a.q, t0 = performance.now(); this.began = 0; this.begin = () => { const t = performance.now(); if (!this.began && t - t0 > 350) this.began = t; };
     let help = a.guided ? 1 : 0, helped = false;
     const helpHtml = () => (help >= 2 ? q.example : help >= 1 ? q.hint : '');
     const sayBtn = reading && q.say ? `<button class="mw-b say">🔊</button>` : '';
@@ -471,14 +472,15 @@ export class LearnUi {
 
     return new Promise((res) => {
       const finish = (given: string) => {
-        this.onKey = null; this.onHelp = null;
-        res({ right: given.trim().toLowerCase() === q.answer.toLowerCase(), helped: helped && !a.guided, ms: performance.now() - t0, given });
+        this.onKey = null; this.onHelp = null; this.begin = null; const now = performance.now();
+        res({ think: (this.began || now) - t0, right: given.trim().toLowerCase() === q.answer.toLowerCase(), helped: helped && !a.guided, ms: now - t0, given });
       };
       if (q.kind === 'number') {
         let typed = '', si = 0;
         const shown = this.card.querySelector<HTMLDivElement>('.shown')!;
         const rowsEl = [...this.card.querySelectorAll<HTMLDivElement>('.grid .gs')];
         const put = (k: string) => {
+          this.begin?.();
           if (k === 'del') typed = typed.slice(0, -1);
           else if (k === 'ok') {
             if (!typed) return;

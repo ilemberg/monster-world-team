@@ -31,11 +31,12 @@ export const N = (prompt: string, answer: number, tip = '', art = ''): Draft => 
 
 /** Every ready-made question of a topic comes up once before any repeats. */
 export const topicQueue: Record<string, number[]> = {};
-export function makeTopic(t: Topic): Question {
+export function makeTopic(t: Topic, /** exactly this question */ want?: number): Question {
   const q = (topicQueue[t.id] ??= []); if (!q.length) q.push(...shuffle(t.qs.map((_, i) => i)));
-  const pick = t.qs[q.shift()!], d = typeof pick === 'function' ? pick() : pick;
+  if (want != null && want < t.qs.length) { const i = q.indexOf(want); if (i >= 0) q.splice(i, 1); q.unshift(want); }
+  const v = q.shift()!, pick = t.qs[v], d = typeof pick === 'function' ? pick() : pick;
   const tip = d.tip ?? '';
-  return { say: plain(d.prompt), hint: t.lesson, example: tip ? `<p>${tip}</p>${t.lesson}` : t.lesson, ...d, item: t.id, step: t.step, lesson: `<p style="font-size:32px"><b>${t.name}</b></p>${t.lesson}`, why: d.why ?? (tip ? () => tip : undefined) };
+  return { say: plain(d.prompt), hint: t.lesson, example: tip ? `<p>${tip}</p>${t.lesson}` : t.lesson, ...d, v, item: t.id, step: t.step, lesson: `<p style="font-size:32px"><b>${t.name}</b></p>${t.lesson}`, why: d.why ?? (tip ? () => tip : undefined) };
 }
 
 // ---------- drawings ----------

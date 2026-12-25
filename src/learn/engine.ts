@@ -22,6 +22,8 @@ interface ItemState {
   wrong: number;
   last: number;         // turn last asked
   mastered: boolean;
+  /** Logan only: was learned once (what a badge counts; `mastered` can be lost again), and the questions of a topic that were missed: each comes back twice */
+  once?: boolean; again?: number[];
 }
 
 /** a baby in the backpack, a follower who walks behind, a big one the child can ride */
@@ -114,7 +116,12 @@ export interface Profile {
 
 const WHO = 'mw.who';
 const DAY = 86400000;
-const today = () => new Date().toISOString().slice(0, 10);
+/** Logan's days are the days where he lives. (Caleb's stay in UTC: ilya, 2026-12-25, nothing about Caleb's learning changes.) */
+const today = (t: Track) => { const d = new Date(); return t === 'math' ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : d.toISOString().slice(0, 10); };
+/** a fact counts as known by heart when the child starts to answer within this time (ms) */
+const QUICK = 3000;
+/** Logan: something learned is checked again after this many days */
+const CHECK = 30;
 const isFact = (id: string) => id.startsWith('x:') || id.startsWith('d:');
 /** A new kind of question gets the worked example and two guided questions; facts and words share one per kind. */
 const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|sent):/.test(id) ? id.split(':')[0] : id);
@@ -151,7 +158,8 @@ export class Learner {
   private newTopics = 0;
   private bag: Sub[] = [];
   private lastSub: Sub | null = null;
-  startGame() { this.inGame = {}; this.newTopics = 0; }
+  /** facts a story already used */ private used = new Set<string>();
+  startGame() { this.inGame = {}; this.newTopics = 0; this.used.clear(); }
 
   constructor(name: Kid) {
     this.p = loadProfile(name);
@@ -160,17 +168,21 @@ export class Learner {
       const pick = (step: number, n: number) => ITEMS('math').filter((i) => i.step === step).sort(() => Math.random() - 0.5).slice(0, n).map((i) => i.id);
       this.placementQ = [...pick(1, 4), ...pick(2, 4)];
     }
+    // saves from before learned things were checked again: they come up over the next month, not all at once
+    if (this.strict) Object.values(this.p.items).filter((s) => s.mastered && !s.once).forEach((s, i) => { s.once = true; s.dueTurn = s.dueSession = 0; s.dueAt = Date.now() + (2 + (i * 11) % (CHECK - 2)) * DAY; });
     saveProfile(this.p);
   }
 
   get track() { return this.p.track; }
+  /** Logan's rules (ilya, 2026-12-25): learned is harder to earn and checked again, all facts get checked, missed questions come back themselves */
+  private get strict() { return this.p.track === 'math'; }
 
   private st(id: string): ItemState {
     return (this.p.items[id] ??= { box: 0, dueTurn: 0, dueSession: 0, dueAt: 0, days: [], seen: 0, right: 0, wrong: 0, last: -99, mastered: false });
   }
   private due(id: string) {
     const s = this.p.items[id];
-    return !!s && !s.mastered && s.dueTurn <= this.p.turn && s.dueSession <= this.p.session && s.dueAt <= Date.now();
+    return !!s && (this.strict || !s.mastered) && s.dueTurn <= this.p.turn && s.dueSession <= this.p.session && s.dueAt <= Date.now();
   }
   private accuracy() {
     const r = this.p.recent.slice(-5);
@@ -185,15 +197,25 @@ export class Learner {
 
   levelOf(sub: Sub) { return sub === SUBJECTS[this.track][0].sub ? this.p.level : (this.p.levels?.[sub] ?? 1); }
   private nextSub(): Sub {
-    if (!this.bag.length) { const s = SUBJECTS[this.track].map((x) => x.sub); this.bag = [...shuffle([...s]), ...shuffle([...s])]; }
+    // Logan: half of everything is math (the ladder with all the facts counts double, everyday math once)
+    if (!this.bag.length) { const s = SUBJECTS[this.track].map((x) => x.sub); if (this.strict) s.push(s[0]); this.bag = [...shuffle([...s]), ...shuffle([...s])]; }
     const i = Math.max(0, this.bag.findIndex((s) => s !== this.lastSub));
     return (this.lastSub = this.bag.splice(i, 1)[0]);
   }
+  /** Logan started past the times and division tables: half of the ladder's turns go to those facts (every one is asked until all were seen, then the ones that are due), the other half to the step he is on. */
+  private table(all: Item[], level: number, fresh: (id: string) => boolean): string | undefined {
+    const items = this.p.items, open = all.filter((i) => isFact(i.id) && i.step < level && !items[i.id]);
+    const shaky = all.filter((i) => isFact(i.id) && items[i.id] && items[i.id].box <= 1).map((i) => i.id); // first the ones that did not go well
+    const again = shaky.find((id) => this.due(id) && fresh(id)); if (again) return again; const old = all.filter((i) => isFact(i.id) && items[i.id] && this.due(i.id) && fresh(i.id)).sort((a, b) => items[a.id].dueAt - items[b.id].dueAt)[0]?.id;
+    if (old && (!open.length || shaky.length >= 8 || Math.random() < 0.35)) return old; if (!open.length || shaky.length >= 8) return;
+    const x = open.filter((i) => i.id[0] === 'x'), pool = x.length && Math.random() < 0.6 ? x : open; return pool[Math.floor(Math.random() * pool.length)].id;
+  }
   /** One item of a subject: 3 in 4 at the edge or due, 1 in 4 something already known. */
   private pick(sub: Sub, must = false): string | undefined {
-    const all = ITEMS(this.track).filter((i) => i.sub === sub), items = this.p.items, turn = this.p.turn, level = this.levelOf(sub), main = sub === SUBJECTS[this.track][0].sub;
+    let all = ITEMS(this.track).filter((i) => i.sub === sub); const items = this.p.items, turn = this.p.turn, level = this.levelOf(sub), main = sub === SUBJECTS[this.track][0].sub, tables = main && this.strict && level > 2;
     // nothing comes back within 5 turns, and nothing more than twice in one game
     const fresh = (id: string) => turn - (items[id]?.last ?? -99) > 5 && (this.inGame[id] ?? 0) < (main ? 2 : 1);
+    if (tables && !must) { const f = Math.random() < 0.5 ? this.table(all, level, fresh) : undefined; if (f) return f; all = all.filter((i) => !isFact(i.id)); }
     const seen = all.filter((i) => items[i.id]);
     const known = seen.filter((i) => items[i.id].box >= 2 || items[i.id].mastered).map((i) => i.id).filter(fresh);
     let id: string | undefined;
@@ -231,6 +253,9 @@ export class Learner {
     return id;
   }
 
+  /** a topic with a missed question asks exactly that one */
+  private make(id: string) { return makeQuestion(this.track, id, this.strict ? this.p.items[id]?.again?.[0] : undefined); }
+
   /** The next question. The subjects take turns; a miss comes back first. */
   next(opts: { mixed?: boolean } = {}): Asked {
     // the big boss duel mixes everything practised so far, one kind after another
@@ -241,12 +266,12 @@ export class Learner {
         const fam = fams[Math.floor(Math.random() * fams.length)], pool = seen.filter((i) => family(i.id) === fam);
         const id = pool[Math.floor(Math.random() * pool.length)].id;
         this.inGame[id] = (this.inGame[id] ?? 0) + 1;
-        return { q: makeQuestion(this.track, id), isNew: false, guided: this.slow > 0, placement: false, scaffold: (items[id]?.box ?? 0) < 2 };
+        return { q: this.make(id), isNew: false, guided: this.slow > 0, placement: false, scaffold: (items[id]?.box ?? 0) < 2 };
       }
     }
     if (this.placementQ.length) {
       const id = this.placementQ[0];
-      return { q: makeQuestion(this.track, id), isNew: false, guided: false, placement: true };
+      return { q: this.make(id), isNew: false, guided: false, placement: true };
     }
     // a missed question comes back within a few turns, whatever its subject
     const items = this.p.items, back = ITEMS(this.track).find((i) => items[i.id]?.box === 0 && items[i.id].wrong > 0 && this.due(i.id) && (this.inGame[i.id] ?? 0) < 2 && this.p.turn - items[i.id].last > 2);
@@ -258,20 +283,20 @@ export class Learner {
     // a new topic starts with its mini lesson; a new kind of sum or word also gets two questions done together
     if (isNew) { this.p.intro[fam] ??= topic ? 0 : 2; if (topic) this.newTopics++; } // (every letter has its own lesson)
     const guided = this.p.intro[fam] > 0 || this.slow > 0;
-    return { q: makeQuestion(this.track, id), isNew, guided, placement: false, scaffold: (this.p.items[id]?.box ?? 0) < 2 };
+    return { q: this.make(id), isNew, guided, placement: false, scaffold: (this.p.items[id]?.box ?? 0) < 2 };
   }
 
   /** A question to answer while something is moving (the doors of a race): only what this child has met before or is past, and only if it is `ok` to read that fast. */
   quickOne(ok: (q: Question) => boolean): Asked {
     const items = this.p.items, soon = this.tooSoon(this.newLetters()), all = ITEMS(this.track).filter((i) => !soon(i)), met = all.filter((i) => items[i.id] ? items[i.id].last !== this.p.turn - 1 && (this.inGame[i.id] ?? 0) < 1 : i.step < this.levelOf(i.sub)), first = all.filter((i) => i.step === 1);
     const old = (l: typeof all) => shuffle([...l]).sort((a, b) => Number((items[b.id]?.box ?? 3) < 3) - Number((items[a.id]?.box ?? 3) < 3)); let last: Question | null = null; // what is still being learned comes first
-    for (const i of [...old(met), ...shuffle([...first])]) { const q = makeQuestion(this.track, i.id); last = q; if (ok(q)) { this.inGame[i.id] = (this.inGame[i.id] ?? 0) + 1; return { q, isNew: false, guided: false, placement: false }; } }
+    for (const i of [...old(met), ...shuffle([...first])]) { const q = this.make(i.id); last = q; if (ok(q)) { this.inGame[i.id] = (this.inGame[i.id] ?? 0) + 1; return { q, isNew: false, guided: false, placement: false }; } }
     return { q: last!, isNew: false, guided: false, placement: false };
   }
 
   /** Record an answer. Returns a flag when the child seems to be guessing. */
-  answer(a: Asked, right: boolean, helped: boolean, ms: number): { slowDown: boolean; mastered: boolean; levelUp: boolean } {
-    const p = this.p, id = a.q.item, day = today(); sfx(right ? 'right' : 'wrong');
+  answer(a: Asked, right: boolean, helped: boolean, ms: number, /** until the child began to answer: typing is not thinking */ think = ms): { slowDown: boolean; mastered: boolean; levelUp: boolean } {
+    const p = this.p, id = a.q.item, day = today(p.track), strict = this.strict; sfx(right ? 'right' : 'wrong');
     const log = (p.log[day] ??= { q: 0, right: 0, secs: 0 });
     log.q++; if (right) log.right++; log.secs += Math.min(ms, 60000) / 1000;
     p.recent.push({ right, ms }); if (p.recent.length > 12) p.recent.shift();
@@ -290,7 +315,7 @@ export class Learner {
       p.turn++; saveProfile(p);
       return { slowDown: false, mastered, levelUp };
     }
-    const s = this.st(id), sub = ITEMS(p.track).find((i) => i.id === id)!.sub, runs = (p.runs ??= {}), main = sub === SUBJECTS[p.track][0].sub, level = this.levelOf(sub);
+    const s = this.st(id), item = ITEMS(p.track).find((i) => i.id === id)!, sub = item.sub, runs = (p.runs ??= {}), main = sub === SUBJECTS[p.track][0].sub, level = this.levelOf(sub);
     const first = s.seen === 0;
     s.seen++; s.last = p.turn;
     const fam = family(id);
@@ -298,22 +323,28 @@ export class Learner {
     if (this.slow > 0) this.slow--;
     if (right && !helped && !a.guided) {
       s.right++;
+      const quick = (strict ? think : ms) <= QUICK;
       s.box = Math.min(5, s.box + 1);
+      // Logan's facts: known at once = back in a week; right but slow = never more than a week away
+      if (strict && isFact(id)) s.box = quick ? (first ? 4 : s.box) : Math.min(4, s.box);
+      if (strict) this.fixed(s, a.q.v);
       if (s.box === 1) s.dueTurn = p.turn + 4;
       if (s.box === 2) s.dueSession = p.session + 1;
       if (s.box === 3) s.dueAt = Date.now() + 2 * DAY;
       if (s.box === 4) s.dueAt = Date.now() + 7 * DAY;
       if (s.box === 5) s.dueAt = Date.now() + 21 * DAY;
       // facts also need to be quick (about 3 seconds) to count toward mastery
-      if ((!isFact(id) || ms <= 3000) && !s.days.includes(day)) s.days.push(day);
+      if ((!isFact(id) || quick) && !s.days.includes(day)) s.days.push(day);
       if (s.days.length >= 3 && !s.mastered) { s.mastered = true; mastered = true; }
+      if (strict && s.mastered) this.checkLater(s);
       // a run of new things right first time: step up early
-      if (first || s.seen <= 3) runs[sub] = (runs[sub] ?? 0) + 1;
+      if ((first || s.seen <= 3) && (!strict || item.step === level)) runs[sub] = (runs[sub] ?? 0) + 1;
     } else if (right) {
       s.right++; s.dueTurn = p.turn + 3;
     } else {
       s.wrong++; s.box = 0; s.dueTurn = p.turn + 3; s.dueSession = 0; s.dueAt = 0;
-      runs[sub] = 0;
+      if (strict) { s.days = []; s.mastered = false; if (a.q.v != null) s.again = [a.q.v, ...(s.again ?? []).filter((v) => v !== a.q.v), a.q.v].slice(0, 8); }
+      if (!strict || item.step === level) runs[sub] = 0;
     }
     // unlock the next step when most of this one is learned, or after a quick run of rights
     const mine = ITEMS(p.track).filter((i) => i.sub === sub), step = mine.filter((i) => i.step === level && !(p.track === 'reading' && main && level === 1 && LETTERS.indexOf(i.id.slice(6)) >= 8));
@@ -334,7 +365,31 @@ export class Learner {
   }
 
   /** a right or wrong move in a game that is not a question of the ladder: it only counts as practice */
-  practice(right: boolean) { sfx(right ? 'right' : 'wrong', { vol: 0.8 }); const l = (this.p.log[today()] ??= { q: 0, right: 0, secs: 0 }); l.q++; if (right) l.right++; l.secs += 6; saveProfile(this.p); }
+  practice(right: boolean) { sfx(right ? 'right' : 'wrong', { vol: 0.8 }); const l = (this.p.log[today(this.track)] ??= { q: 0, right: 0, secs: 0 }); l.q++; if (right) l.right++; l.secs += 6; saveProfile(this.p); }
+  private checkLater(s: ItemState) { s.once = true; s.box = 5; s.dueTurn = s.dueSession = 0; s.dueAt = Date.now() + CHECK * DAY; }
+  /** a missed question of a topic was right this time */
+  private fixed(s: ItemState, v?: number) { const i = v == null ? -1 : (s.again ?? []).indexOf(v); if (i >= 0) { s.again!.splice(i, 1); if (!s.again!.length) delete s.again; } }
+  /** What a mission or story showed about things on Logan's ladders (`skills` = their ids): a right answer moves them on like one in a game, a miss brings them back in the next games. */
+  shown(skills: string[], right: boolean) {
+    if (!this.strict) return; const p = this.p, day = today(p.track);
+    for (const id of skills) {
+      const item = ITEMS(p.track).find((i) => i.id === id); if (!item || (!right && !p.items[id] && item.step > this.levelOf(item.sub))) continue; // (missed, but not his turn to learn it yet)
+      const known = !!p.items[id], due = !known || this.due(id), s = this.st(id); s.seen++; s.last = p.turn;
+      if (!right) { s.wrong++; s.box = 0; s.days = []; s.mastered = false; s.dueTurn = p.turn + 1; s.dueSession = s.dueAt = 0; continue; }
+      s.right++; if (!due) continue; s.box = Math.min(isFact(id) ? 4 : 5, Math.max(2, s.box + 1)); s.dueSession = p.session + 1; s.dueAt = s.box < 3 ? 0 : Date.now() + [2, 7, 21][s.box - 3] * DAY;
+      if (!isFact(id) && !s.days.includes(day)) s.days.push(day); if (s.days.length >= 3) s.mastered = true; if (s.mastered) this.checkLater(s);
+    }
+    saveProfile(p);
+  }
+  /** A times fact (a × b) or division fact (a × b ÷ a = b) for a story: the one Logan needs most of those that fit, never the same twice in one story. `skill` is its id. */
+  fact(kind: 'x' | 'd', fits: (a: number, b: number) => boolean = () => true): { a: number; b: number; skill: string } {
+    const l: { a: number; b: number; skill: string; k: number }[] = [];
+    for (let a = 2; a <= 12; a++) for (let b = 2; b <= 12; b++) if (fits(a, b)) {
+      const lo = Math.min(a, b), hi = Math.max(a, b), skill = kind === 'x' ? `x:${lo}x${hi}` : `d:${lo * hi}/${lo}`, s = this.p.items[skill];
+      l.push({ a, b, skill, k: (this.used.has(skill) ? 10 : 0) + (!s ? 1 : this.due(skill) ? (s.box <= 1 ? 0 : 2) : s.box <= 1 ? 1 : 3) + Math.random() * 0.9 });
+    }
+    const f = l.sort((p, q) => p.k - q.k)[0] ?? { a: 3, b: 4, skill: '', k: 0 }; this.used.add(f.skill); return { a: f.a, b: f.b, skill: f.skill };
+  }
   addCoins(n: number) { if (Number.isFinite(n)) this.p.coins += n; saveProfile(this.p); }
   save() { saveProfile(this.p); }
   choosePet(name: PetState['name']) { this.p.pet = { name, xp: 0, stage: 'baby', food: 2, cared: {}, gamesSinceCare: 0 }; saveProfile(this.p); }

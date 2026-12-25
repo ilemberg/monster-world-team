@@ -367,7 +367,7 @@ export class Duel {
       const ans = await this.card(this.ui.ask(a, reading, note, kind === 'balloon'));
       note = '';
       asked++;
-      const res = L.answer(a, ans.right, ans.helped, ans.ms);
+      const res = L.answer(a, ans.right, ans.helped, ans.ms, ans.think);
       if (ans.right) {
         rights++; streak++;
         this.earned += streak >= 3 ? 2 : 1;

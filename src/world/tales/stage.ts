@@ -108,7 +108,9 @@ export class Cast {
 /** something to walk to: with a verb it needs the button, without one touching it is enough */
 export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** how high the yellow arrow floats (0 = none) */ arrow?: number; /** how high over the ground the prompt is */ tall?: number; done?: boolean; /** can be done again */ again?: boolean; on?(t: Thing): void | Promise<void> }
 export interface Goal { text: string; icon: string; at: THREE.Vector3 | null; how: string }
-export interface Quiz { who?: string; pic?: string; text: string; choices: string[]; right: number; /** said after a wrong one */ hint: string; good?: string; /** not spoken, for words the child has to read */ mute?: boolean; big?: boolean }
+/** the ids of a times fact and of a division fact on Logan's learning ladder */
+export const xId = (a: number, b: number) => `x:${Math.min(a, b)}x${Math.max(a, b)}`, dId = (all: number, by: number) => `d:${all}/${Math.min(by, all / by)}`;
+export interface Quiz { who?: string; pic?: string; text: string; choices: string[]; right: number; /** said after a wrong one */ hint: string; good?: string; /** not spoken, for words the child has to read */ mute?: boolean; big?: boolean; /** what it practices for Logan: ids of the learning ladder (`xId`, `dId`, 'n:clock' ...) */ skill?: string | string[] }
 export const STOP = Symbol('stop');
 const css = `#mw-tale { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 12; display: none; font: 700 clamp(17px, 1.9vw, 34px)/1.15 Fredoka, system-ui, sans-serif; text-align: center; color: #23305a; pointer-events: none; max-width: 62vw; } #mw-tale .q { background: #fffbef; border-radius: 24px; padding: 10px 24px; box-shadow: 0 5px 0 #0003; display: inline-block; text-wrap: balance; } body.mw-telling #mw-toast { top: max(112px, var(--tale, 0px)); } #mw-tale .pic { font-size: 1.35em; vertical-align: middle; } #mw-tale b { color: #d6336c; } #mw-tale .off { opacity: .28; }`;
 let styled = false;
@@ -146,13 +148,13 @@ export class Stage {
   /** A question of the story's own. Wrong ones get a hint and another go. True when it was right at once. */
   async quiz(q: Quiz) {
     let first = true; for (;;) { this.quizNow = q.right; const a = q.who ? this.a(q.who) : null; if (a && !q.mute) void say(q.text, a.voice); const i = await this.live(this.k.ui.story(q.pic ?? a?.face ?? '🤔', `<p style="font-size:28px;font-weight:700;margin:6px 0">${q.text}</p>`, q.choices.map((t) => ({ text: t })), a && !q.mute ? undefined : q.mute ? '' : q.text)); this.quizNow = null;
-      if (i === q.right) { this.score(first); if (a) a.feel('laugh', 2.5); this.k.ui.toast(q.good ?? pick(['Yes!', 'Right!', 'You got it!', 'So smart!']), 1.6); this.sparkle(V(this.kid.x, this.kid.y + 1.8, this.kid.z), 26); await this.wait(0.7); return first; }
+      if (i === q.right) { this.score(first, q.skill); if (a) a.feel('laugh', 2.5); this.k.ui.toast(q.good ?? pick(['Yes!', 'Right!', 'You got it!', 'So smart!']), 1.6); this.sparkle(V(this.kid.x, this.kid.y + 1.8, this.kid.z), 26); await this.wait(0.7); return first; }
       first = false; if (a) { a.feel('wow', 2); await this.say(a, q.hint); } else { void say(q.hint); this.k.ui.toast(q.hint, 2.6); await this.wait(2.4); } }
   }
   /** Questions from the learning ladder until one is right (the story stops when the child quits). */
   async ask(title: string, icon: string, note: string, right?: string) { for (;;) { const r = await this.live(askOne(this.k.ui, this.L, title, icon, note, right)); if (r) return; if (r === null) throw STOP; } }
-  /** a right or wrong move in a game counts as practice too */
-  score(right: boolean) { this.L.practice(right); }
+  /** a right or wrong move in a game counts as practice too; `skill` = what it was about, so that Logan's ladder learns from it */
+  score(right: boolean, skill?: string | string[]) { this.L.practice(right); if (skill?.length) this.L.shown(typeof skill === 'string' ? [skill] : skill, right); }
   /** big words at the top of the screen while something is going on */
   show(html: string | null) { if (!html || this.on) this.note(html); } // (never after the story is over)
   /** the same card for others (the fish friends) */
