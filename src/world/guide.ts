@@ -160,11 +160,11 @@ export class Guide {
   /** A row of arrows in the air that begins in the middle of the picture and bends to where it goes, even when that is behind the child. */
   private sky(at: THREE.Vector3, to: THREE.Vector3, air: boolean) {
     const D = Math.hypot(to.x - at.x, to.z - at.z), { h, d } = this.turn(at, to), c = this.big, z = Math.max(0.9, Math.min(5, c / 9)), gap = 4.4 * z, first = 5 + c * 0.35, run = this.t * 1.3 % 1, dy = air ? Math.max(-0.07, Math.min(0.14, (to.y + 4 - at.y) / Math.max(D, 1))) : 0, bend = Math.max(-1.9, Math.min(1.9, d)), n = 6;
-    let x = at.x, up = Math.asin(Math.max(-1, Math.min(1, (this.view!.position.y - at.y) / Math.max(c, 1)))), tilt = Math.max(0.12, 0.85 - up), y = at.y + (air ? c * 0.13 : 1.4), q = at.z, yaw = h + bend * 0.12; const go = (m: number) => { x += Math.sin(yaw) * m; q += Math.cos(yaw) * m; y += dy * m; }; go(first + run * gap);
+    let x = at.x, up = Math.asin(Math.max(-1, Math.min(1, (this.view!.position.y - at.y) / Math.max(c, 1)))), tilt = Math.max(0.12, 0.85 - up), y = at.y + (air ? c * 0.2 : 1.4), q = at.z, yaw = h + bend * 0.12; const go = (m: number) => { x += Math.sin(yaw) * m; q += Math.cos(yaw) * m; y += dy * m; }; go(first + run * gap);
     this.arrows.forEach((m, k) => {
       m.userData.n = -1; const s = first + (k + run) * gap; m.visible = k < n && s < D - 4; if (!m.visible) return; const u = Math.min(1, (k + run + 0.4) / 3.2);
       yaw = h + bend * (0.12 + 0.88 * u); m.position.set(x, y, q); m.rotation.y = yaw; m.rotation.x = -Math.atan(dy) - tilt; m.scale.setScalar(z); go(gap);
-      (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (k + run) * 2, n - k - run) * 0.85; // a little see-through: the world stays in the picture
+      (m.material as THREE.MeshBasicMaterial).depthTest = !air; (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (k + run) * 2, n - k - run) * 0.85; // a little see-through: the world stays in the picture
     });
   }
   private lay(at: THREE.Vector3, show: boolean, by: By) {
@@ -175,7 +175,7 @@ export class Guide {
         m.userData.n = n; const p = this.spot(s, this.a), q = this.spot(Math.min(L, s + 1), this.b), y = Number.isNaN(p.y) ? at.y : p.y, f = this.floor(p.x, y, p.z), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, e = by === 'boat' ? f : this.floor(p.x + dx / l * 0.8, f, p.z + dz / l * 0.8), c = by === 'boat' ? f : this.floor(p.x - dx / l * 0.8, f, p.z - dz / l * 0.8), up = Math.max(-1.2, Math.min(1.2, e - c));
         m.position.set(p.x, Math.max(f, (e + c) / 2) + 0.14, p.z); m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -Math.atan2(up, 1.6);
       }
-      m.visible = true; m.scale.setScalar(this.fast ? Math.max(1, Math.min(1.9, this.big / 8)) : 1); (m.material as THREE.MeshBasicMaterial).opacity = (0.35 + 0.6 * Math.max(0, Math.sin(this.t * 6 - n * 0.8))) * (k === N - 1 ? Math.min(1, ((this.s + 1.6) / STEP) % 1 + 0.15) : 1);
+      m.visible = true; (m.material as THREE.MeshBasicMaterial).depthTest = true; m.scale.setScalar(this.fast ? Math.max(1, Math.min(1.9, this.big / 8)) : 1); (m.material as THREE.MeshBasicMaterial).opacity = (0.35 + 0.6 * Math.max(0, Math.sin(this.t * 6 - n * 0.8))) * (k === N - 1 ? Math.min(1, ((this.s + 1.6) / STEP) % 1 + 0.15) : 1);
     }
   }
 }

@@ -581,6 +581,7 @@ export class Player {
     }
     return false;
   }
+  /** on the way round a corner or a ledge of the wall */ get swinging() { return !!this.after; }
   private ball: InstanceType<R['Capsule']> | null = null; private hungT = 0;
   /** Hold on to a wall that faces this way. `mx`, `my`: how the stick is pushed right now; that keeps meaning "up" until it changes. */
   private grab(n: THREE.Vector3, mx: number, my: number) {
