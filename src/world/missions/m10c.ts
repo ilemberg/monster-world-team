@@ -44,8 +44,8 @@ function house(S: Stage) {
 
 // ---------- true or false ----------
 interface Say { t: string; pic?: string; ok: boolean; why: string }
-function sums(): Say[][] {
-  const a = int(6, 9), b = int(6, 9), p = a * b, one: Say[] = [{ t: `${a} × ${b} = ${p}`, ok: true, why: '' }, { t: `${a} × ${b} = ${p + a}`, ok: false, why: `${a} times ${b} is not ${p + a}. That is one ${a} too many!` }, { t: `${a} × ${b} = ${p - b}`, ok: false, why: `${a} times ${b} is not ${p - b}. That is one ${b} too few!` }];
+function sums(S: Stage): Say[][] {
+  const f = S.L.fact('x', (x, y) => x >= 3 && x <= 9 && y >= 3 && y <= 9), a = f.a, b = f.b, p = a * b, one: Say[] = [{ t: `${a} × ${b} = ${p}`, ok: true, why: '' }, { t: `${a} × ${b} = ${p + a}`, ok: false, why: `${a} times ${b} is not ${p + a}. That is one ${a} too many!` }, { t: `${a} × ${b} = ${p - b}`, ok: false, why: `${a} times ${b} is not ${p - b}. That is one ${b} too few!` }];
   const T: [string, string][] = [['4 × 6 = 3 × 8', '24'], ['2 × 9 = 3 × 6', '18'], ['4 × 10 = 5 × 8', '40'], ['6 × 6 = 4 × 9', '36']], F: [string, number, number][] = [['3 × 7 = 4 × 5', 21, 20], ['5 × 6 = 4 × 8', 30, 32], ['7 × 4 = 3 × 9', 28, 27], ['8 × 5 = 6 × 7', 40, 42], ['9 × 3 = 5 × 5', 27, 25]], two: Say[] = [{ t: pick(T)[0], ok: true, why: '' }, ...shuffle(F).slice(0, 2).map(([t, x, y]) => ({ t, ok: false, why: `One side is ${x}, the other side is ${y}. They are not the same!` }))];
   const n = int(6, 8), m = int(6, 8), three: Say[] = [{ t: `6 × ${n} = 5 × ${n} + ${n}`, ok: true, why: '' }, { t: `9 × ${m} = 10 × ${m} − 9`, ok: false, why: `9 times ${m} is one ${m} less than 10 times ${m}. Not 9 less!` }, { t: `7 × ${n} = 5 × ${n} + ${n}`, ok: false, why: `From 5 to 7 you need two more ${n}s, not one!` }]; if (m === 9 || n === 9) three.length = 3; return [one, two, three];
 }
@@ -58,7 +58,7 @@ const poster = (s: Say) => sign(4, 2.3, (x, w, h) => { x.fillStyle = '#fff8e2'; 
 interface Wall { v: number; l: Say[]; g: THREE.Group; up: number; open: boolean; signs: THREE.Mesh[]; shake: number[] }
 const CX = [-5.1, 0, 5.1];
 function walls(S: Stage): Wall[] {
-  const all = S.math ? sums() : texts(); return WALLS.map((v, i) => {
+  const all = S.math ? sums(S) : texts(); return WALLS.map((v, i) => {
     const l = shuffle(all[i]), g = new THREE.Group(); g.position.copy(at(0, v)); S.group.add(g); S.after(() => g.removeFromParent()); const q = new Mold(), C = [0xb0508a, 0x3f8fae, 0xc9853a][i], D = [0x8a3a6a, 0x2f6f8a, 0x9a622a][i]; for (const x of CX) for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) q.box(1.08, 0.56, 0.4, (r + c) % 3 ? C : D, x + (c - 1.5) * 1.12 + (r % 2 ? 0.24 : -0.24) * 0.6, 0.32 + r * 0.6, 0, { g: 0.12 }); for (const x of [-7.75, -2.55, 2.55, 7.75]) q.cyl(0.3, 0.36, 4.5, 0x3a2a68, x, 2.25, 0, { seg: 14 }).ball(0.36, 0xffd23f, x, 4.7, 0, { g: 0.7, seg: 14 }); q.box(16, 0.24, 0.62, 0xd8a838, 0, 4.42, 0, { g: 0.2 }); S.mesh(q, 0, 0, 0, 0, g);
     const signs = l.map((s, k) => { const m = poster(s); m.position.set(CX[k], 2.35, 0.32); g.add(m); S.after(() => { m.geometry.dispose(); (m.material as THREE.MeshBasicMaterial).map?.dispose(); (m.material as THREE.Material).dispose(); }); return m; }); return { v, l, g, up: 1, open: false, signs, shake: [0, 0, 0] }; });
 }
