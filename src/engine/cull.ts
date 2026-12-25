@@ -57,6 +57,9 @@ export class Culler {
   /** Once, when the world is built: tiny things cast no shadow and are left out of the mirror. */
   static tidy(scene: THREE.Scene) { for (const p of partsOf(scene, 0.17)) if (p.layer === 0) { p.o.layers.set(TINY); p.o.castShadow = false; } for (const p of partsOf(scene, 0.55)) if (p.layer === 0) { p.o.layers.set(SMALL); if (p.r < 0.26) p.o.castShadow = false; } }
 
+  /** The parts of a big standing thing that nobody would miss in rippling water. */
+  static dry(root: THREE.Object3D, r: number) { for (const p of partsOf(root, r)) if (p.layer === 0) p.o.layers.set(SMALL); }
+
   /** Last: every other thing in the world, each hidden once it is far enough to be a speck. */
   rest(scene: THREE.Scene, ...never: THREE.Object3D[]) {
     const mine = new Set<THREE.Object3D>(); for (const n of never) n.traverse((o) => { mine.add(o); }); for (const a of [...this.actors, ...this.zones]) { for (const p of a.parts) mine.add(p.o); for (const w of this.distant) mine.add(w.o); const st = (a as Actor).stand; if (st) mine.add(st.o); }

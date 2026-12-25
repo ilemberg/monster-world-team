@@ -201,7 +201,7 @@ export class Ocean {
       const idx = new Uint32Array(NX * NZ * 6); let q = 0;
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c2 = a + NX + 1, d = c2 + 1; idx[q++] = a; idx[q++] = c2; idx[q++] = b; idx[q++] = b; idx[q++] = c2; idx[q++] = d; }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, seaLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { glow: 0.05 })); m.receiveShadow = true; this.group.add(m); this.floor = m;
+      const m = new THREE.Mesh(geo, seaLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { glow: 0.05 })); m.receiveShadow = true; this.group.add(m); this.floor = m; (m.material as THREE.Material).userData.ground = 2;
       world.createCollider(RAPIER.ColliderDesc.trimesh(pos, idx)!);
     }
     // ---------- the sea: see-through near you, a mirror far away; and its underside seen from below ----------

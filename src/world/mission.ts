@@ -392,7 +392,7 @@ export class Mission {
         if (a.isNew) { const r = await Promise.race([this.ui.example(a, reading), quitP]); if (r === null && quit) break; }
         const ans = await Promise.race([this.ui.ask(a, reading, note), quitP]);
         if (!ans) break;
-        const res = L.answer(a, ans.right, ans.helped, ans.ms);
+        const res = L.answer(a, ans.right, ans.helped, ans.ms, ans.think);
         if (res.levelUp) this.ui.toast('⭐ New level! ⭐');
         if (ans.right) {
           this.ui.right('Click! The lock pops open!');

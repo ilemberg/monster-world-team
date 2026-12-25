@@ -24,6 +24,7 @@ float gfxHash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); retur
 float gfxNoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(gfxHash(i),gfxHash(i+vec2(1,0)),f.x),mix(gfxHash(i+vec2(0,1)),gfxHash(i+vec2(1,1)),f.x),f.y); }
 `;
 // leaves (2) and grass (1) change with the season: only what is green in them does, and every tree a little differently
+const WEATHER = 'if (uWet + uSnow + uWinter > 0.004) {';
 const BODY = `#include <normal_fragment_maps>
 if (uPlant > 0.5 && uSeason.x + uSeason.y + uSeason.z > 0.01) {
   vec3 sP = cameraPosition - vViewPosition * mat3(viewMatrix), k0 = diffuseColor.rgb, k1 = k0;
@@ -67,6 +68,38 @@ if (uGlowK > 0.01 && distance(lP, uGlowAll.xyz) < uGlowAll.w) {
   reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.8 + 0.06) * lS * uGlowK;
 }
 if (uBlaze.w > 0.01) { vec3 bD = uBlaze.xyz - lP; float bQ = dot(bD, bD); reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.85 + 0.04) * vec3(1.0, 0.46, 0.15) * uBlaze.w * (0.2 + 0.8 * max(0.0, dot(normal * mat3(viewMatrix), bD) * inversesqrt(bQ + 0.01))) / (1.0 + bQ / 420.0); }`;
+// The ground close up (material.userData.ground): 1 = grass, earth and rock by their colour, 2 = sand,
+// 3 = a road, 4 = paving stones. Soft patches from anywhere; grain, small stones, ripples, cracks and
+// joints near the camera only. It is all sums, so it costs no picture and no extra drawing.
+const GROUND = `
+{
+  mat3 oV = mat3(viewMatrix); vec3 oP = cameraPosition - vViewPosition * oV; vec2 oQ = oP.xz; float oD = length(vViewPosition), oN = 1.0 - smoothstep(14.0, 42.0, oD), oU = smoothstep(0.55, 0.85, (normal * oV).y);
+  vec3 oC = diffuseColor.rgb; float oB = gfxSoft(oQ * 0.09) * 0.6 + gfxSoft(oQ * 0.37) * 0.4, oG = smoothstep(0.0, 0.12, (oC.g - max(oC.r, oC.b)) / (oC.g + 0.01)), oE = step(uGround, 1.5) * (1.0 - oG) * smoothstep(-0.02, 0.1, oC.r - oC.b);
+  float sand = step(1.5, uGround) * step(uGround, 2.5) * (1.0 - oG), road = step(2.5, uGround) * step(uGround, 3.5), tile = step(3.5, uGround);
+  oC *= mix(1.0, 0.8 + 0.4 * oB, uGround < 1.5 ? 0.8 : 0.42);
+  oC = mix(oC, oC * vec3(1.16, 1.02, 0.7), oG * smoothstep(0.52, 0.75, gfxSoft(oQ * 0.21 + 31.0)) * 0.5);
+  if (oN > 0.01) {
+    vec2 oT = vec2(0.0); float oF = gfxSoft(oQ * 7.0), oH = gfxSoft(oQ * 23.0);
+    oC *= mix(1.0, 0.8 + 0.22 * oF + 0.18 * oH, oN * (0.55 + 0.45 * road));
+    // small stones: one in some squares of a grid, each with a light and a dark side
+    float oK = oE * 0.2 + sand * 0.05 + road * 0.05;
+    if (oK > 0.0) for (int k = 0; k < 2; k++) {
+      vec2 q = oQ * (k == 0 ? 2.3 : 5.9) + float(k) * 17.0, c = floor(q), r = vec2(gfxCell(c), gfxCell(c + 41.0)); if (gfxCell(c + 83.0) > oK * (0.5 + oB)) continue;
+      float z = (0.08 + 0.2 * r.x * r.x) * (1.0 - 0.4 * road); vec2 o = (fract(q) - 0.5 - (r - 0.5) * (1.0 - 2.0 * z)) * vec2(1.0, 0.8 + 0.5 * r.y); float w = length(o) / z, s = (1.0 - smoothstep(0.8, 1.0, w)) * oN * oU;
+      oC = mix(oC, mix(oC * 0.7, vec3(0.3, 0.28, 0.25) + oC * 0.5, r.y), s * 0.8); oC *= 1.0 - 0.35 * oN * oU * (1.0 - smoothstep(1.0, 1.5, w)) * step(1.0, w); oT += o / z * w * s * 0.75;
+    }
+    // wind has drawn soft waves in the sand
+    if (sand > 0.0) { float a = dot(oQ, vec2(0.86, 0.5)) * 9.0 + gfxSoft(oQ * 0.5) * 9.0, m = smoothstep(0.35, 0.65, gfxSoft(oQ * 0.13 + 5.0)) * sand * oN; oT += vec2(0.86, 0.5) * cos(a) * 0.22 * m; oC *= 1.0 + 0.05 * sin(a) * m; }
+    if (road > 0.0) { float m = smoothstep(0.5, 0.62, gfxSoft(oQ * 0.17 + 3.0)), l = abs(gfxSoft(oQ * 0.75) + 0.35 * gfxSoft(oQ * 2.9) - 0.67); oC *= 1.0 - 0.55 * m * oN * (1.0 - smoothstep(0.006, 0.02, l)); }
+    if (tile > 0.0) { vec2 q = oQ / vec2(1.1, 0.72); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 e = abs(fract(q) - 0.5) * vec2(1.1, 0.72), j = smoothstep(vec2(0.522, 0.332), vec2(0.545, 0.355), e); float t = gfxCell(floor(q)); oC *= mix(1.0, (0.88 + 0.22 * t) * (1.0 - 0.32 * max(j.x, j.y)), oN * oU); }
+    normal = normalize(normal + oV * vec3(oT.x, 0.0, oT.y) * oU);
+  }
+  diffuseColor.rgb = oC;
+}
+`, GROUND_HEAD = `uniform float uGround;
+float gfxCell(vec2 c){ return gfxHash(mod(c, 251.0) + 0.5); }
+float gfxSoft(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(gfxCell(i),gfxCell(i+vec2(1,0)),f.x),mix(gfxCell(i+vec2(0,1)),gfxCell(i+vec2(1,1)),f.x),f.y); }
+`;
 const NONE = { value: 0 }, PLANT = [NONE, { value: 1 }, { value: 2 }];
 const done = new WeakSet<THREE.Material>();
 /** Let the weather lie on everything in the scene, except on what hangs under `skip` (monsters, cars, the child): that only gets the night glow. */
@@ -83,14 +116,15 @@ function patch(m: THREE.Material, dry: boolean) {
   const s = m as THREE.MeshStandardMaterial;
   if (!s.isMeshStandardMaterial || s.transparent || done.has(m)) return;
   done.add(m); if (m.userData.water) dry = true; // snow melts on water, and rain does not make it wetter
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey();
+  const land = m.userData.ground as number | undefined, was = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     was.call(m, sh, r);
     sh.uniforms.uWet = dry ? NONE : sky.wet; sh.uniforms.uSnow = dry ? NONE : sky.snow; sh.uniforms.uPlant = PLANT[m.userData.plant ?? 0]; sh.uniforms.uSeason = year.season; sh.uniforms.uWinter = dry ? NONE : year.winter; sh.uniforms.uGlowK = glow.k; sh.uniforms.uGlow = glow.at; sh.uniforms.uGlowAll = glow.all; sh.uniforms.uBlaze = blaze;
-    sh.fragmentShader = HEAD + sh.fragmentShader.replace('#include <normal_fragment_maps>', BODY)
+    if (land) sh.uniforms.uGround = { value: land };
+    sh.fragmentShader = HEAD + (land ? GROUND_HEAD : '') + sh.fragmentShader.replace('#include <normal_fragment_maps>', land ? BODY.replace(WEATHER, GROUND + WEATHER) : BODY)
       // the sun shines on wet ground, but never as a blinding white patch
       .replace('#include <lights_fragment_end>', LIGHTS);
   };
-  m.customProgramCacheKey = () => key + '|weather';
+  m.customProgramCacheKey = () => key + (land ? '|ground' : '') + '|weather';
   m.needsUpdate = true;
 }

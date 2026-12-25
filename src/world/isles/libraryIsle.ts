@@ -26,8 +26,8 @@ const PAPER = 0xcfc4a6, EDGE = 0xb8ab8a, RED = 0xa8323a, GOLD = 0xd9a93a, COVERS
 const POPS: [Shelf, number, number, number][] = [['magic', -30, 2, 0.12], ['sea', -64, -14, 0.3], ['dino', -34, 42, 0.1], ['space', -70, 34, 0.35], ['silly', 34, 48, -0.12], ['animal', 62, -30, -0.35]];
 const WALK = { x: X0 + 42, z: Z0 + 2, nx: 5, nz: 4, d: 3.7 };
 const INKS: [number, number, number][] = [[58, 40, 0x2b56d8], [66, 48, 0xd83a78], [57, 54, 0x24a05a]];
-const EASY = ['cat', 'sun', 'dog', 'map', 'jam', 'bug', 'hat', 'fish', 'frog', 'ship', 'moon', 'star', 'duck', 'book', 'cake', 'bird'], HARD = ['because', 'friend', 'castle', 'planet', 'dragon', 'island', 'pirate', 'wizard', 'rocket', 'kitchen', 'picture', 'believe', 'thought', 'special', 'monster', 'library'];
-const PIC: Record<string, string> = { cat: '🐱', sun: '☀️', dog: '🐶', map: '🗺️', jam: '🍓', bug: '🐞', hat: '🎩', fish: '🐟', frog: '🐸', ship: '🚢', moon: '🌙', star: '⭐', duck: '🦆', book: '📖', cake: '🍰', bird: '🐦', because: '💬', friend: '🤝', castle: '🏰', planet: '🪐', dragon: '🐉', island: '🏝️', pirate: '🏴‍☠️', wizard: '🧙', rocket: '🚀', kitchen: '🍳', picture: '🖼️', believe: '💫', thought: '💭', special: '🌟', monster: '👾', library: '📚' };
+const EASY = ['cat', 'sun', 'dog', 'map', 'bag', 'bug', 'hat', 'fish', 'frog', 'ship', 'moon', 'star', 'duck', 'book', 'cake', 'bird'], HARD = ['because', 'friend', 'castle', 'planet', 'dragon', 'island', 'pirate', 'wizard', 'rocket', 'kitchen', 'picture', 'believe', 'thought', 'special', 'monster', 'library'];
+const PIC: Record<string, string> = { cat: '🐱', sun: '☀️', dog: '🐶', map: '🗺️', bag: '👜', bug: '🐞', hat: '🎩', fish: '🐟', frog: '🐸', ship: '🚢', moon: '🌙', star: '⭐', duck: '🦆', book: '📖', cake: '🍰', bird: '🐦', because: '💬', friend: '🤝', castle: '🏰', planet: '🪐', dragon: '🐉', island: '🏝️', pirate: '🏴‍☠️', wizard: '🧙', rocket: '🚀', kitchen: '🍳', picture: '🖼️', believe: '💫', thought: '💭', special: '🌟', monster: '👾', library: '📚' };
 interface Pop { shelf: Shelf; g: THREE.Group; layers: THREE.Object3D[]; x: number; z: number; open: number; wide: number }
 
 export class LibraryIsle {
