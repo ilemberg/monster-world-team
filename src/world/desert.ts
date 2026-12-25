@@ -1,7 +1,7 @@
 // The party desert, north of the city: golden dunes, cactuses, and in the middle a party that
 // never stops. A dance floor that lights up in time with the music, a DJ who plays any
 // ilzworld song you pick, a band whose instruments you can borrow, fireworks all the time, and
-// a stall with balloons, light-up sticks and confetti. No sound effects: the music is the band.
+// a stall with balloons, light-up sticks and confetti. The band makes no sounds of its own: the music is the band.
 import * as THREE from 'three';
 import type { R } from '../engine/physics';
 import { SOFT, thin } from '../engine/thin';

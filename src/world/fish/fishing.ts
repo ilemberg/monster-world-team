@@ -14,6 +14,7 @@ import type { Player } from '../../actors/player';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
 import type { Usable } from '../interiors';
+import { sfx } from '../../audio/sfx';
 
 type Phase = 'aim' | 'cast' | 'wait' | 'bite' | 'reel' | 'land' | 'show' | 'keep' | 'back' | 'ask';
 /** so many fish fit in the bucket */ const FULL = 24;
@@ -116,7 +117,7 @@ export class Fishing {
   stop() {
     if (!this.on || this.asking) return; const P = this.k.player; this.on = false; this.rod.visible = this.line.visible = this.floatM.visible = this.ring.visible = this.body.visible = this.pool.visible = this.pail.visible = false; this.group.add(this.rod); for (const s of this.sh) s.m.visible = false; this.fish = null; this.comer = null; if (P.arms === this.arms) P.arms = null; P.armsSeated = false; P.act = null;
   }
-  private go(p: Phase) { this.phase = p; this.pt = 0; }
+  private go(p: Phase) { if (p === 'cast') sfx('cast', { wait: 0.35 }); else if (p === 'bite') sfx('bite'); else if (p === 'land') sfx('splash2'); this.phase = p; this.pt = 0; }
   private dir(v: number, u = 0, y = 0) { return V(Math.sin(this.yaw) * v - Math.cos(this.yaw) * u, y, Math.cos(this.yaw) * v + Math.sin(this.yaw) * u); }
   /** a spot on the water: u to the child's right, v ahead */
   private sea(u: number, v: number) { const q = this.dir(v, u); return q.set(this.at.x + q.x, this.k.top, this.at.z + q.z); }

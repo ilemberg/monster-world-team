@@ -6,6 +6,7 @@ import type { Learner } from '../../learn/engine';
 import { readPad } from '../../engine/input';
 import { GAMES } from './games';
 import { H, NO_PAD, W, type Game, type Pad, type Play } from './kit';
+import { sfx } from '../../audio/sfx';
 
 const css = `
 #mw-arcade{position:fixed;inset:0;z-index:62;display:none;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(circle at 50% 30%,#3a2a78,#120c2c 75%);font-family:Fredoka,system-ui,sans-serif;color:#fff;user-select:none}
@@ -75,7 +76,10 @@ export class Arcade {
       const f = (now: number) => { this.raf = requestAnimationFrame(f); const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (document.hidden) return; this.tick(dt); if (p.over) end(true); }; this.raf = requestAnimationFrame(f); });
   }
   /** one frame (tests call it by hand, with what is pressed) */
-  tick(dt: number, pad?: Partial<Pad>) { const p = this.play_; if (!p || p.over) return; p.step(dt, pad ? { ...NO_PAD, ...pad } : this.pad()); this.paint(p); }
+  tick(dt: number, pad?: Partial<Pad>) {
+    const p = this.play_; if (!p || p.over) return; const h = pad ? { ...NO_PAD, ...pad } : this.pad(), was = p.score, had = p.lives; p.step(dt, h); this.paint(p);
+    if (p.lives < had || p.over) sfx('ouch'); else if (p.score > was) sfx('blip', { rate: 1 + Math.min(0.5, (p.score - was) / 200) }); else if (h.a || h.click) sfx('blop');
+  }
   /** the pocket game: pick one of the eight, play, pick again */
   async pocket() { const { ui } = this.T; for (;;) { let at = -1; await ui.pickGrid('🎮 Pocket game', () => null, () => GAMES.map((g) => ({ icon: g.icon, name: g.name, note: '⭐'.repeat(this.stars(g.id)) || '·' })), (i) => { at = i; return false; }, 4); if (at < 0) return; await this.run(GAMES[at]); } }
 }

@@ -1,5 +1,6 @@
 // Small physical effects: dust from footsteps and landings, water splashes, ripples.
 import * as THREE from 'three';
+import { sfx } from '../audio/sfx';
 
 interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; g: number; c: THREE.Color; active: boolean }
 interface Ring { x: number; y: number; z: number; t: number; max: number; size: number; active: boolean }
@@ -58,7 +59,7 @@ export class Particles {
 
   /** Droplets thrown up from the water surface. power 0..1 */
   splash(pos: THREE.Vector3, waterY: number, power = 0.5, mud = false, ring = 0.6 + power * 1.4) {
-    const n = Math.round(4 + power * 18);
+    const n = Math.round(4 + power * 18); sfx(mud ? 'mud' : power < 0.42 ? 'splash1' : power < 1 ? 'splash2' : 'splash3', { at: pos, vol: mud ? Math.min(1, 0.4 + power * 0.5) : power < 0.42 ? 0.5 + power : 0.8 });
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, sp = (0.5 + Math.random()) * (0.5 + power * 1.3);
       this.spawn(pos.x + Math.cos(a) * 0.2, waterY + 0.02, pos.z + Math.sin(a) * 0.2, Math.cos(a) * sp, 1.5 + Math.random() * 2.5 * power, Math.sin(a) * sp,

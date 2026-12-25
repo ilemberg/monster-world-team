@@ -35,6 +35,7 @@ export interface PetState {
 const GROW_XP = 20;
 
 import type { CarLook } from '../world/carLook';
+import { sfx } from '../audio/sfx';
 export interface Profile {
   name: Kid;
   track: Track;
@@ -258,7 +259,7 @@ export class Learner {
 
   /** Record an answer. Returns a flag when the child seems to be guessing. */
   answer(a: Asked, right: boolean, helped: boolean, ms: number): { slowDown: boolean; mastered: boolean; levelUp: boolean } {
-    const p = this.p, id = a.q.item, day = today();
+    const p = this.p, id = a.q.item, day = today(); sfx(right ? 'right' : 'wrong');
     const log = (p.log[day] ??= { q: 0, right: 0, secs: 0 });
     log.q++; if (right) log.right++; log.secs += Math.min(ms, 60000) / 1000;
     p.recent.push({ right, ms }); if (p.recent.length > 12) p.recent.shift();
@@ -319,7 +320,7 @@ export class Learner {
   }
 
   /** a right or wrong move in a game that is not a question of the ladder: it only counts as practice */
-  practice(right: boolean) { const l = (this.p.log[today()] ??= { q: 0, right: 0, secs: 0 }); l.q++; if (right) l.right++; l.secs += 6; saveProfile(this.p); }
+  practice(right: boolean) { sfx(right ? 'right' : 'wrong', { vol: 0.8 }); const l = (this.p.log[today()] ??= { q: 0, right: 0, secs: 0 }); l.q++; if (right) l.right++; l.secs += 6; saveProfile(this.p); }
   addCoins(n: number) { if (Number.isFinite(n)) this.p.coins += n; saveProfile(this.p); }
   save() { saveProfile(this.p); }
   choosePet(name: PetState['name']) { this.p.pet = { name, xp: 0, stage: 'baby', food: 2, cared: {}, gamesSinceCare: 0 }; saveProfile(this.p); }

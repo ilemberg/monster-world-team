@@ -21,6 +21,7 @@ import type { Pet } from '../actors/pet';
 import type { Sparkles } from '../fx/sparkles';
 import { say, isSpeaking, monsterVoice, PET_VOICE, stopVoice, type VoiceStyle } from '../audio/voice';
 import type { SplatKind } from '../ui/learnUi';
+import { sfx } from '../audio/sfx';
 
 export type GameKind = 'duel' | 'race' | 'balloon' | 'spell';
 export const GAME_VERB: Record<GameKind, string> = { duel: 'Pie duel', race: 'Race', balloon: 'Balloon pop', spell: 'Magic spell' };
@@ -210,7 +211,7 @@ export class Duel {
   }
 
   private async throwThing(thing: THREE.Object3D, from: () => THREE.Vector3, to: () => THREE.Vector3, dur = 0.55, arc = 0.9) {
-    const o = this.add(thing);
+    const o = this.add(thing); sfx('swish', { at: from() });
     const a = from(), b = to();
     try {
       await this.anim(dur, (u) => {
@@ -437,13 +438,13 @@ export class Duel {
     this.player.act = { emo: 'laugh', cheer: 1 };
     this.drop(this.held); this.held = null;
     this.cam.kick(0.12);
-    const face = this.monFace(w);
+    const face = this.monFace(w); sfx('splat', { at: face });
     this.sp?.burst(face, 26, [0xfffaf0, 0xffffff, 0xffe9a8], 3.5, 0.08, -4);
     this.sp?.dizzy(this.monHead(w), 1.5);
     const toot = Math.random() < 0.5;
     this.talk(toot ? pick(['Oops! The pie made me toot!', 'Pfffft! Hee hee!', 'Excuse me! Toot!']) : pick(LINES.hit), false);
     Object.assign(this.mPose, { emo: 'laugh', cream: 1, waveR: 0, lean: 0, tilt: 0 });
-    if (toot) { const back = new THREE.Vector3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)).multiplyScalar(0.55 * w.m.size); const at = w.pos.clone().add(back).add(new THREE.Vector3(0, 0.45 * w.m.size, 0)); this.fx.dust(at, 1, 0x9be15d); this.fx.dust(at, 0.7, 0xd4f5a0); }
+    if (toot) { sfx('toot', { at: w.pos, wait: 0.35 }); const back = new THREE.Vector3(-Math.sin(w.yaw), 0, -Math.cos(w.yaw)).multiplyScalar(0.55 * w.m.size); const at = w.pos.clone().add(back).add(new THREE.Vector3(0, 0.45 * w.m.size, 0)); this.fx.dust(at, 1, 0x9be15d); this.fx.dust(at, 0.7, 0xd4f5a0); }
     // knocked into a wobbly spin, then a giggle
     const spins = streak >= 3 ? 2 : 1;
     await this.anim(0.6, (u) => { this.mPose.spin = (1 - Math.pow(1 - u, 2)) * Math.PI * 2 * spins; this.mPose.squash = Math.sin(u * Math.PI) * 0.15; });
@@ -474,6 +475,7 @@ export class Duel {
       this.mPose.waveR = 0;
       await this.throwThing(thing, () => from, to, 0.45);
       if (this.attack === 'water') this.fx.splash(to(), to().y - 0.3, 0.8);
+      if (this.attack === 'goo' || this.attack === 'pie') sfx('splat'); if (this.attack === 'mud') sfx('mud');
       if (this.attack === 'goo') this.sp?.burst(to(), 20, [0x7be04a, 0xb6f78a], 2.5, 0.09, -5);
       if (this.attack === 'mud') this.sp?.burst(to(), 22, [0x7a4a24, 0x9c6b3e, 0x5e3a1c], 2.5, 0.1, -6);
     }
@@ -534,7 +536,7 @@ export class Duel {
         this.petJump = { from: top, to: a };
       } else { this.player.act = { emo: 'happy', throwArm: -2.6 }; await this.anim(0.2); }
       this.player.act = { emo: 'laugh', cheer: 1 };
-      this.fx.dust(b.position, 0.9, BALLOON_HEX[i % 3]);
+      this.fx.dust(b.position, 0.9, BALLOON_HEX[i % 3]); sfx('pop', { at: b.position });
       this.sp?.burst(b.position, 36, [BALLOON_HEX[i % 3], 0xffe14d, 0xffffff], 4, 0.1, -3);
       this.cam.kick(0.05, 0.2);
       this.drop(b);

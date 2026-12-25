@@ -13,6 +13,7 @@ import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, 
 import type { Wear } from '../actors/look';
 import type { DressingRoom } from './dressing';
 import { STARTERS, type PetName } from '../actors/pet';
+import { sfx } from '../audio/sfx';
 
 const css = `
 .mw-ov { position: fixed; inset: 0; display: none; place-items: center; font-family: Fredoka, system-ui, sans-serif; color: #23305a; z-index: 20; }
@@ -566,6 +567,7 @@ export class LearnUi {
 
   /** Pie in the face: show the right answer with its picture, then OK. */
   splat(a: Asked, given: string, reading: boolean, how: SplatKind = 'pie', who = ''): Promise<void> {
+    sfx(how === 'water' || how === 'sneeze' ? 'splash3' : how === 'zap' ? 'zap' : how === 'fire' ? 'chute' : how === 'mud' ? 'mud' : how === 'race' ? 'swish' : 'splat');
     const water = how === 'water' || how === 'sneeze';
     const bl = this.splatEl; bl.innerHTML = ''; bl.classList.toggle('water', water); bl.classList.toggle('goo', how === 'goo'); bl.classList.toggle('zap', how === 'zap'); bl.classList.toggle('mud', how === 'mud'); bl.classList.toggle('fire', how === 'fire');
     // lumpy cream blobs with drips and crumbs of crust
@@ -595,6 +597,7 @@ export class LearnUi {
   }
 
   win(name: string, coins: number, text = "can't stop giggling!", icon = '😂'): Promise<void> {
+    sfx('win');
     this.showCard(`<div class="pic">${icon}</div><p style="font-size:34px;font-weight:700">${name} ${text}</p><p style="font-size:30px">You win 🪙 ${coins}</p><div class="row2"><button class="mw-b go">Yay!</button></div>`);
     this.setFocus(0);
     return new Promise((res) => {

@@ -182,13 +182,13 @@ export type Tool = { id: number; icon: string; label: string; on?: boolean };
 
 const KEYS = [
   ['Move', 'W A S D or the left stick'], ['Run', 'Shift'], ['Jump', 'Space'], ['Climb', 'walk into a wall'], ['Leave a building', 'Esc, or the door button'], ['Use anything', 'E'], ['Look', 'drag the mouse'], ['Zoom', 'mouse wheel'],
-  ['Map', 'Tab, or click the map'], ['Backpack', 'V'], ['Clothes', 'C'], ['Pet', 'P'], ['Help in a game', 'H'], ['Music', 'M'], ['Rain', 'R'], ['Missions', 'N, or click the picture top left'], ['Boo the ghost', 'B, Esc says bye'], ['Set up a gamepad', 'G'],
+  ['Map', 'Tab, or click the map'], ['Backpack', 'V'], ['Clothes', 'C'], ['Pet', 'P'], ['Help in a game', 'H'], ['Music', 'M'], ['Sound effects', 'on and off in the backpack'], ['Rain', 'R'], ['Missions', 'N, or click the picture top left'], ['Boo the ghost', 'B, Esc says bye'], ['Set up a gamepad', 'G'],
 ];
 const CAR_KEYS = [['Drive', 'W and S'], ['Turn', 'A and D'], ['Turbo', 'hold Space or Shift'], ['Wings out and in', 'F (cars with little wings)'], ['Lights', '1'], ['Wipers, or the siren', '2'], ['Honk', '3'], ['Bounce, or ladder, load and back doors', '4'], ['Water (fire truck)', 'F'], ['Get out', 'E']];
 
 const PAD = [
   ['Move', 'left stick'], ['Run', 'R2, or push the stick far'], ['Jump', '✕'], ['Climb', 'walk into a wall'], ['Use anything', '□'], ['Back, get out', '○'], ['Look', 'right stick'], ['Zoom', 'L1 and R1'],
-  ['Map', 'Share or the touchpad'], ['Pet', 'Options'], ['Backpack', 'd-pad down'], ['Clothes', 'd-pad up'], ['Missions', 'd-pad left'], ['Boo the ghost', '○ says bye, on and off in the backpack'], ['Music', 'd-pad right'], ['Help in a game', '△'], ['Rain', 'press the right stick'],
+  ['Map', 'Share or the touchpad'], ['Pet', 'Options'], ['Backpack', 'd-pad down'], ['Clothes', 'd-pad up'], ['Missions', 'd-pad left'], ['Boo the ghost', '○ says bye, on and off in the backpack'], ['Music', 'd-pad right'], ['Sound effects', 'on and off in the backpack'], ['Help in a game', '△'], ['Rain', 'press the right stick'],
 ];
 const CAR_PAD = [['Go', 'R2'], ['Brake, go back', 'L2'], ['Turn', 'left stick'], ['Turbo', 'hold ✕ or R1'], ['Wings out and in', '△ (cars with little wings)'], ['Honk', 'press the left stick'], ['Missions', 'd-pad left'], ['Lights', 'd-pad up'], ['Wipers, or the siren', 'd-pad down'], ['Bounce, or ladder, load and back doors', 'd-pad right'], ['Water (fire truck)', '△'], ['Get out', '○ or □']];
 

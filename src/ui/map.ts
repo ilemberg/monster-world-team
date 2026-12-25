@@ -6,6 +6,7 @@
 import type * as THREE from 'three';
 import type { Area } from '../world/areas';
 import type { Guide } from '../world/guide';
+import { sfx } from '../audio/sfx';
 
 export interface Place { name: string; icon: string; readonly p: THREE.Vector3; /** where its picture sits on the map, if not right there */ at?: THREE.Vector3; /** how near counts as there (12) */ r?: number; /** its height matters */ high?: boolean; /** somebody stands there: arrive this many metres away, looking at them */ off?: number; /** not on the big page: its part has a map of its own */ tucked?: boolean }
 const spot = (pl: Place) => pl.at ?? pl.p;
@@ -179,7 +180,7 @@ export class WorldMap {
   back() { if (this.card) this.shut(); else this.toggle(false); }
   private lead(pl: Place) { if (this.guide.picked?.name === pl.name) this.guide.clear('pick'); else { this.guide.go(pl, 'pick'); this.toggle(false); } }
 
-  toggle(on = !this.open) {
+  toggle(on = !this.open) { if (on !== this.open) sfx(on ? 'open' : 'close');
     this.open = on; this.big.style.display = on ? 'block' : 'none'; this.shut();
     if (on) { this.land.style.transition = 'none'; this.page(this.here ?? (inCity(this.me) ? 'city' : 'world')); void this.land.offsetWidth; this.land.style.transition = ''; }
   }
