@@ -48,7 +48,7 @@ export function buildWindows(scene: THREE.Scene, buildings: any[], renderer: THR
   buildings.forEach((b, i) => {
     const len = b.nx ? b.z1 - b.z0 : b.x1 - b.x0;
     if (len < 7.5 || b.own) return;
-    const key = b.name === 'MONSTER FLATS' ? homeKey(i) : b.name, n = TILES[key]; if (!shots.has(key)) shots.set(key, i);
+    const key = b.name === 'MONSTER FLATS' ? homeKey(b.n) : b.name, n = TILES[key]; if (!shots.has(key)) shots.set(key, i);
     const ww = Math.min(3.4, len / 2 - 2.0), hh = 2.1, off = 1.45 + ww / 2;
     const tx = Math.cos(b.ry), tz = -Math.sin(b.ry);
     for (const s of [-1, 1]) {

@@ -17,9 +17,11 @@ export const LOTS = [
   { id: 'fire', i: 0, j: -2, x: 22.5, z: -66, ry: -Math.PI / 2 }, { id: 'police', i: -1, j: -2, x: -22.5, z: -66, ry: Math.PI / 2 }, { id: 'hospital', i: 0, j: 1, x: 22.5, z: 66, ry: Math.PI },
   { id: 'garage', i: -2, j: 2, x: -66, z: 110, ry: Math.PI }, { id: 'shop', i: -3, j: 1, x: -110, z: 66, ry: 0 },
 ];
+// GAME: the block where the tower stands that is really a giant robot (src/world/blocko). Afterwards the block stays empty.
+export const BLOCKO = { i: 1, j: 4, x: 66, z: 198, half: 14.4 };
 /** the way in from the street has to stay free of trees, lamps and parked cars */
 export const inDriveway = (x, z) => LOTS.some(l => { const c = Math.cos(l.ry), s = Math.sin(l.ry), dx = x - l.x, dz = z - l.z, a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < 14.6 && b > 12 && b < 21.5; });
-export const inLot = (x, z, pad = 0) => LOTS.some(l => Math.abs(x - l.x) < 14.2 + pad && Math.abs(z - l.z) < 14.2 + pad);
+export const inLot = (x, z, pad = 0) => (Math.abs(x - BLOCKO.x) < BLOCKO.half + pad && Math.abs(z - BLOCKO.z) < BLOCKO.half + pad) || LOTS.some(l => Math.abs(x - l.x) < 14.2 + pad && Math.abs(z - l.z) < 14.2 + pad);
 // GAME: places outside the city that are built on (src/world/beach, zoo...): x0, z0, x1, z1. No trees grow there.
 export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394], [326, 164, 338, 285], [336, 218, 530, 340], [10.5, 98.2, 40.5, 128]];
 /** on the basketball court: no puddles, leaves or snow lie there */
@@ -187,6 +189,7 @@ export function buildCity(scene, S, R) {
   const AWN = [0xff5d73, 0x2ec4b6, 0xffb347, 0x7a5cff, 0x3d8bff].map(c => clearView(mat(c, { roughness: 0.8 }))), TENT = [0x8b6cff, 0x2ec4b6, 0xff7eb6, 0xff9422].map(c => clearView(pmat(c, { roughness: 0.4, clearcoat: 0.6 }))); // an awning just under the camera would hide the child
   S.statics = [];
   S.buildings = [];
+  let away = 0;                                    // buildings taken off a block again: those after it keep their number (`n` says who lives there)
   S.facades = [];                                  // measures of every building, for src/world/facades.ts
   const DOORM = [0xff5d73, 0x2ec4b6, 0xffb347, 0x7a5cff, 0x3d8bff, 0x58c86a].map(c => pmat(c, { roughness: 0.45, clearcoat: 0.5 }));
   const knobM = pmat(0xffd23f, { metalness: 0.8, roughness: 0.25 }), doorGlass = mat(0x9fd4ff, { roughness: 0.15, metalness: 0.3, emissive: 0xffd98a, emissiveIntensity: 0 });
@@ -259,7 +262,7 @@ export function buildCity(scene, S, R) {
       const ph = mesh(new THREE.CircleGeometry(0.3, 20), doorGlass, null); onFace(df, 0, 2.15, -0.25 + 0.245, ph);
       const step = mesh(box(2.4, 0.12, 0.8), trim, null); onFace(df, 0, 0.06, 0.15, step);
       const [fx, fz, ry] = FACE[df], half = fx ? w / 2 : d / 2;
-      S.buildings.push({ own, panelM: dm, x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
+      S.buildings.push({ n: S.buildings.length + away, own, panelM: dm, x0, z0, x1, z1, H, name, style, color, face: df, nx: fx, nz: fz, ry, door: [g.position.x + fx * (half - 0.25), g.position.z + fz * (half - 0.25)] });
     }
     if (o.billboard && !roof) { const bb = sign(word(), Math.min(w * 0.8, 12), 4); bb.position.set(0, H + 4.2, 0); bb.rotation.y = o.billboard; g.add(bb); const fr = mesh(box(Math.min(w * 0.8, 12) + 0.5, 4.5, 0.3), dark, g, 0, H + 4.2, 0); fr.rotation.y = o.billboard; fr.position.x -= Math.sin(o.billboard) * 0.2; fr.position.z -= Math.cos(o.billboard) * 0.2; for (const s of [-1, 1]) mesh(box(0.25, 2.4, 0.25), dark, g, Math.cos(o.billboard) * s * 3, H + 1.4, -Math.sin(o.billboard) * s * 3); }
     return { g, H };
@@ -286,8 +289,8 @@ export function buildCity(scene, S, R) {
     if (j === -1) det.push(2); if (j === 0) det.push(3); if (i === -1) det.push(0); if (i === 0) det.push(1);
     if (Math.hypot(cx, cz) < 95) { if (Math.abs(cx) < 30) det.push(cz > 0 ? 3 : 2); if (Math.abs(cz) < 30) det.push(cx > 0 ? 1 : 0); }
     const bbk = [bx0, bz0, bx1, bz1];
-    const lot = LOTS.some(l => l.i === i && l.j === j), was = lot && [S.statics.length, S.buildings.length, S.facades.length, S.blinkers.length, S.bigEyes.length, city.children.length]; // the normal building is still worked out, so the rest of the city stays the same
-    const clear = () => { if (!lot) return; S.statics.length = was[0]; S.buildings.length = was[1]; S.facades.length = was[2]; S.blinkers.length = was[3]; S.bigEyes.length = was[4]; for (const c of city.children.slice(was[5])) city.remove(c); };
+    const site = BLOCKO.i === i && BLOCKO.j === j, lot = site || LOTS.some(l => l.i === i && l.j === j), was = lot && [S.statics.length, S.buildings.length, S.facades.length, S.blinkers.length, S.bigEyes.length, city.children.length]; // the normal building is still worked out, so the rest of the city stays the same
+    const clear = () => { if (!lot) return; if (site) away += S.buildings.length - was[1]; S.statics.length = was[0]; S.buildings.length = was[1]; S.facades.length = was[2]; S.blinkers.length = was[3]; S.bigEyes.length = was[4]; for (const c of city.children.slice(was[5])) city.remove(c); };
     if (TOWERS[key]) { tower(bx0 + 2, bz0 + 2, bx1 - 2, bz1 - 2, TOWERS[key], { detail: det }); continue; }
     const pat = (R() * 4) | 0, hh = () => H * rr(0.7, 1.2), o = () => ({ detail: det, bb: bbk, billboard: R() < 0.16 ? rr(0, 6.28) : 0 });
     if (pat === 0) building(bx0, bz0, bx1, bz1, hh(), o());
