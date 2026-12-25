@@ -18,6 +18,7 @@ body.mw-white :is(#where, #mw-toast) { color: #23305a; text-shadow: 0 0 12px #ff
 #where { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 700 30px Fredoka, system-ui, sans-serif; color: #fff;
   text-shadow: 0 3px 0 #0006; pointer-events: none; opacity: 0; transition: opacity .4s; letter-spacing: 1px; }
 #how { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 22px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef; border-radius: 18px; padding: 8px 18px; box-shadow: 0 4px 0 #0003; width: max-content; max-width: calc(100vw - 170px); box-sizing: border-box; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#mw-song { position: fixed; right: 20px; bottom: 84px; z-index: 11; font: 600 20px Fredoka, system-ui, sans-serif; color: #fff; background: #23305acc; border-radius: 16px; padding: 8px 16px; max-width: 40vw; pointer-events: none; opacity: 0; transform: translateY(10px); transition: opacity .5s, transform .5s; } #mw-song.on { opacity: 1; transform: none; }
 #more { position: fixed; left: 16px; bottom: 16px; z-index: 12; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; background: #fffbefcc; color: #23305a; font: 700 22px Fredoka, system-ui, sans-serif; box-shadow: 0 3px 0 #0003; cursor: pointer; }
 #more:hover { background: #fffbef; }
 #help { position: fixed; left: 16px; bottom: 72px; z-index: 12; display: none; max-height: 70vh; overflow: auto; background: #fffbef; color: #23305a; border-radius: 20px; padding: 14px 20px; box-shadow: 0 6px 0 #0003; font: 500 17px Fredoka, system-ui, sans-serif; }
@@ -135,7 +136,7 @@ export const HOW: Record<string, [string, string]> = {
   coaster: ['Press A and D to lean and catch the STARS, hold Space to put your hands UP', 'Stick left and right to lean and catch the STARS, hold ✕ to put your hands UP'],
   bumper: ['Press W to go, A and D to turn, E to get out', 'Hold the stick forward to go, left and right to turn, □ to get out'],
   cups: ['Press A or D to spin your cup faster, E to get off', 'Push the stick left or right to spin your cup faster, □ to get off'],
-  jetski: ['Press W to go, A and D to turn, hold Space for TURBO, E to get off', 'Hold R2 to go, stick to turn, hold ✕ for TURBO, ○ to get off'],
+  jetski: ['Press W to go, A and D to turn, hold Space for TURBO, E to get off', 'Hold R2 to go, stick to turn, hold ✕ for TURBO, □ to get off'],
   bike: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   ebike: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
   scooter: ['Hold Shift for TURBO, Space to jump, E to get off', 'Hold R2 for TURBO, ✕ to jump, □ to get off'],
@@ -171,7 +172,7 @@ export const HOW: Record<string, [string, string]> = {
   ufo: ['Press W to go, Space to go up, stop over a monster to beam it up, F to JUMP OUT', 'Stick to go, ✕ to go up, stop over a monster to beam it up, △ to JUMP OUT'],
   bird: ['Press Space to flap, A and D to turn, E to land, F to JUMP OFF', 'Press ✕ to flap, stick to turn, □ to land, △ to JUMP OFF'],
   dragon: ['Hold F to BREATHE FIRE! Space to flap, Shift to go fast, E to land', 'Hold △ to BREATHE FIRE! ✕ to flap, R2 to go fast, □ to land'],
-  animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, ○ to get off'],
+  animal: ['Press Space to jump, E to get off', 'Press ✕ to jump, □ to get off'],
   swim: ['Press F to CALL THE FISH', 'Press △ to CALL THE FISH'],
   dive: ['Hold Space to swim up', 'Hold ✕ to swim up'],
   seadive: ['Hold Space to swim up, press F to CALL THE FISH', 'Hold ✕ to swim up, press △ to CALL THE FISH'],
@@ -188,7 +189,7 @@ const CAR_KEYS = [['Drive', 'W and S'], ['Turn', 'A and D'], ['Turbo', 'hold Spa
 
 const PAD = [
   ['Move', 'left stick'], ['Run', 'R2, or push the stick far'], ['Jump', '✕'], ['Climb', 'walk into a wall'], ['Use anything', '□'], ['Back, get out', '○'], ['Look', 'right stick'], ['Zoom', 'L1 and R1'],
-  ['Map', 'Share or the touchpad'], ['Pet', 'Options'], ['Backpack', 'd-pad down'], ['Clothes', 'd-pad up'], ['Missions', 'd-pad left'], ['Boo the ghost', '○ says bye, on and off in the backpack'], ['Music', 'd-pad right'], ['Sound effects', 'on and off in the backpack'], ['Help in a game', '△'], ['Rain', 'press the right stick'],
+  ['Map', 'Create or the touchpad'], ['Pet', 'Options'], ['Backpack', 'd-pad down'], ['Clothes', 'd-pad up'], ['Missions', 'd-pad left'], ['Boo the ghost', '○ says bye, on and off in the backpack'], ['Music', 'd-pad right'], ['Sound effects', 'on and off in the backpack'], ['Help in a game', '△'], ['Rain', 'press the right stick'],
 ];
 const CAR_PAD = [['Go', 'R2'], ['Brake, go back', 'L2'], ['Turn', 'left stick'], ['Turbo', 'hold ✕ or R1'], ['Wings out and in', '△ (cars with little wings)'], ['Honk', 'press the left stick'], ['Missions', 'd-pad left'], ['Lights', 'd-pad up'], ['Wipers, or the siren', 'd-pad down'], ['Bounce, or ladder, load and back doors', 'd-pad right'], ['Water (fire truck)', '△'], ['Get out', '○ or □']];
 
@@ -199,7 +200,9 @@ export class Hud {
   private panel: HTMLDivElement;
   private help: HTMLDivElement;
   private more: HTMLButtonElement;
-  private howEl: HTMLDivElement;
+  private howEl: HTMLDivElement; private songEl: HTMLDivElement; private songT = 0;
+  /** the new song's name, bottom right for a few seconds */
+  song(name: string) { this.songEl.textContent = `🎵 ${name}`; this.songEl.classList.add('on'); clearTimeout(this.songT); this.songT = window.setTimeout(() => this.songEl.classList.remove('on'), 3500); }
   /** the help card and the car's buttons are tucked away until the ? button is clicked */
   private opened = false;
   private driving = false;
@@ -211,7 +214,7 @@ export class Hud {
   constructor(private input: Input) {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const mk = (id: string) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); return d; };
-    this.use = mk('use'); this.fadeEl = mk('fade'); this.fadeEl.innerHTML = '<svg viewBox="-60 -70 120 90" aria-hidden="true"><g class="b"><path d="M-20 -44 L-28 -64 L-8 -50 Z M20 -44 L28 -64 L8 -50 Z" fill="#ffd23f"/><ellipse cx="0" cy="-22" rx="32" ry="30" fill="#5ad8c8"/><circle cx="0" cy="-28" r="13" fill="#fff"/><circle cx="3" cy="-28" r="6" fill="#23305a"/><path d="M-12 -10 Q0 2 12 -10 Z" fill="#23305a"/></g><path class="l" d="M-12 6 V16" stroke="#5ad8c8" stroke-width="9" stroke-linecap="round"/><path class="l r" d="M12 6 V16" stroke="#5ad8c8" stroke-width="9" stroke-linecap="round"/></svg>'; this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help'); this.howEl = mk('how');
+    this.use = mk('use'); this.fadeEl = mk('fade'); this.fadeEl.innerHTML = '<svg viewBox="-60 -70 120 90" aria-hidden="true"><g class="b"><path d="M-20 -44 L-28 -64 L-8 -50 Z M20 -44 L28 -64 L8 -50 Z" fill="#ffd23f"/><ellipse cx="0" cy="-22" rx="32" ry="30" fill="#5ad8c8"/><circle cx="0" cy="-28" r="13" fill="#fff"/><circle cx="3" cy="-28" r="6" fill="#23305a"/><path d="M-12 -10 Q0 2 12 -10 Z" fill="#23305a"/></g><path class="l" d="M-12 6 V16" stroke="#5ad8c8" stroke-width="9" stroke-linecap="round"/><path class="l r" d="M12 6 V16" stroke="#5ad8c8" stroke-width="9" stroke-linecap="round"/></svg>'; this.where = mk('where'); this.panel = mk('carpanel'); this.help = mk('help'); this.howEl = mk('how'); this.songEl = mk('mw-song');
     this.more = document.createElement('button'); this.more.id = 'more'; this.more.textContent = '?'; this.more.setAttribute('aria-label', 'Show the buttons'); document.body.appendChild(this.more);
     this.more.addEventListener('click', () => { this.more.blur(); this.setOpen(!this.opened); });
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.opened) { this.setOpen(false); this.escUsed = true; } });

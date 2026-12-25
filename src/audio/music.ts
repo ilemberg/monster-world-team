@@ -68,8 +68,9 @@ export class Music {
     this.start(l[this.idx[k] % l.length]);
     this.idx[k]++;
   }
+  /** another song begins */ onSong: (name: string) => void = () => {};
   private start(file: string) {
-    this.now = file;
+    if (file !== this.now) this.onSong(songName(file)); this.now = file;
     this.el.src = `/music/${file}`;
     this.el.volume = this.want;
     this.el.play().catch(() => { this.started = false; });
