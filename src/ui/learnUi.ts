@@ -6,7 +6,7 @@ import { readSave } from '../learn/save';
 import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
-import { BIG_XP, GROW_XP, KIDS, progressOf, type Learner } from '../learn/engine';
+import { BIG_XP, GROW_XP, players, progressOf, type Learner } from '../learn/engine';
 import { topicName } from '../learn/skills';
 import { shuffle } from '../learn/topics';
 import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
@@ -32,6 +32,8 @@ const css = `
 #mw-who .mw-b { width: 260px; height: 268px; font-size: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #mw-who .mw-b small { font-size: 24px; font-weight: 500; color: #fff; padding: 4px 16px; border-radius: 99px; }
 #mw-who .face { font-size: 70px; line-height: 1; }
+#mw-who .nm { line-height: 1.05; } #mw-who .nm.long { font-size: .68em; }
+#mw-who:has(.many) { overflow: auto; align-items: safe center; } #mw-who .many { max-width: 1120px; padding: 20px; } #mw-who .many h1 { margin-bottom: 20px; } #mw-who .many .row { flex-wrap: wrap; gap: 20px; } #mw-who .many .mw-b:not(.code) { width: 200px; height: 212px; font-size: 36px; gap: 7px; } #mw-who .many .face { font-size: 50px; } #mw-who .many .mw-b small { font-size: 19px; } #mw-who .many .mw-b em { font-size: 18px; } #mw-who .many .code { margin-top: 6px; }
 #mw-who .mw-b em { font-style: normal; font-size: 22px; opacity: .75; }
 #mw-who .mw-b.code { width: auto; height: auto; font-size: 20px; margin-top: 34px; padding: 10px 22px; background: #ffffff22; color: #fff; box-shadow: none; }
 .mw-form { max-width: 640px; margin: 0 auto; } .mw-form p { font-size: 22px; line-height: 1.35; margin: 8px 0; } .mw-form p.big { font-size: 34px; font-weight: 700; } .mw-form p.bad { color: #d3345a; font-weight: 600; min-height: 30px; }
@@ -257,7 +259,7 @@ export class LearnUi {
     const bs = this.buttons(); if (!bs.length) return;
     this.focusI = Math.max(0, Math.min(bs.length - 1, i));
     bs.forEach((b, k) => b.classList.toggle('f', k === this.focusI));
-    if (this.shop.classList.contains('look') || this.shop.classList.contains('bag')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
+    if (this.shop.classList.contains('look') || this.shop.classList.contains('bag') || this.who.classList.contains('on')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
   }
   private focusOn(b: HTMLButtonElement | null) { const i = this.buttons().indexOf(b as HTMLButtonElement); if (i >= 0) this.setFocus(i); }
   private move(dx: number, dy: number) {
@@ -293,14 +295,14 @@ export class LearnUi {
   back() { if (this.onQuit) this.onQuit(); else this.onKey?.({ code: 'Escape' } as KeyboardEvent); }
 
   // ---------- who's playing ----------
-  /** 'code' = a grown-up has a family code from another computer (src/ui/savedGame.ts) */
-  pickKid(): Promise<Kid | 'code'> {
-    const coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
-    this.who.innerHTML = `<div><h1>Who's playing?</h1><div class="row">${KIDS.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.name === 'Logan' ? '🧡' : '💚'}</span>${k.name}<small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}</div><div class="row"><button class="mw-b code" data-k="code">🔑 I have a family code</button></div></div>`;
+  /** '#code' = a grown-up has a family code from another computer (src/ui/savedGame.ts), '#new' = a new player (src/ui/newPlayer.ts) */
+  pickKid(): Promise<Kid | '#code' | '#new'> {
+    const all = players(), coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
+    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button></div><div class="row"><button class="mw-b code" data-k="#code">🔑 I have a family code</button></div></div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
-      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k as Kid | 'code'); }));
-      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); if (e.code === 'Digit1') this.buttons()[0].click(); if (e.code === 'Digit2') this.buttons()[1].click(); };
+      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k!); }));
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); this.buttons()[this.focusI]?.click(); return; } const d = /^Digit([1-9])$/.exec(e.code); if (d && Number(d[1]) <= all.length) this.buttons()[Number(d[1]) - 1]?.click(); };
     });
   }
   /** Choose your starter monster (plan: Caleb, Logan or Emma). */
@@ -349,7 +351,7 @@ export class LearnUi {
   /** the level on the badge, and how far it is to the next (0 to 1) */
   setLevel(n: number, k: number) { this.lv = { n, k }; const r = this.badge.querySelector<HTMLElement>('.ring'); if (r) { r.style.setProperty('--k', String(k)); r.querySelector('b')!.textContent = String(n); } }
   setBadge(name: string, coins: number) {
-    const k = KIDS.find((x) => x.name === name)!;
+    const k = players().find((x) => x.name === name)!;
     this.badge.style.display = 'flex';
     this.badge.innerHTML = `<span class="ring" style="--k:${this.lv.k}"><span class="dot" style="background:${k.color}">${name[0]}</span><b>${this.lv.n}</b></span><span>🪙 ${coins}</span>`;
   }
@@ -767,7 +769,7 @@ export class LearnUi {
       reading: ['', 'First letter of a word', 'Missing letter in a short word', 'Read a short word', 'Spell a short word', 'Sounds like sh, ch and th', 'Tricky words', 'Short sentences'],
     };
     let html = `<div class="wrap"><h1>Progress</h1><div class="note">Only for grown-ups. Shift+P or Esc closes. Mastered means right without help on 3 different days.</div>`;
-    for (const k of KIDS) {
+    for (const k of players()) {
       const pr = progressOf(k.name);
       html += `<div class="kid"><h2 style="margin-top:0">${k.name} </h2>`;
       if (!pr) { html += `<div class="note">Hasn't played yet.</div></div>`; continue; }

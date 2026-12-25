@@ -3,13 +3,18 @@
 // when a skill is mastered. The child never sees any of this; the parent peek does.
 import { ITEMS, LETTERS, lettersIn, readable, SUBJECTS, isTopic, makeQuestion, type Item, type Question, type Track } from './skills';
 import { shuffle, type Sub } from './topics';
-import { keepSafe, mend, readSave, writeSave, type Kid } from './save';
+import { everybody, keepSafe, made, mend, readSave, writeSave, type Kid } from './save';
 
 export type { Kid } from './save';
-export const KIDS: { name: Kid; track: Track; color: string; blurb: string }[] = [
-  { name: 'Logan', track: 'math', color: '#ff8a1f', blurb: '3rd grade' },
-  { name: 'Caleb', track: 'reading', color: '#2ec4b6', blurb: 'Reading' },
+export interface Player { name: Kid; track: Track; color: string; blurb: string; face: string }
+/** the two levels: a new player picks one of them */
+export const KIDS: Player[] = [
+  { name: 'Logan', track: 'math', color: '#ff8a1f', blurb: '3rd grade', face: '🧡' },
+  { name: 'Caleb', track: 'reading', color: '#2ec4b6', blurb: 'Reading', face: '💚' },
 ];
+const COLORS = ['#8a5cff', '#ff5ca8', '#2f8cff', '#e0483e', '#3aa648', '#c77d00'], FACES = ['💜', '💗', '💙', '❤️', '💚', '💛'];
+/** everybody who plays on this computer: Logan, Caleb and the new players */
+export const players = (): Player[] => [...KIDS, ...made().map((p, i) => ({ ...p, color: COLORS[i % 6], blurb: KIDS.find((k) => k.track === p.track)!.blurb, face: FACES[i % 6] }))];
 
 interface ItemState {
   box: number;          // 0 learning, 1 later this session, 2 next session, 3 two days, 4 a week, 5 three weeks
@@ -129,7 +134,7 @@ export const wordIds = (w: string) => ['read', 'read2', 'trick'].map((k) => `${k
 const family = (id: string) => (/^(x|d|first|last|read|spell|read2|spell2|trick|sent):/.test(id) ? id.split(':')[0] : id);
 
 /** a save with everything in it that a new game starts with */
-function whole(name: Kid, p: Profile | null): Profile { const { track } = KIDS.find((k) => k.name === name)!; return { track, coins: 0, level: 1, placed: track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, recent: [], intro: {}, owned: [], wear: {}, ...p, name }; }
+function whole(name: Kid, p: Profile | null): Profile { const track = players().find((k) => k.name === name)?.track ?? p?.track ?? 'reading'; return { track, coins: 0, level: 1, placed: track === 'reading', session: 0, lastActive: 0, turn: 0, items: {}, log: {}, recent: [], intro: {}, owned: [], wear: {}, ...p, name }; }
 export function loadProfile(name: Kid): Profile {
   const p = whole(name, mend(name)); keepSafe(name);
   // a new session after an hour away
@@ -137,7 +142,7 @@ export function loadProfile(name: Kid): Profile {
   return p;
 }
 export const saveProfile = (p: Profile) => writeSave(p);
-export const whoIsPlaying = (): Kid | null => (localStorage.getItem(WHO) as Kid) || null;
+export const whoIsPlaying = (): Kid | null => { const w = localStorage.getItem(WHO); return w && everybody().includes(w) ? w : null; };
 export const setWho = (k: Kid) => localStorage.setItem(WHO, k);
 
 export interface Asked {
