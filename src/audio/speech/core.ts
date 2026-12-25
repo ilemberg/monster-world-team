@@ -17,7 +17,12 @@ export interface Said { pcm: Float32Array; /** [place in the text, seconds] for 
 
 export class Speech {
   private rows: Uint16Array;
-  constructor(private run: Run, voices: ArrayBuffer) { this.rows = new Uint16Array(voices); }
+  private clips: Record<string, Float32Array> = {};
+  /** `sounds` = public/voice/sounds.bin: the sound of every letter (tools/voice/sounds.py) */
+  constructor(private run: Run, voices: ArrayBuffer, sounds: ArrayBuffer) {
+    this.rows = new Uint16Array(voices); const n = new Uint32Array(sounds.slice(0, 4))[0]; let o = 4 + n;
+    for (const [c, len] of JSON.parse(new TextDecoder().decode(new Uint8Array(sounds, 4, n))) as [string, number][]) { this.clips[c] = Float32Array.from(new Int16Array(sounds.slice(o, o + len * 2)), (x) => x / 32767); o += len * 2; }
+  }
   private style(mix: Mix, len: number) {
     const s = new Float32Array(256), list = mix.split('+').map((x) => { const [n, w] = x.split(':'); return [VOICES.indexOf(n as VoiceName), Number(w ?? 1)] as const; }), sum = list.reduce((a, x) => a + x[1], 0);
     for (const [v, w] of list) { if (v < 0) throw new Error(`no voice ${mix}`); const o = (v * 510 + Math.min(509, len)) * 256; for (let i = 0; i < 256; i++) s[i] += (half(this.rows[o + i]) * w) / sum; }
@@ -45,5 +50,5 @@ export class Speech {
     return { pcm, words, gap: p.gap };
   }
   /** all the pieces of a text, one by one as they get ready */
-  async *say(text: string, mix: Mix, speed: number, stop?: () => boolean) { const ps = await pieces(text, !!stop); for (let i = 0; i < ps.length; i++) { if (stop?.()) return; yield { ...(await this.one(ps[i], mix, speed)), last: i === ps.length - 1 }; } }
+  async *say(text: string, mix: Mix, speed: number, stop?: () => boolean) { const ps = await pieces(text, !!stop); for (let i = 0; i < ps.length; i++) { if (stop?.()) return; const c = ps[i].clip; yield { ...(c ? { pcm: this.clips[c].slice(), words: [[ps[i].words[0].at, 0]] as [number, number][], gap: ps[i].gap } : await this.one(ps[i], mix, speed)), last: i === ps.length - 1 }; } }
 }

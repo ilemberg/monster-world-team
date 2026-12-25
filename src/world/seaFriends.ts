@@ -11,6 +11,7 @@ import { giantGeo } from './seaLife';
 import { FISH, fishGeometry, type FishKind } from './fish/kinds';
 import { gateQuestion, type GateQ } from './isles/race/gates';
 import { monsterVoice, say } from '../audio/voice';
+import { plainSounds } from '../audio/speech/sounds';
 import type { Usable } from './interiors';
 import type { Sparkles } from '../fx/sparkles';
 import type { Particles } from '../fx/particles';
@@ -98,7 +99,7 @@ export class SeaFriends {
     // three bubbles side by side in front of the child, where the water is deep enough
     let a = ahead; for (let i = 0; i < 8; i++) { const b = ahead + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.7, x = me.x + Math.sin(b) * 8, z = me.z + Math.cos(b) * 8; if (this.deep(x, z) > 3.4 && this.deep(x + Math.cos(b) * 4, z - Math.sin(b) * 4) > 3 && this.deep(x - Math.cos(b) * 4, z + Math.sin(b) * 4) > 3) { a = b; break; } }
     this.bubbles.forEach((b, i) => { const s = (1 - i) * 4, x = me.x + Math.sin(a) * 8 + Math.cos(a) * s, z = me.z + Math.cos(a) * 8 - Math.sin(a) * s; b.g.position.set(x, this.inside(x, me.y + 0.2, z, 1.4), z); b.g.visible = b.on = true; b.pop = 0; b.g.scale.setScalar(0.01); this.write(b.tex, q.answers[i].pic ?? q.answers[i].label, !!q.answers[i].pic); });
-    const word = q.a.q.picture ? `<span class="pic">${q.a.q.picture}</span> ` : ''; this.k.card(word + (q.a.q.prompt || q.say)); this.cool = 0; this.talk(f, q.say); this.k.ui.toast('🫧 Swim into the right bubble!', 2.6);
+    const word = q.a.q.picture ? `<span class="pic">${q.a.q.picture}</span> ` : ''; this.k.card(word + (q.a.q.prompt || plainSounds(q.say, '🔊'))); this.cool = 0; this.talk(f, q.say); this.k.ui.toast('🫧 Swim into the right bubble!', 2.6);
   }
   private write(t: THREE.CanvasTexture, s: string, pic: boolean) { const x = (t.image as HTMLCanvasElement).getContext('2d')!; x.clearRect(0, 0, 256, 256); x.textAlign = 'center'; x.textBaseline = 'middle'; let h = pic ? 150 : 128; x.font = `700 ${h}px Fredoka, sans-serif`; while (x.measureText(s).width > 206 && h > 28) x.font = `700 ${(h -= 6)}px Fredoka, sans-serif`; x.fillStyle = 'rgba(255,255,255,0.93)'; x.beginPath(); x.arc(128, 128, 124, 0, TAU); x.fill(); x.fillStyle = '#23305a'; x.fillText(s, 128, 136); t.needsUpdate = true; }
   /** ends whatever game is on */

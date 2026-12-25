@@ -95,6 +95,7 @@ const css = `
 #mw-card .gs.good { opacity: 1; background: #d6f5d6; }
 #mw-card .gs.fix { opacity: 1; background: #ffe2b8; }
 #mw-card .trick { font-size: 20px; background: #fff6d6; border-radius: 10px; padding: 6px 10px; }
+#mw-card .letter { font-size: 150px; font-weight: 700; line-height: 1; color: #e8590c; }
 #mw-card .why { font-size: 22px; font-weight: 600; color: #23305a; background: #e6f4ff; border-radius: 12px; padding: 8px 12px; }
 #mw-card .q.story { font-size: 24px; line-height: 1.3; max-width: 520px; margin: 0 auto; }
 #mw-card .slots { display: flex; gap: 10px; justify-content: center; margin: 8px 0; }
@@ -418,8 +419,8 @@ export class LearnUi {
 
   /** A worked example for something new: about 20 seconds, then "Got it!". */
   example(a: Asked, reading: boolean): Promise<void> {
-    this.showCard(`<div class="tag">New!</div>${a.q.lesson ?? a.q.example}<div class="row2"><button class="mw-b go">Got it!</button>${reading ? '<button class="mw-b say">🔊</button>' : ''}</div>`);
-    const speak = () => reading && say(plain(a.q.lesson ?? a.q.example));
+    this.showCard(`<div class="tag">New!</div>${a.q.teach?.html ?? a.q.lesson ?? a.q.example}<div class="row2"><button class="mw-b go">Got it!</button>${reading ? '<button class="mw-b say">🔊</button>' : ''}</div>`);
+    const speak = () => reading && say(a.q.teach?.say ?? plain(a.q.lesson ?? a.q.example));
     speak();
     this.onRepeat = speak;
     this.setFocus(0);
@@ -462,7 +463,7 @@ export class LearnUi {
     this.onRepeat = speak;
     this.card.querySelector('.say')?.addEventListener('click', speak);
     const helpEl = this.card.querySelector<HTMLDivElement>('.help')!;
-    this.onHelp = () => { if (help >= 2) return; help++; helped = true; helpEl.innerHTML = helpHtml(); helpEl.classList.add('on'); };
+    this.onHelp = () => { if (help >= 2) return; help++; helped = true; helpEl.innerHTML = helpHtml(); helpEl.classList.add('on'); if (reading && q.hintSay) say(q.hintSay); };
     this.card.querySelector('.hb')!.addEventListener('click', () => this.onHelp?.());
     // start on the first answer button
     this.setFocus(this.buttons().findIndex((b) => !b.classList.contains('say')));
@@ -584,7 +585,7 @@ export class LearnUi {
     const list = q.kind === 'sort' || q.kind === 'match' || (q.words && q.shown!.length > 22) ? ' list' : ans!.length > 14 && !ans!.includes('<') ? ' list' : '';
     this.showCard(`<p style="font-size:30px;font-weight:700">${SPLAT_TITLE[how].replace('#', who)}</p>${q.prompt ? `<div class="q small${q.prompt.length > 64 ? ' story' : q.prompt.length > 22 ? ' mid' : ''}">${q.prompt}</div>` : q.picture ? `<div class="pic" style="font-size:70px">${q.picture}</div>` : ''}<p>${q.kind === 'sort' || q.kind === 'match' || q.words ? 'Here is how it goes:' : given.length > 13 || q.answer.length > 13 ? 'The answer is' : `${given ? `Not ${given}. ` : ''}It's`}</p><div class="ans${list}">${ans}</div>${q.why?.(given) ? `<p class="why">💬 ${q.why(given)}</p>` : ''}<div class="help on">${q.lesson ? q.hint : q.example}</div><div class="row2"><button class="mw-b go">OK</button></div>`);
     this.card.classList.add('shake');
-    const w = q.why?.(given) ?? '';
+    const w = q.whySay?.(given) ?? q.why?.(given) ?? '';
     if (reading) say(`${q.kind === 'sort' || q.kind === 'match' ? 'Let us look together.' : `It's ${q.answer}.`} ${w.replace(/<[^>]+>/g, '')}`);
     this.setFocus(0);
     return new Promise((res) => {

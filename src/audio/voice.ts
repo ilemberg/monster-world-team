@@ -7,6 +7,7 @@
 import { castOf, type Part, type VoiceStyle } from './speech/cast';
 import type { Ask, Tell } from './speech/worker';
 import { packKey } from './speech/key';
+import { plainSounds } from './speech/sounds';
 
 export { monsterVoice, type VoiceStyle } from './speech/cast';
 export const PET_VOICE: VoiceStyle = { who: 'pet', pitch: 1.9, rate: 1.1 };
@@ -120,7 +121,7 @@ export function say(text: string, style: VoiceStyle = {}): Promise<void> {
   if (!text) return Promise.resolve(); const b = begin(text, style); if (b) return b.done.then(() => {});
   const s = window.speechSynthesis; if (!s) return Promise.resolve();
   if (!best) load(); s.cancel();
-  const u = new SpeechSynthesisUtterance(text); if (best) u.voice = best; u.rate = Math.max(0.7, style.rate ?? 0.9); u.pitch = style.who === 'pet' ? 1.9 : style.pitch ?? 1.1; speakingNative++;
+  const u = new SpeechSynthesisUtterance(plainSounds(text)); if (best) u.voice = best; u.rate = Math.max(0.7, style.rate ?? 0.9); u.pitch = style.who === 'pet' ? 1.9 : style.pitch ?? 1.1; speakingNative++;
   return new Promise((res) => { let done = false; const fin = () => { if (done) return; done = true; speakingNative = Math.max(0, speakingNative - 1); res(); }; native = fin; u.onend = fin; u.onerror = fin; setTimeout(fin, 1200 + text.length * 95); s.speak(u); });
 }
 

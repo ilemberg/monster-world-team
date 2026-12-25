@@ -1,7 +1,7 @@
 // The learning engine from the plan. It keeps one record per child on this PC
 // (localStorage, see save.ts), picks the next question, spaces reviews over days and decides
 // when a skill is mastered. The child never sees any of this; the parent peek does.
-import { ITEMS, SUBJECTS, isTopic, makeQuestion, type Item, type Question, type Track } from './skills';
+import { ITEMS, LETTERS, lettersIn, SUBJECTS, isTopic, makeQuestion, type Item, type Question, type Track } from './skills';
 import { shuffle, type Sub } from './topics';
 import { keepSafe, mend, readSave, writeSave, type Kid } from './save';
 
@@ -173,6 +173,12 @@ export class Learner {
     return r.length < 3 ? 1 : r.filter((x) => x.right).length / r.length;
   }
 
+  /** Was this letter taught, or did the child already read or spell a word with it? */
+  private knowsLetter(l: string) { return !!this.p.items[`first:${l}`]?.seen || ITEMS('reading').some((i) => (this.p.items[i.id]?.box ?? 0) >= 2 && lettersIn(i.id).includes(l)); }
+  /** the letters still to be taught, in order; nothing with one of them in it is asked before its turn */
+  private newLetters() { return this.track === 'reading' ? LETTERS.filter((l) => !this.knowsLetter(l)) : []; }
+  private tooSoon(left: string[]) { return (i: Item) => !this.p.items[i.id] && left.some((l) => i.id === `first:${l}` || lettersIn(i.id).includes(l)); }
+
   levelOf(sub: Sub) { return sub === SUBJECTS[this.track][0].sub ? this.p.level : (this.p.levels?.[sub] ?? 1); }
   private nextSub(): Sub {
     if (!this.bag.length) { const s = SUBJECTS[this.track].map((x) => x.sub); this.bag = [...shuffle([...s]), ...shuffle([...s])]; }
@@ -188,7 +194,8 @@ export class Learner {
     const known = seen.filter((i) => items[i.id].box >= 2 || items[i.id].mastered).map((i) => i.id).filter(fresh);
     let id: string | undefined;
     // below the current step, unseen things were confirmed by placement and count as known
-    const below = all.filter((i) => i.step < level && !items[i.id]);
+    const left = main ? this.newLetters() : [], soon = this.tooSoon(left);
+    const below = all.filter((i) => i.step < level && !items[i.id] && !soon(i));
     if (below.length) known.push(below[Math.floor(Math.random() * below.length)].id);
     if (!id && known.length && Math.random() < 0.25) {
       const dueK = known.filter((k) => this.due(k));
@@ -200,10 +207,12 @@ export class Learner {
       const dueLong = seen.filter((i) => items[i.id].box >= 2 && this.due(i.id) && fresh(i.id)).map((i) => i.id);
       // only take on something new while the child is getting about 4 of 5 right and has few things in the air
       const canNew = this.accuracy() >= 0.6 && learning.length < (main ? 6 : 5) && (main || this.newTopics < 2);
-      const unseen = all.filter((i) => i.step <= level && !items[i.id]);
+      const unseen = all.filter((i) => i.step <= level && !items[i.id] && !soon(i) && !i.id.startsWith('first:'));
       // the current step goes first, then anything left below it
       const low = unseen.some((i) => i.step === level) ? level : unseen.length ? Math.min(...unseen.map((i) => i.step)) : 0;
-      const newOnes = unseen.filter((i) => i.step === low).map((i) => i.id);
+      let newOnes = unseen.filter((i) => i.step === low).map((i) => i.id);
+      // letters come in their order, and later in turns with words made of the letters met so far
+      if (left.length && (!newOnes.length || level === 4 || Math.random() < 0.5)) newOnes = [`first:${left[0]}`];
       if (dueL.length) id = dueL[0];
       else if (dueLong.length) id = dueLong[0];
       else if (canNew && newOnes.length) id = newOnes[Math.floor(Math.random() * newOnes.length)];
@@ -241,16 +250,16 @@ export class Learner {
     for (let n = 0; !id && n < 10; n++) id = this.pick(this.nextSub());
     id ??= this.pick(SUBJECTS[this.track][0].sub, true)!;
     this.inGame[id] = (this.inGame[id] ?? 0) + 1;
-    const fam = family(id), isNew = this.p.intro[fam] == null, topic = isTopic(id);
+    const fam = family(id), topic = isTopic(id), letter = fam === 'first' ? id.slice(6) : '', isNew = letter ? !this.knowsLetter(letter) : this.p.intro[fam] == null;
     // a new topic starts with its mini lesson; a new kind of sum or word also gets two questions done together
-    if (isNew) { this.p.intro[fam] = topic ? 0 : 2; if (topic) this.newTopics++; }
+    if (isNew) { this.p.intro[fam] ??= topic ? 0 : 2; if (topic) this.newTopics++; } // (every letter has its own lesson)
     const guided = this.p.intro[fam] > 0 || this.slow > 0;
     return { q: makeQuestion(this.track, id), isNew, guided, placement: false, scaffold: (this.p.items[id]?.box ?? 0) < 2 };
   }
 
   /** A question to answer while something is moving (the doors of a race): only what this child has met before or is past, and only if it is `ok` to read that fast. */
   quickOne(ok: (q: Question) => boolean): Asked {
-    const items = this.p.items, all = ITEMS(this.track), met = all.filter((i) => items[i.id] ? items[i.id].last !== this.p.turn - 1 && (this.inGame[i.id] ?? 0) < 1 : i.step < this.levelOf(i.sub)), first = all.filter((i) => i.step === 1);
+    const items = this.p.items, soon = this.tooSoon(this.newLetters()), all = ITEMS(this.track).filter((i) => !soon(i)), met = all.filter((i) => items[i.id] ? items[i.id].last !== this.p.turn - 1 && (this.inGame[i.id] ?? 0) < 1 : i.step < this.levelOf(i.sub)), first = all.filter((i) => i.step === 1);
     const old = (l: typeof all) => shuffle([...l]).sort((a, b) => Number((items[b.id]?.box ?? 3) < 3) - Number((items[a.id]?.box ?? 3) < 3)); let last: Question | null = null; // what is still being learned comes first
     for (const i of [...old(met), ...shuffle([...first])]) { const q = makeQuestion(this.track, i.id); last = q; if (ok(q)) { this.inGame[i.id] = (this.inGame[i.id] ?? 0) + 1; return { q, isNew: false, guided: false, placement: false }; } }
     return { q: last!, isNew: false, guided: false, placement: false };
@@ -303,9 +312,11 @@ export class Learner {
       runs[sub] = 0;
     }
     // unlock the next step when most of this one is learned, or after a quick run of rights
-    const mine = ITEMS(p.track).filter((i) => i.sub === sub), step = mine.filter((i) => i.step === level);
+    const mine = ITEMS(p.track).filter((i) => i.sub === sub), step = mine.filter((i) => i.step === level && !(p.track === 'reading' && main && level === 1 && LETTERS.indexOf(i.id.slice(6)) >= 8));
     const learned = step.filter((i) => (p.items[i.id]?.box ?? 0) >= 2).length;
-    if (level < Math.max(...mine.map((i) => i.step)) && (learned >= Math.ceil(step.length * 0.8) || (runs[sub] ?? 0) >= (main ? 8 : 5))) {
+    // words need letters: the first eight before words begin, all of them before sh, ch and tricky words
+    const left = main ? this.newLetters().length : 0, ready = !left || (level === 1 ? LETTERS.length - left >= 8 : level !== 4);
+    if (ready && level < Math.max(...mine.map((i) => i.step)) && (learned >= Math.ceil(step.length * 0.8) || (runs[sub] ?? 0) >= (main ? 8 : 5))) {
       if (main) p.level++; else (p.levels ??= {})[sub] = level + 1;
       runs[sub] = 0; levelUp = true;
     }
