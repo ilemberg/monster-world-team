@@ -15,7 +15,7 @@ import { WHO, botVoice } from './robotIsle';
 import { say, monsterVoice } from '../../audio/voice';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-const ROLL: Wheels = { kind: 'skates', max: 13, fast: 18, turbo: 34, acc: 15, turn: 3.4, glide: 7, jump: 8.5, up: 0.1 };
+const ROLL: Wheels = { kind: 'skates', easy: true, max: 13, fast: 18, turbo: 34, acc: 26, turn: 7, glide: 30, jump: 8.5, up: 0.1 };
 interface Soap { m: THREE.Mesh; w: Walker | null; t: number; r: number }
 export interface SuitTools { player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; fx: Particles; learner: () => Learner | null; crowd: Walker[]; dress: () => void; stopRides: () => void; riding: () => boolean; pad: () => boolean; title: (t: string) => void; startle: (at: THREE.Vector3, r: number) => void }
 
@@ -62,8 +62,8 @@ export class Suits {
     if (id && !this.k.learner()?.p.bots?.includes(id)) { this.wear(null); return; } // the other kid is playing now
     // giant: grow and shrink
     const want = this.live && id === 'giant' ? 2.7 : 1; this.size += (want - this.size) * Math.min(1, dt * 4.5); if (Math.abs(this.size - want) < 0.01) this.size = want;
-    if (this.live) {
-      P.power = { speed: id === 'giant' ? 1.55 : id === 'spring' ? 1.25 : 1, jump: id === 'giant' ? 9.5 : id === 'spring' ? 14.5 : 0, more: id === 'spring' ? 4 : 0, size: this.size, fly: id === 'jet' ? 1.55 : 1 };
+    P.robot = !!id; if (this.live) {
+      P.power = { speed: id === 'giant' ? 1.8 : id === 'spring' ? 1.3 : 1.15, /* no suit is slower than running without one */ jump: id === 'giant' ? 9.5 : id === 'spring' ? 14.5 : 0, more: id === 'spring' ? 4 : 0, size: this.size, fly: id === 'jet' ? 1.55 : 1 };
       if (id === 'jet' && !this.jetOn) { this.jetOn = true; P.jet = true; } if (id === 'wheel' && !P.wheels) { P.wheels = ROLL; P.roll = Math.min(ROLL.max, Math.hypot(P.vel.x, P.vel.z)); P.lean = 0; P.trick = 0; }
     } else if (id) { this.calm(); if (this.size > 1) P.power = { speed: 1, jump: 0, more: 0, size: this.size, fly: 1 }; } else if (P.power) { P.power = this.size > 1 ? { speed: 1, jump: 0, more: 0, size: this.size, fly: 1 } : null; }
     if (id === 'jet') { if (this.rig !== P.kid) { this.rig = P.kid; this.flames = botFlames(P.kid); } for (const f of this.flames) { f.visible = P.jetFlying; f.scale.set(1, 1, (0.45 + P.jetThrust * 0.9) * (0.8 + Math.random() * 0.4)); } if (P.jetFlying && P.jetThrust > 0.5 && this.puff <= 0) { this.puff = 0.05; S.burst(this.a.set(p.x - Math.sin(P.facing) * 0.4, p.y + 0.3, p.z - Math.cos(P.facing) * 0.4), 2, [0xffc928, 0xff8a3c, 0xdfe6ff], 1, 0.13, -4); } } else { this.rig = null; this.flames = []; }

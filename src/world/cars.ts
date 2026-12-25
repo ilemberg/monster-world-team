@@ -138,7 +138,7 @@ export function addWings(car: Car) {
 function foldWings(car: Car, k: number, flap = 0) { car.wings?.forEach((m, i) => { const s = i ? -1 : 1; m.scale.set(0.22 + 0.78 * k, 0.7 + 0.3 * k, 0.7 + 0.3 * k); m.rotation.z = s * (0.5 - 0.42 * k + flap); }); }
 
 /** What the ground and the sky are like where the car is; set by main each step. */
-export interface Road { /** 0 dry .. 1 soaking or snowy: the car slides more */ slip: number; /** is this spot over water (no landing here) */ water: (x: number, z: number) => boolean }
+export interface Road { /** 0 dry .. 1 soaking or snowy: the car slides more */ slip: number; /** is this spot over water */ water: (x: number, z: number) => boolean; /** how high the water stands there */ level?: (x: number, z: number) => number | null }
 
 const CRUISE = 19, TURBO = 48, MAX_R = 9, FLY = 34, FLY_TURBO = 75, SKY = 380;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -195,7 +195,7 @@ export class Drive {
   turbo = false;
   /** wings out, up in the air */
   flying = false;
-  landing = false;
+  landing = false; /** a flying car that came down on the water: it floats, drives slowly like a boat, and flies on when it rises */ afloat = false;
   readonly body: Body;
   readonly parts: CarParts;
   private col: InstanceType<R['Collider']>;
@@ -277,8 +277,9 @@ export class Drive {
   /** Wings out and up, or come down and fold them. False if this car has no wings. */
   wings() {
     if (!this.car.wings) return false;
+    if (this.afloat) { this.afloat = false; this.vy = 13; return true; }
     if (this.flying) { this.landing = !this.landing; return true; }
-    this.flying = true; this.landing = false; this.vy = 13; this.ctrl.disableSnapToGround();
+    this.flying = true; this.landing = this.afloat = false; this.vy = 13; this.ctrl.disableSnapToGround();
     return true;
   }
 
@@ -405,7 +406,7 @@ export class Drive {
 
   /** Flying: go and turn as on the road, hold Space (✕) to rise; it stays at its height, and never flies into things. */
   private fly(dt: number, a: Actions, road: Road): number {
-    const t = this.body.translation(), top = a.turbo ? FLY_TURBO : FLY;
+    const t = this.body.translation(), top = this.afloat ? (a.turbo ? 20 : 12) : a.turbo ? FLY_TURBO : FLY; if (this.afloat && a.hold) this.afloat = false;
     this.steer += (a.moveX - this.steer) * Math.min(1, dt * 6);
     const want = this.landing ? 6 * Math.max(0, a.moveY) : (this.turbo ? Math.max(1, a.moveY) : a.moveY > 0 ? a.moveY : a.moveY * 0.35) * top;
     this.speed += (want - this.speed) * Math.min(1, dt * (this.landing ? 3 : 1.6));
@@ -416,8 +417,11 @@ export class Drive {
     const gy = this.floor(t.x, t.y, t.z, 500), h = gy == null ? 99 : t.y - HALF.y - gy, wet = road.water(t.x, t.z);
     if (landing) vy = -Math.max(7, Math.min(45, h * 0.9)); // from high up it comes down fast, and softly at the end
     if (!this.landing && h < 5) vy = Math.max(vy, (5 - h) * 3);
-    if (wet && this.landing) { this.landing = false; this.onWater?.(); }
-    if (wet && t.y < 5) vy = Math.max(vy, 5);
+    // on the water it floats; at the edge it lands by itself
+    const top_ = wet ? Math.max(road.level?.(t.x, t.z) ?? 0, gy ?? -99) : 0, over = t.y - HALF.y - top_ - 0.12;
+    if (wet && landing) { vy = -Math.max(3, Math.min(45, over * 0.9)); if (over < 0.4) { this.landing = false; this.afloat = true; this.squash = 1; this.onWater?.(); } }
+    if (this.afloat) { if (wet) { vy = Math.max(-6, Math.min(6, -over * 5)); if (gy != null && gy > top_ + 0.1) this.afloat = false; } else { this.afloat = false; this.landing = true; } }
+    else if (wet && !landing && over < 5) vy = Math.max(vy, 5);
     if (t.y > SKY) vy = Math.min(vy, -2);
     this.vy += (vy - this.vy) * Math.min(1, dt * (landing ? 6 : 3));
     for (const [v, lim, ax] of [[t.x, 2300, 0], [t.z, 2100, 1]] as const) if (Math.abs(v) > lim) this.heading += angle(Math.atan2(-t.x, -t.z) - this.heading) * dt * (ax ? 1.5 : 1.5);
@@ -426,7 +430,7 @@ export class Drive {
     if (this.landing && (this.grounded || h < 0.3)) { this.flying = this.landing = false; this.squash = 1; this.vy = -1; this.speed *= 0.6; this.ctrl.enableSnapToGround(0.5); this.last.copy(this.position); }
     return 0;
   }
-  /** asked to land on water (main says something) */
+  /** it came down on the water (main makes the splash) */
   onWater: (() => void) | null = null;
 
   /** Move the drawn car to the physics, and animate wheels, lights, wings, honk. */
@@ -490,6 +494,8 @@ export class Drive {
   seat() { const s = seatOf(this.car, this.position, this.heading); s.y += this.car.g.scale.y - 1; return s; }
 
   /** Park it: back to a plain solid box, our extras removed. */
+  /** Put it somewhere else (just before the child gets out). */
+  sendTo(p: THREE.Vector3, yaw: number) { this.flying = this.landing = this.afloat = false; this.speed = this.vy = 0; this.slope = 0; this.car.g.position.copy(p); this.car.g.rotation.set(0, yaw, 0); this.heading = this.going = yaw; }
   leave() {
     const g = this.car.g, P = this.parts, HALF = P.half;
     if (P.siren) for (const m of P.siren) m.material = lampM;
