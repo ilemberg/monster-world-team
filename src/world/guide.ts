@@ -52,7 +52,7 @@ export class Guide {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.2, 40), glow(0xffd23f, 0.8)); this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.15; this.beam.add(this.ring); this.beam.visible = false; scene.add(this.beam);
     const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(1.0, -0.1); sh.lineTo(1.0, -0.75); sh.lineTo(0, 0.25); sh.lineTo(-1.0, -0.75); sh.lineTo(-1.0, -0.1); sh.closePath();
     const g = new THREE.ShapeGeometry(sh); g.rotateX(Math.PI / 2);
-    for (let i = 0; i < N; i++) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); m.visible = false; m.layers.set(2); /* not in the water's mirror */ m.renderOrder = 6; m.rotation.order = 'YXZ'; m.userData.n = -1; scene.add(m); this.arrows.push(m); }
+    for (let i = 0; i < N; i++) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); m.visible = false; m.renderOrder = 6; m.rotation.order = 'YXZ'; m.userData.n = -1; scene.add(m); this.arrows.push(m); }
   }
 
   /** Lead somewhere. The child's own pick stays until they are there, whatever else wants the arrows in between. */
