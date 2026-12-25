@@ -18,6 +18,8 @@ export type SurpriseId = 'thief' | 'tag' | 'ride' | 'hide' | 'ducks';
 const ALL: SurpriseId[] = ['thief', 'tag', 'ride', 'hide', 'ducks'];
 /** minutes of play between two of them: at least, at most */
 const EVERY = [20, 40];
+/** `?surprise` in the address: one every half a minute, to try them out */
+const QUICK = typeof location !== 'undefined' && /[?&]surprise\b/.test(location.search);
 const COINS = 5, B = 44;
 
 export interface SurpriseTools {
@@ -115,9 +117,9 @@ export class Surprises {
   /** none for at least this many minutes (something else big just happened) */
   hush(minutes: number) { this.left = Math.max(this.left, minutes * 60); }
   private key() { return `mw.surprise.${this.who}`; }
-  private save() { this.saveT = 10; try { localStorage.setItem(this.key(), JSON.stringify({ left: Math.round(this.left), bag: this.bag })); } catch { /* then it only counts until the game is closed */ } }
-  private load(name: string) { this.who = name; this.left = this.again(); this.bag = []; try { const q = JSON.parse(localStorage.getItem(this.key()) ?? 'null'); if (q && q.left >= 0) { this.left = Math.min(EVERY[1] * 60, Math.max(120, q.left)); this.bag = (q.bag ?? []).filter((b: SurpriseId) => ALL.includes(b)); } } catch { /* a new count */ } }
-  private again() { return rand(EVERY[0], EVERY[1]) * 60; }
+  private save() { this.saveT = 10; if (QUICK) return; try { localStorage.setItem(this.key(), JSON.stringify({ left: Math.round(this.left), bag: this.bag })); } catch { /* then it only counts until the game is closed */ } }
+  private load(name: string) { this.who = name; this.left = this.again(); this.bag = []; if (QUICK) return; try { const q = JSON.parse(localStorage.getItem(this.key()) ?? 'null'); if (q && q.left >= 0) { this.left = Math.min(EVERY[1] * 60, Math.max(120, q.left)); this.bag = (q.bag ?? []).filter((b: SurpriseId) => ALL.includes(b)); } } catch { /* a new count */ } }
+  private again() { return QUICK ? 30 : rand(EVERY[0], EVERY[1]) * 60; }
   /** Every frame. `free`: the child is on foot outside and nothing else is going on. */
   update(dt: number, free: boolean) {
     const L = this.T.k.learner(); if (!L) return; if (L.p.name !== this.who) this.load(L.p.name); if (this.now) return;
@@ -133,7 +135,7 @@ export class Surprises {
     return S.run('surprise:' + id, null, async (s) => { s.bye = '👋 See you next time!'; s.after(() => this.tidy()); await play.call(this, s); });
   }
   /** it is over, however it ended (a story that is stopped in the middle never comes to its last line) */
-  private tidy() { this.now = null; this.way = null; this.runner = null; this.spotNow = null; this.left = Math.max(this.left, EVERY[0] * 60); this.save(); for (const l of this.loot) { l.m.visible = false; this.T.cast.group.add(l.m); } for (const b of this.bushes) b.visible = false; this.tub.visible = false; this.gold.count = 0; }
+  private tidy() { this.now = null; this.way = null; this.runner = null; this.spotNow = null; this.left = QUICK ? 30 : Math.max(this.left, EVERY[0] * 60); this.save(); for (const l of this.loot) { l.m.visible = false; this.T.cast.group.add(l.m); } for (const b of this.bushes) b.visible = false; this.tub.visible = false; this.gold.count = 0; }
   private smoke(S: Stage, p: P3) { S.puff(V(p.x, p.y + 0.7, p.z), 26, [0xffffff, 0xd9d4ff, 0xb9b2e6]); sfx('puff', { at: p }); }
   private leave(S: Stage, a: Actor) { this.smoke(S, a.at); a.show = 0; }
   private pay(S: Stage, icon: string, text: string) { S.coins(COINS); S.k.ui.toast(`${icon} ${text} +${COINS} 🪙`, 2.8); S.confetti(V(S.kid.x, S.kid.y + 1.8, S.kid.z), 50, 4); }
@@ -196,7 +198,7 @@ export class Surprises {
   private async hide(S: Stage) {
     const a = this.hider, kid = S.k.player; await this.come(S, a, 8, 2.2); a.pose = { cheer: 1, emo: 'laugh' }; await S.say(a, 'Hide and seek! You count to five, and I hide!'); a.pose = {};
     const N = S.math ? 5 : 4, at: THREE.Vector3[] = []; for (let i = 0; i < N; i++) { const p = this.spot(S.kid, 8, 20, at, 6) ?? this.spot(S.kid, 4, 14, at, 3); if (p) at.push(p); } if (at.length < 2) { await S.say(a, 'Hmm, no good place to hide here. Next time! Bye!'); this.leave(S, a); return; }
-    const right = Math.floor(rand(0, at.length)), k = S.kid.clone(); let f = kid.facing, c = this.clear(k, f, 4); for (let i = 1; i < 8 && c < 3; i++) { const q = this.clear(k, kid.facing + i * 0.785, 4); if (q > c) { c = q; f = kid.facing + i * 0.785; } } const far = clamp(c, 1.8, 3.4); kid.teleport(k.x, k.y + 0.05, k.z, f); kid.act = { emo: 'happy' }; kid.arms = (m) => { for (let i = 0; i < 2; i++) { const e = i ? 1 : -1; m.arms[i].rotation.set(-2.05, 0, -e * 0.3); m.elbows[i].rotation.set(-1, 0, 0); } }; const open = () => { kid.arms = null; }; S.after(open);
+    const right = Math.floor(rand(0, at.length)), k = S.kid.clone(); let f = kid.facing, c = this.clear(k, f, 4); for (let i = 1; i < 8 && c < 3; i++) { const q = this.clear(k, kid.facing + i * 0.785, 4); if (q > c) { c = q; f = kid.facing + i * 0.785; } } const far = clamp(c, 1.8, 3.4); kid.teleport(k.x, k.y + 0.05, k.z, f); kid.act = { emo: 'happy' }; kid.arms = (m) => { for (let i = 0; i < 2; i++) { const e = i ? 1 : -1; m.arms[i].rotation.set(-2.25, 0, -e * 0.3); m.elbows[i].rotation.set(-0.15, 0, 0); } }; const open = () => { kid.arms = null; }; S.after(open);
     void S.film(5.4, () => ({ eye: V(k.x + Math.sin(f) * far, k.y + 1.5, k.z + Math.cos(f) * far), at: V(k.x, k.y + 1.1, k.z) })).catch(() => {}); await S.wait(0.4); this.leave(S, a);
     for (let i = 1; i <= 5; i++) { S.show(`🙈 <b>${i}</b>`); void import('../audio/voice').then((v) => { if (S.on) void v.say(['One', 'Two', 'Three', 'Four', 'Five'][i - 1] + '!', { who: 'kid' }); }); if (i <= at.length) { const b = this.bushes[i - 1], p = at[i - 1]; b.position.copy(p); b.scale.setScalar(1.05); b.rotation.set(0, rand(0, TAU), 0); b.visible = true; } await S.wait(0.95); } kid.act = null; open();
     void S.say(a, 'Ready! Where am I?').catch(() => {}); S.show('🌳 Which bush?'); this.spotNow = at[right]; let t = 0, wrong = 0, next = 0; const gone = new Set<number>();
