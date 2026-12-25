@@ -23,7 +23,7 @@ export class Care {
     this.active = true;
     // the pet hops down in front of the child
     const p = this.player.position, f = this.player.facing;
-    const from = pet.m.g.position.clone(), to = new THREE.Vector3(p.x + Math.sin(f) * 1.4, p.y, p.z + Math.cos(f) * 1.4);
+    const far = pet.stage === 'big' ? 1.75 : 1.4, from = pet.m.g.position.clone(), to = new THREE.Vector3(p.x + Math.sin(f) * far, p.y, p.z + Math.cos(f) * far);
     pet.mode = 'free'; pet.pose = { cheer: 1 };
     this.cam.snap(p.clone().lerp(to, 0.5), f + 1.3 + Math.PI);
     const s0 = pet.m.g.scale.x, s1 = Math.max(0.45, pet.size);
@@ -39,9 +39,9 @@ export class Care {
       if (k === 'nap') await this.nap(pet);
       pet.mood = L.petMood;
       const line = k === 'feed' ? 'Yum! 💛' : k === 'wash' ? 'Squeaky clean! 🫧' : 'What a nice nap! 💤';
-      return grew ? `${line} ⭐ ${pet.name} grew up! Now it walks with you.` : line;
+      return !grew ? line : L.p.pet!.stage === 'big' ? `${line} ⭐ ${pet.name} is getting really big!` : `${line} ⭐ ${pet.name} grew up! Now it walks with you.`;
     });
-    if (grew) pet.grow();
+    if (grew) pet.grow(L.p.pet!.stage);
     // back to the backpack, or walk along
     if (pet.stage === 'baby') {
       const a = pet.pos.clone();

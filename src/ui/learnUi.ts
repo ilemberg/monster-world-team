@@ -6,7 +6,7 @@ import { readSave } from '../learn/save';
 import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
-import { KIDS, progressOf, type Learner } from '../learn/engine';
+import { BIG_XP, GROW_XP, KIDS, progressOf, type Learner } from '../learn/engine';
 import { topicName } from '../learn/skills';
 import { shuffle } from '../learn/topics';
 import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
@@ -310,11 +310,11 @@ export class LearnUi {
     return new Promise((res) => {
       const close = () => { if (busy) return; this.hideCard(); this.duel.classList.remove('on'); res(); };
       const draw = (focus = 0) => {
-        const pet = L.p.pet!, grown = pet.stage === 'follower';
+        const pet = L.p.pet!, from = pet.stage === 'baby' ? 0 : GROW_XP, to = pet.stage === 'baby' ? GROW_XP : BIG_XP, have = Math.min(pet.xp, to) - from;
         const mood = L.petMood === 'sleepy' ? 'is sleepy' : L.petMood === 'grumpy' ? 'is grumpy' : 'is happy';
         const done = (k: string) => (pet.cared[k] ? ' ✔' : '');
         this.showCard(`<p style="font-size:32px;font-weight:700;margin-top:0">${pet.name} ${mood}</p>
-          <div style="display:flex;align-items:center;gap:10px;justify-content:center;font-size:20px">${grown ? '⭐ Grown up: follows you around!' : `Growing: <div id="mw-meter" style="width:220px"><i style="width:${Math.min(100, (pet.xp / 20) * 100)}%"></i></div> ${pet.xp}/20`}</div>
+          <div style="display:flex;align-items:center;gap:10px;justify-content:center;font-size:20px">${pet.stage === 'big' ? '⭐ Big enough to ride!' : `${pet.stage === 'baby' ? 'Growing' : 'Big enough to ride'}: <div id="mw-meter" style="width:220px"><i style="width:${(have / (to - from)) * 100}%"></i></div> ${have}/${to - from}`}</div>
           <p class="note" style="min-height:30px;color:#ff5d73;font-weight:600">${msg}</p>
           <div class="row2"><button class="mw-b" data-k="feed">🍪 Feed (${pet.food})${done('feed')}</button><button class="mw-b" data-k="wash">🛁 Wash${done('wash')}</button><button class="mw-b" data-k="nap">😴 Nap${done('nap')}</button></div>
           <p class="note">Caring for ${pet.name} gives a super move in your next game.</p>
