@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shake } from '../audio/sfx';
 
 /**
  * Follow camera. It trails behind the player and swings slowly behind the direction
@@ -24,7 +25,7 @@ export class FollowCam {
   manualT = 0; // seconds since the camera was turned by hand
   private shakeT = 0; private shakeA = 0;
   /** A short wobble (a pie hit, a big zap). */
-  kick(amount = 0.15, secs = 0.35) { this.shakeA = Math.max(this.shakeA, amount); this.shakeT = Math.max(this.shakeT, secs); }
+  kick(amount = 0.15, secs = 0.35) { shake(amount); this.shakeA = Math.max(this.shakeA, amount); this.shakeT = Math.max(this.shakeT, secs); }
   /** Returns the distance to the first solid thing along a ray, or null. */
   probe: ((from: THREE.Vector3, dir: THREE.Vector3, len: number) => number | null) | null = null;
 

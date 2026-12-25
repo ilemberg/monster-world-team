@@ -52,7 +52,7 @@ export class Race {
     g.traverse((o) => { o.userData.noCollide = true; });
   }
   private flames: THREE.Mesh[] = [];
-  get held() { return !!this.phase || this.busy; }
+  get held() { return !!this.phase || this.busy; } /** for the motor's noise */ get sound() { return { v: Math.abs(this.me?.v ?? 0) * this.slow, phase: this.phase, boost: (this.me?.boost ?? 0) > 0 }; }
   /** driving right now (the screen's how-to line, the pedals on the pad) */ get driving() { return this.phase === 'grid' || this.phase === 'run'; }
 
   // ---------- things on the road ----------
