@@ -24,15 +24,18 @@ interface ItemState {
   mastered: boolean;
 }
 
+/** a baby in the backpack, a follower who walks behind, a big one the child can ride */
+export type PetStage = 'baby' | 'follower' | 'big';
 export interface PetState {
   name: 'Caleb' | 'Logan' | 'Emma';
   xp: number;
-  stage: 'baby' | 'follower';
+  stage: PetStage;
   food: number;                    // snacks bought in the shop
   cared: Record<string, boolean>;  // feed / wash / nap done since the last game
   gamesSinceCare: number;
 }
-const GROW_XP = 20;
+/** care and wins until it walks along, and until it is big enough to ride */
+export const GROW_XP = 20, BIG_XP = 60;
 
 import type { CarLook } from '../world/carLook';
 import { sfx } from '../audio/sfx';
@@ -354,7 +357,8 @@ export class Learner {
     const grew = this.checkGrow();
     saveProfile(this.p); return grew;
   }
-  private checkGrow() { const pet = this.p.pet!; if (pet.stage === 'baby' && pet.xp >= GROW_XP) { pet.stage = 'follower'; return true; } return false; }
+  /** one stage at a time, so that no child misses one of the two big moments */
+  private checkGrow() { const pet = this.p.pet!; if (pet.stage === 'baby' && pet.xp >= GROW_XP) { pet.stage = 'follower'; return true; } if (pet.stage === 'follower' && pet.xp >= BIG_XP) { pet.stage = 'big'; return true; } return false; }
   get petMood(): 'happy' | 'sleepy' | 'grumpy' { const n = this.p.pet?.gamesSinceCare ?? 0; return n >= 5 ? 'grumpy' : n >= 3 ? 'sleepy' : 'happy'; }
   buyFood(price: number) { if (!this.p.pet || this.p.coins < price) return false; this.p.coins -= price; this.p.pet.food++; saveProfile(this.p); return true; }
 
