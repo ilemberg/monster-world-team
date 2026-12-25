@@ -182,14 +182,15 @@ export class WorldMap {
   }
 
   /** Pick a place, or pick it again to forget it. */
-  private choose(pl: Place) { if (this.canHop?.(pl)) this.ask(pl); else this.lead(pl); }
+  private choose(pl: Place) { if (this.canHop?.(pl)) this.ask(pl); else if (this.canFly?.(pl) && this.guide.picked?.name !== pl.name) this.ask(pl, true); else this.lead(pl); }
   /** the Hopper (mission 5): can it bring the child there, and do it */ canHop: ((pl: Place) => boolean) | null = null; onHop: (pl: Place) => void = () => {};
+  /** an island with a plane of its own: the plane can take the child there right now */ canFly: ((pl: Place) => boolean) | null = null; onFly: (pl: Place) => void = () => {};
   private card: HTMLDivElement | null = null; private cardSel = 0;
-  /** with the Hopper there are two ways to get to a place */
-  private ask(pl: Place) {
+  /** with the Hopper, or to an island with a plane, there are two ways to get to a place */
+  private ask(pl: Place, plane = false) {
     this.shut(); const c = this.card = document.createElement('div'), on = this.guide.picked?.name === pl.name; c.className = 'ask'; const box = document.createElement('div'), h = document.createElement('b'); h.textContent = `${pl.icon} ${pl.name}`; box.appendChild(h);
-    for (const [text, use] of [['🌀 Hop!', () => { this.toggle(false); this.onHop(pl); }], [on ? '✖ Forget the way' : '🧭 Show me the way', () => this.lead(pl)]] as const) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { this.shut(); use(); }); box.appendChild(b); }
-    c.addEventListener('click', (e) => { if (e.target === c) this.shut(); }); c.appendChild(box); this.sheet.appendChild(c); this.cardSel = 0; this.mark(); this.navT = 0.25; if (this.easy()) this.tell(`${pl.name}! Hop there, or go with Boo?`);
+    for (const [text, use] of [[plane ? '✈️ Fly there!' : '🌀 Hop!', () => { this.toggle(false); if (plane) this.onFly(pl); else this.onHop(pl); }], [on ? '✖ Forget the way' : '🧭 Show me the way', () => this.lead(pl)]] as const) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { this.shut(); use(); }); box.appendChild(b); }
+    c.addEventListener('click', (e) => { if (e.target === c) this.shut(); }); c.appendChild(box); this.sheet.appendChild(c); this.cardSel = 0; this.mark(); this.navT = 0.25; if (this.easy()) this.tell(`${pl.name}! ${plane ? 'Fly' : 'Hop'} there, or go with Boo?`);
   }
   private mark() { this.card?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === this.cardSel)); }
   private shut() { this.card?.remove(); this.card = null; }

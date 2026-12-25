@@ -82,7 +82,7 @@ export function buildWorld(scene) {
   S.rim = new THREE.DirectionalLight(0xffffff, 0); scene.add(S.rim, S.rim.target);
 
   // ---------- land ----------
-  const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 }); grassM.userData.plant = 1;
+  const grassM = mat(0xffffff, { map: rep(T.grass, 1, 1), bumpMap: rep(T.grassBump, 3, 3), bumpScale: 0.5, roughness: 1 }); grassM.userData.plant = 1; grassM.userData.ground = 1;
   // flat land everywhere except the wild lands west of the city (terrain.ts builds those)
   for (const [x0, x1, z0, z1] of [[WILD.x1, 3200, -2400, SEA.z0], [SEA.x1, 3200, SEA.z0, 2400], [-2600, WILD.x0, -2400, 2400], [WILD.x0, WILD.x1, -2400, WILD.z0], [WILD.x0, WILD.x1, WILD.z1, 2400]]) { const g1 = mesh(landGeo(x0, x1, z0, z1, -0.27, 34), grassM, scene); g1.castShadow = false; }
   /** GAME: Dragon Land (world/drake/shape.ts) keeps its corner free. The dice still roll, so nothing else moves. */
@@ -95,9 +95,10 @@ export function buildWorld(scene) {
   const rpts = RIVER.slice(); { const a = RIVER[RIVER.length - 2], b = RIVER[RIVER.length - 1]; for (let k = 1; k <= 60; k++) if (b[1] + (b[1] - a[1]) * k * 2.5 < 440) rpts.push([b[0] + (b[0] - a[0]) * k * 2.5, b[1] + (b[1] - a[1]) * k * 2.5]); }
   S.riverMat = waterMat({ uvScale: [1.5, 0.75], flow: [0, -0.05], bump: 0.26, foam: 0.07, deep: 0x0f6aa8, shallow: 0x3fc0dc });
   const river = new THREE.Mesh(ribbon(rpts, RIVER_W + 5, { y: -1.25, uv: 14 }), S.riverMat); scene.add(river);
-  // parapets along the banks, broken where streets cross
+  // parapets along the banks, broken where streets cross (GAME: all of them end up in one mesh, see bake)
+  const walls = [], still = (g, m) => walls.push(mesh(g, m, scene));
   const nearStreet = (x, z) => { if (Math.abs(x) > 232 || Math.abs(z) > 232) return false; for (let k = -5; k <= 5; k++) if (Math.abs(x - k * 44) < hw(k) + 2.5 || Math.abs(z - k * 44) < hw(k) + 2.5) return true; return false; };
-  for (const s of [-1, 1]) { let run = []; const flush = () => { if (run.length > 2) mesh(ribbon(run, 0.7, { y: 0.75, h: 1.0, off: s * (RIVER_W / 2 + 1.2) }), stoneM, scene); run = []; };
+  for (const s of [-1, 1]) { let run = []; const flush = () => { if (run.length > 2) still(ribbon(run, 0.7, { y: 0.75, h: 1.0, off: s * (RIVER_W / 2 + 1.2) }), stoneM); run = []; };
     RIVER.forEach((p, i) => { if (i < 3 || nearStreet(p[0] + s * 9, p[1])) flush(); else run.push(p); }); flush(); }
 
   // ---------- city ----------
@@ -109,12 +110,12 @@ export function buildWorld(scene) {
     let run = []; const w = hw(k) * 2 + 6.6;
     const flush = () => { if (run.length > 3) { const yf = (x, z) => roadY(x, z) + 0.03; const d = mesh(ribbon(run, w, { y: yf, uv: 8, h: 0.75 }), deckM, scene);
       // GAME: rails only where the street is really over the water, and never across another street
-      for (const s of [-1, 1]) { const e = s * (w / 2 - 0.2); let bit = []; const put = () => { if (bit.length > 1) { mesh(ribbon(bit, 0.3, { y: (x, z) => roadY(x, z) + 1.15, h: 0.25, off: e }), railM, scene); mesh(ribbon(bit, 0.5, { y: (x, z) => roadY(x, z) + 0.35, h: 0.4, off: e }), stoneM, scene); } bit = []; };
+      for (const s of [-1, 1]) { const e = s * (w / 2 - 0.2); let bit = []; const put = () => { if (bit.length > 1) { still(ribbon(bit, 0.3, { y: (x, z) => roadY(x, z) + 1.15, h: 0.25, off: e }), railM); still(ribbon(bit, 0.5, { y: (x, z) => roadY(x, z) + 0.35, h: 0.4, off: e }), stoneM); } bit = []; };
         for (const [x, z] of run) { const ex = vert ? x - e : x, ez = vert ? z : z + e, q = vert ? z : x, k2 = Math.round(q / 44); if (riverDist(ex, ez) < RIVER_W / 2 + 4 && (Math.abs(k2) > 5 || Math.abs(q - k2 * 44) > hw(k2) + 3.6)) bit.push([x, z]); else put(); } put(); } } run = []; };
     for (let s = -224; s <= 224; s += 2) { const x = vert ? k * 44 : s, z = vert ? s : k * 44; if (riverDist(x, z) < 30) run.push([x, z]); else flush(); }
     flush();
   }
-  S.baked = bake(scene, S.statics);
+  S.baked = bake(scene, [...S.statics, ...walls], 150, new Set([...S.nightMats, ...S.wetMats].map(q => q[0])));
   S.life = buildLife(scene, S, R, C);
 
   // ---------- trees around the city, hills, mountains ----------

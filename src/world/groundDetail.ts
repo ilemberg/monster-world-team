@@ -1,8 +1,9 @@
-// Close-up ground detail that follows the child: tufts of grass, little flowers, clover and
+// Close-up ground detail that follows the child: thick grass (grass.ts), little flowers, clover and
 // pebbles scattered over the grass (outside the paved city), placed the same way every time
 // for each spot, so they stay put as you walk. Only the patch around you is drawn.
 import { BASE } from './spaceBase';
 import * as THREE from 'three';
+import { Grass } from './grass';
 import { inDrake, pathDist, NESTS } from './drake/shape';
 import { inDesert, inFun, PARTY_ROAD, heightAt, slopeAt, WILD, trailNear, atCave, bare, snowAt, skiNear, CABIN, wildWater, onRun } from './terrain';
 import { parkGrass } from './park/ways';
@@ -11,23 +12,11 @@ import { AIRPORT } from './airport';
 // @ts-ignore preview code is plain JS
 import { inMouth, riverDist } from './v2/geo.js';
 // @ts-ignore preview code is plain JS
-import { isClear } from './v2/city.js';
+import { isClear, onCourt } from './v2/city.js';
+import { UNDER_GATE } from './under/gate';
 
 const CELL = 3, R = 54, PER = 9;
 const hash = (x: number, z: number, k: number) => { let h = (x * 374761393 + z * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; h ^= h >>> 16; return ((h >>> 0) % 100000) / 100000; };
-
-function tuftGeo() {
-  // five crossed blades, dark at the root and light at the tip
-  const pos: number[] = [], col: number[] = [], dark = new THREE.Color(0x2f7d32), light = new THREE.Color(0x9be36a);
-  for (let b = 0; b < 5; b++) {
-    const a = (b / 5) * Math.PI + b * 0.3, h = 0.35 + (b % 3) * 0.12, w = 0.06, lean = 0.12 * ((b % 2) * 2 - 1);
-    const cx = Math.cos(a) * w, cz = Math.sin(a) * w, tx = Math.cos(a + 1.57) * lean, tz = Math.sin(a + 1.57) * lean;
-    pos.push(-cx, 0, -cz, cx, 0, cz, tx, h, tz);
-    col.push(dark.r, dark.g, dark.b, dark.r, dark.g, dark.b, light.r, light.g, light.b);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  return g;
-}
 
 /** Is this a grassy spot (not road, city paving, sea, sand, river, runway, snow or cliff)? */
 export function grassy(x: number, z: number) {
@@ -46,20 +35,20 @@ export function grassy(x: number, z: number) {
   return true;
 }
 
+/** the lawns of the city park, short grass (v2/square.js): not the round stage, the basketball court or the mushroom's roots */
+const lawn = (x: number, z: number) => z > 93.4 && z < 126.6 && Math.abs(x) > 5.6 && Math.abs(x) < 38.6 && Math.hypot(x, z - 110) > 13.2 && !(x > 9.5 && z > 97 && z < 121) && Math.hypot(x - UNDER_GATE.x, z - UNDER_GATE.z) > 2.6 && !onCourt(x, z);
+
 export class GroundDetail {
-  private tufts: THREE.InstancedMesh;
+  /** the thick grass itself */ readonly grass: Grass;
   private flowers: THREE.InstancedMesh;
   private clover: THREE.InstancedMesh;
   private pebbles: THREE.InstancedMesh;
   private cx = 1e9;
   private cz = 1e9;
-  private sway = { value: 0 };
 
   constructor(scene: THREE.Scene) {
     const max = Math.ceil((2 * R / CELL) ** 2) * PER;
-    const grassM = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }); grassM.userData.plant = 1;
-    grassM.onBeforeCompile = (sh) => { sh.uniforms.uSway = this.sway; sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float ph = instanceMatrix[3][0] * 0.7 + instanceMatrix[3][2] * 0.5; transformed.x += sin(uSway * 1.7 + ph) * 0.06 * position.y * 2.0; transformed.z += cos(uSway * 1.3 + ph) * 0.04 * position.y * 2.0; }'); };
-    this.tufts = new THREE.InstancedMesh(tuftGeo(), grassM, max);
+    this.grass = new Grass(scene, { at: (x, z) => (this.cut(x, z) ? 0 : lawn(x, z) ? 0.7 : grassy(x, z) ? 1 : 0), y: (x, z) => heightAt(x, z) });
     const fl = new THREE.SphereGeometry(0.07, 6, 4).scale(1, 0.5, 1).translate(0, 0.28, 0);
     const stem = new THREE.CylinderGeometry(0.01, 0.01, 0.28, 3).translate(0, 0.14, 0);
     this.flowers = new THREE.InstancedMesh(fl, new THREE.MeshStandardMaterial({ roughness: 0.6 }), max / 3);
@@ -74,23 +63,24 @@ export class GroundDetail {
     this.clover = new THREE.InstancedMesh(merged, new THREE.MeshStandardMaterial({ color: 0x3f9e44, roughness: 0.8, side: THREE.DoubleSide }), max / 3);
     (this.clover.material as THREE.Material).userData.plant = 1;
     this.pebbles = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.08, 0).scale(1, 0.55, 1), new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.9 }), max / 4);
-    for (const m of [this.tufts, this.flowers, flowerStems, this.clover, this.pebbles]) { m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.detail = true; scene.add(m); }
+    for (const m of [this.flowers, flowerStems, this.clover, this.pebbles]) { m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.detail = true; scene.add(m); }
   }
 
   private mown: { x: number; z: number; r: number }[] = [];
   /** no grass here until the function given back is called */
-  mow(x: number, z: number, r: number) { const m = { x, z, r }; this.mown.push(m); this.cx = 1e9; return () => { this.mown = this.mown.filter((q) => q !== m); this.cx = 1e9; }; }
+  mow(x: number, z: number, r: number) { const m = { x, z, r }; this.mown.push(m); this.cx = 1e9; this.grass.again(x, z, r); return () => { this.mown = this.mown.filter((q) => q !== m); this.cx = 1e9; this.grass.again(x, z, r); }; }
+  private cut(x: number, z: number) { return this.mown.length > 0 && this.mown.some((m) => (m.x - x) ** 2 + (m.z - z) ** 2 < m.r * m.r); }
 
   update(dt: number, at: THREE.Vector3, show: boolean) {
-    this.sway.value += dt;
-    for (const m of [this.tufts, this.flowers, this.flowers.userData.stems, this.clover, this.pebbles]) m.visible = show;
+    this.grass.update(dt, at, show);
+    for (const m of [this.flowers, this.flowers.userData.stems, this.clover, this.pebbles]) m.visible = show;
     if (!show) return;
     const cx = Math.round(at.x / CELL), cz = Math.round(at.z / CELL);
     if (Math.abs(cx - this.cx) < 2 && Math.abs(cz - this.cz) < 2) return; // rebuild when you've moved a few metres
     this.cx = cx; this.cz = cz;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     const stems = this.flowers.userData.stems as THREE.InstancedMesh;
-    let nt = 0, nf = 0, nc = 0, np = 0;
+    let nf = 0, nc = 0, np = 0;
     const n = Math.ceil(R / CELL), FL = [0xffffff, 0xffd23f, 0xff7ab8, 0xb388ff, 0x7fd8ff, 0xff8a5c];
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       if (i * i + j * j > n * n) continue;
@@ -100,17 +90,17 @@ export class GroundDetail {
       for (let k = 0; k < PER; k++) {
         if (hash(gx, gz, k + 50) < far * 0.6) continue;
         const x = (gx + hash(gx, gz, k) - 0.5) * CELL, z = (gz + hash(gx, gz, k + 20) - 0.5) * CELL, y = heightAt(x, z) - 0.02;
-        if (this.mown.length && this.mown.some((m) => (m.x - x) ** 2 + (m.z - z) ** 2 < m.r * m.r)) continue;
+        if (this.cut(x, z)) continue;
         const r = hash(gx, gz, k + 90), sc = 0.7 + hash(gx, gz, k + 7) * 0.9;
         m4.compose(p.set(x, y, z), q.setFromEuler(e.set(0, r * 6.28, 0)), s.set(sc, sc * (0.8 + r * 0.6), sc));
-        if (r < 0.72 && nt < this.tufts.instanceMatrix.count) this.tufts.setMatrixAt(nt++, m4);
-        else if (r < 0.82 && nf < this.flowers.instanceMatrix.count) { this.flowers.setMatrixAt(nf, m4); stems.setMatrixAt(nf, m4); this.flowers.setColorAt(nf, c.set(FL[(hash(gx, gz, k + 3) * FL.length) | 0])); nf++; }
+        if (r < 0.72) continue; // the grass has these places (grass.ts)
+        if (r < 0.82 && nf < this.flowers.instanceMatrix.count) { this.flowers.setMatrixAt(nf, m4); stems.setMatrixAt(nf, m4); this.flowers.setColorAt(nf, c.set(FL[(hash(gx, gz, k + 3) * FL.length) | 0])); nf++; }
         else if (r < 0.93 && nc < this.clover.instanceMatrix.count) this.clover.setMatrixAt(nc++, m4);
         else if (np < this.pebbles.instanceMatrix.count) this.pebbles.setMatrixAt(np++, m4);
       }
     }
-    this.tufts.count = nt; this.flowers.count = nf; stems.count = nf; this.clover.count = nc; this.pebbles.count = np;
-    for (const m of [this.tufts, this.flowers, stems, this.clover, this.pebbles]) m.instanceMatrix.needsUpdate = true;
+    this.flowers.count = nf; stems.count = nf; this.clover.count = nc; this.pebbles.count = np;
+    for (const m of [this.flowers, stems, this.clover, this.pebbles]) m.instanceMatrix.needsUpdate = true;
     if (this.flowers.instanceColor) this.flowers.instanceColor.needsUpdate = true;
   }
 }
