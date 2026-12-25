@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Sparkles } from '../../fx/sparkles';
 import type { VoiceStyle } from '../../audio/voice';
 import { newPose, type BallerSpec, type Pose, type Rig } from './ballers';
+import { sfx } from '../../audio/sfx';
 
 export const CX = 25, CZ = 110, HL = 12.2, HW = 6.5, FLOOR = 0.035, RIM_Y = 3.05, THREE_R = 6.3;
 /** the hoop each team throws at: the child's team at the right one, always */
@@ -83,7 +84,7 @@ export class Match {
   private lastSuper = false;
   get superReady() { return this.star >= 1 && !!this.kid && this.ball.by === this.kid; }
   private points(m: Man, n: number, how: 'dunk' | 'shot' | 'super') {
-    const t = m.team, b = this.ball, r = RIM[t]; this.score[t] += n; this.netT[t] = 0.6; if (how !== 'shot') this.bend[t] = how === 'super' ? 1.6 : 1; this.loose(V((t ? 1 : -1) * 0.8, -2.5, (rnd() - 0.5) * 0.8), (1 - t) as 0 | 1, 3); b.p.set(r.x, r.y - 0.45, r.z); this.after = 0.9;
+    const t = m.team, b = this.ball, r = RIM[t]; sfx('net', { at: r }); sfx('cheer', { at: r, near: 12, vol: t ? 0.4 : 0.8 }); if (how !== 'shot') sfx('boing', { at: r, rate: 0.7 }); this.score[t] += n; this.netT[t] = 0.6; if (how !== 'shot') this.bend[t] = how === 'super' ? 1.6 : 1; this.loose(V((t ? 1 : -1) * 0.8, -2.5, (rnd() - 0.5) * 0.8), (1 - t) as 0 | 1, 3); b.p.set(r.x, r.y - 0.45, r.z); this.after = 0.9;
     for (const q of this.men) { if (q.team === t) q.joy = 1.5; else q.sad = 1.1; } if (m.kid) { this.row++; this.stats.points += n; if (how !== 'shot') this.stats.dunks++; this.add(0.34); } else if (t === 1) this.row = 0; else if (b.last === m && this.lastPass === this.kid && this.kid) { this.stats.passes++; this.add(0.3); }
     this.T.sp.burst(V(r.x, r.y - 0.2, r.z), how === 'shot' ? 36 : how === 'super' ? 160 : 80, t ? [0xff8a8a, 0xffffff] : [0xffe14d, 0x6bb8ff, 0xffffff, 0xff7ab8], how === 'super' ? 9 : 5, 0.13, -4); this.T.hype(t === 0 ? 1 : 0.6); this.T.scored(t, n, m, how); this.lastPass = null;
     if (this.score[t] >= this.goal) { this.phase = 'over'; this.clock = 0; this.T.over(t === 0); } else if (!this.half && Math.max(...this.score) * 2 >= this.goal) { this.half = true; this.wantHalf = 1.3; }
@@ -203,7 +204,7 @@ export class Match {
       if (u >= 1) { if (f.pass) { this.give(f.pass); this.lastPass = f.pass.team === f.by.team ? f.by : null; if (f.pass.team !== f.by.team && f.pass.kid) { this.stats.steals++; this.add(0.25); this.T.shout('Got it!'); } } else if (f.good) this.points(f.by, f.points, f.how); else { const s = f.by.team ? 1 : -1, a = rnd() * 2.4 - 1.2; b.fly = null; b.v.set(s * Math.cos(a) * (1.5 + rnd() * 2.4), 3 + rnd() * 1.6, Math.sin(a) * 3); this.netT[f.by.team] = 0.25; if (f.by.kid) this.T.shout(pick(['Boing!', 'So close!', 'Off the rim!'])); this.T.hype(0.25); } } return;
     }
     // rolling and bouncing about
-    b.v.y -= G * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < 0.27) { b.p.y = 0.27; b.v.y = Math.abs(b.v.y) > 1 ? -b.v.y * 0.68 : 0; b.v.x *= 0.9; b.v.z *= 0.9; } if (Math.abs(b.p.x - CX) > HL + 0.1) { b.p.x = CX + Math.sign(b.p.x - CX) * (HL + 0.1); b.v.x *= -0.7; } if (Math.abs(b.p.z - CZ) > HW + 0.1) { b.p.z = CZ + Math.sign(b.p.z - CZ) * (HW + 0.1); b.v.z *= -0.7; }
+    b.v.y -= G * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < 0.27) { if (b.v.y < -1) sfx('ball', { at: b.p, vol: Math.min(1, -b.v.y / 6) }); b.p.y = 0.27; b.v.y = Math.abs(b.v.y) > 1 ? -b.v.y * 0.68 : 0; b.v.x *= 0.9; b.v.z *= 0.9; } if (Math.abs(b.p.x - CX) > HL + 0.1) { b.p.x = CX + Math.sign(b.p.x - CX) * (HL + 0.1); b.v.x *= -0.7; } if (Math.abs(b.p.z - CZ) > HW + 0.1) { b.p.z = CZ + Math.sign(b.p.z - CZ) * (HW + 0.1); b.v.z *= -0.7; }
     if (this.phase !== 'play' || b.lock > 0 || this.after > 0.25) return; let best: Man | null = null, bd = 9; for (const m of this.men) { if ((m.move !== 'play' && m.move !== 'grab') || (b.only != null && b.only !== m.team)) continue; const d = flat(m.p, b.p) - (m.kid ? 0.25 : 0), top = m.p.y + m.tall * 1.3; if (d < m.r + 0.42 && b.p.y < top && d < bd) { bd = d; best = m; } } if (best) { const own = b.last?.team === best.team; this.give(best); if (best.kid && !own) this.T.hype(0.2); }
   }
 

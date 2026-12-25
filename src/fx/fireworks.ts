@@ -1,6 +1,7 @@
 // Fireworks in the sky: a rocket climbs, then a big burst of falling stars. The graphics card
 // moves every star by itself, so a whole show is one cheap draw.
 import * as THREE from 'three';
+import { sfx } from '../audio/sfx';
 
 const SHELLS = 10, PER = 260, TOTAL = SHELLS * PER;
 const COLORS = [0xff4d6d, 0xffb703, 0xffe14d, 0x4dff88, 0x35c8ff, 0xb06bff, 0xff6bd6, 0xffffff];
@@ -26,6 +27,7 @@ export class Fireworks {
   }
   /** Send one up from `from`, to burst `h` metres above it. */
   launch(from: THREE.Vector3, h = 45, kind = (Math.random() * 4) | 0) {
+    sfx('whistle', { at: from, near: 30, vol: 0.9 }); sfx('boom', { at: { x: from.x, y: from.y + h * 0.6, z: from.z }, near: 60, vol: 0.8, wait: 1.35 });
     const g = this.pts.geometry, P = g.attributes.position as THREE.BufferAttribute, V = g.attributes.aV as THREE.BufferAttribute, C = g.attributes.aC as THREE.BufferAttribute, T = g.attributes.aT as THREE.BufferAttribute;
     const i0 = this.k * PER; this.k = (this.k + 1) % SHELLS;
     const c1 = new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]), c2 = new THREE.Color(COLORS[(Math.random() * COLORS.length) | 0]), c = new THREE.Color(), v = new THREE.Vector3(), tilt = new THREE.Euler(Math.random(), Math.random() * 3, Math.random()), size = 15 + Math.random() * 9;

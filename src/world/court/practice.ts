@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Usable } from '../interiors';
 import type { BeachTools } from '../beach/house';
 import { CX, CZ, HL, HW, RIM } from './match';
+import { sfx } from '../../audio/sfx';
 
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 export class Practice {
@@ -29,7 +30,7 @@ export class Practice {
     const from = p.clone().add(new THREE.Vector3(0, 2.2, 0)), to = r.clone(); if (!good) { const a = Math.random() * 6.28, s = i ? 1 : -1; to.z += Math.cos(a) * 0.45; to.x += Math.sin(a) * 0.3 - (off < 0 ? s * -0.45 : 0); if (d > 24) to.lerp(from, 0.4).setY(0.3); } this.shot = { from, to, t: 0, dur: 0.75 + d * 0.035, h: 1.6 + d * 0.13, good, r: i };
   }
   private async scored(i: 0 | 1) {
-    const { ui, sp } = this.T, at = RIM[i]; this.streak++; this.netT[i] = 0.5; this.draw(); this.T.pay(1); sp.burst(at, 30, undefined, 3, 0.1, -3); if (this.streak % 3 === 0) sp.firework(at.clone().add(new THREE.Vector3(0, 6, 0))); ui.toast(this.streak >= 3 ? `🔥 ${this.streak} in a row!` : pick(['🏀 Swish!', '🏀 Nothing but net!', '🏀 It\'s in!']), 1.6);
+    const { ui, sp } = this.T, at = RIM[i]; sfx('net', { at }); this.streak++; this.netT[i] = 0.5; this.draw(); this.T.pay(1); sp.burst(at, 30, undefined, 3, 0.1, -3); if (this.streak % 3 === 0) sp.firework(at.clone().add(new THREE.Vector3(0, 6, 0))); ui.toast(this.streak >= 3 ? `🔥 ${this.streak} in a row!` : pick(['🏀 Swish!', '🏀 Nothing but net!', '🏀 It\'s in!']), 1.6);
     if (this.streak % 5 === 0) { this.busy = true; const r = await this.T.ask('Bonus shot', '🏀', 'Answer right for 5 bonus coins!'); if (r) { this.T.pay(5); for (let k = 0; k < 3; k++) sp.firework(at.clone().add(new THREE.Vector3(k * 2 - 2, 6 + k, 0))); } this.busy = false; }
   }
   /** back into the rack */
@@ -42,7 +43,7 @@ export class Practice {
       const s = this.shot; s.t += dt; const u = Math.min(1, s.t / s.dur), out = s.r ? 1 : -1; this.pos.lerpVectors(s.from, s.to, u); this.pos.y += Math.sin(u * Math.PI) * s.h; this.spin -= dt * 9;
       if (u >= 1) { this.shot = null; if (s.good) { this.vel.set(out * 1.2, -3, (Math.random() - 0.5) * 0.6); void this.scored(s.r); } else { const a = Math.random() * 6.28; this.vel.set(out * (2 + Math.random() * 2), 3, Math.cos(a) * 2.2); if (this.streak) { this.streak = 0; this.draw(); } this.T.ui.toast(pick(['Boing! So close!', 'Off the rim! Try again!', 'Almost!']), 1.4); } }
     } else if (this.pos.distanceTo(this.home) > 0.3 && (this.vel.lengthSq() > 0.001 || this.pos.y > 0.32)) {
-      this.vel.y -= 12 * dt; this.pos.addScaledVector(this.vel, dt); this.spin += this.vel.length() * dt * 3; if (this.pos.y < 0.31) { this.pos.y = 0.31; this.vel.y = Math.abs(this.vel.y) > 1 ? -this.vel.y * 0.65 : 0; this.vel.x *= 0.8; this.vel.z *= 0.8; if (Math.hypot(this.vel.x, this.vel.z) < 0.15) this.vel.set(0, this.vel.y, 0); } this.pos.x = Math.max(CX - HL, Math.min(CX + HL, this.pos.x)); this.pos.z = Math.max(CZ - HW, Math.min(CZ + HW, this.pos.z));
+      this.vel.y -= 12 * dt; this.pos.addScaledVector(this.vel, dt); this.spin += this.vel.length() * dt * 3; if (this.pos.y < 0.31) { if (this.vel.y < -1) sfx('ball', { at: this.pos, vol: Math.min(1, -this.vel.y / 6) }); this.pos.y = 0.31; this.vel.y = Math.abs(this.vel.y) > 1 ? -this.vel.y * 0.65 : 0; this.vel.x *= 0.8; this.vel.z *= 0.8; if (Math.hypot(this.vel.x, this.vel.z) < 0.15) this.vel.set(0, this.vel.y, 0); } this.pos.x = Math.max(CX - HL, Math.min(CX + HL, this.pos.x)); this.pos.z = Math.max(CZ - HW, Math.min(CZ + HW, this.pos.z));
     } else if (this.pos.y < 0.5) { const dx = this.pos.x - kid.x, dz = this.pos.z - kid.z, d = Math.hypot(dx, dz); if (d < 0.6 && d > 0.01 && kid.y < 1) this.vel.set((dx / d) * 3, 1.2, (dz / d) * 3); }
     this.ball.position.copy(this.pos); this.ball.rotation.x = this.spin;
   }

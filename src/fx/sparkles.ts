@@ -1,6 +1,7 @@
 // Glowing magic bits for the games: sparkle bursts, fireworks, candy rain, star rings,
 // a zap beam, and a rainbow. Bright enough to catch the bloom.
 import * as THREE from 'three';
+import { sfx } from '../audio/sfx';
 
 interface S { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; g: number; drag: number; spin: number; on: boolean }
 const N = 900;
@@ -35,6 +36,7 @@ export class Sparkles {
   }
   /** Sparkles flying out in all directions. */
   burst(at: THREE.Vector3, n = 30, colors: number[] = RAINBOW, speed = 3, size = 0.09, g = -2) {
+    if (n >= 14) sfx('sparkle', { at, vol: Math.min(1, 0.45 + n / 120) }); // (small ones are trails: a motor's sparks, bubbles)
     for (let k = 0; k < n; k++) {
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
       this.add(at, v, 0.7 + Math.random() * 0.7, size * (0.6 + Math.random() * 0.8), g, colors[k % colors.length]);
@@ -42,7 +44,7 @@ export class Sparkles {
   }
   /** A firework: a rocket trail, then a big round burst. */
   firework(at: THREE.Vector3) {
-    const col = RAINBOW[(Math.random() * RAINBOW.length) | 0];
+    const col = RAINBOW[(Math.random() * RAINBOW.length) | 0]; sfx('boom', { at, near: 22, vol: 0.55 });
     for (let k = 0; k < 60; k++) {
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random());
       this.add(at, v, 1.2 + Math.random() * 0.5, 0.12, -1.5, k % 4 ? col : 0xffffff, 1.2);
@@ -50,6 +52,7 @@ export class Sparkles {
   }
   /** Candy and stars falling from the sky around a spot. */
   rain(at: THREE.Vector3, n = 120, r = 5) {
+    sfx('shimmer', { at, near: 10 });
     for (let k = 0; k < n; k++) {
       const p = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * r * 2, 5 + Math.random() * 4, (Math.random() - 0.5) * r * 2));
       this.add(p, new THREE.Vector3(0, -1 - Math.random() * 2, 0), 2.5 + Math.random(), 0.12 + Math.random() * 0.08, -1, RAINBOW[k % RAINBOW.length], 0.1);
@@ -57,6 +60,7 @@ export class Sparkles {
   }
   /** A beam of sparkles from a to b (a magic zap). */
   zap(a: THREE.Vector3, b: THREE.Vector3, color = 0xb98cff) {
+    sfx('zap', { at: a });
     for (let k = 0; k < 40; k++) {
       const u = k / 40, p = a.clone().lerp(b, u).add(new THREE.Vector3((Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.15));
       this.add(p, new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.6, (Math.random() - 0.5) * 0.6), 0.3 + u * 0.5, 0.08, 0, k % 3 ? color : 0xffffff);
@@ -71,6 +75,7 @@ export class Sparkles {
   }
   /** A rainbow arching over a spot. */
   rainbow(at: THREE.Vector3, facing: number, secs = 12, scale = 1) {
+    sfx('harp', { vol: 0.8 });
     const g = new THREE.Group();
     RAINBOW.forEach((c, i) => {
       const m = new THREE.Mesh(new THREE.TorusGeometry(5 - i * 0.26, 0.14, 8, 64, Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.4), transparent: true, opacity: 0, depthWrite: false }));

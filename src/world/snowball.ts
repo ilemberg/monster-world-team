@@ -16,6 +16,7 @@ import { heightAt, inWild, snowAt, SKI_BASE } from './terrain';
 import { say, monsterVoice } from '../audio/voice';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
+import { sfx } from '../audio/sfx';
 
 type World = InstanceType<R['World']>;
 export interface SnowTools { player: Player; cam: FollowCam; fx: Particles; ui: LearnUi; crowd: Walker[]; ski: SkiHill; coins(n: number): void; /** snow lies here */ snowy(x: number, z: number): boolean; /** the child can use its hands right now */ free(): boolean }
@@ -77,7 +78,7 @@ export class Snowballs {
     const pl = this.k.player, from = pl.handPoint(V()).setY(pl.position.y + 1.35), look = this.k.cam.yaw + Math.PI; let best: Target | null = null, bs = Infinity;
     for (const t of this.targets(from)) { const dx = t.p.x - from.x, dz = t.p.z - from.z, d = Math.hypot(dx, dz); if (d > 30 || d < 0.8) continue; const a = Math.atan2(dx, dz), off = Math.min(Math.abs(Math.atan2(Math.sin(a - look), Math.cos(a - look))), Math.abs(Math.atan2(Math.sin(a - pl.facing), Math.cos(a - pl.facing))) + 0.1); if (off > 0.75) continue; const s = d * (1 + off * 2.2); if (s < bs) { bs = s; best = t; } }
     const dir = best ? Math.atan2(best.p.x - from.x, best.p.z - from.z) : look; pl.facing = dir; this.holding = false; this.hand.visible = false; this.act = { t: 0, from: 1 }; this.keep = 5;
-    this.launch(from, best, best ? null : V(from.x + Math.sin(dir) * 17, from.y - 0.8, from.z + Math.cos(dir) * 17), true);
+    sfx('swish'); this.launch(from, best, best ? null : V(from.x + Math.sin(dir) * 17, from.y - 0.8, from.z + Math.cos(dir) * 17), true);
   }
   /** Send one on its way so that it lands on the target. */
   private launch(from: THREE.Vector3, at: Target | null, to: THREE.Vector3 | null, mine: boolean) {
@@ -97,7 +98,7 @@ export class Snowballs {
   private me(): Target { const p = this.k.player.position; return { p: V(p.x, p.y + 1.25, p.z), r: 0.62, hit: () => { this.wet = 2.2; this.k.cam.kick(0.05, 0.2); if (this.lines <= 0) { this.lines = 2; say((this.water ? ['Splash! You are all wet!', 'Got you! Hee hee!', 'Time for a bath!'] : ['Splat! Right on the nose!', 'Got you! Hee hee!', 'Snowy face!'])[(Math.random() * 3) | 0], monsterVoice(this.t, 0.8)); } } }; }
 
   private splat(p: THREE.Vector3, n: THREE.Vector3 | null) {
-    const fx = this.k.fx; if (this.water) { fx.splash(p, p.y - 0.4, 1.1, false, 0); return; } fx.dust(p, 1, 0xffffff); fx.dust(p, 0.7, WHITE); if (!n) return;
+    const fx = this.k.fx; if (!this.water) sfx('puff', { at: p }); if (this.water) { fx.splash(p, p.y - 0.4, 1.1, false, 0); return; } fx.dust(p, 1, 0xffffff); fx.dust(p, 0.7, WHITE); if (!n) return;
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), n), s = 0.8 + Math.random() * 0.5, i = this.nextSplat; this.nextSplat = (i + 1) % 26; this.splatAt[i] = { m: new THREE.Matrix4().compose(p, q, V(s, s, s)), t: 0 }; this.splats.count = this.splatAt.length; this.splats.setMatrixAt(i, this.splatAt[i].m); this.splats.instanceMatrix.needsUpdate = true;
   }
 
