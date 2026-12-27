@@ -30,7 +30,7 @@ const HUE: Record<Land, [number, number]> = { grass: [0x5f9a44, 0x4d8538], sand:
 export class RaceIsle {
   readonly group = new THREE.Group(); readonly box = new THREE.Box3(V(OX - 262, -26, OZ - 262), V(OX + 262, 100, OZ + 262)); readonly road: Road; readonly worlds: Worlds; private riders: Riders; private body: InstanceType<R['RigidBody']>;
   /** the six cars; they stand in the pits unless they race */ readonly cars = RACERS.map((r) => raceCar(r.id)); private t = 0; near = 1e9; private u: Usable = { p: V(), reach: 9, verb: () => '', use: () => {} };
-  /** the child wants to drive this one */ onPick: (i: number) => void = () => {}; /** cars out on the track */ out = false; /** drivers and winners, put in place by the race */ people: ((r: Riders) => void) | null = null; cheer = 0;
+  /** the child wants to drive this one */ onPick: (i: number) => void = () => {}; /** cars out on the track */ out = false; /** cars a friend's race has taken out, while this child is not in it */ away: Set<number> | null = null; /** drivers and winners, put in place by the race */ people: ((r: Riders) => void) | null = null; cheer = 0;
   constructor(scene: THREE.Scene, private RAPIER: R, private world: World, readonly k: IsleTools) {
     const g = this.group; g.name = 'race island'; scene.add(g); this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); this.ground(); this.road = new Road(g); world.createCollider(RAPIER.ColliderDesc.trimesh(this.road.solid.pos, this.road.solid.idx)!, this.body);
     const soft = (c: InstanceType<R['ColliderDesc']>, s: boolean) => { const o = world.createCollider(c, this.body); if (s) thin.add(o.handle); };
@@ -62,17 +62,19 @@ export class RaceIsle {
 
   /** Everybody back to the pits. */
   home() { this.cars.forEach((c, i) => { const t = this.worlds.turns[i]; c.position.set(0, 0, 0); c.quaternion.identity(); c.rotation.set(0, 0, 0); for (const w of (c.userData.car.front as THREE.Mesh[])) w.rotation.set(0, 0, 0); t.add(c); }); this.out = false; }
+  /** One car back to its place. */
+  pit(i: number) { const c = this.cars[i], t = this.worlds.turns[i]; c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1); for (const w of (c.userData.car.front as THREE.Mesh[])) w.rotation.set(0, 0, 0); t.add(c); }
   /** the best lap, on the big board: seconds, or null when nobody drove yet */
   scoreboard(best: number | null = null) { const t = this.worlds.score!; if (best === this.best2 && t.userData.drawn) return; this.best2 = best; t.userData.drawn = true; const c = t.image as HTMLCanvasElement, x = c.getContext('2d')!; x.fillStyle = '#171a2a'; x.fillRect(0, 0, 512, 256); x.fillStyle = '#ffd23f'; for (let i = 0; i < 20; i++) for (const y of [0, 246]) if (i % 2) x.fillRect(i * 26, y, 26, 10); x.textAlign = 'center'; x.font = '700 58px Fredoka, sans-serif'; x.fillText('BEST LAP', 256, 84); x.fillStyle = '#7ff0ff'; x.font = '700 104px Fredoka, sans-serif'; x.fillText(best == null ? '?' : `${Math.floor(best / 60)}:${String(Math.floor(best % 60)).padStart(2, '0')}`, 256, 196); t.needsUpdate = true; }
 
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
     if (this.out || Math.abs(p.z - (OZ + PITS.z)) > 12 || Math.abs(p.x - OX) > 46) return null; let b: { u: Usable; d: number } | null = null;
-    for (let i = 0; i < PITS.n; i++) { const t = this.worlds.turns[i].position, d = Math.hypot(p.x - t.x, p.z - t.z); if (d > 6.2 || (b && b.d < d - 3)) continue; const r = RACERS[i]; this.u.p.copy(t).setY(t.y + 3.1); this.u.verb = () => `Race with ${r.name}`; this.u.use = () => this.onPick(i); b = { u: this.u, d: Math.max(0, d - 3) }; } return b;
+    for (let i = 0; i < PITS.n; i++) { if (this.away?.has(i)) continue; const t = this.worlds.turns[i].position, d = Math.hypot(p.x - t.x, p.z - t.z); if (d > 6.2 || (b && b.d < d - 3)) continue; const r = RACERS[i]; this.u.p.copy(t).setY(t.y + 3.1); this.u.verb = () => `Race with ${r.name}`; this.u.use = () => this.onPick(i); b = { u: this.u, d: Math.max(0, d - 3) }; } return b;
   }
   /** `eye` is the camera */
   update(dt: number, kid: THREE.Vector3, eye: THREE.Vector3, night: number, onFoot = false) {
     this.t += dt; this.near = Math.hypot(kid.x - OX, kid.z - OZ); const far = Math.hypot(eye.x - OX, eye.z - OZ); if (far > 700) return; this.road.update(dt, night); this.worlds.update(dt, eye, this.cheer); this.cheer = Math.max(0, this.cheer - dt * 0.5); if (!this.out) this.worlds.turns.forEach((g, i) => { g.rotation.y = 0.5 + Math.sin(this.t * 0.35 + i) * 0.5; });
-    this.up += ((this.out ? 1 : 0) - this.up) * Math.min(1, dt * 4); for (const b of this.bars) b.rotation.z = -b.userData.e * this.up * 1.35;
+    this.up += ((this.out || this.away ? 1 : 0) - this.up) * Math.min(1, dt * 4); for (const b of this.bars) b.rotation.z = -b.userData.e * this.up * 1.35;
     // the crater: hot, hot, hot, and out you fly
     { const x = kid.x - OX - VOLC.x, z = kid.z - OZ - VOLC.z, d = Math.hypot(x, z); this.hurt -= dt; if (onFoot && this.hurt < 0 && d < VOLC.rim && kid.y < VOLC.lava + 1.4 && kid.y > VOLC.lava - 6) { const P = this.k.player; this.hurt = 1.1; const f = P.facing, ox = d > 1 ? x / d : Math.sin(f), oz = d > 1 ? z / d : Math.cos(f); P.bounce(31); P.vel.set(ox * 17, 31, oz * 17); P.flung = true; this.k.sp.burst(kid.clone().add(new THREE.Vector3(0, 0.4, 0)), 26, [0xff7a1f, 0xffd23f, 0xff3b2f], 4, 0.12, -2); void say(['Hot hot hot!', 'Ouch! Hot feet!', 'Yikes! Lava!'][(Math.random() * 3) | 0], monsterVoice(71, 0.5)); } }
     const r = this.riders, t = this.t; r.begin(); for (let i = 0; i < this.worlds.spots.length; i++) { const s = this.worlds.spots[i], d = Math.hypot(s.p.x - eye.x, s.p.z - eye.z); if (d > (s.kind === 'seat' ? 170 : 240)) continue; const j = i * 1.7;

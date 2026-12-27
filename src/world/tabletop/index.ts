@@ -16,7 +16,7 @@ import type { Tools } from './spot';
 type World = InstanceType<R['World']>;
 Object.assign(HOW, {
   chess: ['Arrows and Space or the mouse move a piece, H shows a good move, Esc stands up', 'Stick and ✕ move a piece, △ shows a good move, ○ stands up'], checkers: ['Arrows and Space or the mouse move a piece, H shows a good move, Esc stands up', 'Stick and ✕ move a piece, △ shows a good move, ○ stands up'],
-  poker: ['Arrows and Space or the mouse choose, H shows which cards are good, Esc stands up', 'Stick and ✕ choose, △ shows which cards are good, ○ stands up'],
+  poker: ['Arrows or mouse choose, H shows good cards, Esc stands up', 'Stick and ✕ choose, △ shows good cards, ○ stands up'],
 } as Record<string, [string, string]>);
 export class Tabletop {
   readonly group = new THREE.Group(); readonly box = box; readonly chess: Board; readonly checkers: Board; readonly poker: PokerTable; readonly bar = new Bar(); readonly all: (Board | PokerTable)[]; readonly actors: THREE.Object3D[];
