@@ -85,10 +85,14 @@ export class SkiCrowd {
   private slot(i: number, out: THREE.Vector3) { const f = this.lift.from; out.set(f.x - 1.2 - (i % 9) * 1.35, 0, f.z + 4.2 + Math.floor(i / 9) * 1.5); out.y = heightAt(out.x, out.z); return out; }
 
   /** The racers get ready beside the child: each on its own spot at the start. */
-  lineUp() { for (const r of this.racers) { if (r.chair >= 0) this.off(r); const i = this.line.indexOf(r); if (i >= 0) this.line.splice(i, 1); const a = across(LINE_UP / RUN, r.home); r.p.copy(a.p); r.yaw = a.yaw; r.mode = 'wait'; r.u = LINE_UP / RUN; r.fin = 0; r.dy = 0; } }
-  go() { this.racers.forEach((r, i) => { r.mode = 'ski'; r.u = LINE_UP / RUN; r.v = 4; r.t = 0; r.fin = 0; r.ph = i * 2; }); }
+  lineUp(who = [0, 1, 2]) { this.field = who; for (const i of who) this.ready(this.racers[i]); this.racers.forEach((r, i) => { if (!who.includes(i) && r.mode === 'wait') { const a = across(LINE_UP / RUN, 7.6); r.p.copy(a.p); r.yaw = a.yaw; } }); }
+  /** who races now */ field = [0, 1, 2]; /** another browser moves the racers: [metre, .., speed, .., number] of each, and how old that is */ led: { v: number[][]; age: number } | null = null;
+  private ready(r: Skier) { { if (r.chair >= 0) this.off(r); const i = this.line.indexOf(r); if (i >= 0) this.line.splice(i, 1); const a = across(LINE_UP / RUN, r.home); r.p.copy(a.p); r.yaw = a.yaw; r.mode = 'wait'; r.u = LINE_UP / RUN; r.fin = 0; r.dy = 0; } }
+  go() { this.field.forEach((i) => { const r = this.racers[i]; r.mode = 'ski'; r.u = LINE_UP / RUN; r.v = 4; r.t = 0; r.fin = 0; r.ph = i * 2; }); }
 
   update(dt: number, kid: THREE.Vector3, race: { on: boolean; u: number }, bump: (s: Skier) => boolean) {
+    // a race that this child only looks at: the monsters in it leave whatever they do
+    if (this.led && !race.on) for (const v of this.led.v) { const r = this.racers[v[8]]; if (r && r.mode !== 'ski' && r.mode !== 'fall' && v[0] < FIN * RUN) { this.ready(r); r.mode = 'ski'; r.u = v[0] / RUN; r.v = v[2]; r.t = 0; r.ph = v[8] * 2; } }
     this.t += dt; this.party = Math.max(0, this.party - dt); const d2 = kid.distanceToSquared(this.fanAt[5].p), close = d2 < 120 * 120;
     // the first in line hop on when a chair with room comes past
     if (this.line.length && this.line[0].t > 0.5) for (let c = 0; c < this.lift.n; c++) { const k = this.lift.at(c); if (k > 0.002 && k < 0.009) for (const seat of [1, -1]) if (this.line.length && this.line[0].t > 0.5 && this.free(c, seat)) this.board(this.line.shift()!, c, seat); }
@@ -106,7 +110,7 @@ export class SkiCrowd {
     s.t += dt; s.hi -= dt; if (s.snow) s.snow = Math.max(0, s.snow - dt); const t = this.t, near = s.p.distanceToSquared(kid) < 45 * 45; let hop = 0, squash = 0, pose: any = null; s.pitch = 0;
     if (s.mode === 'ski' || s.mode === 'fall') {
       const racing = !!s.m, fall = s.mode === 'fall', u0 = s.u;
-      if (racing) { const lead = race.on ? (race.u - s.u) * RUN : 0, want = 17 + s.trick * 0.8 + Math.max(-5.5, Math.min(8, lead * 0.25)); s.v += Math.max(-12 * dt, Math.min(14 * dt, want - s.v)); }
+      if (racing) { const lead = race.on ? (race.u - s.u) * RUN : 0, want = 17 + s.trick * 0.8 + Math.max(-5.5, Math.min(8, lead * 0.25)); s.v += Math.max(-12 * dt, Math.min(14 * dt, want - s.v)); const o = this.led?.v.find((b) => b[8] === this.racers.indexOf(s)); if (o && this.led) { const at = o[0] + o[2] * this.led.age; if (Math.abs(at - s.u * RUN) > 20) { s.u = at / RUN; s.dy = 0; } s.v = Math.max(0, o[2] + Math.max(-9, Math.min(9, (at - s.u * RUN) * 2.5))); } }
       const v = fall ? s.v * Math.max(0, 1 - s.t * 0.8) : s.v; s.u += (v * dt) / RUN;
       const f = (racing ? 30 : 34 + s.trick * 5) * K, sw = Math.sin(s.u * f + s.ph), fade = Math.min(1, s.u * 12 * K, (1 - s.u) * 9 * K); let w = Math.max(-7.6, Math.min(7.6, s.lane * Math.min(1, 0.4 + s.u * 5 * K) + sw * s.amp * fade)), turn = Math.cos(s.u * f + s.ph) * s.amp * fade;
       // every jump goes over the whole width: up they go, and round

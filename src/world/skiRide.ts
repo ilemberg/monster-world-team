@@ -37,7 +37,7 @@ export class SkiRide {
   /** the ride that is on */ way: Way | null = null;
   s = 0; u = 0; v = 0; private du = 0; /** the height of the feet, and how fast they rise */ private y = 0; private vy = 0; air = false; private lip = false; private push = 0; private was = true; private slow = 0; private bonk = 0; private airT = 0;
   stars = 0; flags = 0; men = 0; flips = 0; /** seconds until a run may catch the child again */ cool = 0; private mine: Hold | null = null;
-  /** everybody waits for GO */ wait = false;
+  /** everybody waits for GO */ wait = false; /** a jump while they wait */ hurry: () => void = () => {}; /** in a race the child behind is a little faster (0 to 0.06) */ help = 0;
   private eye = V(); private look = V(); private cut = true; private yaw0 = 0; private turn = 0; private idle = 0; private dt = 1 / 60; private pan = 0; private a = V(); private b = V(); private c = V();
   constructor(private k: RideTools) {}
   /** on the long run right now */ get long() { return this.way === LONG; }
@@ -55,17 +55,22 @@ export class SkiRide {
   }
   /** The child stands on their own skis again. */
   private let(cool: number) {
-    const w = this.way; if (!w) return; const P = this.k.player, v = this.v; this.way = null; this.wait = false; this.cool = cool; P.carry = null; P.stunt = null; P.setSolid(true); const { p } = w.at(this.s, this.u, this.a), f = P.facing; P.teleport(p.x, Math.max(this.y, p.y) + 0.06, p.z, f); P.roll = Math.min(v, 4); P.lean = 0; this.k.cam.yaw = f + PI; this.k.cam.pitch = 0.36; this.mine = null;
+    const w = this.way; if (!w) return; const P = this.k.player, v = this.v; this.way = null; this.wait = false; this.help = 0; this.cool = cool; P.carry = null; P.stunt = null; P.setSolid(true); const { p } = w.at(this.s, this.u, this.a), f = P.facing; P.teleport(p.x, Math.max(this.y, p.y) + 0.06, p.z, f); P.roll = Math.min(v, 4); P.lean = 0; this.k.cam.yaw = f + PI; this.k.cam.pitch = 0.36; this.mine = null;
   }
+  /** Off the run at once. */ stop() { this.let(3.5); }
   /** A monster was in the way: both laugh, the child a little slower. */
   bump(side: number) { if (this.bonk > 0 || this.air) return; this.bonk = 1; this.v *= 0.72; this.du += side * 5; this.k.player.squash = 0.8; this.k.cam.kick(0.08, 0.25); }
+
+  /** Another child skis right beside: both slide apart. `u` = where that one is. */
+  apart(u: number, dt: number) { const d = this.u - u; if (this.way && Math.abs(d) < 1.5) this.u = clamp(this.u + (d < 0 ? -1 : 1) * (1.5 - Math.abs(d)) * Math.min(1, dt * 6), -this.way.half, this.way.half); }
+  /** how high over the snow, how fast to the side, the height of the snow */ get over() { return this.way ? this.y - this.way.top(this.s, this.u) : 0; } get side() { return this.du; }
 
   private step(dt: number, x: number, y: number, push: boolean): boolean {
     const w = this.way; if (!w) return false; const P = this.k.player, sp = this.k.sp, turbo = this.k.turbo(), tap = push && !this.was; this.was = push; this.dt = dt; this.bonk = Math.max(0, this.bonk - dt); this.push = Math.max(0, this.push - dt);
     if (P.wheels?.kind !== 'skis' && P.wheels?.kind !== 'snowboard') { this.let(1); return false; }
-    if (this.wait) { this.v = 0; this.du = 0; this.y = w.top(this.s, this.u); this.place(); return true; }
+    if (this.wait) { if (tap) this.hurry(); this.v = 0; this.du = 0; this.y = w.top(this.s, this.u); this.place(); return true; }
     // ---- how fast: the hill pulls, forward leans into it, Shift flies, back brakes
-    const left = w.stop - this.s, want = 13.5 + 19 * clamp(w.steep(this.s), 0, 0.4) + (y > 0.3 ? 2.2 * y : 0) + (turbo ? 7.5 : 0) + (this.push > 0 ? 5 : 0), brake = y < -0.35 && !turbo && !this.air;
+    const left = w.stop - this.s, want = (13.5 + 19 * clamp(w.steep(this.s), 0, 0.4) + (y > 0.3 ? 2.2 * y : 0) + (turbo ? 7.5 : 0) + (this.push > 0 ? 5 : 0)) * (1 + this.help), brake = y < -0.35 && !turbo && !this.air;
     if (brake) this.v = Math.max(0, this.v - 13 * dt); else this.v += clamp(want - this.v, -7 * dt, (turbo ? 13 : 8) * dt);
     this.v = Math.min(this.v, 1.2 + Math.sqrt(Math.max(0, 2 * 8.5 * left)));
     if (left < 0.4) { this.done(); return false; }
