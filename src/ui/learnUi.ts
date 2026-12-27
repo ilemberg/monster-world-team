@@ -57,7 +57,7 @@ const css = `
 /* a smaller window (a laptop, or the browser's bars showing): the whole card shrinks so nothing is cut off */
 @media (max-height: 1010px) { #mw-card { zoom: .84; max-height: calc(86vh / .84); } }
 @media (max-height: 840px) { #mw-card { zoom: .68; max-height: calc(86vh / .68); } }
-#mw-card .tag { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); background: #ff5d73; color: #fff; padding: 4px 18px; border-radius: 99px; font-weight: 700; font-size: 20px; }
+#mw-card:has(> .tag) { padding-top: 50px; } #mw-card .tag { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: #ff5d73; color: #fff; padding: 4px 18px; border-radius: 99px; font-weight: 700; font-size: 20px; }
 #mw-card .q { font-size: 72px; font-weight: 700; letter-spacing: 2px; margin: 6px 0; }
 #mw-card .q.small { font-size: 46px; }
 #mw-card .pic { font-size: 110px; line-height: 1.1; }
@@ -180,6 +180,13 @@ const css = `
 #mw-shop.look .it .sw { position: static; width: 62px; height: 62px; border: 5px solid #fff; box-shadow: 0 2px 0 #0002; } #mw-shop.look .it .pr { font-size: 15px; min-height: 17px; }
 #mw-shop.look .it.try { background: #ffe9a8; } #mw-shop.look .it.try .pr { color: #b35c00; font-weight: 700; }
 #mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; }
+/* half a screen wide (both children side by side on one computer): cards go to the bottom, lines get a place of their own */
+body:has(#mw-shop.look.on) #mw-toast { display: none; }
+@media (max-aspect-ratio: 5/4) {
+  #mw-toast { top: 150px; font-size: 28px; white-space: normal; width: 88vw; text-align: center; text-wrap: balance; } #mw-toast.long { font-size: 22px; width: 88vw; }
+  #mw-duel { place-items: end center; padding: 0 0 2.5vh; } #mw-card { max-width: 94vw; max-height: 60vh; }
+  #mw-shop.look .mir { right: 60%; } #mw-shop.look .box { width: 58vw; right: 1vw; } #mw-shop.look .tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); } #mw-shop.look .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 /* the backpack */
 #mw-shop.bag .box { width: 860px; max-width: 94vw; box-sizing: border-box; } #mw-shop.bag .head .x { margin-left: auto; font-size: 22px; padding: 8px 18px; }
 #mw-shop.bag .tabs { display: flex; align-items: stretch; gap: 10px; margin: 12px 0 16px; } #mw-shop.bag .tab { flex: 1; font-size: 20px; padding: 8px 6px; line-height: 1.15; } #mw-shop.bag .tab i { display: block; font-style: normal; font-size: 34px; }
@@ -221,6 +228,8 @@ export class LearnUi {
   /** true while a screen wants the controls (the world ignores them) */
   get open() { return this.who.classList.contains('on') || this.duel.classList.contains('on') || this.peek.classList.contains('on') || this.shop.classList.contains('on') || !!this.other; }
   /** true while the duel card waits for the child */
+  /** half a screen: the cards sit at the bottom, not on the right */
+  get half() { return innerWidth < innerHeight * 1.25; }
   get carding() { return this.card.style.display !== 'none' && this.duel.classList.contains('on'); }
 
   constructor() {
