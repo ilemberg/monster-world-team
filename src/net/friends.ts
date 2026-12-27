@@ -20,13 +20,14 @@ export interface Thing {
   /** while it is with the friend: wheels, wings, legs */ live?: (dt: number, speed: number, air: boolean) => void;
   /** made just for this friend: it goes when they get off */ own?: boolean;
 }
-export interface Look { n: number; room: string; wear: Record<string, unknown>; pet: { name: string; stage: PetStage; hat?: string } | null; ride: { on: RideKind | null; color: number; jet: boolean }; /** what they sit in, and how to make one like it when it is their own */ thing: string | null; make?: unknown }
-export interface Mine extends Omit<Look, 'n'> { kid: any; g: THREE.Object3D | null; shown: boolean; busy: boolean; fire: boolean; /** no pet beside the child now */ away: boolean }
+export interface Look { n: number; room: string; wear: Record<string, unknown>; pet: { name: string; stage: PetStage; hat?: string } | null; ride: { on: RideKind | null; color: number; jet: boolean }; /** what they sit in, and how to make one like it when it is their own */ thing: string | null; make?: unknown; /** where they are told from: 'train', or 'with:<name>' = beside that player in or on their thing */ on?: string | null }
+export interface Mine extends Omit<Look, 'n' | 'on'> { on: { key: string; g: THREE.Object3D } | null; kid: any; g: THREE.Object3D | null; shown: boolean; busy: boolean; fire: boolean; /** no pet beside the child now */ away: boolean }
 export interface FriendsTools {
   scene: THREE.Scene; culler: Culler;
   /** what this child is doing right now */ mine: () => Mine | null;
   /** the scene of the room this child is in, and its name; the city is '' */ here: () => { scene: THREE.Object3D; room: string };
   thing: (key: string, make: unknown) => Thing | null;
+  /** what a friend's place is told from (`Look.on`), as it stands in this browser */ base: (key: string) => THREE.Object3D | null;
   eye: () => THREE.Vector3;
   ground: (x: number, y: number, z: number) => number;
   /** the ground a big pet can stand on */ spot: (x: number, z: number) => number | null;
@@ -58,13 +59,14 @@ export class Mate {
   update(dt: number) {
     this.t += dt; this.hi = Math.max(0, this.hi - dt); const l = this.look, kid = this.kid; if (!l || !kid) return; const r = this.track.at(), here = this.k.here(); this.busy = !!r && (r.flags & FLAG.busy) > 0; this.away = !!r && (r.flags & FLAG.away) > 0;
     this.here = !!r && l.room === here.room && (r.flags & FLAG.shown) > 0; const g = kid.g as THREE.Object3D; if (!r) { g.visible = false; if (this.pet) this.pet.m.g.visible = false; return; }
+    if (l.on && r.flags & FLAG.thing) { const b = this.k.base(l.on); if (b) { r.tp.copy(b.position); r.tq.copy(b.quaternion); } }
     if (g.parent !== here.scene && this.here) here.scene.add(g);
     poseKid(kid, this.t, { emo: this.f.asleep ? 'sad' : r.emo }); apply(kid, r); this.pos.copy(g.position); this.facing = Math.atan2(2 * (g.quaternion.w * g.quaternion.y + g.quaternion.x * g.quaternion.z), 1 - 2 * (g.quaternion.x ** 2 + g.quaternion.y ** 2));
     const d = this.pos.distanceTo(this.was); this.speed += ((d > 20 ? 0 : d / Math.max(dt, 1e-3)) - this.speed) * Math.min(1, dt * 6); this.vel.subVectors(this.pos, this.was).multiplyScalar(d > 20 ? 0 : 1 / Math.max(dt, 1e-3)); this.was.copy(this.pos); this.ground -= dt; if (this.ground <= 0) { this.ground = 0.2; this.air = l.room ? 0 : this.pos.y - (this.thing ? this.saddle : 0) - this.k.ground(this.pos.x, this.pos.y + 0.6, this.pos.z); }
     if (!this.here || !g.parent || this.k.eye().distanceTo(this.pos) > 190) g.visible = false; else if (!g.visible) g.visible = true;
     if (this.thing && r.flags & FLAG.thing) { this.saddle = this.pos.y - r.tp.y; this.thing.g.position.copy(r.tp); this.thing.g.quaternion.copy(r.tq); this.thing.live?.(dt, this.speed, this.air > 0.9); }
     if (this.worn) { const on = (r.flags & FLAG.fire) > 0; for (const q of this.worn.fires) { q.visible = on; if (on) q.scale.set(1, 1, 0.7 + Math.random() * 0.6); } for (const w of this.worn.model?.wheels ?? []) w.rotation.x += (this.speed / 0.38) * dt; if (this.worn.model?.pedals) this.worn.model.pedals.rotation.x += this.speed * 1.1 * dt; for (const q of this.worn.jetM?.flames ?? []) q.visible = on; }
-    const kind = this.f.asleep ? 'sleep' : this.hi > 0 ? 'hi' : 'think'; this.bubble.visible = this.busy || this.f.asleep || this.hi > 0; if (this.bubble.visible) { this.bubble.material = bubbleM(kind); this.bubble.position.y = 2.35 + Math.sin(this.t * 2.4) * 0.06; }
+    const kind = this.f.asleep ? 'sleep' : this.hi > 0 ? 'hi' : 'think'; this.bubble.visible = this.busy || this.f.asleep || this.hi > 0; if (this.bubble.visible) { this.bubble.material = bubbleM(kind); this.bubble.position.y = 0.1 + 2.25 * (kid.size?.userData.k ?? 1) + Math.sin(this.t * 2.4) * 0.06; }
     const pet = this.pet; if (pet) { if (this.here && pet.m.g.parent !== here.scene) { pet.moveTo(here.scene as THREE.Scene); pet.pos.copy(this.pos); } if (this.thingKey === 'pet') void 0; else if (!this.here || this.away && pet.stage !== 'baby') pet.m.g.visible = false; else pet.update(dt, this.stub, this.away, l.room !== ''); }
     this.place?.(this);
   }
@@ -90,11 +92,11 @@ export class Friends {
   update(dt: number) {
     const now = performance.now(), me = this.k.mine();
     if (me && this.team.friends.size) {
-      const key = `${me.room}|${me.thing}`; this.lookT -= dt; if (this.lookT <= 0 || !this.look || key !== `${this.look.room}|${this.look.thing}`) {
-        this.lookT = 0.25; const l = { room: me.room, wear: me.wear, pet: me.pet, ride: me.ride, thing: me.thing, make: me.make }, s = JSON.stringify(l); if (s !== this.said) { this.said = s; this.look = { n: ++this.n, ...JSON.parse(s) }; this.team.tell('look', this.look); this.sendT = 0; }
+      const key = `${me.room}|${me.thing}|${me.on?.key}`; this.lookT -= dt; if (this.lookT <= 0 || !this.look || key !== `${this.look.room}|${this.look.thing}|${this.look.on ?? undefined}`) {
+        this.lookT = 0.25; const l = { room: me.room, wear: me.wear, pet: me.pet, ride: me.ride, thing: me.thing, make: me.make, on: me.on?.key ?? null }, s = JSON.stringify(l); if (s !== this.said) { this.said = s; this.look = { n: ++this.n, ...JSON.parse(s) }; this.team.tell('look', this.look); this.sendT = 0; }
       }
       if (now >= this.sendT) {
-        const b = pack(me.kid, this.n, (me.shown ? FLAG.shown : 0) | (me.busy ? FLAG.busy : 0) | (me.fire ? FLAG.fire : 0) | (me.away ? FLAG.away : 0), me.g);
+        const b = pack(me.kid, this.n, (me.shown ? FLAG.shown : 0) | (me.busy ? FLAG.busy : 0) | (me.fire ? FLAG.fire : 0) | (me.away ? FLAG.away : 0), me.on?.g ?? me.g);
         const same = !!this.last && this.last.length === b.length && b.every((x, i) => i >= 4 && i < 12 || Math.abs(x - this.last![i]) < 2); this.calm = same ? this.calm + 1 : 0; this.last = b;
         this.sendT = now + (this.calm > 8 ? 400 : 1000 / 16); this.team.move(b);
       }

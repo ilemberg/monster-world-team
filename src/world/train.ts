@@ -9,6 +9,7 @@ import { thin, SOFT } from '../engine/thin';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
+import type { TrainState } from '../net/railway';
 import { WILD_OUT, MOUNTAIN_STATION, MOUNTAIN_SIDE, JUNGLE_STATION, JUNGLE_SIDE, DESERT_STATION, DESERT_SIDE, heightAt, FUN_SIDE, FUN_STATION } from './terrain';
 
 export const TRACK_Y = 7.2;                // top of the beam
@@ -80,6 +81,21 @@ export class Train {
   /** the child drives: how hard they push (-1 brakes .. 1 goes), and full speed */
   driver: { go: number; fast: boolean } | null = null;
   private dwell = 0;
+  // ---------- the friend's browser runs the train (net/railway.ts) ----------
+  /** what it said last; null = this browser runs it */ remote: TrainState | null = null; /** the family's clock now */ clock = 0;
+  /** what the friend wants, while we run it */ readonly guest = { hold: false, wait: false, on: false };
+  /** the stop our child wants to go straight to, -1 = none */ wish = -1;
+  /** tells the one who runs the train to come here; false = that is us */ asks: (st: Station) => boolean = () => false;
+  state(t: number): TrainState { const n = (st: Station | null) => (st ? this.stations.indexOf(st) : -1); return { s: Math.round(this.s * 100) / 100, v: Math.round(this.speed * 100) / 100, at: n(this.at), doors: this.doors > 0.5 ? 1 : 0, next: this.next, dwell: this.dwell, called: n(this.called), t: Math.round(t) }; }
+  /** from now on this browser runs it, from where it is */
+  takeOver() { const r = this.remote!; this.remote = null; this.next = r.next; this.dwell = Math.max(2, r.dwell); this.called = this.stations[r.called] ?? null; if (!this.at && r.at >= 0) this.next = r.at; }
+  private follow(dt: number) {
+    const r = this.remote!, st = this.stations[r.at] ?? null; this.called = this.stations[r.called] ?? null; this.next = r.next;
+    if (st && this.at === st) { this.doors = Math.max(0, Math.min(1, this.doors + (r.doors ? dt : -dt) / 0.9)); return; }
+    this.at = null; this.doors = 0; const next = this.stations[r.next], room = this.wrap(next.s - r.s), goal = st ? st.s : r.s + Math.min(r.v * Math.max(0, Math.min(1500, this.clock - r.t)) / 1000, room > 0 && room < 200 && r.v < 30 ? room : 1e9); let e = this.wrap(goal - this.s); if (e > this.len / 2) e -= this.len;
+    if (Math.abs(e) > 60) { this.s = this.wrap(goal); this.speed = r.v; } else { this.speed = Math.max(0, r.v + e * 1.6); this.s = this.wrap(this.s + (r.v + e * 1.6) * dt); }
+    if (st && Math.abs(e) < 0.06) { this.s = st.s; this.speed = 0; this.at = st; }
+  }
   private next = 0;
   private doorPanels: { m: THREE.Mesh; dir: number; side: number }[][] = [];
   private t = 0;
@@ -350,7 +366,10 @@ export class Train {
     return { p: out, facing: g.rotation.y };
   }
   /** The seat the child takes: the free one nearest the platform side door. */
-  kidSeat(st: Station) {
+  kidSeat(st: Station, taken: (seat: number) => boolean = () => false) {
+    const k = this.kidSide(st); return taken(k) ? 5 - k : k;
+  }
+  private kidSide(st: Station) {
     const g = this.cars[0], right = new THREE.Vector3(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y));
     return st.n.dot(right) > 0 ? 3 : 2; // seats 2/3 are the row just behind the door (left / right)
   }
@@ -379,24 +398,27 @@ export class Train {
   /** a station that called the train: it skips the other stops and hurries there */
   called: Station | null = null;
   call(st: Station) {
-    if (this.at === st) return;
-    this.called = st;
+    if (this.at === st || this.asks(st)) return;
+    this.called = st; this.come = st;
     this.next = this.stations.indexOf(st);
     if (this.at && !this.hold) this.dwell = Math.min(this.dwell, 1.2); // close the doors and go
     // far away? it comes round the last bend at once, so it is here in a few seconds
-    if (this.wrap(st.s - this.s) > 130) { this.at = null; this.doors = 0; this.s = this.wrap(st.s - 120); this.speed = 34; this.place(); }
+    if (this.wrap(st.s - this.s) > 130 && !this.kid && !this.guest.on) { // (never with a child on board)
+      this.at = null; this.doors = 0; this.s = this.wrap(st.s - 120); this.speed = 34; this.place(); }
   }
 
+  /** somebody at this stop called it: it goes there first */ private come: Station | null = null;
   /** straight on to this stop, past the others (somebody on board wants to go there) */
-  express(st: Station) { if (this.at || this.called === st) { if (this.at) this.next = this.stations.indexOf(st); return; } this.called = st; this.next = this.stations.indexOf(st); }
+  express(st: Station) { this.wish = this.stations.indexOf(st); if (this.remote || this.come) return; if (this.at || this.called === st) { if (this.at) this.next = this.stations.indexOf(st); return; } this.called = st; this.next = this.stations.indexOf(st); }
 
   /** Each frame: drive the train along the loop, stop at stations, open the doors, pose the riders. */
   update(dt: number) {
     this.t += dt;
     for (const q of this.pillars) if (q.k < 1.5) { q.k += dt; const w = q.k >= 1.5 ? 1 : 1 - 0.85 * Math.min(1, q.k * 9) * Math.exp(-q.k * 2.5) * (0.6 + 0.4 * Math.cos(q.k * 12)); q.m.scale.x = q.m.scale.z = w; }
+    if (this.remote) { this.follow(dt); this.place(); return; }
     if (this.at) {
       this.dwell -= dt;
-      const D = this.driver, stay = this.hold || (D ? D.go < 0.2 && !D.fast : this.wait), closing = this.dwell <= 1.2 && !stay;
+      const D = this.driver, stay = this.hold || this.guest.hold || (D ? D.go < 0.2 && !D.fast : this.wait || this.guest.wait), closing = this.dwell <= 1.2 && !stay;
       this.doors = Math.max(0, Math.min(1, this.doors + (closing ? -dt : dt) / 0.9));
       if (this.dwell <= 0 && !stay && this.doors === 0) this.at = null; // `next` already points past this station
       if (stay) this.dwell = Math.max(this.dwell, 2);
@@ -407,7 +429,7 @@ export class Train {
         const wild = Math.max(Math.abs(this.at_(this.s).p.x), Math.abs(this.at_(this.s).p.z)) > 236, go = D.fast ? 1 : D.go, pull = go < 0.2 && d < 60 && d > 0.02 && this.speed * this.speed < 28 * d + 6;
         const want = pull ? Math.min(Math.max(this.speed, 3), Math.sqrt(2 * 9 * d) + 0.4) : go > 0 ? go * (D.fast ? (wild ? 70 : 34) : wild ? 38 : 20) : 0;
         this.speed += want > this.speed ? Math.min(want - this.speed, 9 * dt) : Math.max(want - this.speed, -(pull ? 40 : go < -0.2 ? 16 : go > 0 ? 6 : 3.5) * dt);
-        const move = this.speed * dt; this.called = null;
+        const move = this.speed * dt; this.called = this.come = null;
         if (pull && d - move < 0.05) { this.s = st.s; this.speed = 0; this.at = st; this.dwell = DWELL_KID; this.next = (this.next + 1) % this.stations.length; }
         else { this.s = this.wrap(this.s + move); if (move >= d) this.next = (this.next + 1) % this.stations.length; }
         this.place(); return;
@@ -418,7 +440,7 @@ export class Train {
       this.speed = Math.min(want, this.speed + acc * dt);
       const move = Math.min(d, this.speed * dt);
       this.s = this.wrap(this.s + move);
-      if (d - move < 0.02) { if (this.called === st) this.called = null; this.s = st.s; this.speed = 0; this.at = st; this.dwell = this.kid ? DWELL_KID : DWELL; this.next = (this.next + 1) % this.stations.length; }
+      if (d - move < 0.02) { if (this.called === st) this.called = null; if (this.come === st) this.come = null; this.s = st.s; this.speed = 0; this.at = st; this.dwell = this.kid || this.guest.on ? DWELL_KID : DWELL; this.next = (this.next + 1) % this.stations.length; }
     }
     this.place();
   }
