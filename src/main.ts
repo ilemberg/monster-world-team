@@ -205,6 +205,7 @@ import { DESERT, inDesert, PARTY, PARTY_ROAD, wildWater } from './world/terrain'
 import { riverDist } from './world/v2/geo.js';
 // @ts-ignore preview code is plain JS
 import { Court } from './world/court';
+import { Grab } from './world/grab';
 import { HOME_XZ, isClear, onCourt } from './world/v2/city.js';
 import { Slides } from './world/slides';
 import { Tower } from './world/playstore/tower';
@@ -2158,6 +2159,10 @@ async function main() {
   roboMore.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s)); for (const [q, box] of roboMore.zones) { culler.zone(q.g, box, 330, Infinity); culler.many(q.g, box, 330); }
   dinoMore.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s)); for (const [q, box] of dinoMore.zones) { culler.zone(q.g, box, 420, Infinity); culler.many(q.g, box, 420); }
   culler.zone(libr.group, libr.box, 330, Infinity); libr.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s)); culler.zone(robots.group, robots.box, 330, Infinity); robots.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s)); culler.zone(express.group, new THREE.Box3(new THREE.Vector3(ISLE_PIER.x - 6, -8, ISLE_PIER.z0 - 8), new THREE.Vector3(ISLE_PIER.x + 6, 8, ISLE_PIER.z1)), 260, Infinity); for (const l of express.lines) culler.actor(l.plane.g, 300); culler.actor(suits.group, 1e9);
+  // ---------- THE BIG GRAB: the giant claw machine north of the city (src/world/grab) ----------
+  const bigGrab = new Grab(scene, RAPIER, world, { S: seaside.S, team, garage: () => lots!.garage.load(learner), snack: (id) => snacks!.eat(id) });
+  seaside.more.push(bigGrab); culler.zone(bigGrab.machine.group, bigGrab.machine.box, 420, Infinity); bigGrab.machine.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
+  mapPlaces.push({ name: 'Giant claw machine', icon: '🕹️', p: V(24, -263), at: V(20, -285) });
   for (const [g, far] of travel.actors) culler.actor(g, far);
   for (const p of airport.planes) if (p === airport.air || !p.host) culler.actor(p.g, 160 + p.stats.nose * 22);
   for (const q of travel.planes) airport.adopt(q.plane, q.body); for (const l of express!.lines) airport.adopt(l.plane, l.body); for (const p of ski.sleigh.planes) airport.adopt(p); // they fly by themselves, and the child may take them
@@ -2426,6 +2431,7 @@ async function main() {
     tales!.stage.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open; tales!.update(dt, !room); surprises!.update(dt, quiet()); saga!.stage.hidden = tales!.stage.hidden; saga!.update(dt, !room, !!tales!.stage.on);
     { const story = !!tales!.busy || !!tales!.stage.on || !!saga!.busy || !!saga!.away || !!mission?.busy || !!mission2?.busy || !!fests.on || !!lots!.jobs.cur || !!race?.phase || !!base.fly, play = !!learner && !busy && !duel.active && !learnUi.open && !care.active && !worldMap.open && !binoc.on;
       invasion!.update(dt, { out: !room, story, play, calm: play && !story && !trouble.busy && !friends.busy && !desert.playing && !desert.dancing && !fishing.on && !toys!.live && !snacks!.on && (handsFree() || !!drive && !drive.flying && !seaside!.S.hold) }); }
+    if (!room) bigGrab.update(dt, focus, handsFree() && !learnUi.open);
     fests.update(dt, !room, duel.active || learnUi.open || !!busy); if (!room) wheel.update(dt);
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
     awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !tales!.busy && !saga!.busy && !race?.phase && !seaside!.S.hold && !base.fly && !(room?.name === 'SPACE' && (room as unknown as { mode: string }).mode !== 'moon'), room ? null : player.position);
@@ -2610,7 +2616,7 @@ async function main() {
       dj: desert.spots.dj, band: desert.spots.band, stall: desert.spots.stall, floor: desert.spots.floor, sleigh: SLEIGH_HILL, hut: ski.hut, race: runAt(8).p }); }
   // the submarine is where the child left it
   { const q = worldMap.areas.find((a) => a.id === 'deep')!.places.find((o) => o.name === 'Submarine')!, dock = q.p, at = new THREE.Vector3(); Object.defineProperty(q, 'p', { get: () => { const s = deepRoom()?.sub.pos; return s ? at.copy(s).setY(deepFloor(s.x, s.z)).add(ROOM_ORIGIN) : dock; } }); }
-  (window as any).game = { team, mates, things, grass: ground.grass,
+  (window as any).game = { team, mates, grab: bigGrab, things, grass: ground.grass,
     voiceInfo, say: speak, sounds, sfx, sfxLog, humming, soundsReady, windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, blocko, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, surprises, saga, invasion, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, slides, tower, playLift, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     SPANS, missionButton, hop, flyTo, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
