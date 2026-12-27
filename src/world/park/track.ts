@@ -2,6 +2,7 @@
 // log ride. A layout is a list of points; from that come the rails (or the water channel), the
 // posts, which way is up at every metre (so it can go upside down), and a train whose speed is
 // worked out from falling and climbing, like a real one.
+import { pack, unpack } from './together';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Kit } from '../kit';
@@ -128,7 +129,7 @@ export class RideTrack {
   }
 
   // ---------- the train ----------
-  private place() {
+  place() {
     this.o.cars.forEach((c, k) => {
       const { p, T, U, S } = this.pose(this.s - k * this.o.gap - (k ? this.o.lead ?? 0 : 0)); c.position.copy(p); c.quaternion.setFromRotationMatrix(this.M.makeBasis(S, U, T));
       if (!k) { this.q.copy(c.quaternion); this.seat.copy(this.o.seat).applyQuaternion(this.q).add(c.position); if (Math.hypot(T.x, T.z) > 0.05) this.facing = Math.atan2(T.x, T.z); }
@@ -140,10 +141,20 @@ export class RideTrack {
   behind(back: number, y = this.o.seat.y + 0.42 * back, x = 0) { const f = this.pose(this.s - back); return f.p.clone().addScaledVector(f.U, y).addScaledVector(f.S, x); }
   get height() { return this.P[Math.floor(this.s) % this.n].y; }
   /** sitting in the station with the doors open */ get home() { return !this.running && this.s < 0.5; }
-  start() { this.running = true; this.speed = 0; this.fired.clear(); this.wait = 0; this.tip = 0; this.tipT = -1; }
-  /** the child is waiting: the train comes round the last bend at once */
-  call() { if (!this.running) { this.wait = Math.max(this.wait, 1.5); return; } if (this.n - this.s > 45) { this.s = this.n - 45; this.speed = 11; } }
-  private wait = 3;
+  start() { this.running = true; this.speed = 0; this.fired.clear(); this.go++; this.wait = 0; this.tip = 0; this.tipT = -1; this.held = this.called = false; }
+  /** a child is waiting: the train comes round the last bend at once, and then it stays */
+  call() { this.called = true; if (!this.running) { this.held = true; this.wait = 0; } else if (this.n - this.s > 45) { this.s = this.n - 45; this.speed = 11; for (const [i, e] of this.events.entries()) if (e.i <= this.s) this.fired.add(i); } }
+  /** a child stands beside it: it does not leave without them */ stay() { this.held = true; this.wait = 0; } get stands() { return this.held && this.wait < 20; }
+  /** nobody comes any more: the monsters go */ free() { this.held = this.called = false; this.wait = 3; }
+  private wait = 3; /** it stands in the station and waits for somebody (never longer than half a minute) */ held = false; called = false; /** how many times it has left */ private go = 0; /** who holds the button, by seat */ push = [0, 0];
+  // ---------- the same in every browser (together.ts) ----------
+  private static KEYS = ['s', 'speed', 'running', 'wait', 'held', 'called', 'go', 'boost', 'tip', 'tipT', 'push'] as const;
+  save() { return pack(this, RideTrack.KEYS); }
+  load(l: number[]) {
+    const go = this.go, was = this.running; unpack(this, RideTrack.KEYS, l); if (was && (!this.running || go !== this.go)) this.onHome();
+    if (go !== this.go) { this.fired.clear(); this.events.forEach((e, i) => { if (e.i <= this.s) this.fired.add(i); }); this.tips.forEach((e, i) => { if (e.t <= this.tipT) this.fired.add(-1 - i); }); } this.place();
+  }
+  private once(i: number, f: () => void, quiet: boolean) { if (this.fired.has(i)) return; this.fired.add(i); if (!quiet) f(); }
   /** the motor that has hold of the train at metre s */
   private pull(s: number) { return this.pulls.find((p) => s >= p.a && s < p.b); }
   /** the motor shoots it off right now: time for fire */ get burning() { const p = this.running ? this.pull(this.s) : undefined; return !!p && p.v > 28 && this.speed < p.v * (1 + 0.14 * this.boost) + 4; }
@@ -156,18 +167,20 @@ export class RideTrack {
   /** when the train gets to each metre, in seconds from the start */
   times() { const out: number[] = []; let s = 0, v = 0, t = 0; const dt = 1 / 60; while (out.length < this.n) { while (out.length <= s && out.length < this.n) { if (out.length === this.hinge + 1) t += this.o.tilt!.secs; out.push(t); } if (s >= this.n - 0.05 || t > 400) break; v = this.faster(s, v, dt, 0); s += v * dt; t += dt; } while (out.length < this.n) out.push(t); return out; }
   /** things that happen while it hangs, by seconds */ tips: { t: number; f: () => void }[] = [];
-  /** `idle`: the monsters go for rides by themselves */
-  step(dt: number, idle: boolean) {
-    if (!this.running) { if (idle && !this.kid && (this.wait -= dt) < 0) this.start(); return; }
+  /** one step of 1/60 s; standing in the station it leaves by itself after a while, with monsters only */
+  tick(quiet = false) {
+    const dt = 1 / 60; if (!this.running) { this.wait += this.held ? dt : -dt; if (this.held ? this.wait > 30 : this.wait < 0) this.start(); return; }
+    this.boost += (Math.min(1, this.push[0] + this.push[1]) - this.boost) * Math.min(1, dt * 11);
     if (this.hinge >= 0) { // on the piece that tips: wait, hang, fall
       const h = this.hinge, tl = this.o.tilt!, stop = h - 0.4, n = this.o.cars.length * this.o.gap;
-      if (this.tipT >= 0 && this.tipT < tl.secs) { const was = this.tipT; this.tipT += dt; const w = Math.max(0, Math.min(1, (this.tipT - 1) / (tl.secs - 2.2))), shake = w > 0 && w < 1 ? Math.sin(this.tipT * 31) * 0.004 : 0; this.tip = w * w * (3 - 2 * w) + shake; if (this.tipT >= tl.secs) { this.tip = 1; this.speed = 1; } for (const e of this.tips) if (was < e.t && this.tipT >= e.t) e.f(); this.place(); return; }
-      if (this.tipT < 0 && this.s + this.speed * dt >= stop && this.s < h) { this.s = stop; this.speed = 0; this.tipT = 0; this.place(); return; }
+      if (this.tipT >= 0 && this.tipT < tl.secs) { this.tipT += dt; const w = Math.max(0, Math.min(1, (this.tipT - 1) / (tl.secs - 2.2))), shake = w > 0 && w < 1 ? Math.sin(this.tipT * 31) * 0.004 : 0; this.tip = w * w * (3 - 2 * w) + shake; if (this.tipT >= tl.secs) { this.tip = 1; this.speed = 1; } this.tips.forEach((e, i) => { if (this.tipT >= e.t) this.once(-1 - i, e.f, quiet); }); return; }
+      if (this.tipT < 0 && this.s + this.speed * dt >= stop && this.s < h) { this.s = stop; this.speed = 0; this.tipT = 0; return; }
       if (this.tipT >= tl.secs && this.s > h + n + 6 && this.tip > 0) this.tip = Math.max(0, this.tip - dt * 0.35);
     }
     this.speed = this.faster(this.s, this.speed, dt, this.boost); this.s += this.speed * dt;
-    for (const e of this.events) if (this.s >= e.i && !this.fired.has(e.i)) { this.fired.add(e.i); e.f(); }
-    if (this.s >= this.n - 0.05) { this.s = 0; this.running = false; this.speed = 0; this.wait = this.rest; this.place(); this.onHome(); return; }
-    this.place();
+    this.events.forEach((e, i) => { if (this.s >= e.i) this.once(i, e.f, quiet); });
+    if (this.s >= this.n - 0.05) { this.s = 0; this.running = false; this.speed = 0; this.held = this.called; this.wait = this.held ? 0 : this.rest; this.push.fill(0); this.boost = 0; this.place(); this.onHome(); }
   }
+  /** where the front car's seat number n is (`k` cars back), turned like its car */
+  spot(o: { p: THREE.Vector3; q: THREE.Quaternion }, x: number, y: number, z: number, k = 0) { const c = this.o.cars[k]; o.q.copy(c.quaternion); o.p.set(x, y, z).applyQuaternion(c.quaternion).add(c.position); }
 }

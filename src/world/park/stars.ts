@@ -16,6 +16,7 @@ export class Stars {
   readonly list: Star[] = []; got = 0; private o: THREE.InstancedMesh; private pops: { t: number; side: number }[] = []; private t = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private z = new THREE.Vector3(0, 1, 0); private b = new THREE.Matrix4();
   /** hears every catch, and every row of five caught whole */ onGot: (whole: boolean) => void = () => {};
   /** `skip`: stretches (from, to in metres) with no stars; `where`: how far from the rails they hang */
+  /** the rider sits on the other side of the train (-1), and where they sit if it is not the front seat */ flip = 1; seat: THREE.Vector3 | null = null;
   constructor(parent: THREE.Object3D, private track: RideTrack, skip: [number, number][], private where = { x: 0, side: 2.15, y: 1.7, up: 3.55, hand: 0.7 }) {
     const T = track.times(), L = track.length; let t = T[skip[0][1]] + 0.1, i = 0, run = 0; // the first of `skip` is the start of the ride
     while (true) { while (i < L && T[i] < t) i++; if (i > L - 60) break; const end = t + GAP * (N - 1); let j = i; while (j < L - 1 && T[j] < end) j++; const bad = skip.find(([a, b]) => j > a && i < b); if (bad) { t = T[Math.min(L - 1, bad[1])] + 0.3; if (bad[1] >= L - 1) break; continue; }
@@ -31,8 +32,8 @@ export class Stars {
   draw(dt: number, on: boolean) {
     const o = this.o; if (!on) { o.visible = false; return; } this.t += dt; let n = 0; const tr = this.track, from = tr.s - 0.6, to = tr.s + 90 + tr.speed * 2.6;
     const put = (x: number, y: number, z: number, f: { p: THREE.Vector3; S: THREE.Vector3; U: THREE.Vector3; T: THREE.Vector3 }, size: number, spin: number) => { if (n >= 40) return; this.q.setFromRotationMatrix(this.b.makeBasis(f.S, f.U, f.T)).multiply(new THREE.Quaternion().setFromAxisAngle(this.z, spin)); this.p.copy(f.p).addScaledVector(f.S, x).addScaledVector(f.U, y).addScaledVector(f.T, z); o.setMatrixAt(n++, this.m.compose(this.p, this.q, this.s.setScalar(size))); };
-    const w = this.where; for (const s of this.list) if (!s.got && s.i > from && s.i < to) put(w.x - s.side * w.side, s.side ? w.y : w.up, 0, tr.frame(s.i), 1, this.t * 2.6 + s.i * 0.05);
-    const f = tr.frame(tr.s); f.p = tr.seat; for (const e of this.pops) { e.t += dt / 0.55; const k = Math.min(1, e.t); put(-e.side * 1.4 * (1 - k), 0.7 + k * 1.3, 0.5, f, (1 - k * k) * 0.8, k * 9); } this.pops = this.pops.filter((e) => e.t < 1);
+    const w = this.where; for (const s of this.list) if (!s.got && s.i > from && s.i < to) put(w.x * this.flip - s.side * w.side, s.side ? w.y : w.up, 0, tr.frame(s.i), 1, this.t * 2.6 + s.i * 0.05);
+    const f = tr.frame(tr.s); f.p = this.seat ?? tr.seat; for (const e of this.pops) { e.t += dt / 0.55; const k = Math.min(1, e.t); put(-e.side * 1.4 * (1 - k), 0.7 + k * 1.3, 0.5, f, (1 - k * k) * 0.8, k * 9); } this.pops = this.pops.filter((e) => e.t < 1);
     o.count = n; o.visible = n > 0; o.instanceMatrix.needsUpdate = true;
   }
 }

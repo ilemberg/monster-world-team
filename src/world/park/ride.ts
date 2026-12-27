@@ -1,5 +1,6 @@
 // What every ride in the theme park has in common, and the crowd that sits on all of them.
 import * as THREE from 'three';
+import type { Place, Run } from './together';
 import { coarse, bakeMonster, Flock } from '../../actors/bake';
 import type { Sparkles } from '../../fx/sparkles';
 import type { Particles } from '../../fx/particles';
@@ -23,7 +24,10 @@ export interface ParkRide {
   /** over (or wanted to stop): time to get off */ done: boolean;
   /** E while riding, if you can get off early */ stop?(): void;
   seat(o: Seat): void; view(): View;
-  /** `on`: the child is riding */ step(dt: number, on: boolean, hands: Hands): void;
+  /** the same in every browser, with its two seats */ run: Run;
+  /** where seat n is right now (a friend sits there) */ seatOf(n: number, o: Place): void;
+  /** `on`: the child is riding; `near`: somebody can see it */ step(dt: number, on: boolean, hands: Hands, near: boolean): void;
+  /** the child got out of seat n */ leftBy?(n: number): void;
   /** put everything in its place, once a frame */ draw(dt: number, riders: Riders): void;
 }
 

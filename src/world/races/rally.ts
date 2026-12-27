@@ -71,7 +71,7 @@ export class Rally {
   /** not on the road any more (somebody who drove for fun) */ silent() { this.table.tell('off'); }
   /** the host: how the monsters stand */ bots(v: number[][]) { const h = this.table.state; if (!h || !this.host || !h.go) return; h.bots = v.map((b) => b.map(round)); h.at = Math.round(this.team.now()); h.fins = [...this.fins].map(([k, t]) => [k, Math.round(t * 1000) / 1000]); this.table.share(h); }
   /** how the monsters stood, and when */ get herd() { const h = this.table.state; return h ? { at: h.at, bots: h.bots } : null; }
-  /** a racer is over the line, `at` seconds after the start */ finish(id: string, at: number) { if (this.fins.has(id)) return; this.fins.set(id, at); if (id === this.me) this.table.tell('fin', [this.n, id, Math.round(at * 1000) / 1000]); }
+  /** a racer is over the line, `at` seconds after the start */ finish(id: string, at: number) { if (this.fins.has(id)) return; at = Math.round(at * 1000) / 1000; /* the same number in every browser */ this.fins.set(id, at); if (id === this.me) this.table.tell('fin', [this.n, id, at]); }
   /** everybody who came in, the fastest first */ get order() { return [...this.fins].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([id]) => id); }
   /** 1 = first; 0 = not in yet */ placeOf(id: string) { return this.order.indexOf(id) + 1; }
   /** all children are in (or gone) */ get allIn() { return this.seats.every(([id]) => this.fins.has(id)); }

@@ -1,6 +1,7 @@
 // The moles' village: houses made of stalagmites, moles going about their day, a look-out tower
 // to climb, and King Moldwin, whose cart has lost its three golden wheels. When they are back the
 // cart takes the child on a ride through every cave.
+import { Run, together, type Place } from '../park/together';
 import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from '../v2/actors.js';
@@ -79,13 +80,21 @@ export function folk(U: Under, goals: Goal[]) {
   let fixed = () => U.has('cart'), glad = 0, on = false, told = false; if (!T.learner()) fixed = () => true;
   const wheelsOf = cars[0]; // its wheels are missing until they are back
   const jack = new THREE.Mesh(new Kit().box(0.5, 0.5, 0.5, 0x8a7060, -0.7, -0.1, 0.8).box(0.5, 0.5, 0.5, 0x7a6252, 0.7, -0.1, -0.8).geo(), shapeM); jack.visible = !fixed(); wheelsOf.add(jack);
-  const ride = () => { if (on) return; on = true; const P = T.player; (U.room as { flying?: boolean }).flying = true; P.setSolid(false); P.seat = { x: O.x + track.seat.x, y: O.y + track.seat.y, z: O.z + track.seat.z, facing: track.facing, legsOut: true }; track.kid = true; track.start(); T.ui.toast('⛏️ Hold on tight!', 2.5); };
-  const off = () => { if (!on) return; on = false; track.kid = false; U.view = null; (U.room as { flying?: boolean }).flying = false; const P = T.player; P.seat = null; P.orient = null; P.act = null; P.setSolid(true); P.teleport(O.x + 65.4, O.y - 2.2, O.z - 30.6, Math.PI); T.cam.snap(P.position, 0); if (U.find('ride')) { T.pay(10); U.tell('🎉', 'What a ride! Here are 10 coins from the king!', KV); } };
+  // both children can ride at once: seat 0 is the front car, seat 1 the one behind it (park/together.ts)
+  const run = new Run('kings-cart', 'the king\'s cart', track, together), at: Place = { p: V(), h: 0, q: null }, view = { p: V(), q: new THREE.Quaternion() }; run.at.set(O.x + 65.4, O.y - 2, O.z - 30.4); run.room = true; let gone = false; const pal = cars[1].children[1];
+  const seatOf = (n: number, o: Place) => { track.spot({ p: o.p, q: (o.q ??= new THREE.Quaternion()) }, 0, 1.12, 0.35, n); o.p.add(O); o.h = track.facing; }; run.where = (n, o) => { seatOf(n, o); return true; };
+  const place = () => { seatOf(Math.max(0, run.seat), at); T.player.seat = { x: at.p.x, y: at.p.y, z: at.p.z, facing: at.h, legsOut: true }; };
+  /** it rolls when this child has mended it, or when a friend sits in it */ const rolls = () => fixed() || !!run.friend;
+  const ride = () => { if (on || run.board() < 0) return; on = true; gone = false; run.sit(); const P = T.player; (U.room as { flying?: boolean }).flying = true; P.setSolid(false); place(); track.kid = true; T.ui.toast('⛏️ Hold on tight!', 2.5); };
+  const off = () => { if (!on) return; on = false; track.kid = false; run.off(); if (track.held && !run.coming) run.change(() => track.free()); U.view = null; (U.room as { flying?: boolean }).flying = false; const P = T.player; P.seat = null; P.orient = null; P.act = null; P.setSolid(true); P.teleport(O.x + 65.4, O.y - 2.2, O.z - 30.6, Math.PI); T.cam.snap(P.position, 0); if (gone && U.find('ride')) { T.pay(10); U.tell('🎉', 'What a ride! Here are 10 coins from the king!', KV); } };
   track.onHome = off;
-  U.ticks.push((P, me) => { track.step(1 / 60, fixed() && Math.hypot(me.x - 65.4, me.z + 30.4) > 9); // it waits while the child is on the platform
-     if (on) { P.seat = { x: O.x + track.seat.x, y: O.y + track.seat.y, z: O.z + track.seat.z, facing: track.facing, legsOut: true }; P.orient = track.q; P.act = { emo: track.speed > 13 ? 'laugh' : 'wow', cheer: track.speed > 14 ? 1 : 0 }; } });
-  U.steps.push((dt) => { glad = Math.max(0, glad - dt); if (on) { const p = V(); U.view = () => ({ p: p.copy(track.seat).add(O), h: track.facing, v: track.speed, far: 0, q: track.q, fast: THREE.MathUtils.clamp((track.speed - 9) / 26, 0, 1) }); } });
-  U.use(V(66, -0.6, -29.6), 3, () => (!fixed() || on ? '' : track.home ? 'Ride the king\'s cart' : 'Call the cart'), () => { if (track.home) ride(); else track.call(); });
+  U.ticks.push((P, me) => {
+    if (rolls() || track.running) run.step(); else run.rest(); track.place(); jack.visible = !rolls(); if (!on && rolls() && track.home && !track.stands && Math.hypot(me.x - 65.4, me.z + 30.4) < 9) run.change(() => track.stay()); // it waits while a child is on the platform
+    if (!on) return; if (!run.keep()) { off(); return; } if (track.running) gone = true; else if (!track.held) run.change(() => track.call()); else if (run.leave(together.push)) run.change(() => track.start());
+    place(); P.orient = at.q; P.act = { emo: track.speed > 13 ? 'laugh' : 'wow', cheer: track.speed > 14 ? 1 : 0 };
+  });
+  U.steps.push((dt) => { glad = Math.max(0, glad - dt); if (on) { U.view = () => { seatOf(Math.max(0, run.seat), at); return { p: view.p.copy(at.p), h: track.facing, v: track.speed, far: 0, q: view.q.copy(at.q!), fast: THREE.MathUtils.clamp((track.speed - 9) / 26, 0, 1) }; }; } pal.visible = !run.sits(1); });
+  U.use(V(66, -0.6, -29.6), 3, () => (!rolls() || on ? '' : track.home ? run.verb('Ride the king\'s cart') : run.friend ? '' : 'Call the cart'), () => { if (track.home) ride(); else run.change(() => track.call()); });
   U.use(V(KP.x, KP.y + 2.5, KP.z), 3.2, () => (on ? '' : !fixed() && wheels.every((w) => w.got) ? 'Give the king his wheels' : 'Talk to King Moldwin'), () => {
     const n = wheels.filter((w) => w.got).length;
     if (!fixed() && n === 3) { U.find('cart'); jack.visible = false; glad = 5; T.pay(15); U.burst(V(66, -1, -27.6), 60, [0xffc020, 0xffffff, 0xff8a3c], 5, 0.12, -2); U.tell('👑', 'My wheels! My cart rolls again! Take 15 coins, and ride it whenever you like!', KV); }

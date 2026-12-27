@@ -2,6 +2,7 @@
 // round plaza with the merry-go-round, a wheel as high as a tower, three roller coasters, a
 // splash ride and all the rest. Every ride is free; games cost two coins and pay in cuddly toys.
 import * as THREE from 'three';
+import { together } from './together';
 import { Kit, signTex } from '../kit';
 import type { Usable } from '../interiors';
 import { FUN, FUN_GATE, LAND_Y } from '../terrain';
@@ -43,7 +44,8 @@ export class Park {
     this.wild = buildWild(this.wildG, k, glow); this.bay = new ScreamBay(scene, k, this.wild); this.bay.group.add(this.wildG);
     const wheel = new Wheel(this.tall, k, -1880, -290); this.drop = new Drop(this.tall, k, -1800, -360); this.cups = new Cups(this.group, k, -1715, -225); this.bumper = new Bumper(this.group, k, -1720, -365, glow);
     this.rides = [wheel, new Carousel(this.group, k, PLAZA.x, PLAZA.z), new Swings(this.tall, k, -1800, -400), new Ship(this.group, k, -1800, -225), this.drop, this.cups, this.bumper, this.tracks.screamer, this.tracks.lizard, this.tracks.miner, this.tracks.logs, this.wild.manta, this.wild.volcano, this.wild.bat];
-    for (const r of this.rides) this.uses.set(r, { p: r.at.clone().add(V(0, 2.4, 0)), reach: r === wheel ? 4 : 5, verb: () => r.verb, use: () => this.board(r) });
+    for (const r of this.rides) if ('share' in r) (r as Wheel | Bumper).share();
+    for (const r of this.rides) this.uses.set(r, { p: r.at.clone().add(V(0, 2.4, 0)), reach: r === wheel ? 4 : 5, verb: () => r.run.verb(r.verb), use: () => this.board(r) });
     this.off = { p: V(0, 0, 0), reach: 99, quiet: true, verb: () => 'Get off', use: () => this.ride?.stop?.() }; this.games = new Games(this.group, k, [-1625, -1655, -1685, -1715], -301, glow);
     this.ground(); this.gate(glow); this.food(glow); this.moments(); this.riders = new Riders(this.mob, 40);
     LINKS.forEach(([a, b]) => { this.links[a].push(b); this.links[b].push(a); }); for (let i = 0; i < 72; i++) { const busy = [2, 3, 4, 5, 6, 7, 8, 9], [a, b] = LINKS[i % 5 < 3 ? busy[(i * 5) % 8] : (i * 7) % LINKS.length]; this.walkers.push({ a, b, u: hash(i), v: 1.1 + hash(i, 2) * 1.1, off: (hash(i, 3) - 0.5) * 9, look: i, size: 0.8 + hash(i, 4) * 0.45, wait: 0 }); }
@@ -170,18 +172,19 @@ export class Park {
     const g = this.games.best(p); if (g?.d === -5) return g; let b = g; if (Math.abs(p.y - PAVE) > 1.6) return b;
     for (const r of this.rides) { const d = Math.hypot(r.at.x - p.x, r.at.z - p.z), u = this.uses.get(r)!; if (d < u.reach && (!b || d < b.d)) b = { u, d }; } for (const u of this.foodU) { const d = Math.hypot(u.p.x - p.x, u.p.z - p.z); if (d < u.reach && (!b || d < b.d)) b = { u, d }; } return b;
   }
-  private board(r: ParkRide) { if (this.busy) return; this.ride = r; this.phase = 'wait'; this.u = 0; const P = this.k.player; P.teleport(r.at.x, Math.max(PAVE, P.position.y), r.at.z, Math.atan2(r.at.x - r.out.x, r.at.z - r.out.z)); }
+  private board(r: ParkRide) { if (this.busy) return; this.ride = r; this.phase = 'wait'; this.u = 0; this.told = false; const P = this.k.player; P.teleport(r.at.x, Math.max(PAVE, P.position.y), r.at.z, Math.atan2(r.at.x - r.out.x, r.at.z - r.out.z)); }
   /** Esc or ○: out at once, whatever is going on */
   bail() { bigText(''); if (this.games.busy) { this.games.quit(); return; } if (!this.ride || this.phase === 'out') return; if (this.phase === 'wait') { this.ride = null; this.k.player.act = null; } else this.toOut(); }
-  private toOut() { this.phase = 'out'; this.u = 0; const P = this.k.player; this.from.copy(P.mesh.position).add(V(0, 0.82, 0)); P.orient = null; if (this.from.distanceTo(this.ride!.out) > 14) this.from.copy(this.ride!.out).add(V(0, 3, 0)); }
+  private told = false; private leave() { const r = this.ride; if (!r) return; const n = r.run.seat; r.run.off(); if (n >= 0) r.leftBy?.(n); }
+  private toOut() { this.leave(); this.phase = 'out'; this.u = 0; const P = this.k.player; this.from.copy(P.mesh.position).add(V(0, 0.82, 0)); P.orient = null; if (this.from.distanceTo(this.ride!.out) > 14) this.from.copy(this.ride!.out).add(V(0, 3, 0)); }
   step(dt: number) {
-    if (this.near > 700) return; const P = this.k.player, r = this.ride, on = this.phase === 'on';
-    for (const q of this.rides) q.step(dt, q === r && on, this.hands);
-    if (!r) return;
-    if (this.phase === 'wait') { this.u += dt; P.act = { emo: 'happy', cheer: 0.7, hop: Math.abs(Math.sin(this.u * 6)) * 0.12 }; if (r.ready(P.position)) { P.act = null; this.phase = 'in'; this.u = 0; this.from.copy(P.position).add(V(0, 0.82, 0)); P.setSolid(false); } return; }
+    const P = this.k.player, r = this.ride, on = this.phase === 'on', near = this.near <= 700; together.push = this.hands.push; together.step();
+    for (const q of this.rides) q.step(dt, q === r && on, this.hands, near); // from far away they only count along
+    if (!r || !near) return; if (this.phase !== 'wait' && this.phase !== 'out' && !r.run.keep()) { this.toOut(); return; }
+    if (this.phase === 'wait') { this.u += dt; P.act = { emo: 'happy', cheer: 0.7, hop: Math.abs(Math.sin(this.u * 6)) * 0.12 }; if (!this.told && r.run.friend && this.u > 0.5) { this.told = true; this.k.ui.toast(`🎢 ${r.run.friend.name} is on it. You are next!`, 4); } if (r.ready(P.position) && r.run.board() >= 0) { P.act = null; this.phase = 'in'; this.u = 0; this.from.copy(P.position).add(V(0, 0.82, 0)); P.setSolid(false); } return; }
     if (this.phase === 'in' || this.phase === 'out') {
       this.u = Math.min(1, this.u + dt / 0.65); const out = this.phase === 'out', o = this.seatO; if (!out) r.seat(o); const to = out ? r.out.clone().add(V(0, 0.95, 0)) : o.p, p = this.from.clone().lerp(to, this.u); p.y += Math.sin(this.u * Math.PI) * 1.3; const h = out ? Math.atan2(r.out.x - r.at.x, r.out.z - r.at.z) : o.h; P.seat = { x: p.x, y: p.y, z: p.z, facing: h };
-      if (this.u >= 1) { if (out) { P.seat = null; P.orient = null; P.act = null; P.setSolid(true); P.teleport(r.out.x, PAVE + 0.05, r.out.z, h); this.k.cam.snap(P.position, h + Math.PI); const b = r === this.bumper ? this.bumper.bumps : 0; this.ride = null; if (b) this.k.ui.toast(`💥 ${b} bumps!`, 2.6); } else { r.begin(); this.phase = 'on'; } } return;
+      if (this.u >= 1) { if (out) { P.seat = null; P.orient = null; P.act = null; P.setSolid(true); P.teleport(r.out.x, PAVE + 0.05, r.out.z, h); this.k.cam.snap(P.position, h + Math.PI); const b = r === this.bumper ? this.bumper.bumps : 0; this.ride = null; if (b) this.k.ui.toast(`💥 ${b} bumps!`, 2.6); } else { r.run.sit(); r.begin(); this.phase = 'on'; } } return;
     }
     this.seatO.pose = undefined; r.seat(this.seatO); const o = this.seatO; P.seat = { x: o.p.x, y: o.p.y, z: o.p.z, facing: o.h, pose: o.pose }; P.orient = o.q; const v = r.view(), wild = r === this.drop || (v.fast ?? 0) > 0.12 || r === this.cups && this.cups.dizzy > 0.5; P.act = { emo: wild ? 'laugh' : 'happy', cheer: wild || (r as TrackRide).up > 0.4 ? 1 : 0 };
     if (r.done) { this.starry(r as TrackRide); this.toOut(); }
