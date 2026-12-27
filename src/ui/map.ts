@@ -73,7 +73,8 @@ const picture = (file: string) => { const im = new Image(); im.decoding = 'async
 const ZOOM = 2.256, CITY_AT = [PX(0) / W, PZ(0) / H], CORNER = [CITY_AT[0] - 0.43 / ZOOM, CITY_AT[1] + 0.39 / ZOOM];
 
 type Page = 'first' | 'world' | 'city' | Area;
-interface Item { el: HTMLButtonElement; name: string; /** where on the sheet, 0 to 1 */ x: number; y: number; page: Page; pick: () => void; place?: Place }
+interface Item { el: HTMLButtonElement; name: string; /** where on the sheet, 0 to 1 */ x: number; y: number; page: Page; pick: () => void; place?: Place; /** another player: always where they are */ mate?: Mate }
+/** another player on the map; `place.p` is where they are now */ export interface Mate { place: Place; color: string; letter: string }
 
 export class WorldMap {
   open = false;
@@ -113,6 +114,7 @@ export class WorldMap {
 #mw-map .pl { position:absolute; transform:translate(-50%,-50%); width:calc(5.6% * var(--w) / var(--z)); aspect-ratio:1; border-radius:50%; border:0; padding:0; background:#fffbef; box-shadow:0 calc(5px / var(--z)) 0 #0003; font-size:calc(min(3.15vw, 5.35vh) * var(--w) / var(--z)); line-height:1; cursor:pointer; transition:scale .12s; }
 #mw-map .pl:hover, #mw-map .pl.sel { scale:1.22; z-index:3; box-shadow:0 0 0 5px #ffc928, 0 6px 0 #0003; }
 #mw-map .pl.on { background:#ffc928; }
+#mw-map .pl.mate { z-index:4; color:#fff; font-weight:700; font-family:Fredoka,system-ui,sans-serif; box-shadow:0 0 0 calc(5px / var(--z)) #fff, 0 calc(9px / var(--z)) 0 #0003; } #mw-map .first .pl.mate { width:9%; font-size:min(5vw, 8.5vh); }
 #mw-map .pl.door { width:calc(8.8% / var(--z)); font-size:calc(min(5.1vw, 8.6vh) / var(--z)); }
 #mw-map .pl span { display:none; position:absolute; left:50%; top:106%; transform:translateX(-50%); white-space:nowrap; font-weight:600; font-size:calc(20px / var(--z)); line-height:1.2; color:#fff; background:#23305a; border-radius:.6em; padding:.2em .6em; }
 #mw-map .pl:hover span, #mw-map .pl.sel span { display:block; }
@@ -181,6 +183,19 @@ export class WorldMap {
     this.button(el, a, 'The whole world', '🌍', 0.055, 0.905, () => this.page('world'), 'door'); return s;
   }
 
+  // ---------- the other players ----------
+  /** hop to a friend */ onMate: (pl: Place) => void = () => {}; private mates: Mate[] = [];
+  /** who else is in the world now */
+  setMates(l: Mate[]) {
+    for (const it of this.items) if (it.mate) it.el.remove(); this.items = this.items.filter((it) => !it.mate); this.mates = l; this.sel = -1;
+    for (const m of l) { this.button(this.land, this.at, m.place.name, m.letter, 0.5, 0.5, () => { this.toggle(false); this.onMate(m.place); }); const it = this.items[this.items.length - 1]; it.mate = m; it.el.classList.add('mate'); it.el.style.background = m.color; }
+  }
+  private placeMates() {
+    for (const it of this.items) if (it.mate) {
+      const p = it.mate.place.p, a = typeof this.at === 'string' ? null : this.at, first = this.at === 'first', q = first ? { x: 0.94, y: 0.5 } : a ? WorldMap.on(a, p) : { x: PX(p.x) / W, y: PZ(p.z) / H }, here = first || (a ? a.has(p) : this.at === 'world' || inCity(p));
+      it.x = q.x; it.y = q.y; it.page = this.at; it.el.style.display = here ? 'block' : 'none'; const on = first ? this.first! : a ? this.sheets.get(a)!.el : this.land; if (it.el.parentElement !== on) on.appendChild(it.el); it.el.style.left = `${q.x * 100}%`; it.el.style.top = `${q.y * 100}%`; it.el.classList.toggle('low', q.y > 0.8); it.el.classList.toggle('rgt', q.x > 0.86);
+    }
+  }
   /** Pick a place, or pick it again to forget it. */
   private choose(pl: Place) { if (this.canHop?.(pl)) this.ask(pl); else if (this.canFly?.(pl) && this.guide.picked?.name !== pl.name) this.ask(pl, true); else this.lead(pl); }
   /** the Hopper (mission 5): can it bring the child there, and do it */ canHop: ((pl: Place) => boolean) | null = null; onHop: (pl: Place) => void = () => {};
@@ -208,14 +223,14 @@ export class WorldMap {
     this.at = to; this.sel = -1; const town = to === 'city', z = town ? ZOOM : 1, st = this.land.style, part = typeof to === 'string' ? null : this.part(to);
     st.setProperty('--z', String(z)); st.setProperty('--w', town ? '0.96' : '1'); st.transform = town ? `translate(${(0.5 - CITY_AT[0] * z) * 100}%, ${(0.5 - CITY_AT[1] * z) * 100}%) scale(${z})` : 'none';
     const first = to === 'first'; if (this.first) this.first.style.display = first ? 'block' : 'none'; st.display = part || first ? 'none' : 'block'; for (const [, s] of this.sheets) s.el.style.display = s === part ? 'block' : 'none'; (part?.el ?? this.land).append(this.you, this.flag);
-    for (const it of this.items) if (typeof it.page === 'string') it.el.style.display = it.page === to ? 'block' : 'none';
-    if (first) { const i = this.items.findIndex((q) => q.page === 'first'), b = this.items[i], icon = this.quest?.icon(); b.el.style.display = icon ? 'block' : 'none'; if (icon) b.el.firstChild!.textContent = icon; this.sel = icon ? i : i + 1; this.paint(); this.speak(this.sel); return; }
-    this.spread(to); this.paint();
+    for (const it of this.items) if (typeof it.page === 'string' && !it.mate) it.el.style.display = it.page === to ? 'block' : 'none';
+    if (first) { const i = this.items.findIndex((q) => q.page === 'first'), b = this.items[i], icon = this.quest?.icon(); b.el.style.display = icon ? 'block' : 'none'; if (icon) b.el.firstChild!.textContent = icon; this.sel = icon ? i : i + 1; this.paint(); this.placeMates(); this.speak(this.sel); return; }
+    this.spread(to); this.paint(); this.placeMates();
   }
 
   /** Where the pictures of a page sit: right on their place, moved apart a little where two would cover each other. */
   private spread(to: Page) {
-    const L = this.items.filter((it) => it.page === to), z = to === 'city' ? ZOOM : 1, big = 0.044 / z, small = (to === 'city' ? 0.0269 : 0.028) / z, k = H / W;
+    const L = this.items.filter((it) => it.page === to && !it.mate), z = to === 'city' ? ZOOM : 1, big = 0.044 / z, small = (to === 'city' ? 0.0269 : 0.028) / z, k = H / W;
     for (const it of L) { if (typeof to !== 'string' && it.place) Object.assign(it, WorldMap.on(to, spot(it.place))); else if (it.place) { it.x = PX(spot(it.place).x) / W; it.y = PZ(spot(it.place).z) / H; } }
     for (let n = 0; n < 60; n++) {
       let moved = false; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
@@ -260,7 +275,7 @@ export class WorldMap {
   update(dt: number, at: P2, facing: number, inside: P2 | null, here: Area | null) {
     this.t += dt; this.me = { x: at.x, z: at.z, f: facing }; this.meIn = { ...(inside ?? at), f: facing };
     if (here !== this.here) { this.here = here; this.herePic = null; if (here) { const im = picture(`areas/${here.id}.webp`); im.decode().then(() => createImageBitmap(im)).then((b) => { if (this.here === here) this.herePic = b; else b.close(); }).catch(() => {}); } }
-    this.drawMini(); if (!this.open) return;
+    this.drawMini(); if (!this.open) return; if (this.mates.length) this.placeMates();
     const d = this.guide.dest, a = typeof this.at === 'string' ? null : this.at, on = (p: P2) => (a ? WorldMap.on(a, p) : { x: PX(p.x) / W, y: PZ(p.z) / H }), set = (el: HTMLElement, q: P2 | null) => { el.style.display = q ? 'block' : 'none'; if (q) { const p = on(q); el.style.left = `${p.x * 100}%`; el.style.top = `${p.y * 100}%`; } };
     // on the page of another part the child is not to be seen
     const mine = this.at !== 'first' && (a ? a === this.here : true), me = a ? this.meIn : this.me; set(this.you, mine ? me : null); this.you.style.rotate = `${180 - facing * 180 / Math.PI}deg`;
@@ -283,6 +298,10 @@ export class WorldMap {
     if (d && to && (A || !this.here?.room)) { // where to: its picture on the rim
       let a = (X(to.x) - mx) * s, b = (Z(to.z) - mz) * s; const l = Math.hypot(a, b) || 1, m = Math.min(l, R - 20 * dpr); a *= m / l; b *= m / l;
       x.beginPath(); x.arc(R + a, R + b, 16 * dpr, 0, 7); x.fillStyle = '#ffc928'; x.fill(); x.lineWidth = 3 * dpr; x.strokeStyle = '#fff'; x.stroke(); x.font = `${18 * dpr}px system-ui`; x.fillStyle = '#000'; x.fillText(d.icon, R + a, R + b + dpr);
+    }
+    if (A ? !A.room : !this.here?.room) for (const f of this.mates) { // the friend: their colour and letter, on the rim when they are far
+      const q = f.place.p; let a = (X(q.x) - mx) * s, b = (Z(q.z) - mz) * s; const l = Math.hypot(a, b) || 1, m = Math.min(l, R - 16 * dpr); a *= m / l; b *= m / l;
+      x.beginPath(); x.arc(R + a, R + b, 12 * dpr, 0, 7); x.fillStyle = f.color; x.fill(); x.lineWidth = 3 * dpr; x.strokeStyle = '#fff'; x.stroke(); x.font = `700 ${14 * dpr}px Fredoka,system-ui`; x.fillStyle = '#fff'; x.fillText(f.letter, R + a, R + b + dpr);
     }
     x.translate(R, R); x.rotate(Math.PI - me.f); const z = 11 * dpr; x.beginPath(); x.moveTo(0, -z); x.lineTo(z * 0.75, z * 0.8); x.lineTo(0, z * 0.4); x.lineTo(-z * 0.75, z * 0.8); x.closePath(); x.lineJoin = 'round'; x.lineWidth = 4 * dpr; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#ff4fa3'; x.fill();
     x.restore(); x.beginPath(); x.arc(R, R, R - 3 * dpr, 0, 7); x.lineWidth = 5 * dpr; x.strokeStyle = '#fffbef'; x.stroke();

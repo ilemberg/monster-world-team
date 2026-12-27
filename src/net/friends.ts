@@ -38,6 +38,7 @@ export class Mate {
   /** they waved: seconds left */ hi = 0; private vel = new THREE.Vector3(); private ground = 0;
   private t = Math.random() * 9; private worn: ReturnType<typeof wearRide> | null = null; private bubble: THREE.Sprite; private was = new THREE.Vector3(); private air = 0; private saddle = 0;
   /** what a pet has to know about its child */ private stub: Player;
+  /** a game puts this friend somewhere itself (the seat of a car that both browsers work out): called last in every update, null again afterwards */ place: ((m: Mate) => void) | null = null;
   constructor(readonly f: Friend, private k: FriendsTools) {
     this.bubble = new THREE.Sprite(bubbleM('think')); this.bubble.scale.setScalar(0.95); this.bubble.visible = false; this.bubble.userData.noCollide = true;
     const me = this; this.stub = { get position() { return me.pos; }, get facing() { return me.facing; }, get mesh() { return me.kid.g; }, get kid() { return me.kid; }, orient: null, seat: null, get grounded() { return me.air < 0.4; }, vel: me.vel } as unknown as Player;
@@ -65,6 +66,7 @@ export class Mate {
     if (this.worn) { const on = (r.flags & FLAG.fire) > 0; for (const q of this.worn.fires) { q.visible = on; if (on) q.scale.set(1, 1, 0.7 + Math.random() * 0.6); } for (const w of this.worn.model?.wheels ?? []) w.rotation.x += (this.speed / 0.38) * dt; if (this.worn.model?.pedals) this.worn.model.pedals.rotation.x += this.speed * 1.1 * dt; for (const q of this.worn.jetM?.flames ?? []) q.visible = on; }
     const kind = this.f.asleep ? 'sleep' : this.hi > 0 ? 'hi' : 'think'; this.bubble.visible = this.busy || this.f.asleep || this.hi > 0; if (this.bubble.visible) { this.bubble.material = bubbleM(kind); this.bubble.position.y = 2.35 + Math.sin(this.t * 2.4) * 0.06; }
     const pet = this.pet; if (pet) { if (this.here && pet.m.g.parent !== here.scene) { pet.moveTo(here.scene as THREE.Scene); pet.pos.copy(this.pos); } if (this.thingKey === 'pet') void 0; else if (!this.here || this.away && pet.stage !== 'baby') pet.m.g.visible = false; else pet.update(dt, this.stub, this.away, l.room !== ''); }
+    this.place?.(this);
   }
   gone() { this.letGo(); if (this.kid) { this.k.culler.drop(this.kid.g); this.bubble.removeFromParent(); this.kid.g.removeFromParent(); undress(this.kid); this.kid = null; } if (this.pet) { this.k.culler.drop(this.pet.m.g); this.pet.dispose(); this.pet = null; } }
 }
