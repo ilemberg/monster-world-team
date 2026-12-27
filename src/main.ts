@@ -2296,7 +2296,7 @@ async function main() {
   // ---------- THE BIG GRAB: the giant claw machine north of the city (src/world/grab) ----------
   const bigGrab = new Grab(scene, RAPIER, world, { S: seaside.S, team, garage: () => lots!.garage.load(learner), snack: (id) => snacks!.eat(id), call: () => invite.friend ? invite.call('grab', 'the giant claw machine') : Promise.resolve(false), mate: (id) => mates.mates.get(id) }), grabPlace: Place = { name: 'Giant claw machine', icon: '🕹️', p: V(24, -263), at: V(20, -285) };
   seaside.more.push(bigGrab); culler.zone(bigGrab.machine.group, bigGrab.machine.box, 420, Infinity); bigGrab.machine.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
-  mapPlaces.push({ name: "Logan's house", icon: '🚀', p: V(258, 188) }, { name: "Caleb's house", icon: '🌳', p: V(302, 188) });
+  mapPlaces.push({ name: "Logan's house", icon: '🏠', p: V(258, 188) }, { name: "Caleb's house", icon: '🏡', p: V(302, 188) });
   mapPlaces.push(grabPlace); invite.add('grab', { place: grabPlace, alone: 'You can start now!', come: () => bigGrab.start() });
   tabletop.calling(invite);
   // ---------- BIBI'S WAY HOME: riding sea creatures together (src/world/searide) ----------

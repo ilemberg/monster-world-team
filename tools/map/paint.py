@@ -48,10 +48,10 @@ col = np.stack([np.interp(np.clip(d, 0, 20), [q for q, _ in stops], [hexa(c)[i] 
 alpha = np.clip(0.45 + d * 0.22, 0, 0.94)[..., None] * soft(d > 0.05, 1.5) * (up(w > -900) > 0.4)[..., None]
 swell = up(np.random.default_rng(4).normal(0, 1, (H, W)).astype(np.float32)); swell = np.asarray(blur(Image.fromarray(((swell * 40) + 128).clip(0, 255).astype(np.uint8)), 7), np.float32) - 128
 col += swell[..., None] * 1.1
-near = (np.abs(gz_ - pz(480)) < pz(566) - pz(480) + 24) & (gx_ > px(-130)) & (gx_ < px(330)); keep = np.where(near, np.clip((diff - 26) / 14, 0, 1), 0)[..., None]; alpha = alpha * (1 - keep)  # piers and boats stay on top
+near = (np.abs(gz_ - pz(480)) < pz(566) - pz(480) + 24) & (gx_ > px(-130)) & (gx_ < px(300)); keep = np.where(near, np.clip((diff - 26) / 14, 0, 1), 0)[..., None]; keep[(gx_ > px(317)) & (gx_ < px(323)) & (gz_ > pz(402)) & (gz_ < pz(475))] = 1; alpha = alpha * (1 - keep)  # piers and boats stay on top (the sea creature pier is as light as the sand, so its place is given)
 a = a * (1 - alpha) + col * alpha
 m = (still & (d > 0.04))[..., None]; a = np.where(m, a * 0.12 + hexa('#58c4f4') * 0.88, a)
-foam = soft((d > 0.05) & (d < 0.7) & sea, 1.6); a = a + (255 - a) * foam * 0.6
+foam = soft((d > 0.05) & (d < 0.7) & sea, 1.6); a = a + (255 - a) * foam * 0.6 * (1 - keep)
 # the river through the town and down to the sea (its bed is black in the picture)
 r = np.asarray(raw).max(2) < 26; path = Image.new('L', (W * F, H * F), 0); pd = ImageDraw.Draw(path); RIVER = [(130, -262), (100, -190), (74, -120), (64, -60), (62, 0), (66, 60), (84, 120), (120, 180), (180, 240), (250, 300), (380, 392)]
 pd.line([(px(x), pz(z)) for x, z in RIVER], fill=255, width=130, joint='curve'); r &= np.asarray(path) > 0; r = soft(r, 1.2); a = a * (1 - r) + hexa('#58c4f4') * r

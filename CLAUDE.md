@@ -253,7 +253,7 @@ Round 13 on (2026-12-22):
 - Graphics memory (deep test, 2026-12-24): the light of the sky is ONE picture that is painted over (`envPic` in monsterCity.ts). `texture.dispose()` does nothing for a picture that belongs to a render target: dispose the target. `letGo(room)` in `engine/warm.ts` gives a room's lamp shadows (16 MB each) back when the child leaves; it is called for every room by itself. Glass never uses `transmission`: it draws the whole room a second time each frame and keeps a full-screen picture per visit. Tests: `game.renderer.info.memory` has to stay the same after the second visit.
 - Two kids: whatever goes on for a while (story, holiday game, job, borrowed suit) has to be stopped in `choose()` in main.ts when the other child is picked, else that child gets its questions and prizes.
 - Loading screen: `ui/loading.ts` (`await step('name')` between the parts of `main()`; the weights in `STEPS` are how long each takes) fills the candy tube in `index.html`.
-- The map is a picture of the real land made once (`tools/map/README.md`); make it again when a place is added or the land changes.
+- The map is a picture of the real land made once (`tools/map/README.md`); make it again when a place is added or the land changes. The tools hold summer themselves (the family's calendar would put snow on it). A place pushed into `mapPlaces` late gets its button when the map opens (`fill` in `ui/map.ts`).
 
 Debug keys: ` readout · T skip 2 min of the day · Q ambient occlusion on/off · G gamepad setup.
 
