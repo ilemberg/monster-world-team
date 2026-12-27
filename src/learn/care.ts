@@ -82,7 +82,7 @@ export class Care {
     for (const a of [...this.anims]) { a.t += dt; a.fn(Math.min(1, a.t / a.dur)); if (a.t >= a.dur) { this.anims.splice(this.anims.indexOf(a), 1); a.done(); } }
     const pet = this.pet(); if (!pet || indoors) return;
     const p = this.player.position, mid = p.clone().lerp(pet.pos, 0.5), yaw = this.player.facing + 1.3;
-    mid.add(new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(this.ui.carding ? 1.6 : 0));
+    if (this.ui.half) mid.y -= this.ui.carding ? 0.5 : 0; else mid.add(new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(this.ui.carding ? 1.6 : 0));
     this.cam.update(dt, mid, yaw, 0, -2.5, true);
   }
 }
