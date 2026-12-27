@@ -73,7 +73,7 @@ import { Care } from './learn/care';
 import { Learner, whoIsPlaying, setWho, players, type Profile } from './learn/engine';
 import { freshen, setLive, startCloud } from './learn/cloud';
 import { guardSaves, stopSaving, writeSave } from './learn/save';
-import { door as familyDoor, savedGame, takeOut, typeCode } from './ui/savedGame';
+import { savedGame, takeOut } from './ui/savedGame';
 import { newPlayer } from './ui/newPlayer';
 import { Awards } from './ui/awards';
 import { Tales } from './world/tales/tales';
@@ -484,7 +484,7 @@ async function main() {
   }
   const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; const suit = suits?.look ?? trying; player.restyle((suit ? { ...learner.p.wear, suit } : learner.p.wear) as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
-    let k = await learnUi.pickKid(); while (k[0] === '#') { const made = k === '#new' ? await newPlayer(learnUi) : (await typeCode(learnUi), null); k = made ?? await learnUi.pickKid(); }
+    let k = await learnUi.pickKid(); while (k[0] === '#') { k = await newPlayer(learnUi) ?? await learnUi.pickKid(); }
     if (learner && k !== learner.p.name) { // what the other child was in the middle of ends here: its questions, prizes and borrowed things are not for this one
       tales?.stage.end(); invasion?.stop(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null); slides?.stop(); powers?.quit();
     }
@@ -494,7 +494,7 @@ async function main() {
   }
   await fresh;
   setLive(() => learner?.p ?? null, () => { if (duel.active || mission?.busy || mission2?.busy || saga?.busy) return; mission?.load(); mission2?.load(); saga?.load(); base.load(); if (!blocko?.carrying) blocko?.load(); dress(); }); startCloud();
-  const saved = whoIsPlaying(), firstTime = async () => { if (!(window as any).__noLoop) await onScreen; await familyDoor(learnUi); await choose(); }; // (never wait for a card while loading: the loading screen covers it)
+  const saved = whoIsPlaying(), firstTime = async () => { if (!(window as any).__noLoop) await onScreen; await choose(); }; // (never wait for a card while loading: the loading screen covers it)
   if (saved) { learner = new Learner(saved); dress(); void team.enter(saved); ensurePet(); } else void firstTime();
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.shiftKey && !e.repeat) openCare(); });
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet && !onPet()) care.open(); }

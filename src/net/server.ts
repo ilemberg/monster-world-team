@@ -1,6 +1,6 @@
 // Where the family's things are kept online (Supabase: one table of locked texts, and a place where browsers call
 // each other). The key below is the public one, made for being in the page: what may be read or written is decided
-// by the rules of the table (supabase/migrations), and everything in it is locked with the family code anyway.
+// by the rules of the table (supabase/migrations), and everything in it is locked with the family's key anyway.
 const test = typeof location !== 'undefined' && /^(localhost|127\.)/.test(location.hostname) ? new URLSearchParams(location.search).get('server') : null;
 export const SERVER = test ?? 'https://oqiqzsxkktcysvybphay.supabase.co', KEY = 'sb_publishable_JtsCQKCp4wpj7Mvn64j0Kw_7e0kA0AL';
 /** in tests on this computer the game stays offline unless it is told where to go */
