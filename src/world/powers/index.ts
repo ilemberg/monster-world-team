@@ -57,7 +57,7 @@ export class Powers {
   // ---------- each frame ----------
   /** how big the child is drawn (the camera steps back) */ get size() { return this.all.giant.size; }
   /** how far the camera steps back: also for who sits on a giant's shoulder, and to see what floats high up */ get view() { return Math.max(this.size, this.far); }
-  /** and how far up it looks */ get up() { return this.all.hands.mine ? Math.max(0, this.far - 1) * 1.8 : 0; } private far = 1;
+  /** and how far up it looks */ get up() { return this.all.hands.mine ? Math.max(0, this.far - 1) * 1.2 : 0; } private far = 1;
   /** the button belongs to the power now */ private live = false;
   /** Before the picture goes to the others. `out`: the child stands free outside, on foot or on top of the water. `mayAsk`: nothing else goes on. */
   update(dt: number, out: boolean, mayAsk: boolean, fire: boolean, up: boolean, down: boolean) {

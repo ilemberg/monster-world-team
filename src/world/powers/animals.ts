@@ -33,7 +33,7 @@ export class Animals extends Power {
   always(dt: number) {
     this.guests = this.guests.filter((g) => { const c = g.c, q = c.g.position; if (c.ridden || c.flying) { g.t = 0; g.here = true; return true; } g.t += dt;
       if (!g.here) { const dx = g.to.x - q.x, dz = g.to.z - q.z, d = Math.hypot(dx, dz); if (d < 1 || g.t > 6) { g.here = true; c.happyT = 1; } else { const s = Math.min(d, FAST * dt); c.facing = Math.atan2(dx, dz); q.x += dx / d * s; q.z += dz / d * s; q.y = heightAt(q.x, q.z); c.g.rotation.y = c.facing; c.moveSpeed = FAST; } return true; }
-      c.target = null; c.idleT = 2; c.likeT = 0; // they wait right here, in both games on the same spot
+      c.target = null; c.idleT = 2; c.likeT = 0; { const u = 1 - Math.exp(-dt * 6); q.x += (g.to.x - q.x) * u; q.z += (g.to.z - q.z) * u; q.y = heightAt(q.x, q.z); } // they wait right here, in both games on the same spot
       const far = Math.min(q.distanceTo(this.k.player.mesh.position), ...this.k.mates.near.map((m) => m.pos.distanceTo(q))) > 45; if (g.t > WAIT || far && g.t > 25) { this.leave(g); return false; } return true; });
   }
 }
