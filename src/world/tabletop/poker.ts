@@ -7,6 +7,7 @@ import { say } from '../../audio/voice';
 import { act, deal, fresh, gone, handOf, HANDS, need, RANK, rank, STEP, suit, SUIT, sure, swap, SWAPS, useless, wish, MOST, type Act, type Hand, type Poker } from './cards';
 import { REACH, SPOTS, TOP } from './place';
 import type { Button } from './bar';
+import { shine } from '../park/ride';
 import { DIR, Host, Spot, V, pick, type Tools } from './spot';
 
 const CW = 0.235, CH = 0.33, COLS = 14, PX = 128, PY = 180, FACE = ['', '', '', '', '', '', '', '', '', '🦊', '👸', '🤴', '⭐'];
@@ -24,7 +25,7 @@ class Cards {
   readonly list: Card[] = []; private g = new THREE.BufferGeometry(); private pos = new Float32Array(20 * 8 * 3); private nor = new Float32Array(20 * 8 * 3); private uv = new Float32Array(20 * 8 * 2); private v = V(); still = false;
   constructor(parent: THREE.Object3D) {
     for (let i = 0; i < 20; i++) this.list.push({ c: -1, p: V(0, TOP, 0), q: new THREE.Quaternion(), tp: V(0, TOP, 0), tq: new THREE.Quaternion(), wait: 0 }); const idx: number[] = []; for (let i = 0; i < 40; i++) { const a = i * 4; idx.push(a, a + 1, a + 2, a, a + 2, a + 3); }
-    this.g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); this.g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage)); this.g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2).setUsage(THREE.DynamicDrawUsage)); this.g.setIndex(idx); const m = new THREE.Mesh(this.g, new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.5 })); m.frustumCulled = false; m.castShadow = true; m.userData.noCollide = true; parent.add(m);
+    this.g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); this.g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage)); this.g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2).setUsage(THREE.DynamicDrawUsage)); this.g.setIndex(idx); const m = new THREE.Mesh(this.g, new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.5 })); m.frustumCulled = false; m.castShadow = true; m.userData.noCollide = true; parent.add(shine(m, 0.45));
   }
   write() {
     let o = 0, u = 0; const { v } = this; for (const k of this.list) for (const f of [1, -1]) {
@@ -51,8 +52,8 @@ export class PokerTable extends Spot<Poker> {
   private cards: Cards; private chips: Chips; private out = new Set<number>(); private at0 = 0; private r = -1; private ph = ''; private heard = 0; private hand: Hand | null = null; private handKey = ''; private think = 0; private due = 0; private shown = 0; private fly: { a: THREE.Vector3; b: THREE.Vector3; u: number; c: number }[] = []; private pot = 0; private spoke = ''; private dirty = true; private lastSeat = -9; private clock = 0; private wasTurn = false; private gave = false;
   private readonly bold = [0, 0, 0.15, 0.7]; /** the card under the mouse */ private over = -1;
   constructor(T: Tools) {
-    super(T, 'poker', SPOTS.poker, REACH.poker, 'Play cards', 'poker', 'cards'); const c = this.c, d = REACH.poker + 0.12;
-    this.hosts.push(new Host('Blabby', { color: 0x49c96d, shape: 'egg', eyes: 3, top: 'tuft', acc: 'cap', accColor: 0xe8434f }, 63, V(c.x, c.y + 0.1, c.z - d), 0, 0.8), new Host('Stoneface', { color: 0x5aa0c8, shape: 'bean', eyes: 2, top: 'fin', acc: 'bowtie' }, 88, V(c.x, c.y + 0.1, c.z + d), Math.PI, 0.78)); this.cards = new Cards(this.group); this.chips = new Chips(this.group);
+    super(T, 'poker', SPOTS.poker, REACH.poker, 'Play cards', 'poker', 'cards'); const c = this.c, d = REACH.poker + 0.3;
+    this.hosts.push(new Host('Blabby', { color: 0x49c96d, shape: 'egg', eyes: 3, top: 'tuft', acc: 'cap', accColor: 0xe8434f }, 63, V(c.x, c.y + 0.1, c.z - d), 0, 0.72), new Host('Stoneface', { color: 0x5aa0c8, shape: 'bean', eyes: 2, top: 'fin', acc: 'bowtie' }, 88, V(c.x, c.y + 0.1, c.z + d), Math.PI, 0.7)); this.cards = new Cards(this.group); this.chips = new Chips(this.group);
   }
   fresh() { return fresh(); }
 
@@ -105,6 +106,7 @@ export class PokerTable extends Spot<Poker> {
   private nameOf(i: number) { return i < 0 ? '' : i > 1 ? this.hosts[i - 2].name : this.s.who[i]; }
 
   // ---------- every frame ----------
+  protected barAt() { return this.s.ph === 'show' ? 2.5 : 31; }
   protected view(_i: number, eye: THREE.Vector3, at: THREE.Vector3) { const d = DIR[this.me]; eye.set(d * 2.05, 2.5, 0); at.set(d * 0.12, 0.92, 0); return 52; }
   /** where a card belongs */
   private place(i: number, k: number, up: boolean, me: number, o: Card) {

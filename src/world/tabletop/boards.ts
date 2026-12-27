@@ -8,6 +8,7 @@ import { Marks, Pieces, SQ, type Piece } from './pieces';
 import { REACH, SPOTS, TOP } from './place';
 import { DIR, Host, Spot, V, pick, type Seats, type Tools } from './spot';
 import { Kit } from '../kit';
+import { shine } from '../park/ride';
 
 interface State extends Seats { /** which game this is */ g: number; /** the chair that plays the light side */ first: 0 | 1; moves: number[]; /** how good the monster is, 0..4 */ lv: number }
 const SLIP = { chess: [260, 150, 90, 45, 12], checkers: [150, 80, 45, 20, 5] }, UP = TOP + 0.012;
@@ -18,7 +19,7 @@ export class Board extends Spot<State> {
   private pos: Pos; private g = -1; private n = 0; private end: End | null = null; private pieces: Pieces; private marks: Marks; private cur = 12; private sel = -1; private can: number[] = []; private risk = new Set<number>(); private free = new Set<number>(); private tip = -1; private sent = 0; private brain: Generator<undefined, number> | null = null; private brainT = 0; private mind = -1; private lost: [number, number] = [0, 0]; private told = -1; private asking = false; private list: number[] = []; private moving = true; private wasMine = false; readonly host: Host;
   constructor(T: Tools, readonly G: Rules, host: Host, colors: [number, number], squares: [number, number]) {
     super(T, G.id, SPOTS[G.id], REACH.board, G.id === 'chess' ? 'Play chess' : 'Play checkers', G.id); this.host = host; this.hosts.push(host); this.pos = G.start();
-    const k = new Kit(); k.box(SQ * 8.4, 0.02, SQ * 8.4, 0x3b2618, 0, TOP - 0.006, 0); for (let q = 0; q < 64; q++) { const [x, z] = this.at0(q, 0); k.box(SQ * 0.985, 0.012, SQ * 0.985, squares[((q >> 3) + q) % 2 ? 0 : 1], x, TOP + 0.005, z); } const m = k.mesh(this.group, { roughness: 0.5 }); m.castShadow = false; m.userData.noCollide = true;
+    const k = new Kit(); k.box(SQ * 8.4, 0.02, SQ * 8.4, 0x8a5f3e, 0, TOP - 0.006, 0); for (let q = 0; q < 64; q++) { const [x, z] = this.at0(q, 0); k.box(SQ * 0.985, 0.012, SQ * 0.985, squares[((q >> 3) + q) % 2 ? 0 : 1], x, TOP + 0.005, z); } const m = k.mesh(this.group, { roughness: 0.5 }); shine(m, 0.35); m.castShadow = false; m.userData.noCollide = true;
     this.pieces = new Pieces(this.group, G.id === 'chess', colors); this.marks = new Marks(this.group); this.rebuild();
   }
   fresh(): State { return { seats: [null, null], who: ['', ''], g: (Math.random() * 1e9) | 0, first: 0, moves: [], lv: 1 }; }
@@ -109,5 +110,5 @@ export class Board extends Spot<State> {
   }
   /** tests */ get test() { return { pos: this.pos, list: this.list, n: this.n, end: this.end, mine: this.mine, sel: this.sel, can: this.can, cur: this.cur, set: (q: number) => { this.cur = q; this.byMouse = false; }, press: () => this.press(), at: (q: number) => { const [x, z] = this.at0(q); return V(this.c.x + x, this.c.y + TOP, this.c.z + z); } }; }
 }
-export const chessTable = (T: Tools) => new Board(T, chess, new Host('Sir Hops', { color: 0x7a5cff, shape: 'pear', eyes: 2, top: 'horns', acc: 'bowtie' }, 41, V(SPOTS.chess.x - 0.4, SPOTS.chess.y, SPOTS.chess.z - 2.35), 0.1, 0.82), [0xfff1cf, 0x5a35c8], [0xf3dcae, 0x4aa58a]);
+export const chessTable = (T: Tools) => new Board(T, chess, new Host('Sir Hops', { color: 0x7a5cff, shape: 'pear', eyes: 2, top: 'horns', acc: 'bowtie' }, 41, V(SPOTS.chess.x - 0.4, SPOTS.chess.y, SPOTS.chess.z - 2.35), 0.1, 0.82), [0xfff1cf, 0x9a78f0], [0xf3dcae, 0x7fcfae]);
 export const checkersTable = (T: Tools) => new Board(T, checkers, new Host('Dotty', { color: 0xff8a3c, shape: 'round', eyes: 1, top: 'antenna', acc: 'cap', accColor: 0x3d8bff }, 57, V(SPOTS.checkers.x - 0.4, SPOTS.checkers.y, SPOTS.checkers.z - 2.35), 0.1, 0.8), [0xfff1cf, 0xe8334a], [0xf0cf96, 0x3c5a86]);

@@ -10,6 +10,7 @@ export class Bar {
     if (key !== this.key) { const same = !!list && list.map((b) => b.id).join() === this.list.map((b) => b.id).join(); this.key = key; this.list = list ?? []; if (!same) this.at = 0; this.el.style.display = list ? 'flex' : 'none'; this.el.replaceChildren(...this.list.map((b, i) => { const q = document.createElement('button'); q.textContent = b.text; q.tabIndex = -1; q.onpointerdown = (e) => e.preventDefault(); q.onpointerenter = () => { this.at = i; }; q.onclick = () => { this.at = i; this.onPick(b.id); }; return q; })); }
     [...this.el.children].forEach((c, i) => c.classList.toggle('on', focus && i === this.at));
   }
+  /** how high it stands (percent of the picture): over the line about the buttons, over the cards */ lift(k: number) { if (this.el) this.el.style.bottom = k + 'vh'; }
   get on() { return this.list.length > 0; } get now() { return this.list[this.at] ?? null; }
   /** false = there is nothing further on that side */
   move(d: number) { const n = this.at + d; if (n < 0 || n >= this.list.length) return false; this.at = n; return true; }

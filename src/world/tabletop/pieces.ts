@@ -2,6 +2,7 @@
 // marks on the squares. A piece looks along +z.
 import * as THREE from 'three';
 import { Kit } from '../kit';
+import { shine } from '../park/ride';
 
 /** one square of a board, in meters */
 export const SQ = 0.2;
@@ -30,7 +31,7 @@ const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), v3 = new THREE.Vect
 export class Pieces {
   private kinds = new Map<number, THREE.InstancedMesh>(); private eyes: THREE.InstancedMesh | null = null; private crowns: THREE.InstancedMesh | null = null; list: Piece[] = [];
   constructor(parent: THREE.Object3D, chess: boolean, private colors: [number, number]) {
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.38 }), own = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), make = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.count = 0; o.userData.noCollide = true; parent.add(o); return o; };
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.38 }), own = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), make = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.count = 0; o.userData.noCollide = true; parent.add(shine(o, 0.35)); return o; };
     for (const k of chess ? [1, 2, 3, 4, 5, 6] : [7]) { const o = make(pieceGeo(k), mat, k === 7 ? 24 : k === 1 ? 16 : 10); o.setColorAt(0, col.setHex(0xffffff)); this.kinds.set(k, o); } if (chess) { this.eyes = make(eyesGeo(), own, 32); this.eyes.castShadow = false; } else this.crowns = make(crownGeo(), own, 24);
   }
   /** `ry` = which way side 0 looks; `pick` = the piece in the hand floats */

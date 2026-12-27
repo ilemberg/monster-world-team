@@ -74,13 +74,16 @@ export abstract class Spot<St extends Seats> {
   private called = -1e9;
   /** alone at the table: the other child gets a card, wherever they are */
   private async call() {
-    const I = this.T.invite; if (!I?.friend || this.table.players.length > 1 || performance.now() - this.called < 60e3) return; this.called = performance.now(); this.busy = true; try { const yes = await I.call(this.key, this.game); if (yes === null) this.stand(); else if (yes) await I.waitFor(this.table); } finally { this.busy = false; }
+    const I = this.T.invite; if (!I?.friend || this.table.players.length > 1 || performance.now() - this.called < 60e3) return; this.called = performance.now(); this.busy = true; const seen = setInterval(() => { if (this.table.players.length > 1) document.querySelector<HTMLButtonElement>('#mw-card .mw-story button[data-i="0"]')?.click(); }, 300); /* came over without being asked: the card goes away */ try { const yes = await I.call(this.key, this.game).finally(() => clearInterval(seen)); if (yes === null) this.stand(); else if (yes) await I.waitFor(this.table); } finally { this.busy = false; }
   }
   /** the other child said yes to a call */ come() { if (this.T.S.hold) return; const i = this.s.seats.findIndex((_, k) => !this.taken(k)); this.sit(i < 0 ? 0 : i); }
   stand() {
     if (!this.on) return; const i = this.me, P = this.T.S.T.player; this.on = false; this.kept = performance.now(); if (this.T.S.hold === this.hold) this.T.S.hold = null; this.table.leave(); this.wishes.delete(this.T.team.me.id); if (i >= 0) this.s.seats[i] = null;
-    P.seat = null; if (i >= 0) P.teleport(this.c.x + DIR[i] * (this.reach + 0.75), DECK.y + 0.1, this.c.z + 0.5, DIR[i] > 0 ? -Math.PI / 2 : Math.PI / 2); this.T.S.T.cam.yaw = this.yaw; topCard.clear(); this.T.bar.show(null); this.up();
+    P.seat = null; this.showFace(); if (i >= 0) P.teleport(this.c.x + DIR[i] * (this.reach + 0.75), DECK.y + 0.1, this.c.z + 0.5, DIR[i] > 0 ? -Math.PI / 2 : Math.PI / 2); this.T.S.T.cam.yaw = this.yaw; topCard.clear(); this.T.bar.show(null); this.up();
   }
+  /** the own head would be in the picture: only this browser leaves it out */ private face: THREE.Object3D | null = null;
+  private showFace() { if (this.face) this.face.visible = true; this.face = null; }
+  /** where the row of buttons stands; `how` = the line about the buttons is there */ protected barAt(how: boolean): number { return how ? 21 : 4.5; }
   /** this child just stood up */ protected up() {}
   /** the host gives everybody a chair */
   private seat() {
@@ -94,6 +97,7 @@ export abstract class Spot<St extends Seats> {
   buttons(a: Actions) { if (!this.on || this.T.S.T.ui.open) return; if (a.jump || a.action) this.tap = true; if (a.help) this.hint = true; }
   private step(dt: number, x: number, y: number) {
     if (!this.on) return false; const P = this.T.S.T.player, i = this.me; if (i < 0) { if ((this.wait += dt) > 6) this.stand(); return this.on; } this.wait = Math.max(this.wait, 0) + dt;
+    if (P.kid.head !== this.face) { this.showFace(); this.face = P.kid.head; this.face!.visible = false; } this.T.bar.lift(this.barAt(this.wait < 7));
     P.seat = { x: this.c.x + DIR[i] * this.reach, y: DECK.y + SEAT + 0.08, z: this.c.z, facing: DIR[i] > 0 ? -Math.PI / 2 : Math.PI / 2 };
     const open = this.T.S.T.ui.open || this.busy; if (open || this.wait < 0.25) { this.tap = this.hint = false; return true; }
     const sx = Math.abs(x) > 0.5 ? Math.sign(x) : 0, sy = Math.abs(y) > 0.5 ? Math.sign(y) : 0; if (sx !== this.was[0] || sy !== this.was[1]) { this.was = [sx, sy]; this.rep = 0.32; if (sx || sy) { this.byMouse = false; this.steer(sx, sy); } } else if ((sx || sy) && (this.rep -= dt) <= 0) { this.rep = 0.13; this.steer(sx, sy); }
