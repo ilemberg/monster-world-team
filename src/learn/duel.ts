@@ -786,7 +786,7 @@ export class Duel {
     if (flag) flag.rotation.y = Math.sin(this.t * 3) * 0.25;
     // the card sits on the right, so look a little right of the pair to keep them on the left
     const yaw = this.camYaw(), mid = this.mid();
-    mid.add(new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(this.ui.carding ? 2.2 : 0));
+    if (this.ui.half) mid.y -= this.ui.carding ? 0.8 : 0; else mid.add(new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(this.ui.carding ? 2.2 : 0));
     this.cam.update(dt, mid, yaw, 0, -0.5, true);
   }
 }
