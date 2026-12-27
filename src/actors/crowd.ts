@@ -20,6 +20,8 @@ export interface Walker {
   name: string;
   /** in a pie duel: stands still and the duel poses it */
   duel?: boolean;
+  /** the friend plays with it: it stands still */ held?: boolean;
+  /** the friend's browser says where it walks (net/street.ts): there, this way, so fast; `t` = seconds since */ led?: { x: number; z: number; yaw: number; v: number; t: number } | null; /** waits for a moment when nobody looks */ late?: number;
   kind: 'ring' | 'line' | 'route' | 'spot';
   // ring walkers circle the fountain; line walkers pace a sidewalk
   ring?: { r: number; a: number; dir: number; sp: number };
@@ -129,13 +131,23 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
   function fart(w: Walker) {
     w.silly = { kind: 'fart', t: 0, dur: SILLY_DUR.fart };
   }
+  /** the other children on the street: a monster waits for them too */ const others: THREE.Vector3[] = [];
+  const by = (w: Walker, yaw: number) => others.some((o) => { const dx = o.x - w.pos.x, dz = o.z - w.pos.z; return Math.hypot(dx, dz) < w.r + 1.6 && dx * Math.sin(yaw) + dz * Math.cos(yaw) > -0.2 && Math.abs(o.y - w.pos.y) < 1.5; });
+  /** after the friend's browser let it walk: goes on from here on the nearest way that fits */
+  function settle(w: Walker) {
+    if (w.ring) w.ring.a = Math.atan2(w.pos.z, w.pos.x);
+    if (w.line) { const L = w.line, dx = L.x1 - L.x0, dz = L.z1 - L.z0, n = Math.hypot(dx, dz); L.s = Math.max(0, Math.min(n, ((w.pos.x - L.x0) * dx + (w.pos.z - L.z0) * dz) / n)); L.fwd = dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw) > 0; }
+    if (!w.route) return; let bd = 1e9; const R2 = w.route, take = (pts: [number, number][], open: boolean | undefined, loop: Loop | undefined) => { const n = pts.length; for (let i = 0; i < (open ? n - 1 : n); i++) { const p = pts[i], e = pts[(i + 1) % n], ex = e[0] - p[0], ez = e[1] - p[1], u = Math.max(0, Math.min(1, ((w.pos.x - p[0]) * ex + (w.pos.z - p[1]) * ez) / (ex * ex + ez * ez))), d = Math.hypot(p[0] + ex * u - w.pos.x, p[1] + ez * u - w.pos.z); if (d > bd - 0.01) continue; bd = d; const back = ex * Math.sin(w.yaw) + ez * Math.cos(w.yaw) < 0; R2.loop = loop; R2.open = open; if (open) { R2.pts = pts; R2.dir = back ? -1 : 1; R2.i = back ? i : i + 1; } else { R2.pts = back ? [...pts].reverse() : pts; R2.i = back ? (n - 1 - i) : (i + 1) % n; } } };
+    const own = R2.pts, o = R2.open, l = R2.loop; take(own, o, l); for (const L of loops) if (!L.bad) take(L.pts, L.open, L);
+  }
   function update(dt: number, player: THREE.Vector3, playerVel: THREE.Vector3, onBump: (w: Walker, strength: number) => void, reach = 0) {
     t += dt;
     for (const w of all) {
       if (w.duel) continue;
       // where it wants to go next
-      let nx: number, nz: number, yaw: number;
-      if (w.kind === 'ring') {
+      let nx: number, nz: number, yaw: number; const led = w.led;
+      if (led) { led.t += dt; yaw = led.yaw; nx = led.x; nz = led.z; }
+      else if (w.kind === 'ring') {
         const g = w.ring!, a = g.a + (g.dir * g.sp * dt * w.go) / g.r;
         nx = Math.cos(a) * g.r; nz = Math.sin(a) * g.r;
         yaw = Math.atan2(-Math.sin(a) * g.dir, Math.cos(a) * g.dir);
@@ -155,23 +167,26 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
       // stop when the child is in the way, a little ahead
       const dx = player.x - w.pos.x, dz = player.z - w.pos.z, dist = Math.hypot(dx, dz);
       const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw);
-      const blocked = dist < w.r + 1.6 + reach * 1.5 && ahead > -0.2 - reach && Math.abs(player.y - w.pos.y) < 1.5;
+      const blocked = w.held || by(w, yaw) || dist < w.r + 1.6 + reach * 1.5 && ahead > -0.2 - reach && Math.abs(player.y - w.pos.y) < 1.5;
       // silly moments: every few seconds each monster toots, dances, wobbles, falls over or bounces
       if (w.sillyIn === undefined) w.sillyIn = 2 + Math.random() * 10;
-      if (!w.silly && w.bump <= 0) { w.sillyIn -= dt; if (w.sillyIn <= 0) { const k: Silly = Math.random() < 0.45 ? 'fart' : (['dance', 'wobble', 'flop', 'bounce'] as Silly[])[(Math.random() * 4) | 0]; w.silly = { kind: k, t: 0, dur: SILLY_DUR[k] }; } }
+      if (!led && !w.held && !w.silly && w.bump <= 0) { w.sillyIn -= dt; if (w.sillyIn <= 0) { const k: Silly = Math.random() < 0.45 ? 'fart' : (['dance', 'wobble', 'flop', 'bounce'] as Silly[])[(Math.random() * 4) | 0]; w.silly = { kind: k, t: 0, dur: SILLY_DUR[k] }; } }
       const sl = w.silly;
       if (sl) { sl.t += dt; if (sl.t >= sl.dur) { w.silly = null; w.sillyIn = 5 + Math.random() * 10; } }
       // route walkers stop now and then to do their thing (sweep, read, call, look in a window...)
       const R3 = w.route;
-      if (R3 && w.act && PAUSES.includes(w.act)) {
+      if (R3 && !led && w.act && PAUSES.includes(w.act)) {
         if (R3.doing > 0) R3.doing -= dt;
         else { R3.next -= dt; if (R3.next <= 0 && !w.silly) { R3.doing = 4 + Math.random() * 4; R3.next = 12 + Math.random() * 18; } }
       }
       const busy = !!R3 && R3.doing > 0;
       if (w.snow && (w.snow.t += dt) > 3.4) w.snow = null;
       const still = (!!w.silly && w.silly.kind !== 'bounce') || busy || !!w.snow;
-      w.go += ((blocked || still ? 0 : 1) - w.go) * Math.min(1, dt * (blocked || still ? 10 : 2));
-      if (w.kind === 'ring') {
+      if (led) w.go += (Math.min(1, led.v / 1.2) - w.go) * Math.min(1, dt * 6);
+      else w.go += ((blocked || still ? 0 : 1) - w.go) * Math.min(1, dt * (blocked || still ? 10 : 2));
+      if (led) { // glides after what the other browser said, and a little ahead of it while it walks
+        const on = Math.min(0.6, led.t) * led.v, tx = led.x + Math.sin(led.yaw) * on, tz = led.z + Math.cos(led.yaw) * on, k = Math.min(1, dt * 5); w.pos.x += (tx - w.pos.x) * k; w.pos.z += (tz - w.pos.z) * k;
+      } else if (w.kind === 'ring') {
         const g = w.ring!; g.a += (g.dir * g.sp * dt * w.go) / g.r;
         w.pos.set(Math.cos(g.a) * g.r, 0, Math.sin(g.a) * g.r);
       } else if (w.kind === 'route') {
@@ -251,7 +266,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
     if (!checked) check(); if (Math.max(Math.abs(k.x), Math.abs(k.z)) > 320) return;
     const ws = all.filter((w) => w.kind === 'route'), away = (w: Walker) => Math.hypot(w.pos.x - k.x, w.pos.z - k.z); let moved = 0;
     for (let q = 0; q < ws.length && moved < (k.fresh ? 99 : 2); q++) {
-      const w = ws[(turn + q) % ws.length]; if (w.duel || w.silly || w.snow || w.lift || away(w) < 102) continue;
+      const w = ws[(turn + q) % ws.length]; if (w.duel || w.silly || w.snow || w.lift || away(w) < 102 || others.some((o) => Math.hypot(o.x - w.pos.x, o.z - w.pos.z) < 102)) continue;
       for (let n = 0; n < (k.fresh ? 30 : 8); n++) {
         // more of them close by than far off
         const r = (k.fresh ? 12 : 34) + Math.random() * (k.fresh ? 78 : 58), a = Math.random() * Math.PI * 2; let x = k.x + Math.sin(a) * r, z = k.z + Math.cos(a) * r;
@@ -259,7 +274,7 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
         let L: Loop | null = null, bd = 34; for (const o of loops) { const d = Math.max(Math.abs(o.x - x), Math.abs(o.z - z)); if (!o.bad && d < bd) { bd = d; L = o; } } if (!L || ws.filter((o) => o.route!.loop === L && o !== w).length >= L.most) continue;
         const m = L.pts.length; let i = 0, u = 0.5, near = 1e9; for (let q = 0; q < (L.open ? m - 1 : m); q++) { const p = L.pts[q], e = L.pts[(q + 1) % m], ex = e[0] - p[0], ez = e[1] - p[1], v = Math.max(0.04, Math.min(0.96, ((x - p[0]) * ex + (z - p[1]) * ez) / (ex * ex + ez * ez))), d = Math.hypot(p[0] + ex * v - x, p[1] + ez * v - z); if (d < near) { near = d; i = q; u = v; } }
         const p = L.pts[i], e = L.pts[(i + 1) % m], px = p[0] + (e[0] - p[0]) * u, pz = p[1] + (e[1] - p[1]) * u, d = Math.hypot(px - k.x, pz - k.z);
-        if (d < (k.fresh ? 9 : 30) || d > 94 || ws.some((o) => o !== w && Math.abs(o.pos.x - px) + Math.abs(o.pos.z - pz) < 4) || (!k.fresh && d < 86 && !k.unseen(px, 1, pz))) continue;
+        if (d < (k.fresh ? 9 : 30) || d > 94 || ws.some((o) => o !== w && Math.abs(o.pos.x - px) + Math.abs(o.pos.z - pz) < 4) || (!k.fresh && d < 86 && !k.unseen(px, 1, pz)) || others.some((o) => Math.hypot(o.x - px, o.z - pz) < 60)) continue;
         const R2 = w.route!, back = Math.random() < 0.5; R2.loop = L; R2.open = L.open; R2.doing = 0;
         if (L.open) { R2.pts = L.pts; R2.dir = back ? -1 : 1; R2.i = back ? i : i + 1; } else { R2.pts = back ? [...L.pts].reverse() : L.pts; R2.i = back ? (m - 1 - i) : (i + 1) % m; }
         w.pos.set(px, 0, pz); w.yaw = Math.atan2(R2.pts[R2.i][0] - px, R2.pts[R2.i][1] - pz); w.dog?.pos.copy(w.pos); w.m.g.position.copy(w.pos); w.body.setTranslation({ x: px, y: 0.35 * w.m.size + w.r, z: pz }, true); moved++; break;
@@ -271,5 +286,5 @@ export function buildCrowd(scene: THREE.Scene, RAPIER: R, world: World, building
   function startle(at: THREE.Vector3, r: number) {
     for (const w of all) if (w.bump <= 0 && Math.hypot(w.pos.x - at.x, w.pos.z - at.z) < r) { w.bump = 1.1; w.hop = 0.3; }
   }
-  return { update, all, startle, fart, gather, set onFart(f: ((w: Walker, at: THREE.Vector3) => void) | null) { onFart = f; } };
+  return { update, all, others, settle, startle, fart, gather, set onFart(f: ((w: Walker, at: THREE.Vector3) => void) | null) { onFart = f; } };
 }

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
 import type { Usable } from './interiors';
+import type { Family } from './mission';
 import type { LearnUi } from '../ui/learnUi';
 import type { Learner } from '../learn/engine';
 import type { Player } from '../actors/player';
@@ -105,7 +106,17 @@ export class Mission2 {
     this.busy = false; this.inRide = null; this.danceT = this.partyT = this.wakeT = 0; this.k.island.setGone(this.st.phase >= STEP2.HOME); this.k.island.slab.position.set(0, 0, 0);
     this.place(); this.objective(true); this.screen();
   }
-  private save() { const L = this.k.learner(); if (!L) return; L.p.mission2 = { ...this.st }; L.save(); }
+  private save() { const L = this.k.learner(); if (!L) return; L.p.mission2 = { ...this.st }; L.save(); this.tell(); }
+  // ---------- one story for the whole family (see mission.ts) ----------
+  family: Family<number> | null = null; private lookT = 0; private boomT = 0;
+  private tell() { const F = this.family, o = F?.get() ?? -1; if (F && (this.st.phase > o || o > STEP2.SAIL && o < STEP2.HOME && !F.who() && this.st.phase !== o)) F.put(this.st.phase); }
+  /** what the friend did counts here, too; on the island only for a child who is there */
+  private pull(isle: number) {
+    const F = this.family, o = F?.get(); if (!F || o == null || this.busy || this.st.phase >= STEP2.HOME) { this.tell(); return; } let p = Math.min(o, STEP2.HOME); if (p > STEP2.SAIL && p < STEP2.HOME && !(F.who() && isle < ISLE.reach)) p = STEP2.SAIL;
+    const was = this.st.phase, I = this.k.island; if (p <= was) { this.tell(); return; } const who = F.who();
+    if (p >= STEP2.DIG && p < STEP2.HOME && I.heat <= 0) I.heat = 0.05; if (p >= STEP2.CARRY && p < STEP2.HOME && was < STEP2.CARRY) this.slabT = 0.001; if (p === STEP2.HOME && I.boom == null) { if (isle < 700) I.explode(); else I.setGone(true); } this.inRide = null; this.danceT = 0;
+    this.st.phase = p; if (p <= STEP2.SAIL || p === STEP2.HOME) this.save(); this.place(); this.objective(true); this.screen(); if (who) this.k.ui.toast(p === STEP2.CARRY ? `💰 ${who} has the treasure! RUN to your boat or plane!` : p === STEP2.ESCAPE ? `💨 ${who} has the treasure on board! Get in and GO!` : `🙌 ${who} did it!`, 3.4);
+  }
   private go(p: number) { this.st.phase = p; this.save(); this.objective(true); this.screen(); }
   private screen() { if (!this.on) return; const p = this.st.phase; this.k.tv(p === 0 ? ['TREASURE NEWS', '🏝️💰', 'A secret island?'] : p < STEP2.HOME ? ['LIVE', '🗺️🧒', 'The hero is on the hunt!'] : p < STEP2.DONE ? ['WOW', '🌋💥', 'The island went BOOM!'] : ['MONSTER TV', '💰🎉', 'Thank you, hero!']); }
   private place() { const p = this.st.phase; if (p === STEP2.PARTY) { this.pos.copy(this.k.player.position).add(new THREE.Vector3(1.5, 0, 1.5)); return; } const at = p > STEP2.PARTY ? [PARTY.x + 9, PARTY.z + 13] : [HERMIT.x + 1.5, HERMIT.z + 2.6]; this.pos.set(at[0], heightAt(at[0], at[1]), at[1]); this.yaw = p > STEP2.PARTY ? Math.PI : 0; }
@@ -186,10 +197,10 @@ export class Mission2 {
     if (this.busy) return; this.busy = true; let note = 'One right answer lifts the stone!';
     try { for (;;) { const r = await this.k.ask('The stone lid', '❌', note); if (r === null) return; if (r) break; note = 'Quick, another one!'; } } finally { this.busy = false; }
     const at = new THREE.Vector3(TEMPLE.x, heightAt(TEMPLE.x, TEMPLE.z) + 1.5, TEMPLE.z); this.k.sp.burst(at, 120, [0xffd23f, 0xfff3b0, 0xffffff], 8, 0.18, -5); this.k.cam.kick(0.2, 1); this.slabT = 0.001;
-    this.k.ui.toast('💰 The treasure! Now RUN to your boat or plane!', 4); say('You found the treasure! Now run! Back to your boat or plane!', monsterVoice(71, 0.5)); this.st.phase = STEP2.CARRY; this.objective(true);
+    this.k.ui.toast('💰 The treasure! Now RUN to your boat or plane!', 4); say('You found the treasure! Now run! Back to your boat or plane!', monsterVoice(71, 0.5)); this.st.phase = STEP2.CARRY; this.tell(); this.objective(true);
   }
   private slabT = 0;
-  private loadUp(r: Ride2) { this.inRide = r; this.st.phase = STEP2.ESCAPE; this.objective(true); this.k.sp.burst(r.g.position.clone().add(new THREE.Vector3(0, 2, 0)), 50, [0xffd23f, 0xffffff], 4, 0.13, -3); this.k.ui.toast('Treasure on board! Get in and GO!', 3.5); say('Treasure on board! Get in and go, go, go!', monsterVoice(71, 0.5)); }
+  private loadUp(r: Ride2) { this.inRide = r; this.st.phase = STEP2.ESCAPE; this.boomT = 0; this.tell(); this.objective(true); this.k.sp.burst(r.g.position.clone().add(new THREE.Vector3(0, 2, 0)), 50, [0xffd23f, 0xffffff], 4, 0.13, -3); this.k.ui.toast('Treasure on board! Get in and GO!', 3.5); say('Treasure on board! Get in and go, go, go!', monsterVoice(71, 0.5)); }
   private async share() {
     this.busy = true; const L = this.k.learner(), at = this.k.player.position.clone(), sp = this.k.sp; this.k.player.act = { emo: 'laugh', cheer: 1 };
     this.chest.visible = true; this.chest.position.set(at.x + Math.sin(this.k.player.facing) * 1.8, this.k.groundAt(at.x, at.z) ?? 0, at.z + Math.cos(this.k.player.facing) * 1.8);
@@ -209,19 +220,21 @@ export class Mission2 {
     this.oldie(dt, kid); this.gold(dt, kid);
     if (this.partyT > 0) { this.partyT -= dt; if (Math.random() < dt * 2.4) this.k.sp.firework(new THREE.Vector3((Math.random() - 0.5) * 34, 11 + Math.random() * 9, (Math.random() - 0.5) * 34)); }
     if (this.slabT > 0 && this.slabT < 1) { this.slabT = Math.min(1, this.slabT + dt * 1.3); I.slab.position.set(this.slabT * 5.5, Math.sin(this.slabT * Math.PI) * 1.6, 0); }
-    if (!this.on || busyUi || this.busy) return;
+    if (!this.on || busyUi || this.busy) return; if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.pull(isle); }
     // the island: the volcano wakes a few moments after the child steps ashore
-    if (ph === STEP2.SAIL && isle < ISLE.reach - 40 && this.how === 'foot' && !P.swimming) { this.wakeT += dt; if (this.wakeT > 3) { this.wakeT = 0; this.slabT = 0; I.heat = 0.05; this.k.cam.kick(0.25, 1.6); this.st.phase = STEP2.DIG; this.objective(true); this.k.ui.toast('🌋 The volcano is waking up! Find the X, quick!', 4); say('Uh oh! The volcano is waking up! Quick, find the X in the old temple!', monsterVoice(71, 0.5)); } }
+    if (ph === STEP2.SAIL && isle < ISLE.reach - 40 && this.how === 'foot' && !P.swimming) { this.wakeT += dt; if (this.wakeT > 3) { this.wakeT = 0; this.slabT = 0; I.heat = 0.05; this.k.cam.kick(0.25, 1.6); this.st.phase = STEP2.DIG; this.tell(); this.objective(true); this.k.ui.toast('🌋 The volcano is waking up! Find the X, quick!', 4); say('Uh oh! The volcano is waking up! Quick, find the X in the old temple!', monsterVoice(71, 0.5)); } }
     if (ph >= STEP2.DIG && ph <= STEP2.ESCAPE) {
       if (I.heat <= 0 && I.boom == null) I.heat = 0.05;
       this.shout -= dt; if (this.shout <= 0) { this.shout = 11; if (isle < ISLE.reach) say(pick(ph === STEP2.DIG ? ['Rumble rumble! Hurry!', 'The ground is shaking!'] : ['Run, run, run!', 'It is going to blow!', 'Hold on tight to that gold!']), monsterVoice(71, 0.5)); }
       if (ph !== STEP2.ESCAPE && isle > ISLE.reach + 70 && this.onIsle) { this.k.ui.toast('The treasure is still on the island! Go back!', 3.5); }
       this.onIsle = isle < ISLE.reach + 70;
-      if (ph === STEP2.ESCAPE && isle > ISLE.reach + 45 && I.boom == null) { I.explode(); this.k.ui.toast('💥 KA-BOOM! There goes the island!', 4); }
+      if (ph === STEP2.ESCAPE && isle > ISLE.reach + 45 && I.boom == null && !this.waits(dt)) { I.explode(); this.k.ui.toast('💥 KA-BOOM! There goes the island!', 4); }
     }
     if (ph === STEP2.HOME && this.how === 'foot' && Math.hypot(kid.x, kid.z) < 22) { void this.share(); return; }
     this.objective();
   }
+  /** the friend is still on the island: the volcano waits, but not for ever */
+  private waits(dt: number) { const l = this.family?.at() ?? []; if (this.boomT > 45 || !l.some((q) => Math.hypot(q.x - ISLE.x, q.z - ISLE.z) < ISLE.reach + 30)) return false; if (this.boomT === 0) this.k.ui.toast(`⏳ Wait for ${this.family!.who() ?? 'your friend'}!`, 3); this.boomT += dt; return true; }
   /** The island is gone: the treasure is safe. */
   islandGone() { if (this.st.phase !== STEP2.ESCAPE) return; this.inRide = null; this.go(STEP2.HOME); say('We made it! We are rich! Let us take the gold home!', monsterVoice(71, 0.5)); this.k.ui.toast('🎉 You made it! Take the gold home!', 4); }
 

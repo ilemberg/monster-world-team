@@ -57,7 +57,7 @@ export class Team {
   /** Into the family's world, as this player. Without a family code or internet the child plays alone. */
   async enter(name: string) {
     if (this.me.name === name && this.meet) return; const code = familyCode(); this.meet?.close(); this.meet = null; for (const f of [...this.friends.values()]) this.left(f);
-    this.replaced = false; Object.assign(this.me, { name, born: Date.now() }); this.have.clear(); if (!code) return;
+    this.replaced = false; Object.assign(this.me, { name, born: Date.now() }); this.have.clear(); this.known = !code || !server.online; if (!code) return;
     this.lock = await lockOf(code); if (this.me.name !== name) return;
     const m = (this.meet = new Meeting(this.lock, this.me));
     m.onHi = (l) => this.joined(l); m.onBye = (l) => { const f = this.friends.get(l.hello.id); if (f) this.left(f); };
@@ -93,8 +93,9 @@ export class Team {
   get<T>(key: string) { return this.words.get(key)?.v as T | undefined; }
   put(key: string, v: unknown) { const w: Word = { v, t: Math.max(this.now(), (this.words.get(key)?.t ?? 0) + 1), by: this.me.id }; this.hear(key, w, true); this.tell('word', [key, w]); this.sendWorld(); }
   private hear(key: string, w: Word, own: boolean) { const o = this.words.get(key); if (o && (o.t > w.t || o.t === w.t && o.by >= w.by)) return; this.words.set(key, w); try { localStorage.setItem(WORLD, JSON.stringify(Object.fromEntries(this.words))); } catch { /* no space: it is online too */ } if (JSON.stringify(o?.v) !== JSON.stringify(w.v)) this.wordEars.get(key)?.(w.v, own); }
+  /** what is online was read (or there is nothing to wait for): only then a word that only grows may be put */ known = false;
   private worldT: ReturnType<typeof setTimeout> | null = null; private worldV = 0;
-  private async fetchWorld() { try { const l = this.lock!, r = await server.read(l.fam, await l.id('/world')); this.worldV = r?.v ?? 0; if (r?.body) for (const [k, w] of await unseal<[string, Word][]>(l, r.body)) this.hear(k, w, false); return true; } catch { return false; } }
+  private async fetchWorld() { try { const l = this.lock!, r = await server.read(l.fam, await l.id('/world')); this.worldV = r?.v ?? 0; if (r?.body) for (const [k, w] of await unseal<[string, Word][]>(l, r.body)) this.hear(k, w, false); this.known = true; return true; } catch { return false; } }
   private sendWorld() {
     if (this.worldT || !this.lock || !server.online) return; this.worldT = setTimeout(async () => {
       this.worldT = null; const l = this.lock!; try { for (let i = 0; i < 3; i++) { const v = await server.write(l.fam, await l.id('/world'), this.worldV, await seal(l, [...this.words])); if (v) { this.worldV = v; return; } if (!(await this.fetchWorld())) return; } } catch { /* the next change takes it along */ }
