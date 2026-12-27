@@ -30,7 +30,7 @@ export interface BeachTools {
 export interface View { p: THREE.Vector3; h: number; v: number; far: number; chase?: boolean; q?: THREE.Quaternion; fast?: number }
 /** the child is held by something here: a game, a ride, a seat */
 export interface Hold { /** every physics step; false when it is over (`fire` = F / △) */ step(dt: number, x: number, y: number, push: boolean, fire?: boolean): boolean; view?(): View | null; /** E, or Esc */ off(): void; /** a game the story waits for: Esc and ○ ask (go on, or later) and never just end it */ stay?: boolean; verb: string; shot?(): Film | null; how?: string; /** how high over the child the prompt floats */ lift?: number; /** or where, when it does not belong to the child */ tag?(): THREE.Vector3 }
-export interface Film { eye: THREE.Vector3; at: THREE.Vector3; fov?: number; up?: THREE.Vector3; /** trees and plants this far beside the line of sight step aside */ wide?: number }
+export interface Film { eye: THREE.Vector3; at: THREE.Vector3; fov?: number; shake?: number; up?: THREE.Vector3; /** trees and plants this far beside the line of sight step aside */ wide?: number }
 export interface Folk { m: any; g: THREE.Group; h: number; talk: number; v: VoiceStyle; lines: string[]; n: number; r: number; pose?: (t: number) => object }
 
 /** keep only the faces that look into the room: from outside a wall is not there */
