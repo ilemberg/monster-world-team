@@ -10,7 +10,7 @@ A game of its own, made as a copy of `ilemberg/monster-world` (that one stays as
 - **The world never stops** for a duel, a menu, a question or a film: only the player who is in it stands still (🤔 over the head for the others).
 - **Learning**: no taking turns. Everybody gets a question of their own level at the same moment on their own screen; right answers add up (5 when only one is there, 8 for two), everybody gives at least 2; own progress stays own; prizes for all.
 - **One family story**: missions belong to everybody who is online, world changes hit everybody. Night, rain, month: whoever does it does it for all, all see who, then it rests for 2 minutes.
-- **Everybody walks with one pet**; monster friends and extra babies stay home.
+- **Everybody walks with one pet**; monster friends and extra babies stay home: `homes/nursery.ts` shows the babies of both in front of their houses (`team.word` `babies:<name>`), they run around with their own child in the yard. A new one stays for 14 s (`newBaby`, `parade`), then runs home. Bonkers and Grizzle live by the fountain (`ALONG` in `friends.ts`) and still help on missions (`isFriend`). Tests: `babies2.mjs`; a child quitting a team duel: `duel2.mjs duel quit=0|1`.
 ### How the browsers share it (`src/net/`)
 No server of our own and no boss. `team` (`team.ts`) in main.ts is all a feature needs; every browser runs its own child and tells the others:
 - `team.tell(what, data)` / `team.on(what, (data, friend) => ...)`: something happened now (a wave, a throw). Lost when nobody is there. Small, and only when it happens, never each frame.
