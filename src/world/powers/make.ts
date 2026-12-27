@@ -47,7 +47,7 @@ export class Ice extends Power {
 }
 
 // ---------- the rainbow bridge ----------
-const BOW = [0xff4d4d, 0xff9a3c, 0xffe14d, 0x4fd06a, 0x3d8bff, 0x9b5cff], SEG = 26, HALF = 2.9, BRIDGES = 3, /** ms */ STAY = 45000;
+const BOW = [0xff4d4d, 0xff9a3c, 0xffe14d, 0x4fd06a, 0x3d8bff, 0x9b5cff], SEG = 26, HALF = 2.9, BRIDGES = 3, /** ms, at most */ STAY = 60000;
 interface Span { a: THREE.Vector3; b: THREE.Vector3; h: number; t: number; until: number; live: boolean; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; puffs: THREE.Mesh[]; bodies: Body[]; n: number }
 /** the arch: how high it is at `u` 0..1 */
 const arch = (ya: number, yb: number, h: number, u: number) => ya + (yb - ya) * u + 4 * h * u * (1 - u);
@@ -60,11 +60,11 @@ export class Rainbow extends Power {
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SEG + 1) * 36), 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(I); const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide })); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 4;
       const puffs = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(puff, white); m.visible = false; return m; }), bodies = Array.from({ length: SEG }, (_, i) => { const b = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(i * 9, AWAY - 20 - k * 20, 0)); b.setEnabled(false); return b; }); this.group.add(airy(mesh), ...puffs.map(airy)); this.spans.push({ a: V(), b: V(), h: 0, t: 0, until: 0, live: false, mesh, puffs, bodies, n: 0 });
     }
-    this.k.team.on('pw:bow', (d: number[]) => this.build(V(d[0], d[1], d[2]), V(d[3], d[4], d[5]), d[6], d[7]));
+    this.k.team.on('pw:bow', (d: number[]) => this.build(V(d[0], d[1], d[2]), V(d[3], d[4], d[5]), d[6], d[7], d[8]));
   }
   step(dt: number, h: Hand) {
     this.cool -= dt; this.on = false; if (!h.press || this.cool > 0) return; const P = this.k.player; if (P.swimming) P.bounce(10); this.cool = 1; const p = this.p, w = this.k.water(p.x, p.z), a = V(p.x, Math.max(this.k.below(p.x, p.y + 0.6, p.z), w != null ? w + 0.35 : -99), p.z), { b, h: high } = this.aim(a, P.facing);
-    this.k.stopRides(); const r = (v: number) => Math.round(v * 100) / 100, d = [a.x, a.y, a.z, b.x, b.y, b.z, high].map(r); d.push(Math.round(this.k.team.now())); this.build(V(d[0], d[1], d[2]), V(d[3], d[4], d[5]), d[6], d[7]); this.k.team.tell('pw:bow', d); say(pick(['A rainbow bridge!', 'Follow the rainbow!', 'So many colors!']), { pitch: 1.35, rate: 1 });
+    this.k.stopRides(); const r = (v: number) => Math.round(v * 100) / 100, d = [a.x, a.y, a.z, b.x, b.y, b.z, high].map(r); d.push(Math.round(this.k.team.now()), this.secs); this.cost = 1; this.build(V(d[0], d[1], d[2]), V(d[3], d[4], d[5]), d[6], d[7], d[8]); this.k.team.tell('pw:bow', d); say(pick(['A rainbow bridge!', 'Follow the rainbow!', 'So many colors!']), { pitch: 1.35, rate: 1 });
     P.act = { throwArm: -2.6, emo: 'laugh' }; const act = P.act; setTimeout(() => { if (P.act === act) P.act = null; }, 700); this.near(b, 12, (q) => this.silly(q, 'dance', 4));
   }
   /** Where it goes: the best place straight ahead, up onto a roof when one is near enough, over water to the other side. */
@@ -76,8 +76,8 @@ export class Rainbow extends Power {
     if (best) return best; // nowhere to land (open sea, a wall right ahead): as far as there is room, and from its end the next one goes on
     let n = 1; while (n < 24 && tops[n] < a.y + 2.5) n++; const d = Math.max(8, n * 2 - 2); return { b: V(a.x + sx * d, Math.max(a.y, tops[Math.round(d / 2)]), a.z + sz * d), h: d * 0.05 };
   }
-  private build(a: THREE.Vector3, b: THREE.Vector3, h: number, t: number) {
-    const q = this.spans.find((o) => !o.live) ?? this.spans.reduce((m, o) => (o.t < m.t ? o : m)), { RAPIER, world } = this.k; this.drop(q); Object.assign(q, { a, b, h, t, until: t + STAY, live: true, n: 0 });
+  private build(a: THREE.Vector3, b: THREE.Vector3, h: number, t: number, secs: number) {
+    const q = this.spans.find((o) => !o.live) ?? this.spans.reduce((m, o) => (o.t < m.t ? o : m)), { RAPIER, world } = this.k; this.drop(q); Object.assign(q, { a, b, h, t, until: t + Math.min(STAY, secs * 1000), live: true, n: 0 });
     const L = Math.hypot(b.x - a.x, b.z - a.z), sx = (b.x - a.x) / L, sz = (b.z - a.z) / L, yaw = Math.atan2(sx, sz), at = (u: number) => V(a.x + (b.x - a.x) * u, arch(a.y, b.y, h, u) + 0.06, a.z + (b.z - a.z) * u), P = q.mesh.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i <= SEG; i++) { const c = at(i / SEG); for (let s = 0; s < 6; s++) for (let e = 0; e < 2; e++) { const o = ((s + e) / 6 - 0.5) * 2 * HALF; P.setXYZ(i * 12 + s * 2 + e, c.x + sz * o, c.y, c.z - sx * o); } if (!i) continue; const l = at((i - 1) / SEG), len = l.distanceTo(c), tip = -Math.asin((c.y - l.y) / len), r = new THREE.Quaternion().setFromEuler(new THREE.Euler(tip, yaw, 0, 'YXZ')), body = q.bodies[i - 1]; for (let k = body.numColliders() - 1; k >= 0; k--) { const old = body.collider(k); thin.delete(old.handle); world.removeCollider(old, false); }
       thin.add(world.createCollider(RAPIER.ColliderDesc.cuboid(HALF, 0.15, len / 2 + 0.12).setTranslation(0, -0.15, 0), body).handle); body.setTranslation({ x: (l.x + c.x) / 2, y: (l.y + c.y) / 2, z: (l.z + c.z) / 2 }, false); body.setRotation(r, false); body.setEnabled(false); }
