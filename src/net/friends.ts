@@ -36,7 +36,7 @@ export interface FriendsTools {
 export class Mate {
   look: Look | null = null; kid: any = null; pet: Pet | null = null; thing: Thing | null = null; thingKey: string | null = null;
   readonly track = new Track(); readonly pos = new THREE.Vector3(); facing = 0; speed = 0; /** seen in the last picture */ here = false; busy = false; away = false; /** when to ask for the looks again, 0 = nothing is missing */ lost = 0;
-  /** they waved: seconds left */ hi = 0; private vel = new THREE.Vector3(); private ground = 0;
+  /** they waved: seconds left */ hi = 0; readonly vel = new THREE.Vector3(); private ground = 0;
   private t = Math.random() * 9; private worn: ReturnType<typeof wearRide> | null = null; private bubble: THREE.Sprite; private was = new THREE.Vector3(); private air = 0; private saddle = 0;
   /** what a pet has to know about its child */ private stub: Player;
   /** a game puts this friend somewhere itself (the seat of a car that both browsers work out): called last in every update, null again afterwards */ place: ((m: Mate) => void) | null = null;
