@@ -80,6 +80,7 @@ import { Tales } from './world/tales/tales';
 import { Invasion, type Said } from './world/invasion';
 import { Surprises } from './world/surprises';
 import type { StageTools } from './world/tales/stage';
+import { setFigures } from './world/missions/two';
 import { Saga } from './world/missions/saga';
 import { at as onWH, WH as WHOUSE } from './world/missions/weatherhouse';
 import { Parade } from './world/missions/babies';
@@ -2264,6 +2265,8 @@ async function main() {
   { const who = () => { for (const f of team.friends.values()) if (!f.asleep) return f.name; return null; }, at = () => mates.all.filter((m) => m.look && !m.look.room && !m.f.asleep).map((m) => m.pos), grow = (k: string, v: unknown) => { if (team.known) team.put('story:' + k, v); };
     mission.family = { get: () => team.get('story:one'), put: (v) => grow('one', v), who, at }; mission2.family = { get: () => team.get('story:two'), put: (v) => grow('two', v), who, at };
     saga.family = { get: (id) => team.get<number>('story:' + id) ?? 0, put: (id, n) => { if (n > (team.get<number>('story:' + id) ?? 0)) grow(id, n); } }; }
+  // ---------- missions 3 to 6 for two (world/missions/two.ts) ----------
+  setFigures((id) => { const m = mates.mates.get(id); return m && m.here && !room ? m : null; });
   // ---------- the games of missions 7 to 9 for two (world/missions/duet.ts): where the friend's figure is ----------
   twin.mate = () => mates.near[0] ?? null;
   const myGame = (): Game | null => { const n = duel.on && duel.w ? street.number(duel.w) : -1; if (n < 0) return null; const q = duel.spot; return { n, k: duel.kind, x: q.x, z: q.z, yaw: duel.w!.yaw, ...duel.score }; };
