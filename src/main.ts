@@ -67,9 +67,9 @@ import { warmBetween } from './world/missions/between';
 import { Music } from './audio/music';
 import { Pet } from './actors/pet';
 import { Care } from './learn/care';
-import { Learner, whoIsPlaying, setWho } from './learn/engine';
+import { Learner, whoIsPlaying, setWho, players } from './learn/engine';
 import { freshen, setLive, startCloud } from './learn/cloud';
-import { guardSaves } from './learn/save';
+import { guardSaves, stopSaving, writeSave } from './learn/save';
 import { door as familyDoor, savedGame, takeOut, typeCode } from './ui/savedGame';
 import { newPlayer } from './ui/newPlayer';
 import { Awards } from './ui/awards';
@@ -118,8 +118,9 @@ import { NinjaSpots } from './world/ninjaSpots';
 import { Critters } from './world/critters';
 import { Desert } from './world/desert';
 import { Rides, type Land } from './world/rides';
-import { Team } from './net/team';
+import { BUILT, Team } from './net/team';
 import { Friends as Mates, type Mate } from './net/friends';
+import { SharedSky } from './net/sky';
 import { Things } from './net/things';
 import { Getabout } from './world/getabout';
 import { Island } from './world/island';
@@ -308,9 +309,9 @@ async function main() {
   addEventListener('keydown', (e) => { if (e.code === 'Backquote') dbg.style.display = dbg.style.display === 'block' ? 'none' : 'block'; });
   addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyR' && !learnUi.open) weather.toggle(); // start or stop a rain shower
+    if (e.code === 'KeyR' && !learnUi.open) weather.hand(); // start or stop a rain shower
     if (e.code === 'KeyB' && !e.repeat) toggleBoo();
-    if (e.code === 'KeyT') city.skipTime(120); // debug: jump ahead two minutes of the day
+    if (e.code === 'KeyT') { city.skipTime(120); sharedSky?.did('day'); } // debug: jump ahead two minutes of the day
     if (e.code === 'KeyQ') city.ao.enabled = !city.ao.enabled;
   });
 
@@ -320,7 +321,7 @@ async function main() {
   const learnUi = new LearnUi();
   const music = new Music(); music.onSong = (name) => { if (music.story?.vol !== 0) hud.song(name); };
   let learner: Learner | null = null;
-  /** everybody who plays in the family's world right now (src/net) */ const team = new Team();
+  /** everybody who plays in the family's world right now (src/net) */ let sharedSky: SharedSky | null = null; const team = new Team();
   let pet: Pet | null = null;
   /** the baby rescued on the mission walks along as a second pet */
   let pet2: Pet | null = null;
@@ -645,7 +646,7 @@ async function main() {
     }), fade(false));
   }
   /** sleep in a bed: black screen, then it is night, or morning */
-  function nap() { if (busy) return; const day = (city.S.skyK?.night ?? 0) > 0.5; learnUi.toast(day ? '😴 Zzz... good morning!' : '😴 Zzz... look, the stars are out!', 4); play(fade(true), wait(0.5), doIt(() => city.sleep(day)), wait(0.3), fade(false)); }
+  function nap() { if (busy || !sharedSky!.may('day')) return; const day = (city.S.skyK?.night ?? 0) > 0.5; learnUi.toast(day ? '😴 Zzz... good morning!' : '😴 Zzz... look, the stars are out!', 4); play(fade(true), wait(0.5), doIt(() => { city.sleep(day); sharedSky!.did('day'); }), wait(0.3), fade(false)); }
   // ---------- MONSTER TOWER: the hall of traps, and the elevator up to the president ----------
   const towerB = buildings.reduce((a, b) => (Math.hypot((b.x0 + b.x1) / 2 + 110, (b.z0 + b.z1) / 2 + 110) < Math.hypot((a.x0 + a.x1) / 2 + 110, (a.z0 + a.z1) / 2 + 110) ? b : a)); towerB.name = 'MONSTER TOWER';
   const towerTools: TowerTools = {
@@ -1808,7 +1809,7 @@ async function main() {
       fade(true),
       doIt(() => {
         player.carry = null; player.act = null; if (!inside) leaveRoom();
-        floor(); player.teleport(to.x, to.y, to.z, turn ?? player.facing); player.vel.set(0, 0, 0); cam.snap(to, (turn ?? player.facing) + Math.PI); t = 0; if (guide.picked && guide.picked.name === pl.name) guide.clear('pick');
+        if (pl.p.x < 3000 || inside) q.copy(pl.p); /* a friend walked on */ floor(); player.teleport(to.x, to.y, to.z, turn ?? player.facing); player.vel.set(0, 0, 0); cam.snap(to, (turn ?? player.facing) + Math.PI); t = 0; if (guide.picked && guide.picked.name === pl.name) guide.clear('pick');
       }),
       // the ground out there needs a moment before it holds the child
       { begin: () => {}, tick: (dt) => { t += dt; player.vel.set(0, 0, 0); if (t > 0.24) { floor(); player.teleport(to.x, to.y, to.z, turn ?? player.facing); if (turn != null) cam.snap(to, turn + Math.PI); return true; } return false; } },
@@ -1919,7 +1920,7 @@ async function main() {
     ui: learnUi, sp: sparkles, player, learner: () => learner, onCoins: coinsShown, groundAt,
     go: (name, icon, p) => guide.go({ name, icon, p }, 'job'), treasure: (p) => extras.nextTreasure(p),
     spots: { coaster: homeDoor, ufo: UFO_SPOT.clone().add(new THREE.Vector3(0, 0, 8)) },
-    rain: () => weather.toggle(), startle: (at, r) => crowd.startle(at, r), toot: (at) => { sfx('toot', { at }); fx.dust(at, 1, 0x9be15d); fx.dust(at, 0.7, 0xd4f5a0); },
+    rain: () => weather.hand(), startle: (at, r) => crowd.startle(at, r), toot: (at) => { sfx('toot', { at }); fx.dust(at, 1, 0x9be15d); fx.dust(at, 0.7, 0xd4f5a0); },
   }, { Bonkers: CREW[1].spec, Grizzle: CREW[2].spec });
   mission.friends = friends;
   mission.load();
@@ -2073,7 +2074,7 @@ async function main() {
   snowballs.build(ski.group);
   // a holiday every month, with something to do on the plaza, and the wheel that turns the year
   const fests = new Fests({ scene, RAPIER, world, player, cam, ui: learnUi, sp: sparkles, fx, learner: () => learner, onCoins: coinsShown, crowd: crowd.all, snowballs, year, buildings: city.S.buildings, groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && !inTree.has(Math.round(x / 2) + ',' + Math.round(z / 2)) && !inLot(x, z, 1), title: (t) => hud.title(t), startle: (at, r) => crowd.startle(at, r), night: () => city.S.skyK?.night ?? 0, skip: (s) => city.skipTime(s), idle: handsFree, wear: (id) => { if (!learner) return; learner.p.wear.hat = id; learner.save(); dress(); } }, year.now, { hydrants: city.S.hydrants, sleigh: deco.flyer('winter') });
-  const wheel = new YearWheel(scene, RAPIER, world, year, { ok: () => !fests.on || (learnUi.toast('First the holiday game! 😊', 2), false), pop: (at) => sparkles.burst(at, 60, undefined, 6, 0.13, -3) });
+  const wheel = new YearWheel(scene, RAPIER, world, year, { ok: () => fests.on ? (learnUi.toast('First the holiday game! 😊', 2), false) : sharedSky!.may('month'), did: () => sharedSky!.did('month'), pop: (at) => sparkles.burst(at, 60, undefined, 6, 0.13, -3) });
   year.onMonth = (m) => { deco.set(year.m); fests.set(m); if (learner && !room) { hud.title(`${m.icon} ${m.hello}`); void speak(m.hello); } };
   { let piles = 0; year.air.onPile = (p) => { sparkles.burst(new THREE.Vector3(p.x, p.y + 0.8, p.z), 14); if (++piles % 5 === 0 && learner) { learner.addCoins(2); coinsShown(); learnUi.toast('🍂 5 piles! +2 coins', 2); } }; }
   // the little adventures: monsters with a yellow star over their head
@@ -2186,6 +2187,19 @@ async function main() {
         shown: player.mesh.visible || binoc.on, busy: duel.active || learnUi.open || care.active || worldMap.open || arcade.open, fire: rides.burning, away: petsWait };
     },
   });
+  /** the friends on the map: their letter where they are; a friend in a room is at its door */
+  const mapMates = () => worldMap.setMates(mates.all.map((m) => { const k = players().find((q) => q.name === m.name), door = new THREE.Vector3(); return { color: k?.color ?? '#8a7bff', letter: m.name[0].toUpperCase(), place: { name: m.name, icon: k?.face ?? '🙂', off: 2.4, get p() { const r = m.look?.room; if (!r) return m.pos; const [, x, z] = r.split('|'); return door.set(+x, Math.max(0, heightAt(+x, +z)), +z); } } as Place }; }));
+  mates.onJoin = (f) => { mapMates(); if (learner) { learnUi.toast(`👋 ${f.name} is here!`, 3); sfx('hop'); } }; mates.onLeft = (f) => { mapMates(); if (learner) learnUi.toast(`👋 ${f.name} went home.`, 2.6); };
+  worldMap.onMate = (pl) => hop(pl);
+  /** the same child began to play in another window: this one rests */
+  team.onReplaced = () => { stopSaving(); const n = learner?.p.name ?? ''; void learnUi.story('👯', `<p style="font-size:28px;font-weight:700;margin:6px 0">${n} is playing in another window now.</p>`, [{ text: 'Play here again', face: '▶️' }], '').then(() => location.reload()); };
+  /** somebody has a newer game: this one is loaded again as soon as nothing is going on */ let newer = false;
+  team.onNewer = () => { newer = sessionStorage.getItem('mw.newer') !== String(BUILT); /* once for each game that is too old */ };
+  const renew = () => { if (!newer || busy || room || drive || boat || flight || mounted || learnUi.open || duel.active || tales?.stage.on || saga?.stage.on || seaside?.S.hold || !player.grounded) return; newer = false; sessionStorage.setItem('mw.newer', String(BUILT)); if (learner) writeSave(learner.p); location.reload(); };
+  /** one sky for everybody: the day, the month, the weather */
+  sharedSky = new SharedSky(team, { city, year, weather, wait: (who) => learnUi.toast(`⏳ ${who} just changed that. Wait a little!`, 2.6),
+    told: (_, who, v) => { if (learner) learnUi.toast({ night: `🌙 ${who} went to bed. Good night!`, morning: `☀️ ${who} woke up. Good morning!`, month: `🎡 ${who} turned the year!`, sun: `☀️ ${who} made the sun shine!`, rain: `🌧️ ${who} made it rain!`, snow: `❄️ ${who} made it snow!`, storm: `⛈️ ${who} made a thunderstorm!` }[v], 3); } });
+  weather.may = () => sharedSky!.may('weather'); weather.did = () => sharedSky!.did('weather');
   /** what only one can have: the child has it as long as they are in it */
   function claim() { const k = room ? '' : mine()?.key ?? '', now = k.startsWith('mk:') || k === 'pet' ? '' : k; if (now === has) return; if (has) team.leave(has); has = now; if (has && !team.take(has)) team.onLost(has); }
   /** a friend climbed in a moment before: out again */
@@ -2232,7 +2246,7 @@ async function main() {
     actions = { ...actions, map: false };
     if (flyNext) { flyWait -= dt; const how = stageTools.how(); if (!busy && !drive && !boat && !mounted && !player.seat && (how === 'foot' || how === 'swim')) { const pl = flyNext; flyNext = null; flyTo(pl); } else if (flyWait <= 0) flyNext = null; }
     if (hopNext) { hopWait -= dt; const how = stageTools.how(); if (!busy && !drive && !boat && !mounted && !player.seat && (how === 'foot' || how === 'swim')) { const pl = hopNext; hopNext = null; hop(pl); } else if (hopWait <= 0) hopNext = null; }
-    if (actions.rain) { weather.toggle(); actions = { ...actions, rain: false }; }
+    if (actions.rain) { weather.hand(); actions = { ...actions, rain: false }; }
     // ○ or Esc puts the binoculars away and does nothing else
     if (binoc.on && (actions.back || actions.pause)) actions = { ...actions, back: false, pause: false, scope: true };
     // ○ on the pad: send Boo away, leave the game or screen, or get out of what you're in
@@ -2372,7 +2386,8 @@ async function main() {
     const fvel = drive ? drive.vel : player.vel;
     const hs = Math.hypot(fvel.x, fvel.z);
     // in a duel the world holds still around the two of them
-    const wdt = duel.active ? 0 : dt;
+    const wdt = dt; // (the world goes on for the other player)
+    sharedSky!.update(dt);
     duel.tick(dt);
     care.tick(dt, !!room);
     // up in the air with a jetpack, a hero cape, a wave, a bubble or a parachute (or high up on a wall) nobody can walk along: friends and pets wait, and are back beside the child after landing
@@ -2440,11 +2455,12 @@ async function main() {
     }
     music.setQuiet(duel.active || storyBook.open || !!race?.phase, dt);
     // the town is busy wherever the child is: walkers, cars and riders from far away come here
-    if (!room && !duel.active && (gatherT -= dt) <= 0) {
+    if (!room && (gatherT -= dt) <= 0) {
       gatherT = 0.2; const k: Gather = { x: focus.x, z: focus.z, fresh: Math.hypot(focus.x - gathered.x, focus.z - gathered.z) > 45, unseen }; gathered.copy(focus);
       crowd.gather(k); city.S.life.gather(k); rides.gather(k);
     }
-    if (!duel.active) crowd.update(dt, focus, fvel, (w, strength) => {
+    crowd.update(dt, focus, fvel, (w, strength) => {
+      if (duel.active) return; // nothing disturbs a child who thinks
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
       // bounce off the monster a little
       const p = player.position;
@@ -2452,8 +2468,8 @@ async function main() {
       player.knock((dx / d) * 4 * strength, (dz / d) * 4 * strength);
       fx.dust(new THREE.Vector3(p.x - dx / d * 0.4, p.y, p.z - dz / d * 0.4), 0.3 * strength, 0xffffff);
     }, drive ? 1.6 : 0);
-    if (!duel.active) interact.update(dt, focus, hs, !drive && !room && focus.x * focus.x + focus.z * focus.z < 16 && player.wade > 0);
-    if (!duel.active) cars.update();
+    interact.update(dt, focus, hs, !drive && !room && focus.x * focus.x + focus.z * focus.z < 16 && player.wade > 0);
+    cars.update();
     cars.tidy(wdt, drive ? drive.position : room ? new THREE.Vector3(roomDoor.door[0], 0, roomDoor.door[1]) : player.position, drive?.car ?? null);
     props.update(dt, room ? FAR : focus);
     fx.update(dt);
@@ -2537,7 +2553,7 @@ async function main() {
     // through the binoculars everything is drawn round the place they look at
     const eye = binoc.on ? cam.camera.position.clone().addScaledVector(binoc.dir(), 75) : cam.camera.position;
     facades.update(eye); Flock.eye.copy(eye);
-    claim(); team.update(); mates.update(dt);
+    claim(); renew(); team.update(); mates.update(dt);
     for (const g of offShot) g.visible = true; offShot.length = 0; culler.update(eye); wild.show(eye);
     { const f = tales?.stage.on || saga?.stage.on || invasion?.film ? seaside?.S.hold?.shot?.() : null; if (f) stepOut(f); }
     windows.update(city.S.skyK ? city.S.skyK.night : 0, city.S.power); decoU.uPow.value = city.S.power;
@@ -2592,12 +2608,12 @@ async function main() {
     photographer(renderer); if (all) {
       photograph(); await windows.load;
       // things that are only there now and then: rain, turbo flames, the rocket's fire, faded train pillars
-      const p = player.position, undo = [weather.warm(), deco.warm(scene), year.air.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p), warmBetween(scene)], faint = seeThrough.faint(), cloth = wardrobe(); scene.add(faint, cloth);
+      const p = player.position, undo = [weather.warm(), deco.warm(scene), year.air.warm(), warmDrive(scene, p), base.warm(), carFun.warm(p), warmBetween(scene)], faint = seeThrough.faint(), cloth = wardrobe(), others = Mates.warm(); scene.add(faint, cloth, others);
       await step('programs'); await buildPrograms(renderer, scene, camera, (k) => void step('programs', k));
       dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); await dressing.warm(learner?.p.wear, cloth); scene.add(cloth);
       updateMatrices(scene); await step('send'); await sendAll(renderer, scene, camera, (k) => void step('send', k));
       city.paper.warm(() => city.composer.render(0));
-      scene.remove(faint, cloth); for (const f of undo) f();
+      scene.remove(faint, cloth, others); for (const f of undo) f();
     }
     loaded(); last = lastReal = performance.now(); requestAnimationFrame(frame);
   }
@@ -2610,7 +2626,7 @@ async function main() {
       dj: desert.spots.dj, band: desert.spots.band, stall: desert.spots.stall, floor: desert.spots.floor, sleigh: SLEIGH_HILL, hut: ski.hut, race: runAt(8).p }); }
   // the submarine is where the child left it
   { const q = worldMap.areas.find((a) => a.id === 'deep')!.places.find((o) => o.name === 'Submarine')!, dock = q.p, at = new THREE.Vector3(); Object.defineProperty(q, 'p', { get: () => { const s = deepRoom()?.sub.pos; return s ? at.copy(s).setY(deepFloor(s.x, s.z)).add(ROOM_ORIGIN) : dock; } }); }
-  (window as any).game = { team, mates, things, grass: ground.grass,
+  (window as any).game = { sharedSky, team, mates, things, grass: ground.grass,
     voiceInfo, say: speak, sounds, sfx, sfxLog, humming, soundsReady, windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, blocko, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, surprises, saga, invasion, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, slides, tower, playLift, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     SPANS, missionButton, hop, flyTo, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
