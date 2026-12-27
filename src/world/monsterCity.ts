@@ -85,7 +85,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   last.material.fragmentShader = last.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform float uDay;').replace('gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );', 'gl_FragColor.rgb = mix( ACESFilmicToneMapping( gl_FragColor.rgb ), NeutralToneMapping( gl_FragColor.rgb * 1.16 ), uDay );');
   composer.addPass(last);
   const resize = () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    camera.aspect = innerWidth / innerHeight; camera.zoom = Math.max(0.78, Math.min(1, camera.aspect / 1.5)); camera.updateProjectionMatrix(); // half a screen wide: step back a little, so both sides are still seen
     renderer.getDrawingBufferSize(size);
     composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
     ao.setSize(size.x, size.y);
