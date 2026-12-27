@@ -46,7 +46,8 @@ export abstract class Ring implements View {
     T.S.hold = { verb: '', how: this.L.how, off: () => this.leave(), shot: () => this.film, step: (dt, x, y) => { if (!this.on) return false; const q = this.keys, busy = T.ui.open; this.bout.step(dt * (this.slow > 0 ? 0.35 : 1), busy ? NONE : { ...q, x, y }); q.swing = q.dodge = q.power = false; this.carry(); return this.on; } }; this.carry(); this.entered(); return true;
   }
   /** what this ring needs when the child comes in or goes */ protected entered() {} protected left() {}
-  private carry() { const P = this.T.player, m = this.bout.me, C = this.L.at, y = C.y + this.lift(m); if (m) { P.carry = { x: C.x + m.x, y, z: C.z + m.z, facing: m.face, vx: m.move === 'go' ? m.vx : 0, vz: m.move === 'go' ? m.vz : 0 }; } else P.carry = { x: C.x + this.stand.x, y, z: C.z + this.stand.z, facing: this.stand.f }; P.act = { emo: m ? this.emo(m) : 'happy' }; P.arms = (kid) => { if (m) this.pose(kid, m, true); }; }
+  private carry() { const P = this.T.player, m = this.bout.me, C = this.L.at, y = C.y + this.lift(m); if (m) { P.carry = { x: C.x + m.x, y, z: C.z + m.z, facing: m.face, vx: this.walks && m.move === 'go' ? m.vx : 0, vz: this.walks && m.move === 'go' ? m.vz : 0 }; } else P.carry = { x: C.x + this.stand.x, y, z: C.z + this.stand.z, facing: this.stand.f }; P.act = { emo: m ? this.emo(m) : 'happy' }; P.arms = (kid) => { if (m) this.pose(kid, m, true); }; }
+  /** the child goes on its own feet */ protected walks = true;
   protected lift(_m: Man | null) { return 0; }
   protected emo(m: Man) { const s = this.bout.s; return s?.phase === 'over' ? 'laugh' : m.move === 'hit' ? 'wow' : m.move === 'down' ? 'laugh' : m.move === 'super' ? 'brave' : m.move === 'swing' ? 'roar' : 'happy'; }
   private leave() {

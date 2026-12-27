@@ -2097,7 +2097,7 @@ async function main() {
   // (among the beach's houses, so that rain, snow and the camera treat the inside like theirs)
   const homes = new Homes(scene, RAPIER, world, seaside.S, team, () => mates.near.map((m) => ({ name: m.name, pos: m.pos, kid: m.kid })));
   seaside.houses.push(...homes.list); seaside.more.push(homes); homes.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c)); culler.zone(homes.group, homes.box, 330, Infinity);
-  // ---------- what the two children do with each other (src/world/duo): the secret handshake, sword play ----------
+  // ---------- what the two children do with each other (src/world/duo): the secret handshake, sword play, robot battles ----------
   const duo = new Duo({ ...seaside.T, S: seaside.S, RAPIER, world, scene, team, invite: () => invite, mate: () => (room ? null : mates.near[0] ?? null), ground: (x, y, z) => under3(x, y, z).y, wave: (m) => hello(m),
     foot: () => !room && !busy && !learnUi.open && !duel.active && !care.active && !onRide() && !invasion?.film && player.grounded && handsFree() });
   seaside.more.unshift(duo.urgent); seaside.more.push(duo.places, duo.calm); duo.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
