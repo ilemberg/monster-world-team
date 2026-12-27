@@ -237,9 +237,9 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     S.dir.target.position.set(focus.x, 0, focus.z);
     S.dir.position.copy(S.dir.target.position).addScaledVector(sunDir, 420);
     S.dir.target.updateMatrixWorld();
-    const sr = 38, sc = S.dir.shadow.camera;
+    const sr = S.shade || 38, sc = S.dir.shadow.camera;
     sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr; sc.near = 20; sc.far = 900; sc.updateProjectionMatrix();
-    S.dir.shadow.normalBias = 0.05; S.dir.shadow.radius = 2.5;
+    S.dir.shadow.normalBias = S.shade ? 0.4 : 0.05; S.dir.shadow.radius = 2.5;
     camera.getWorldDirection(vTmp);
     S.rim.target.position.copy(focus); S.rim.position.copy(focus).addScaledVector(vTmp, 30).add(new THREE.Vector3(0, 22, 0)); S.rim.target.updateMatrixWorld();
     S.rim.color.copy(k.sun).lerp(white, 0.5); S.rim.intensity = lerp(1.1, 0.7, n) * (1 - 0.5 * calm);
