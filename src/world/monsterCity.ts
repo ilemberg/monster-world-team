@@ -223,7 +223,7 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
   let wt = 100;
 
   function update(dt: number, focus: THREE.Vector3) {
-    if (!still) clock = (clock + dt) % DAY_SECONDS;
+    if (!still) clock = (clock + dt) % DAY_SECONDS; // (net/sky.ts keeps it together with the family's clock)
     wt += dt;
     const k = skyAt(clock / DAY_SECONDS), n = k.night;
     S.skyMat.uniforms.top.value.copy(k.top); S.skyMat.uniforms.bottom.value.copy(k.bot);
@@ -287,7 +287,8 @@ export async function buildMonsterCity(renderer: THREE.WebGLRenderer, RAPIER: R,
     prepare(other: THREE.Scene) { if ((window as any).__noLoop && !/[?&]warm/.test(location.search)) return; other.updateMatrixWorld(true); void buildPrograms(renderer, other, camera).then(() => sendAll(renderer, other, camera, undefined, 12e6)).catch((e) => console.error('ERR prepare', e)); },
     /** false while a room's programs are being built: keep the screen black until then */
     get ready() { return ready; },
-    /** the sun and the moon stand still (a mission that needs the night) */ set still(v: boolean) { still = v; },
+    /** the sun and the moon stand still (a mission that needs the night) */ set still(v: boolean) { still = v; }, get still() { return still; },
+    /** the time of the day, in seconds of play */ get clock() { return clock; }, set clock(v: number) { clock = v; }, DAY: DAY_SECONDS,
     /** 0 = a night like others, 1 = pitch dark (comes and goes softly) */ set dark(v: number) { darkTo = v; },
     skipTime: (s: number) => { clock = (clock + s) % DAY_SECONDS; },
     /** on to the next night, or the next day */
