@@ -72,7 +72,7 @@ const picture = (file: string) => { const im = new Image(); im.decoding = 'async
 /** The big map has two pages: the whole world, and the city drawn this many times bigger. */
 const ZOOM = 2.256, CITY_AT = [PX(0) / W, PZ(0) / H], CORNER = [CITY_AT[0] - 0.43 / ZOOM, CITY_AT[1] + 0.39 / ZOOM];
 
-type Page = 'world' | 'city' | Area;
+type Page = 'first' | 'world' | 'city' | Area;
 interface Item { el: HTMLButtonElement; name: string; /** where on the sheet, 0 to 1 */ x: number; y: number; page: Page; pick: () => void; place?: Place }
 
 export class WorldMap {
@@ -123,6 +123,8 @@ export class WorldMap {
 #mw-map .ask > div { display:flex; flex-direction:column; gap:14px; background:#fffbef; border-radius:28px; padding:22px 30px 26px; box-shadow:0 10px 30px #0006; text-align:center; font-size:28px; color:#23305a; }
 #mw-map .ask button { font:700 26px Fredoka,system-ui,sans-serif; color:#23305a; background:#fff; border:4px solid #d8dced; border-radius:18px; padding:12px 26px; cursor:pointer; }
 #mw-map .ask button:first-of-type { background:#e8e2ff; } #mw-map .ask button.sel, #mw-map .ask button:hover { border-color:#ffc928; background:#fff3c4; }
+#mw-map .first { background:radial-gradient(#bfe8ff,#8fc8f5); } #mw-map .first .pl { width:15%; font-size:min(8.6vw, 14.6vh); }
+#mw-map .first .pl span { font-size:30px; top:94%; } #mw-map .first .pl:hover, #mw-map .first .pl.sel { scale:1.08; }
 #mw-map .x { position:absolute; right:-10px; top:-10px; width:56px; height:56px; border-radius:50%; border:0; background:#ff5d73; color:#fff; font-size:24px; cursor:pointer; z-index:4; }`;
     document.head.appendChild(st);
     // ---------- the corner map ----------
@@ -147,6 +149,20 @@ export class WorldMap {
     document.body.appendChild(this.big);
   }
 
+  // ---------- the first page for the younger child: a few big pictures, their names said aloud ----------
+  /** is it this child's map */ easy: () => boolean = () => false; /** says a name */ tell: (text: string) => void = () => {}; /** a way was picked */ onLead: () => void = () => {};
+  private first: HTMLDivElement | null = null; private quest: { icon: () => string | null; go: () => void } | null = null;
+  /** eight places to choose from, the mission first, and the door to the full map */
+  start(places: Place[], quest: { icon: () => string | null; go: () => void }) {
+    const el = this.first = document.createElement('div'); el.className = 'land first'; el.style.display = 'none'; this.clip.appendChild(el); this.quest = quest;
+    const at = (i: number) => [0.2 + (i % 3) * 0.3, 0.18 + Math.floor(i / 3) * 0.305] as const;
+    this.button(el, 'first', 'Mission', '⭐', ...at(0), () => { this.toggle(false); quest.go(); });
+    places.forEach((pl, i) => this.button(el, 'first', pl.name, pl.icon, ...at(i + 1), () => this.choose(pl), '', pl));
+    this.button(el, 'first', 'All places', '🗺️', ...at(places.length + 1), () => this.page(this.usual()));
+  }
+  private usual(): Page { return this.here ?? (inCity(this.me) ? 'city' : 'world'); }
+  private speak(i: number) { if (this.easy() && this.items[i]) this.tell(this.items[i].name); }
+
   /** the dotted line of the way */
   private dots(on: HTMLElement) {
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), l = document.createElementNS(NS, 'polyline'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -155,7 +171,7 @@ export class WorldMap {
   }
   private button(on: HTMLElement, page: Page, name: string, icon: string, x: number, y: number, pick: () => void, look = '', place?: Place) {
     const b = document.createElement('button'); b.className = `pl ${look}`; b.style.left = `${x * 100}%`; b.style.top = `${y * 100}%`; b.textContent = icon; b.setAttribute('aria-label', name);
-    const s = document.createElement('span'); s.textContent = name; b.appendChild(s); b.addEventListener('click', pick); on.appendChild(b); this.items.push({ el: b, name, x, y, page, pick, place });
+    const s = document.createElement('span'); s.textContent = name; b.appendChild(s); b.addEventListener('click', pick); b.addEventListener('mouseenter', () => { if (this.easy() && this.open) this.tell(name); }); on.appendChild(b); this.items.push({ el: b, name, x, y, page, pick, place });
   }
   /** where a spot is on the picture of a part, 0 to 1 */
   private static on(a: Area, p: P2) { const c = (v: number) => Math.max(0.03, Math.min(0.97, v)); return { x: c((p.x - a.x) / a.w + 0.5), y: c((p.z - a.z) / (a.w * H / W) + 0.5) }; }
@@ -174,25 +190,26 @@ export class WorldMap {
   private ask(pl: Place, plane = false) {
     this.shut(); const c = this.card = document.createElement('div'), on = this.guide.picked?.name === pl.name; c.className = 'ask'; const box = document.createElement('div'), h = document.createElement('b'); h.textContent = `${pl.icon} ${pl.name}`; box.appendChild(h);
     for (const [text, use] of [[plane ? '✈️ Fly there!' : '🌀 Hop!', () => { this.toggle(false); if (plane) this.onFly(pl); else this.onHop(pl); }], [on ? '✖ Forget the way' : '🧭 Show me the way', () => this.lead(pl)]] as const) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { this.shut(); use(); }); box.appendChild(b); }
-    c.addEventListener('click', (e) => { if (e.target === c) this.shut(); }); c.appendChild(box); this.sheet.appendChild(c); this.cardSel = 0; this.mark(); this.navT = 0.25;
+    c.addEventListener('click', (e) => { if (e.target === c) this.shut(); }); c.appendChild(box); this.sheet.appendChild(c); this.cardSel = 0; this.mark(); this.navT = 0.25; if (this.easy()) this.tell(`${pl.name}! ${plane ? 'Fly' : 'Hop'} there, or go with Boo?`);
   }
   private mark() { this.card?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === this.cardSel)); }
   private shut() { this.card?.remove(); this.card = null; }
   /** Esc or the pad's back button: first the question goes away, then the map */
-  back() { if (this.card) this.shut(); else this.toggle(false); }
-  private lead(pl: Place) { if (this.guide.picked?.name === pl.name) this.guide.clear('pick'); else { this.guide.go(pl, 'pick'); this.toggle(false); } }
+  back() { if (this.card) this.shut(); else if (this.first && this.easy() && this.at !== 'first') this.page('first'); else this.toggle(false); }
+  private lead(pl: Place) { if (this.guide.picked?.name === pl.name) this.guide.clear('pick'); else { this.guide.go(pl, 'pick'); this.toggle(false); this.onLead(); } }
 
   toggle(on = !this.open) { if (on !== this.open) sfx(on ? 'open' : 'close');
     this.open = on; this.big.style.display = on ? 'block' : 'none'; this.shut();
-    if (on) { this.land.style.transition = 'none'; this.page(this.here ?? (inCity(this.me) ? 'city' : 'world')); void this.land.offsetWidth; this.land.style.transition = ''; }
+    if (on) { this.land.style.transition = 'none'; this.page(this.first && this.easy() ? 'first' : this.usual()); void this.land.offsetWidth; this.land.style.transition = ''; }
   }
 
   /** Turn to the city, a part of the world, or back to the whole world. */
   private page(to: Page) {
     this.at = to; this.sel = -1; const town = to === 'city', z = town ? ZOOM : 1, st = this.land.style, part = typeof to === 'string' ? null : this.part(to);
     st.setProperty('--z', String(z)); st.setProperty('--w', town ? '0.96' : '1'); st.transform = town ? `translate(${(0.5 - CITY_AT[0] * z) * 100}%, ${(0.5 - CITY_AT[1] * z) * 100}%) scale(${z})` : 'none';
-    st.display = part ? 'none' : 'block'; for (const [, s] of this.sheets) s.el.style.display = s === part ? 'block' : 'none'; (part?.el ?? this.land).append(this.you, this.flag);
+    const first = to === 'first'; if (this.first) this.first.style.display = first ? 'block' : 'none'; st.display = part || first ? 'none' : 'block'; for (const [, s] of this.sheets) s.el.style.display = s === part ? 'block' : 'none'; (part?.el ?? this.land).append(this.you, this.flag);
     for (const it of this.items) if (typeof it.page === 'string') it.el.style.display = it.page === to ? 'block' : 'none';
+    if (first) { const i = this.items.findIndex((q) => q.page === 'first'), b = this.items[i], icon = this.quest?.icon(); b.el.style.display = icon ? 'block' : 'none'; if (icon) b.el.firstChild!.textContent = icon; this.sel = icon ? i : i + 1; this.paint(); this.speak(this.sel); return; }
     this.spread(to); this.paint();
   }
 
@@ -223,15 +240,15 @@ export class WorldMap {
   nav(a: { moveX: number; moveY: number; action: boolean }, dt: number) {
     this.navT -= dt;
     const l = Math.hypot(a.moveX, a.moveY);
-    if (this.card) { if (l > 0.55 && this.navT <= 0) { this.cardSel = 1 - this.cardSel; this.mark(); this.navT = 0.3; } if (l < 0.4 && this.navT < 0.1) this.navT = 0; if (a.action) this.card.querySelectorAll('button')[this.cardSel]?.click(); return; }
+    if (this.card) { if (l > 0.55 && this.navT <= 0) { this.cardSel = 1 - this.cardSel; this.mark(); this.navT = 0.3; if (this.easy()) this.tell(this.cardSel ? 'Show me the way!' : 'Hop!'); } if (l < 0.4 && this.navT < 0.1) this.navT = 0; if (a.action) this.card.querySelectorAll('button')[this.cardSel]?.click(); return; }
     if (l < 0.4) this.navT = 0;
     if (l > 0.55 && this.navT <= 0) {
       const from = this.sel >= 0 ? this.items[this.sel] : typeof this.at === 'string' ? { x: PX(this.me.x) / W, y: PZ(this.me.z) / H } : WorldMap.on(this.at, this.meIn); let b = -1, bs = Infinity;
       this.items.forEach((it, i) => {
-        const dx = (it.x - from.x) * W, dz = (it.y - from.y) * H, d = Math.hypot(dx, dz); if (i === this.sel || it.page !== this.at || d < 1) return;
+        const dx = (it.x - from.x) * W, dz = (it.y - from.y) * H, d = Math.hypot(dx, dz); if (i === this.sel || it.page !== this.at || d < 1 || it.el.style.display === 'none') return;
         const along = (dx * a.moveX - dz * a.moveY) / (d * l); if (along < 0.5) return; const s = d * (2 - along); if (s < bs) { bs = s; b = i; }
       });
-      if (b >= 0) { this.sel = b; this.paint(); } this.navT = 0.3;
+      if (b >= 0) { this.sel = b; this.paint(); this.speak(b); } this.navT = 0.3;
     }
     if (a.action && this.sel >= 0) this.items[this.sel].pick();
   }
@@ -246,7 +263,7 @@ export class WorldMap {
     this.drawMini(); if (!this.open) return;
     const d = this.guide.dest, a = typeof this.at === 'string' ? null : this.at, on = (p: P2) => (a ? WorldMap.on(a, p) : { x: PX(p.x) / W, y: PZ(p.z) / H }), set = (el: HTMLElement, q: P2 | null) => { el.style.display = q ? 'block' : 'none'; if (q) { const p = on(q); el.style.left = `${p.x * 100}%`; el.style.top = `${p.y * 100}%`; } };
     // on the page of another part the child is not to be seen
-    const mine = a ? a === this.here : true, me = a ? this.meIn : this.me; set(this.you, mine ? me : null); this.you.style.rotate = `${180 - facing * 180 / Math.PI}deg`;
+    const mine = this.at !== 'first' && (a ? a === this.here : true), me = a ? this.meIn : this.me; set(this.you, mine ? me : null); this.you.style.rotate = `${180 - facing * 180 / Math.PI}deg`;
     const same = !!d && mine && (!!a || !inside), line = a ? this.sheets.get(a)!.line : this.line, to = this.guide.leg?.p ?? d?.p; set(this.flag, d && to && same && !this.items.some((q) => q.page === this.at && (q.place === d || q.name === d.name)) && (!a || a.has(to) || !!a.room) ? to : null); this.flag.firstElementChild!.textContent = d?.icon ?? '';
     line.setAttribute('points', same ? [me, ...this.guide.ahead].map((p) => { const q = on(p); return `${q.x * W},${q.y * H}`; }).join(' ') : ''); line.setAttribute('stroke-dashoffset', String(-this.t * 40));
   }

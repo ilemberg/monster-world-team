@@ -420,6 +420,7 @@ export function makeKid(o = {}) {
   return { g, inner, torso, legs, knees, arms, elbows, head, pack, tufts, eyeParts, smile, open, cream, seed: (o.hairSeed ?? 3) * 1.3 };
 }
 export function poseKid(k, t, p = {}) {
+  k.said = p; // what it was told last (net/pose.ts passes the face on to the others)
   const walk = p.walk ?? 0, run = p.run ?? 0, ph = p.phase ?? 0, mv = Math.max(walk, run), sd = k.seed;
   const up = Math.max(p.armsUp ?? 0, p.cheer ?? 0), hopv = p.hop ?? 0, air = Math.min(1, hopv / 0.2);
   const auto = (p.cream ?? 0) > 0.02 ? 'wow' : up > 0.3 ? 'laugh' : mv > 0.5 ? 'happy' : 'neutral';

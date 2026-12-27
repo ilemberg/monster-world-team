@@ -14,6 +14,8 @@ export const KIDS: Player[] = [
 ];
 const COLORS = ['#8a5cff', '#ff5ca8', '#2f8cff', '#e0483e', '#3aa648', '#c77d00'], FACES = ['💜', '💗', '💙', '❤️', '💚', '💛'];
 /** everybody who plays on this computer: Logan, Caleb and the new players */
+/** Only Logan and Caleb play for now (ilya, 2026-12-27). True = the "New player" button is back; everything behind it still works. */
+export const MORE = false;
 export const players = (): Player[] => [...KIDS, ...made().map((p, i) => ({ ...p, color: COLORS[i % 6], blurb: KIDS.find((k) => k.track === p.track)!.blurb, face: FACES[i % 6] }))];
 
 interface ItemState {
@@ -107,6 +109,7 @@ export interface Profile {
   fish?: Record<string, number>;
   /** fish waiting to be sold: which kind and how long */ bucket?: [string, number][]; /** how many fish were sold so far */ sold?: number;
   /** the child's superhero name, from the name machine at HERO HQ */ hero?: string; /** the robot Two of mission 11, as the child made it: shirt|hat|name */ two?: string; /** Blank of mission 12: the face the child drew (`BlankLook` in missions/blank.ts) */ blank?: { eyes: number; mouth: number; extra: number; color: number; name: string; lines?: number[][] };
+  /** the tower that is a robot (world/blocko): seconds ridden so far, GONE = it flew away for good */ blocko?: number;
   /** how many jobs were done at each station (world/lots/jobs.ts) */
   jobs?: Record<string, number>;
   /** the level and the badges the child was already told about (learn/awards.ts): 1 bronze, 2 silver, 3 gold, 4 rainbow */
@@ -142,8 +145,9 @@ export function loadProfile(name: Kid): Profile {
   return p;
 }
 export const saveProfile = (p: Profile) => writeSave(p);
-export const whoIsPlaying = (): Kid | null => { const w = localStorage.getItem(WHO); return w && everybody().includes(w) ? w : null; };
-export const setWho = (k: Kid) => localStorage.setItem(WHO, k);
+/** who plays in this window (every window has its own player; tests on this computer may say it beforehand) */
+export const whoIsPlaying = (): Kid | null => { const w = sessionStorage.getItem(WHO) ?? (/^(localhost|127\.)/.test(location.hostname) ? localStorage.getItem(WHO) : null); return w && everybody().includes(w) ? w : null; };
+export const setWho = (k: Kid) => sessionStorage.setItem(WHO, k);
 
 export interface Asked {
   q: Question;

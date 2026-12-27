@@ -27,6 +27,8 @@ export interface Car {
   own?: string;
   /** the child's changes to it (a horn of its own, a trail), see carLook.ts */
   look?: { horn?: string; trail?: string };
+  /** another player drives it (net/things.ts) */
+  friend?: boolean;
 }
 export const partsOf = (car: Car | THREE.Group) => ((car as Car).g ?? car as THREE.Group).userData.car as CarParts;
 
@@ -61,7 +63,7 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   function nearest(p: THREE.Vector3, within = 1.3) {
     let best: Car | null = null, bd = within;
     for (const car of cars) {
-      if (!car.g.visible || car.g.position.y < -10) continue;
+      if (!car.g.visible || car.friend || car.g.position.y < -10) continue;
       if (Math.abs(car.g.position.x - p.x) > 8 || Math.abs(car.g.position.z - p.z) > 8 || Math.abs(car.g.position.y - p.y) > 2) continue;
       const d = gap(car, p.x, p.z); if (d < bd) { bd = d; best = car; }
     }
@@ -81,7 +83,7 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   /** Cars the child left somewhere go home once nobody is near. */
   function tidy(dt: number, p: THREE.Vector3, driving: Car | null) {
     for (const car of cars) {
-      if (!car.moved || car === driving) continue;
+      if (!car.moved || car === driving || car.friend) continue;
       const far = Math.hypot(car.g.position.x - p.x, car.g.position.z - p.z) > 120;
       car.awayT = far ? car.awayT + dt : 0;
       if (car.awayT < 10) continue;
@@ -101,9 +103,11 @@ export function buildCars(scene: THREE.Scene, S: any, RAPIER: R, world: World) {
   function remove(car: Car) { const i = cars.indexOf(car); if (i >= 0) cars.splice(i, 1); if (car.body) world.removeRigidBody(car.body); car.body = null; scene.remove(car.g); L.blockers = L.blockers.filter((v: THREE.Vector3) => v !== car.g.position); }
   /** The car was put somewhere else: its solid box goes there too. */
   function settle(car: Car) { L.blockers = L.blockers.filter((v: THREE.Vector3) => v !== car.g.position); if (car.body) world.removeRigidBody(car.body); car.body = solidBox(car); }
+  /** No solid box: somebody drives it. */
+  function free(car: Car) { if (car.body) world.removeRigidBody(car.body); car.body = null; }
   /** Straight home with it, wherever it is. */
   function sendHome(car: Car) { car.moved = true; car.awayT = 11; car.g.position.x += 1e4; tidy(0, car.g.position.clone().setX(0), null); }
-  return { cars, nearest, update, tidy, gap, add, remove, settle, sendHome };
+  return { cars, nearest, update, tidy, gap, add, remove, settle, free, sendHome };
 }
 
 /** The driver's seat of a car, in world space. */
@@ -136,6 +140,10 @@ export function addWings(car: Car) {
 }
 /** 0 folded along the side, 1 stretched out. */
 function foldWings(car: Car, k: number, flap = 0) { car.wings?.forEach((m, i) => { const s = i ? -1 : 1; m.scale.set(0.22 + 0.78 * k, 0.7 + 0.3 * k, 0.7 + 0.3 * k); m.rotation.z = s * (0.5 - 0.42 * k + flap); }); }
+
+/** Another player drives it: windows to look through, wings out while it flies. */
+export function showDriven(g: THREE.Group, on: boolean) { const P = g.userData.car as CarParts; if (on) { P.glass.userData.was ??= P.glass.material; P.glass.material = clearM; } else if (P.glass.userData.was) P.glass.material = P.glass.userData.was; }
+export { foldWings };
 
 /** What the ground and the sky are like where the car is; set by main each step. */
 export interface Road { /** 0 dry .. 1 soaking or snowy: the car slides more */ slip: number; /** is this spot over water */ water: (x: number, z: number) => boolean; /** how high the water stands there */ level?: (x: number, z: number) => number | null }

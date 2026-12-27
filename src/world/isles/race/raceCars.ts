@@ -3,7 +3,7 @@
 // and the wheels apart, so they race here, stand in the garage and drive in the city the same way.
 import * as THREE from 'three';
 import { Kit } from '../../kit';
-import { bar, CHROME, glassM, INK, lampM, RUBBER, slab, TOOTH, trimM, type CarParts } from '../../carModel';
+import { CHROME, glassM, INK, lampM, RUBBER, slab, TOOTH, trimM, type CarParts } from '../../carModel';
 import { mir, plate, rod, tube } from '../../planeModel';
 // @ts-ignore preview code is plain JS
 import { rbox } from '../../v2/core.js';
@@ -146,4 +146,3 @@ export function raceCar(style: RaceStyle): THREE.Group {
   g.userData.car = { style, van: false, half: { x: 1.12, y: 0.55, z: 2.4 }, sit: p.sit, wheelR: rr, go: 1.22 * R.go, turn: R.turn, name: R.name, glass, lamps, body, front, rear, roof: p.roof, screen: p.screen } as unknown as CarParts; g.userData.look = { style, acc: 0 };
   return g;
 }
-void bar;
