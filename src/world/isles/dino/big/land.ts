@@ -61,8 +61,9 @@ export class Valley extends Part {
   }
 
   // ---------- plants and rocks ----------
+  /** what stands here: x, z, how much room it takes */ readonly grown: [number, number, number][] = [];
   private plants() {
-    const T: [number, number, number][] = [], spots = (n: number, r: number, gap: number, ok: (x: number, z: number) => boolean = () => true) => { const o: [number, number][] = []; for (let i = 0; i < n * 50 && o.length < n; i++) { const x = rr(-136, 90), z = rr(-142, 138); if (!ok(x, z) || bigKeep(x, z, r) || T.some((t) => Math.hypot(t[0] - x, t[1] - z) < gap + t[2])) continue; o.push([x, z]); T.push([x, z, gap * 0.6]); } return o; }, leaf = this.old.leaf, stone = this.old.stone, wildSide = (x: number, z: number) => x < -40 && z < -10 || z < -40;
+    const T = this.grown, spots = (n: number, r: number, gap: number, ok: (x: number, z: number) => boolean = () => true) => { const o: [number, number][] = []; for (let i = 0; i < n * 50 && o.length < n; i++) { const x = rr(-136, 90), z = rr(-142, 138); if (!ok(x, z) || bigKeep(x, z, r) || T.some((t) => Math.hypot(t[0] - x, t[1] - z) < gap + t[2])) continue; o.push([x, z]); T.push([x, z, gap * 0.6]); } return o; }, leaf = this.old.leaf, stone = this.old.stone, wildSide = (x: number, z: number) => x < -40 && z < -10 || z < -40;
     // a jungle on the two toes, open grass with umbrella trees on the plain
     const um = spots(20, 3, 11, (x, z) => !wildSide(x, z)), um2 = spots(12, 2.4, 6, wildSide), tf = spots(54, 1.6, 3.8, wildSide), tf2 = spots(10, 1.6, 8), cy = spots(46, 0.8, 3.4), ho = spots(36, 0.9, 2.6), ro = spots(30, 0.8, 3), fe = spots(190, -1, 1.2);
     this.groves(umbrella(), [...um, ...um2].map(([x, z]) => { const s = rr(0.85, 1.4); this.round(BX + x, by(x, z) + 3, BZ + z, 3, 0.5 * s, true); return this.stand(x, z, s, -0.2); }), leaf); this.groves(treeFern(), [...tf, ...tf2].map(([x, z]) => { const s = rr(0.9, 1.6); this.round(BX + x, by(x, z) + 2, BZ + z, 2, 0.3 * s, true); return this.stand(x, z, s, -0.15, rr(-0.1, 0.1), rr(-0.1, 0.1)); }), leaf);
