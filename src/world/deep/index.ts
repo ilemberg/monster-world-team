@@ -69,7 +69,7 @@ export function buildDeep(RAPIER: R, world: World, env: THREE.Texture | null, T:
     su.p.set(O.x + sub.pos.x, O.y + Math.min(sub.pos.y + 1.2, U.me.y + 2.4), O.z + sub.pos.z); ou.p.copy(P.mesh.position).add(V(0, 1.6, 0)); su.reach = Math.abs(me.y - sub.pos.y) < 5 ? 4.6 : 0;
     // the child's light hangs in front of the sub's nose
     if (inside) U.ahead.set(Math.sin(sub.yaw) * 7, -2.6, Math.cos(sub.yaw) * 7); else U.ahead.set(0, 0, 0); U.head.color.set(inside ? 0xffeec0 : wet ? 0xbfe8ff : 0xffe0c0); U.head.intensity = inside ? 90 : 26; U.head.distance = inside ? 34 : 19; sub.beam.visible = inside && !U.film;
-    helmet.visible = wet && !inside; if (helmet.visible) { const s = P.mesh.scale.x; helmet.position.set(0, 1.74 * s, 0.02).applyQuaternion(P.mesh.quaternion).add(P.mesh.position); helmet.scale.setScalar(s); }
+    helmet.visible = wet && !inside; if (helmet.visible) { const s = P.mesh.scale.x * (P.kid.size.userData.k as number); helmet.position.set(0, 1.74 * s, 0.02).applyQuaternion(P.mesh.quaternion).add(P.mesh.position); helmet.scale.setScalar(s); }
     puff -= dt; if (puff < 0) { if (inside && (Math.abs(sub.speed) > 2 || Math.abs(sub.vy) > 2)) { sub.tail(vp); puff = 0.12; U.burst(vp, sub.speed > 16 ? 5 : 2, [0xffffff, 0xbff8ff, 0x7affe0], sub.speed > 16 ? 2.6 : 1, 0.16, 1.4); } else if (wet) { puff = 1.6 + Math.random() * 2; U.burst(me.clone().add(V(0, 1.9, 0)), 4, [0xffffff, 0xbff8ff], 0.7, 0.13, 1.8); } else puff = 0.3; }
   });
   { const v0 = () => ({ p: vp2.set(O.x + sub.pos.x, O.y + sub.pos.y + 0.7, O.z + sub.pos.z), h: sub.yaw, v: Math.abs(sub.speed), far: 3.4 }), vp2 = V(); U.steps.push(() => { if (inside && !W.riding) U.view = v0; else if (!inside && U.view === v0) U.view = null; }); }

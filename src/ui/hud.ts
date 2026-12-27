@@ -48,6 +48,7 @@ export const HOW: Record<string, [string, string]> = {
   dumptruck: ['Press W to go, A and D to turn, 4 to tip out the candy', 'Hold R2 to go, L2 to stop, d-pad right to tip out the candy'],
   wingcar: ['This car can FLY! Press F for wings, hold Space for TURBO', 'This car can FLY! Press △ for wings, hold ✕ for TURBO'],
   flycar: ['Hold Space to go up, W to go, F to land, Shift for TURBO', 'Hold ✕ to go up, R2 to go, △ to land, R1 for TURBO'],
+  shake: ['Press Space when your hands meet! F makes up a new one', 'Press ✕ when your hands meet! △ makes up a new one'],
   inkyslap: ['Press Space to SLAP!', 'Press ✕ to SLAP!'],
   inkyflip: ['Press Space in the air for an extra FLIP!', 'Press ✕ in the air for an extra FLIP!'],
   inkyslide: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
