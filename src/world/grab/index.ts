@@ -48,13 +48,13 @@ export class Grab {
 
   // ---------- in and out ----------
   /** the first one calls the friend; when nobody comes now the game starts, and the friend may still come later */
-  private calling = false;
+  private calling = false; private who = '';
   private async begin() {
     if (this.calling || this.on) return; if (this.table.players.length) { this.start(); return; } this.calling = true; const yes = await this.T.call();
     if (yes) for (let i = 0; i < 120 && !this.table.players.length; i++) await new Promise((r) => setTimeout(r, 100)); this.calling = false; if (yes != null && this.near && !this.S.hold && !this.S.T.ui.open) this.start();
   }
   start() {
-    if (this.on) return; const T = this.S.T; if (!this.table.join()) { T.ui.toast('😅 Two are playing now!', 2.4); return; } this.on = true; this.cut = true; this.spot = ''; this.asked = -1; this.was = true; this.won = []; this.got = []; T.player.arms = null;
+    if (this.on) return; const T = this.S.T; if (!this.table.join()) { T.ui.toast('😅 Two are playing now!', 2.4); return; } this.on = true; this.who = T.learner()?.p.name ?? ''; this.cut = true; this.spot = ''; this.asked = -1; this.was = true; this.won = []; this.got = []; T.player.arms = null;
     if (this.table.host) { this.pile = goodPile(this.team.get('claw:pile')) ? this.team.get<string>('claw:pile')! : this.idle; this.state = { n: -1, ph: 'ask', t: this.team.now(), d: this.me, r: '', x: 0, y: REST.y, z: 0, x0: 0, z0: 0, a: {}, pw: 0, h: [], g: 0, sl: 0, pile: this.pile, won: '' }; this.next(this.state); }
     this.S.hold = { verb: '', how: 'grab', off: () => this.leave(), shot: () => this.film, step: (dt, x, y, push) => { if (!this.on) return false; this.hand.x = x; this.hand.y = y; this.push = push; this.steer(dt); return true; } };
   }
@@ -124,6 +124,7 @@ export class Grab {
 
   // ---------- every frame ----------
   update(dt: number, p: THREE.Vector3, idle: boolean) {
+    if (this.on && this.S.T.learner()?.p.name !== this.who) this.leave(); // the other child was picked
     this.table.update(); const T = this.S.T, M = this.machine, far = Math.hypot(p.x - AT.x, p.z - AT.z); this.near = far < 60; if (!this.table.players.length) this.state = null; else if (this.on && this.state && this.table.host) this.host(dt);
     if (!this.on && this.egg && idle) { const e = this.egg; this.egg = null; this.T.snack(e); }
     this.friend(dt); M.full = far < 240; if (far > 260 && !this.on) { this.seen = ''; this.pile = ''; return; } this.t += dt; const s = this.state, e = s ? this.secs(s) : 0, c = this.c; this.joy = Math.max(0, this.joy - dt * 0.25); this.pressT -= dt;
