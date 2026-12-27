@@ -22,6 +22,7 @@ import { Train, type Station } from './world/train';
 import { Weather } from './world/weather';
 import { isDry, weatherAll } from './world/groundFx';
 import { Blocko } from './world/blocko';
+import type { Said as BlockoSaid } from './world/blocko/share';
 import { Duo } from './world/duo';
 import { NightGlow } from './world/nightGlow';
 import { Wild, type Critter } from './world/wild';
@@ -2104,7 +2105,10 @@ async function main() {
   }).init(); seaside.more.push(giants); seaside.more.push(horses); for (const g of horses.ranch.parts) seeThrough.add(g); horses.lights((kind, x, y, z, c, k) => night.put(kind, x, y, z, c, k));
   // the tower at the main street that is really a giant robot
   blocko = new Blocko(scene, RAPIER, world, { ...seaside.T, S: seaside.S, nightMats: city.S.nightMats, out: () => !room, foot: () => !room && !drive && !flight && !boat && !ride && !onTrain && !jetRide && !mounted && !busy && !player.sky && !player.swimming,
-    free: () => !room && !invasion?.film && !flight && !boat && !ride && !onTrain && !jetRide && !player.sky && !busy && !learnUi.open && !duel.active && !care.active && !onRide() && !fests.on && !tales?.stage.on && !saga?.stage.on && !mission?.busy && !mission2?.busy }, city.S.facades); seaside.more.push(blocko); blocko.load();
+    free: () => !room && !invasion?.film && !flight && !boat && !ride && !onTrain && !jetRide && !player.sky && !busy && !learnUi.open && !duel.active && !care.active && !onRide() && !fests.on && !tales?.stage.on && !saga?.stage.on && !mission?.busy && !mission2?.busy,
+    pal: () => { const m = room ? null : mates.near[0]; return m?.kid ? { name: m.name, pos: m.pos, kid: m.kid.g, foot: !m.thing && !m.busy && !m.look?.on, put: (f) => { m.place = f; } } : null; }, tell: (m) => team.tell('blocko', m), now: () => team.now(), used: () => team.get<number>('blocko') ?? 0, use: (n) => { if (team.known && learner) team.put('blocko', Math.round(n * 10) / 10); },
+    chute: (p, yaw, v) => { player.teleport(p.x, p.y, p.z, yaw); player.vel.set(Math.sin(yaw) * Math.min(v, 32), 3, Math.cos(yaw) * Math.min(v, 32)); player.sky = { open: false, t: 0, openT: 0, bank: 0, h: 99 }; hud.title('Geronimoooo!'); } }, city.S.facades); seaside.more.push(blocko); blocko.load();
+  team.on('blocko', (m: BlockoSaid, f) => blocko!.hear(m, f.name, team.me.name)); team.word<number>('blocko', (n) => blocko!.used(n)); // he is there once for the whole family, and both ride on him
   // ---------- the homes of Logan and Caleb (src/world/homes) ----------
   // (among the beach's houses, so that rain, snow and the camera treat the inside like theirs)
   const homes = new Homes(scene, RAPIER, world, seaside.S, team, () => mates.near.map((m) => ({ name: m.name, pos: m.pos, kid: m.kid })));
