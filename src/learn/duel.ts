@@ -151,6 +151,7 @@ export class Duel {
   private get won() { const q = this.partner; return this.sum >= this.need && (!q || (this.rights >= EACH || this.asked >= ENOUGH) && (q.rights >= EACH || q.asked >= ENOUGH)); }
   /** The friend joined, answered, or left (null). */
   mate(p: Partner | null, right = false) {
+    if (!p && this.playing && this.partner && this.won) return; // they won together and the friend is out first
     const was = this.partner; if (!this.playing || this.quitting) { this.partner = p; return; } this.partner = p; const w = this.w;
     if (p && !was) { this.ui.toast(`🙌 ${p.name} plays with you!`, 2.6); if (!isSpeaking()) say(pick(TEAM.join(p.name)), this.voice); }
     if (p && right && w) { // the friend's pie comes flying, too

@@ -20,6 +20,7 @@ import { M05 } from './m05';
 import { M06 } from './m06';
 import { M07 } from './m07';
 import { M08 } from './m08';
+import { GRACE, MOST } from '../../net/story';
 import { Dumpling } from './dumpling';
 import { M09 } from './m09';
 import { M10 } from './m10';
@@ -69,7 +70,20 @@ export class Saga {
   done(id: MissionId) { return this.step(id) >= STORY_DONE; }
   /** the mission the child is on */ get next() { return this.p && this.T.ready() ? MISSIONS.find((m) => !this.done(m.id)) ?? null : null; }
   /** a story, a card or a film of a mission is going on right now */ get busy() { const s = this.stage; return !!s.on && !s.paused && !!s.goal && (this.k.held() || s.dist < 34); }
-  private save(id: MissionId, n: number) { const L = this.k.learner(); if (!L) return; (L.p.story ??= {})[id] = n; L.save(); }
+  private save(id: MissionId, n: number) { const L = this.k.learner(); if (!L) return; (L.p.story ??= {})[id] = n; L.save(); this.family.put(id, Math.min(n, PLAYS[id].acts.length + 1)); }
+  // ---------- one story for the whole family ----------
+  /** how far the family is (the act that comes next), kept online; set in main.ts */ family: { get(id: MissionId): number; put(id: MissionId, n: number): void } = { get: () => 0, put: () => {} };
+  /** What the others did counts for this child as well; the celebration and the new baby are still their own. */
+  catchUp() { const L = this.k.learner(); if (!L) return; let more = false; for (const m of MISSIONS) { const own = this.step(m.id), f = this.family.get(m.id); if (own < STORY_DONE && f > own && !(this.stage.on && this.now === m)) { (L.p.story ??= {})[m.id] = f; more = true; } else if (own > f) this.family.put(m.id, Math.min(own, PLAYS[m.id].acts.length + 1)); } if (more) L.save(); }
+  /** the friend began a mission or the next act of it: this child comes along */
+  joined(story: string, act: number, name: string) { const m = this.next; if (!m || story !== m.id || this.stage.on) return; if (this.rest && act > 1) return; if (this.rest || this.wait > 2) this.k.ui.toast(`${m.icon} ${name} starts "${m.name}"!`, 3); this.rest = false; this.wait = Math.min(this.wait, 1); this.hurry = act > 0; }
+  private late = 0;
+  /** The friend is an act further: a little time to finish, then this child is taken along. */
+  private follow(dt: number) {
+    const s = this.stage, m = this.now; if (!s.on || !m || s.paused) { this.late = 0; return; } const b = s.pair?.friend, own = this.step(m.id), n = Math.max(b?.act ?? 0, this.family.get(m.id)); if (n <= own || !own) { this.late = 0; if (!own && n > 0) this.hurry = true; return; }
+    this.late += dt; const idle = this.t - this.gone; if (s.pair && s.pair.steps !== this.steps) { this.steps = s.pair.steps; this.gone = this.t; } if (!(this.late > GRACE && idle > GRACE || this.late > MOST) || this.late < MOST + 60 && (this.k.held() || this.k.ui.open)) return;
+    this.late = 0; this.k.ui.toast(b ? `🙌 ${b.name} did it! On we go!` : '🙌 That part is done! On we go!', 3); s.end(); this.save(m.id, n); this.wait = 0.5; }
+  private t = 0; private lookT = 0; private gone = 0; private steps = 0;
 
   /** Dumpling is where he belongs: at home when his mission is done, nowhere before that */
   home() { const D = this.dump; D.g.visible = false; if (this.done('baby')) { const x = GIANT.x + 17, z = GIANT.z + 3; D.put(x, this.k.ground(x, z), z, PI, 'sit'); } }
@@ -99,9 +113,10 @@ export class Saga {
 
   private async play(m: MissionInfo, from?: number) {
     const q = PLAYS[m.id]; this.now = m; if (from != null) this.save(m.id, from);
-    const ok = await this.stage.run(m.id, null, async (S) => {
-      if (!this.step(m.id)) { await this.news(S, m, q); this.save(m.id, 1); }
-      for (let i = this.step(m.id); i <= q.acts.length; i++) { S.scene(); if (i === q.acts.length) void this.ready(m.id).catch(() => {}); await q.acts[i - 1](S, this); this.save(m.id, i + 1); }
+    const pair = this.stage.pair, ok = await this.stage.run(m.id, null, async (S) => {
+      pair?.at(`${m.id}:${this.step(m.id)}`);
+      if (!this.step(m.id)) { await this.news(S, m, q); this.save(m.id, 1); pair?.at(`${m.id}:1`); }
+      for (let i = this.step(m.id); i <= q.acts.length; i++) { S.scene(); if (i === q.acts.length) void this.ready(m.id).catch(() => {}); await q.acts[i - 1](S, this); this.save(m.id, i + 1); pair?.at(`${m.id}:${i + 1}`); await S.gather(); }
       await this.reward(S, m, q);
     });
     this.wait = ok ? 40 : 2; if (ok) { this.now = null; this.onWin(m); }
@@ -132,7 +147,7 @@ export class Saga {
   /** `other`: a mini adventure is played, so the mission waits */
   update(dt: number, out: boolean, other: boolean) {
     const s = this.stage; if (s.on && other !== s.paused) { if (!other && s.robbed) this.calm(); else s.pause(other); } if (!s.on && !this.rest && !other && out && this.T.free() && this.next) { this.wait -= dt; if (this.wait <= 0) { this.wait = 2; void this.play(this.next); } }
-    this.T.paper.hush = s.paused; s.update(dt, out); this.house.update(dt, this.k.where()); if (!s.on && this.done('baby')) { const p = this.k.where(), q = this.dump.at; this.dump.g.visible = Math.hypot(p.x - q.x, p.z - q.z) < 260; } this.dump.update(dt);
+    this.t += dt; this.follow(dt); if (this.t > this.lookT) { this.lookT = this.t + 1; this.catchUp(); } this.T.paper.hush = s.paused; s.update(dt, out); this.house.update(dt, this.k.where()); if (!s.on && this.done('baby')) { const p = this.k.where(), q = this.dump.at; this.dump.g.visible = Math.hypot(p.x - q.x, p.z - q.z) < 260; } this.dump.update(dt);
   }
 }
 export { STOP };

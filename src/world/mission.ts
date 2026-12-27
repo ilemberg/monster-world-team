@@ -11,7 +11,7 @@ import { makeMonster, poseMonster } from './v2/actors.js';
 import type { R } from '../engine/physics';
 import type { Walker } from '../actors/crowd';
 import type { Usable } from './interiors';
-import type { Duel } from '../learn/duel';
+import type { Duel, DuelOpts } from '../learn/duel';
 import type { LearnUi } from '../ui/learnUi';
 import type { Asked, Learner } from '../learn/engine';
 import type { Player } from '../actors/player';
@@ -26,6 +26,8 @@ import { thin, noClimb } from '../engine/thin';
 import { fuse } from './fuse';
 
 type World = InstanceType<R['World']>;
+/** how far the whole family is in one of the first two missions, and what a mission has to know about the friend (set in main.ts) */
+export interface Family<T> { get(): T | undefined; put(v: T): void; /** the name of the friend who is here, or null */ who(): string | null; /** where the friends are, out in the world */ at(): THREE.Vector3[] }
 export interface MissionState { phase: number; crew: number; gates: number; cave: boolean }
 /** 0 news on TV · 1 beat the crew · 2 dodge the mud · 3 open the gates · 4 the den duel · 5 pick a baby · 6 party at the plaza · 7 done */
 export const PHASE = { NEWS: 0, CREW: 1, MUD: 2, GATES: 3, BOSS: 4, PICK: 5, PARTY: 6, DONE: 7 };
@@ -237,7 +239,22 @@ export class Mission {
     this.setTv();
     this.objective(true);
   }
-  private save() { const L = this.learner(); if (!L) return; L.p.mission = { ...this.st }; L.save(); }
+  private save() { const L = this.learner(); if (!L) return; L.p.mission = { ...this.st }; L.save(); this.tell(); }
+  // ---------- one story for the whole family ----------
+  family: Family<{ p: number; c: number; g: number }> | null = null; private lookT = 0;
+  private tell() { const F = this.family, o = F?.get(), s = this.st; if (F && (!o || s.phase > o.p || s.phase === o.p && ((s.crew | o.c) !== o.c || s.gates > o.g))) F.put({ p: s.phase, c: s.crew | (o?.c ?? 0), g: Math.max(s.gates, o?.g ?? 0) }); }
+  /** What the friend did counts for this child as well. The babies, the party and the coins are still their own. */
+  private pull() {
+    const o = this.family?.get(), s = this.st; if (!o || this.busy || this.duel.active || this.runOff || !this.learner() || s.phase >= PHASE.PICK) { this.tell(); return; } let ph = Math.min(o.p, PHASE.PICK); if (ph === PHASE.CREW && (s.crew | o.c) === 7) ph = PHASE.MUD; if (ph === PHASE.GATES && Math.max(s.gates, o.g) >= 3) ph = PHASE.BOSS; // (each did the last one of theirs)
+    const crew = ph > PHASE.CREW ? 7 : s.crew | o.c, gates = ph > PHASE.GATES ? 3 : ph === PHASE.GATES ? Math.max(s.gates, o.g) : 0; if (ph < s.phase || ph === s.phase && crew === s.crew && gates === s.gates) { this.tell(); return; }
+    const was = { ...s }, who = this.family!.who(); s.phase = ph; s.crew = crew; s.gates = gates; this.save(); this.mud.forEach((m) => { m.alive = false; m.m.visible = false; });
+    this.gates.forEach((g, i) => { if (i < gates && !g.opening && g.open < 1) { g.opening = true; g.col.setEnabled(false); this.sp.burst(g.u.p.clone(), 40, [0xffc928, 0xffffff, 0xff9ecb], 4, 0.1, -2); } });
+    if (ph >= PHASE.GATES && was.phase >= PHASE.MUD) this.bossRun = gates < 3 ? GATE_AT[gates] + 12 : DEN_AT; else { this.bossS = ph >= PHASE.GATES ? (gates < 3 ? GATE_AT[gates] + 12 : DEN_AT) : MUD_TOP; this.bossRun = null; }
+    if (ph === PHASE.PICK) { this.cage.visible = false; this.babies.forEach((b) => { b.free = true; }); } this.place(); this.setTv(); this.objective(true);
+    if (who && was.phase > PHASE.NEWS) this.ui.toast(`🙌 ${who} did it!`, 2.6); else if (who) this.ui.toast(`⛰️ ${who} is on the way to the mountains. Come along!`, 3.4);
+  }
+  /** the friend fights one of them: our child joins in */
+  help(w: Walker, join: NonNullable<DuelOpts['join']>) { const i = this.crew.indexOf(w); if (w === this.boss) void this.bossDuel(join); else if (i >= 0) void this.crewDuel(i, join); }
   private setPhase(p: number) { this.st.phase = p; this.save(); this.objective(true); this.place(); this.setTv(); }
 
   /** another mission puts its own news on the town TV */
@@ -324,7 +341,7 @@ export class Mission {
     }
     if (p.x > -500) return null;
     if (ph === PHASE.CREW) this.crew.forEach((w, i) => {
-      if (this.st.crew & (1 << i)) return;
+      if (this.st.crew & (1 << i) || w.held) return;
       const d = flat(w.pos) - w.r;
       if (d <= this.crewU.reach && (!best || d < best.d)) {
         this.crewU.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); this.crewU.name = w.name;
@@ -333,7 +350,7 @@ export class Mission {
       }
     });
     if (ph === PHASE.GATES) { const g = this.gates[this.st.gates]; if (g && !g.opening) consider(g.u, flat(g.u.p), true); }
-    if (ph === PHASE.BOSS && this.bossRun == null) { this.bossU.p.copy(this.boss.pos).add(new THREE.Vector3(0, (this.boss.m.top + 0.6) * this.boss.m.g.scale.y, 0)); consider(this.bossU, flat(this.boss.pos) - this.boss.r, true); }
+    if (ph === PHASE.BOSS && this.bossRun == null && !this.boss.held) { this.bossU.p.copy(this.boss.pos).add(new THREE.Vector3(0, (this.boss.m.top + 0.6) * this.boss.m.g.scale.y, 0)); consider(this.bossU, flat(this.boss.pos) - this.boss.r, true); }
     if (!this.st.cave && ph >= PHASE.MUD) { const c = this.chest.getWorldPosition(new THREE.Vector3()); this.chestU.p.copy(c).add(new THREE.Vector3(0, 1.6, 0)); consider(this.chestU, flat(c)); }
     return best;
   }
@@ -350,12 +367,12 @@ export class Mission {
     this.ui.toast('⛰️ Follow the arrow to the mountain trail!', 4);
   }
 
-  private async crewDuel(i: number) {
+  private async crewDuel(i: number, join?: DuelOpts['join']) {
     if (this.busy || this.duel.active) return;
     this.busy = true;
     const c = CREW[i], w = this.crew[i];
-    say(pick(c.line), monsterVoice(w.m.seed, w.m.size));
-    const done = await this.duel.start(w, 'duel', { rights: 3, maxQ: 4, noInvite: true, attacks: [c.attack], coins: 3, icon: '😤', windup: c.line, winText: ['😵', 'gives up and runs home!'], winLine: pick(['Okay okay, you can pass!', 'Too strong! I\'m going home!', 'Mommy!']) });
+    if (!join) say(pick(c.line), monsterVoice(w.m.seed, w.m.size));
+    const done = await this.duel.start(w, 'duel', { join, rights: 3, maxQ: 4, noInvite: true, attacks: [c.attack], coins: 3, icon: '😤', windup: c.line, winText: ['😵', 'gives up and runs home!'], winLine: pick(['Okay okay, you can pass!', 'Too strong! I\'m going home!', 'Mommy!']) });
     w.m.g.visible = true;
     if (!done) { this.busy = false; this.place(); return; }
     // some of the crew would rather be friends
@@ -425,13 +442,13 @@ export class Mission {
     this.objective(true);
   }
 
-  private async bossDuel() {
+  private async bossDuel(join?: DuelOpts['join']) {
     if (this.busy || this.duel.active) return;
     this.busy = true;
-    say(`So you made it to my den! Let's see how you handle my fire breath!`, GRUMBO);
-    const go = await this.ui.story('🔥', `<p style="font-size:30px;font-weight:700">${VILLAIN}'s big fire-breath duel!</p><p style="font-size:22px">A long one, with a bit of everything you've practised. Win it to free the baby monsters!</p>`, [{ text: 'Let\'s go! 💪' }, { text: 'Not yet' }]);
+    if (!join) say(`So you made it to my den! Let's see how you handle my fire breath!`, GRUMBO);
+    const go = join ? 0 : await this.ui.story('🔥', `<p style="font-size:30px;font-weight:700">${VILLAIN}'s big fire-breath duel!</p><p style="font-size:22px">A long one, with a bit of everything you've practised. Win it to free the baby monsters!</p>`, [{ text: 'Let\'s go! 💪' }, { text: 'Not yet' }]);
     if (go !== 0) { this.busy = false; return; }
-    const done = await this.duel.start(this.boss, 'duel', { rights: 10, maxQ: 12, mixed: true, noInvite: true, attacks: ['fire'], coins: 20, icon: '🔥', windup: ['Here comes my fire breath!', 'Hot hot hot!', 'Whoosh!'], winText: ['🎉', 'is all giggled out! The babies are free!'], winLine: 'Okay, okay, you win! I only wanted friends to play with.' });
+    const done = await this.duel.start(this.boss, 'duel', { join, rights: 10, maxQ: 12, mixed: true, noInvite: true, attacks: ['fire'], coins: 20, icon: '🔥', windup: ['Here comes my fire breath!', 'Hot hot hot!', 'Whoosh!'], winText: ['🎉', 'is all giggled out! The babies are free!'], winLine: 'Okay, okay, you win! I only wanted friends to play with.' });
     this.busy = false;
     if (!done) { this.place(); return; }
     this.setPhase(PHASE.PICK);
@@ -497,6 +514,7 @@ export class Mission {
     // the TV flickers a little while there is news
     if (ph === PHASE.NEWS) (this.tvScreen.material as THREE.MeshBasicMaterial).color.setScalar(0.85 + 0.15 * Math.abs(Math.sin(this.t * 3)));
     if (busy) return;
+    if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.pull(); } if (this.st.phase === PHASE.PICK && !this.busy && this.player.grounded && near(this.cage.position, 14)) { void this.freeBabies(); return; } // (also for a child who comes later)
     const tk = trailNear(kid.x, kid.z), onTrail = kid.x < -520 && tk.d < 30;
 
     // the crew stand guard and shout when the child comes near

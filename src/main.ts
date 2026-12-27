@@ -223,6 +223,7 @@ import { Along } from './net/along';
 import { Railway } from './net/railway';
 import { Desk } from './net/desk';
 import { Street, type Game } from './net/street';
+import { Together } from './net/story';
 import { pads } from './engine/input';
 import { Tower } from './world/playstore/tower';
 import { buildPlayStore, PLAY_LIFT } from './world/playstore/inside';
@@ -1631,7 +1632,8 @@ async function main() {
     }
     { const d = dist(new THREE.Vector3(-13, 0, -5.0)); if (learner && d < stallUsable.reach && d < bd) { best = stallUsable; bd = d; } }
     // monsters on the street: challenge one to a game
-    if (learner && p.y < 2) for (const w of crowd.all) {
+    if (learner && (p.y < 2 || street.game && street.game.n >= crowd.all.length)) for (const w of p.y < 2 ? crowd.all : street.more) {
+      if (p.y >= 2 && !w.held) continue;
       const d = dist(w.pos) - w.r;
       if (w.held && street.game) { if (d < 6 && d - 3 < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); duelUsable.verb = () => `Help ${street.close?.name ?? 'your friend'}!`; duelUsable.name = w.name; duelUsable.use = () => helpDuel(w); best = duelUsable; bd = d - 3; } continue; }
       if (d < duelUsable.reach && d < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); const k = gameOf(w); duelUsable.verb = () => GAME_VERB[k]; duelUsable.name = w.name; duelUsable.use = () => { duel.start(w, k); }; best = duelUsable; bd = d; }
@@ -2237,13 +2239,20 @@ async function main() {
     chute: (p, yaw, v) => { player.teleport(p.x, p.y, p.z, yaw); player.vel.set(Math.sin(yaw) * Math.min(v, 32), 3, Math.cos(yaw) * Math.min(v, 32)); player.sky = { open: false, t: 0, openT: 0, bank: 0, h: 99 }; hud.title('Geronimoooo!'); },
     mine: () => (rides.on === 'bike' ? { g: player.mesh, bike: rides.color } : null) });
   // the same monsters on the street for both, and their games for two (net/street.ts)
-  const street: Street = new Street(team, mates, crowd.all, crowd.settle, (x, y, z) => unseen(x, y, z)); let gameSay = 0;
-  const myGame = (): Game | null => { const n = duel.on && duel.w ? crowd.all.indexOf(duel.w) : -1; if (n < 0) return null; const q = duel.spot; return { n, k: duel.kind, x: q.x, z: q.z, yaw: duel.w!.yaw, ...duel.score }; };
+  const street: Street = new Street(team, mates, crowd.all, crowd.settle, (x, y, z) => unseen(x, y, z)); let gameSay = 0; street.more.push(...mission.crew, mission.boss);
+  // ---------- one story for the whole family (net/story.ts): the missions belong to everybody who plays ----------
+  const pairM = new Together(team, 'st'), pairT = new Together(team, 'tl'); saga.stage.pair = pairM; tales.stage.pair = pairT;
+  for (const p of [pairM, pairT]) p.where = (f) => { const m = mates.mates.get(f.id); return m && !m.look?.room && !room ? m.pos : null; };
+  pairM.onAct = (b, story) => { if (learner) saga!.joined(story, b.act, b.name); };
+  { const who = () => { for (const f of team.friends.values()) if (!f.asleep) return f.name; return null; }, at = () => mates.all.filter((m) => m.look && !m.look.room && !m.f.asleep).map((m) => m.pos), grow = (k: string, v: unknown) => { if (team.known) team.put('story:' + k, v); };
+    mission.family = { get: () => team.get('story:one'), put: (v) => grow('one', v), who, at }; mission2.family = { get: () => team.get('story:two'), put: (v) => grow('two', v), who, at };
+    saga.family = { get: (id) => team.get<number>('story:' + id) ?? 0, put: (id, n) => { if (n > (team.get<number>('story:' + id) ?? 0)) grow(id, n); } }; }
+  const myGame = (): Game | null => { const n = duel.on && duel.w ? street.number(duel.w) : -1; if (n < 0) return null; const q = duel.spot; return { n, k: duel.kind, x: q.x, z: q.z, yaw: duel.w!.yaw, ...duel.score }; };
   const partnerOf = (g: { rights: number; asked: number }) => { const m = street.close ?? mates.near[0]; return m ? { name: m.name, rights: g.rights, asked: g.asked, at: () => m.pos.clone() } : null; };
   duel.onTell = (what, right) => { if (what === 'off') { street.tell(null); return; } const g = myGame(); if (!g) return; if (what === 'on') street.tell(g); else street.hit(g.rights, g.asked, !!right); };
-  street.onGame = (g) => { if (duel.on && duel.w === crowd.all[g.n]) duel.mate(partnerOf(g)); };
-  street.onHit = (g) => { if (street.game) Object.assign(street.game, { rights: g.rights, asked: g.asked }); if (duel.on && duel.w && street.game?.n === crowd.all.indexOf(duel.w)) duel.mate(partnerOf(g), g.right); };
-  const helpDuel = (w: (typeof crowd.all)[number]) => { const g = street.game; if (!g || duel.active) return; w.led = null; w.pos.x = g.x; w.pos.z = g.z; w.yaw = g.yaw; crowd.settle(w); const m = street.close; duel.partner = partnerOf(g); void duel.start(w, g.k, { noInvite: true, join: { rights: g.rights, x: m?.pos.x ?? g.x, z: m?.pos.z ?? g.z } }); };
+  street.onGame = (g) => { if (duel.on && duel.w === street.who(g.n)) duel.mate(partnerOf(g)); };
+  street.onHit = (g) => { if (street.game) Object.assign(street.game, { rights: g.rights, asked: g.asked }); if (duel.on && duel.w && street.game?.n === street.number(duel.w)) duel.mate(partnerOf(g), g.right); };
+  const helpDuel = (w: (typeof crowd.all)[number]) => { const g = street.game; if (!g || duel.active) return; if (street.more.includes(w)) { const m = street.close; duel.partner = partnerOf(g); mission!.help(w, { rights: g.rights, x: m?.pos.x ?? g.x, z: m?.pos.z ?? g.z }); return; } w.led = null; w.pos.x = g.x; w.pos.z = g.z; w.yaw = g.yaw; crowd.settle(w); const m = street.close; duel.partner = partnerOf(g); void duel.start(w, g.k, { noInvite: true, join: { rights: g.rights, x: m?.pos.x ?? g.x, z: m?.pos.z ?? g.z } }); };
   const streets = () => { // (each frame, before the monsters walk)
     street.update(!room, player.position.x, player.position.z, (w) => (w.ring?.sp ?? w.line?.sp ?? w.route?.sp ?? 0) * w.go); crowd.others.length = 0; if (!room) for (const m of mates.near) crowd.others.push(m.pos);
     if (duel.partner && !street.game) duel.mate(null); if (duel.on && team.friends.size && performance.now() > gameSay) { gameSay = performance.now() + 2000; const g = myGame(); if (g) street.tell(g); }
@@ -2500,7 +2509,7 @@ async function main() {
     if (pet2 && !(duel.active && pet2.mode === 'free')) pet2.update(dt, player, aloft || !!deepRoom()?.noPets() || !!player.sky || !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || petsAway);
     { const p = parade!; p.moveTo(room ? room.scene : scene); p.away = aloft || !!room && !room.big || !!deepRoom()?.noPets() || !!player.sky || !!drive || onTrain || !!mounted || !!flight || jetRide || !!boat || player.swimming || onRide() || petsAway || !!player.seat; p.update(dt, player, camera.position, !!room); }
     if (mission) {
-      if (!room) mission.update(dt, player.position, duel.active || learnUi.open);
+      pairM.update(); pairT.update(); if (!room) mission.update(dt, player.position, duel.active || learnUi.open);
       if (mission2) { mission2.how = boat ? 'boat' : flight?.plane ? 'plane' : drive ? 'car' : onTrain || flight || jetRide || mounted || onRide() || busy ? 'other' : 'foot'; if (!room) mission2.update(dt, duel.active || learnUi.open); }
       if (mission.partying || mission2?.partying) for (const w of crowd.all) if (!w.silly && !w.duel) w.silly = { kind: 'dance', t: 0, dur: 2.4 };
     }

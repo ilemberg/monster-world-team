@@ -23,6 +23,7 @@ export { wordIds } from '../../learn/engine';
 import { isSpeaking, say, monsterVoice, type VoiceStyle } from '../../audio/voice';
 import type { Quest } from '../../ui/missionButton';
 import { decoMat } from '../year/deco';
+import { GRACE, MOST, type Together } from '../../net/story';
 import { CENTRE } from '../year/fests';
 import { PIC } from '../year/months';
 import { Mold } from '../year/shapes';
@@ -109,7 +110,7 @@ export class Cast {
 
 // ---------- the story ----------
 /** something to walk to: with a verb it needs the button, without one touching it is enough */
-export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** how high the yellow arrow floats (0 = none) */ arrow?: number; /** how high over the ground the prompt is */ tall?: number; done?: boolean; /** can be done again */ again?: boolean; on?(t: Thing): void | Promise<void> }
+export interface Thing { p: THREE.Vector3; verb?: string; reach?: number; /** how high the yellow arrow floats (0 = none) */ arrow?: number; /** how high over the ground the prompt is */ tall?: number; done?: boolean; /** can be done again */ again?: boolean; /** Two play this: when the friend did it, it is done here too. A function shows it here instead of `on`; without this only things that are picked up by touching them are shared (`false` = never). */ both?: boolean | (() => void); on?(t: Thing): void | Promise<void> }
 export interface Goal { text: string; icon: string; at: THREE.Vector3 | null; how: string }
 /** the ids of a times fact and of a division fact on Logan's learning ladder */
 export const xId = (a: number, b: number) => `x:${Math.min(a, b)}x${Math.max(a, b)}`, dId = (all: number, by: number) => `d:${all}/${Math.min(by, all / by)}`;
@@ -122,6 +123,7 @@ let styled = false;
 
 export class Stage {
   /** the story that is on */ on: string | null = null; /** another story goes first: this one waits */ paused = false; goal: Goal | null = null; things: Thing[] = []; t = 0; /** the right button of the question on screen (for tests) */ quizNow: number | null = null; /** where to go or jump now (for tests) */ spotNow: THREE.Vector3 | null = null; /** how far to the side the child flies (for tests) */ latNow = 0; /** how full something is (for tests) */ fullNow = 0; /** what the child carries */ load: THREE.Object3D | null = null; loadR = 0.4;
+  /** the friend in the same story (net/story.ts): how far they are, and what counts for both */ pair: Together | null = null; private visits = 0; private spots = 0; private steps = 0; private best_ = 1e9;
   /** what is said when the child walks off or stops it, instead of the host's words */ bye: string | null = null;
   /** a story is over */ onEnd: () => void = () => {};
   /** the monster the story belongs to: talking to it says the goal again */ host: Actor | null = null;
@@ -144,19 +146,35 @@ export class Stage {
   /** for something of somebody else (a duel, a card) */ other<T>(p: Promise<T>) { return this.live(p); }
   /** when the story ends, however it ends */ after(f: () => void) { this.ends.push(f); }
 
+  // ---------- two in one story ----------
+  /** the friend who plays this act too: their name, or null when our child is alone in it */ get mate() { return this.pair?.here?.name ?? null; }
+  /** our child got further: the friend waits a little longer */ private step() { this.best_ = 1e9; this.pair?.mark('~', ++this.steps); }
+  /** Both have to be here before it goes on: waits for the friend, but never long for one who does something else. */
+  async meet(name: string) { const P = this.pair; if (!P) return; P.mark('@' + name); await this.waitFor(() => { const b = P.friend; return !!b && (b.act < P.act || b.act === P.act && !P.marked('@' + name)); }); }
+  /** the friend is still in an act before this one */
+  async gather() { const P = this.pair; if (P) await this.waitFor(() => { const b = P.friend; return !!b && b.act < P.act; }, false); }
+  private async waitFor(behind: () => boolean, back = true) {
+    const P = this.pair!; if (!behind()) return; const was = this.goal, b = P.friend!, from = this.t; this.aim(`Wait for ${b.name}!`, '⏳', P.where(b.f), `${b.name} comes soon. You can go and help!`); const mine = this.goal;
+    await this.until(() => { const q = P.friend, s = this.t - from; return !q || !behind() || s > GRACE && q.idle > GRACE || s > MOST; }); if (this.goal === mine) { if (was && back) this.aim(was.text, was.icon, was.at, was.how); else this.quiet(); }
+  }
+  /** Something both work on: `alone` of them when our child is alone, `two` when there are two (whatever each one does counts for both). */
+  count(name: string, alone: number, two = Math.ceil(alone * 1.6)) { const S = this, k = '#' + name; let own = 0; return { /** one more, done by our child */ add: (n = 1) => { S.pair ? S.pair.add(k, n) : (own += n); S.step(); }, /** done by our child */ get mine() { return S.pair ? S.pair.mine(k) : own; }, /** done by both */ get n() { return Math.min(this.need, S.pair ? S.pair.sum(k) : own); }, get need() { return S.mate ? two : alone; }, get full() { return S.pair?.marked(k) === Infinity || this.n >= this.need; }, /** goes on when it is enough */ done() { return S.until(() => this.full); } }; }
+  /** Chances that are the same for both, for places and orders that both have to see alike. */
+  same(what: string): () => number { return this.pair ? this.pair.dice(what) : Math.random; }
+
   // ---------- talking ----------
   a(who: string | Actor) { const a = typeof who === 'string' ? this.cast.get(who) : who; if (a.stage !== this) { if (a.stage) a.goHome(); a.stage = this; this.actors.add(a); } return a; }
   /** it comes to stand here */ bring(who: string | Actor, x: number, z: number, yaw?: number, y?: number) { const a = this.a(who); a.put(x, z, yaw, y); if (yaw == null) a.look = 'kid'; a.show = 1; return a; }
   /** said out loud, with the words on screen; the story goes on when it is said */
-  say(who: string | Actor, text: string, extra = 0) { const a = this.a(who), s = 1.1 + text.length * 0.062 + extra; a.talkT = Math.min(5, s - 0.4); void say(text, a.voice); this.k.ui.toast(`${a.name}: ${text}`, s); return this.wait(s); }
+  say(who: string | Actor, text: string, extra = 0) { this.step(); const a = this.a(who), s = 1.1 + text.length * 0.062 + extra; a.talkT = Math.min(5, s - 0.4); void say(text, a.voice); this.k.ui.toast(`${a.name}: ${text}`, s); return this.wait(s); }
   /** a card: a tap goes on, with more than one button the number of the one tapped */
-  tell(who: string | Actor | null, text: string, buttons: string[] = ['OK!'], pic?: string, speak?: string) { const a = who ? this.a(who) : null; if (a) a.talkT = Math.min(5, 1 + text.length * 0.06); const v = a?.voice, told = this.math || buttons.length < 2 ? text : `${text} ... ${listed(buttons)}`; if (v && speak == null) void say(told, v); return this.live(this.k.ui.story(pic ?? a?.face ?? '⭐', `<p style="font-size:26px;font-weight:700;margin:6px 0">${a ? `<span style="color:#d6336c">${a.name}</span><br>` : ''}${text}</p>`, buttons.map((t) => ({ text: t })), speak ?? (v ? undefined : told))); }
+  tell(who: string | Actor | null, text: string, buttons: string[] = ['OK!'], pic?: string, speak?: string) { this.step(); const a = who ? this.a(who) : null; if (a) a.talkT = Math.min(5, 1 + text.length * 0.06); const v = a?.voice, told = this.math || buttons.length < 2 ? text : `${text} ... ${listed(buttons)}`; if (v && speak == null) void say(told, v); return this.live(this.k.ui.story(pic ?? a?.face ?? '⭐', `<p style="font-size:26px;font-weight:700;margin:6px 0">${a ? `<span style="color:#d6336c">${a.name}</span><br>` : ''}${text}</p>`, buttons.map((t) => ({ text: t })), speak ?? (v ? undefined : told))); }
   /** A question of the story's own. Wrong ones get a hint and another go. True when it was right at once. */
   async quiz(q: Quiz) {
     // Caleb: the answers are read to him, except words he has to read himself and can by now; such a word counts for his ladder
     const own = !this.math && q.mute, help = own && !this.L.canRead(q.choices.join(' ')), text = this.math || q.mute ? q.text : `${q.text} ... ${listed(q.choices)}`, skill = q.skill ?? (own && !help ? wordIds(q.choices[q.right]) : undefined);
     let first = true; for (;;) { this.quizNow = q.right; let open = true; const a = q.who ? this.a(q.who) : null; if (a && !q.mute) void say(text, a.voice); if (help) this.answers(() => open, listed(q.choices)); const i = await this.live(this.k.ui.story(q.pic ?? a?.face ?? '🤔', `<p style="font-size:28px;font-weight:700;margin:6px 0">${q.text}</p>`, q.choices.map((t) => ({ text: t })), a && !q.mute ? undefined : q.mute ? '' : text).finally(() => { open = false; })); this.quizNow = null;
-      if (i === q.right) { this.score(first, skill); if (a) a.feel('laugh', 2.5); this.k.ui.toast(q.good ?? pick(['Yes!', 'Right!', 'You got it!', 'So smart!']), 1.6); this.sparkle(V(this.kid.x, this.kid.y + 1.8, this.kid.z), 26); await this.wait(0.7); return first; }
+      if (i === q.right) { this.score(first, skill); this.step(); if (a) a.feel('laugh', 2.5); this.k.ui.toast(q.good ?? pick(['Yes!', 'Right!', 'You got it!', 'So smart!']), 1.6); this.sparkle(V(this.kid.x, this.kid.y + 1.8, this.kid.z), 26); await this.wait(0.7); return first; }
       first = false; if (a) { a.feel('wow', 2); await this.say(a, q.hint); } else { void say(q.hint); this.k.ui.toast(q.hint, 2.6); await this.wait(2.4); } }
   }
   /** say this when nobody is talking any more, if the card is still `open` */
@@ -166,7 +184,7 @@ export class Stage {
   /** Questions from the learning ladder until one is right (the story stops when the child quits). */
   async ask(title: string, icon: string, note: string, right?: string) { for (;;) { const r = await this.live(askOne(this.k.ui, this.L, title, icon, note, right)); if (r) return; if (r === null) throw STOP; } }
   /** a right or wrong move in a game counts as practice too; `skill` = what it was about, so that the child's ladder learns from it */
-  score(right: boolean, skill?: string | string[]) { this.L.practice(right); if (skill?.length) this.L.shown(typeof skill === 'string' ? [skill] : skill, right); }
+  score(right: boolean, skill?: string | string[]) { if (right) this.step(); this.L.practice(right); if (skill?.length) this.L.shown(typeof skill === 'string' ? [skill] : skill, right); }
   /** big words at the top of the screen while something is going on */
   show(html: string | null) { if (!html || this.on) this.note(html); } // (never after the story is over)
   /** the same card for others (the fish friends) */
@@ -174,10 +192,13 @@ export class Stage {
 
   // ---------- going places ----------
   /** what to do now: the round picture top left, the way on the map, and Boo's idea */
-  aim(text: string, icon: string, at: THREE.Vector3 | null = null, how = '') { this.wants = null; this.goal = { text, icon, at, how }; this.lead(); this.paint(); }
+  aim(text: string, icon: string, at: THREE.Vector3 | null = null, how = '') { this.wants = null; this.goal = { text, icon, at, how }; this.step(); this.lead(); this.paint(); }
   lead() { const g = this.goal; if (!g || this.paused) return; if (g.at && Math.hypot(g.at.x - this.k.where().x, g.at.z - this.k.where().z) > 14) this.k.map.go({ name: g.text, icon: g.icon, p: g.at }); else this.k.map.clear(); }
   /** All of these, in any order; `each` hears how many are done. */
-  async visit(l: Thing[], each?: (n: number, of: number, t: Thing) => void) { let n = 0; await this.live(new Promise<void>((done, fail) => { const tok = this.tok; this.things = l.map((q) => ({ ...q, on: async (t: Thing) => { try { await q.on?.(q); } catch (e) { fail(e); return; } if (tok !== this.tok) return; if (q.again && !q.done) { t.done = false; return; } n++; each?.(n, l.length, q); if (n === l.length) done(); } })); })); this.things = []; }
+  async visit(l: Thing[], each?: (n: number, of: number, t: Thing) => void) {
+    // what the friend did counts here, too: known by the number of the visit in this act and the place in the list
+    const P = this.pair, id = `v${this.visits++}.${l.length}.`, off = l.length > 1 && P ? this.every(() => { if (!P.friend) return; l.forEach((q, i) => { const t = this.things.find((x) => (x as { src?: Thing }).src === q); if (!t || t.done || q.again || !(q.both ?? !q.verb) || !P.marked(id + i)) return; t.done = true; this.sparkle(V(q.p.x, q.p.y + 1, q.p.z), 18); if (typeof q.both === 'function') { q.both(); count(q); } else void t.on?.(t); }); }) : null; let count = (_: Thing) => {};
+    let n = 0; await this.live(new Promise<void>((done, fail) => { const tok = this.tok; count = (q) => { n++; each?.(n, l.length, q); if (n === l.length) done(); }; this.things = l.map((q, i) => ({ ...q, src: q, on: async (t: Thing) => { try { await q.on?.(q); } catch (e) { fail(e); return; } if (tok !== this.tok) return; if (q.again && !q.done) { t.done = false; return; } P?.mark(id + i); this.step(); count(q); } })); })); off?.(); this.things = []; }
   /** One of these: the number of the one that was chosen (or touched). */
   async choose(l: Thing[], right: number | null = null) { let hit = -1; this.quizNow = right; this.things = l.map((q, i) => ({ ...q, on: () => { hit = i; } })); await this.until(() => hit >= 0); this.things = []; this.quizNow = null; return hit; }
   /** Walk up to it and press the button. */
@@ -210,7 +231,7 @@ export class Stage {
   private toss(q: { o: THREE.Object3D; keep: boolean }) { q.o.removeFromParent(); if (!q.keep) { const m = q.o as THREE.Mesh; m.geometry?.dispose(); const t = (m.material as THREE.MeshBasicMaterial)?.map; if (t && (m.material as any).userData.own) { t.dispose(); (m.material as THREE.Material).dispose(); } } }
   carry(o: THREE.Object3D | null, r = 0.4) { this.load = o; this.loadR = r; if (o && o.parent !== this.group) this.group.attach(o); }
   /** a free spot between these distances from here */
-  spot(c: THREE.Vector3, a: number, b: number, away: THREE.Vector3[] = [], gap = 5, flat = 2) { for (let i = 0; i < 500; i++) { const q = rand(0, TAU), r = rand(a, b), x = c.x + Math.cos(q) * r, z = c.z + Math.sin(q) * r, y = this.k.ground(x, z); if (Math.abs(y - c.y) > flat * (1 + r * 0.02) || !this.k.free(x, z) || !this.k.free(x + 1, z) || !this.k.free(x - 1, z) || !this.k.free(x, z + 1) || !this.k.free(x, z - 1) || Math.hypot(x - CENTRE.x, z - CENTRE.z) < 6 /* the stage of the month's party */ || away.some((v) => Math.hypot(v.x - x, v.z - z) < gap)) continue; return V(x, y, z); } return V(c.x + a, this.k.ground(c.x + a, c.z), c.z); }
+  spot(c: THREE.Vector3, a: number, b: number, away: THREE.Vector3[] = [], gap = 5, flat = 2) { const D = this.same('spot' + this.spots++); /* both look for it in the same order */ for (let i = 0; i < 500; i++) { const q = D() * TAU, r = a + D() * (b - a), x = c.x + Math.cos(q) * r, z = c.z + Math.sin(q) * r, y = this.k.ground(x, z); if (Math.abs(y - c.y) > flat * (1 + r * 0.02) || !this.k.free(x, z) || !this.k.free(x + 1, z) || !this.k.free(x - 1, z) || !this.k.free(x, z + 1) || !this.k.free(x, z - 1) || Math.hypot(x - CENTRE.x, z - CENTRE.z) < 6 /* the stage of the month's party */ || away.some((v) => Math.hypot(v.x - x, v.z - z) < gap)) continue; return V(x, y, z); } return V(c.x + a, this.k.ground(c.x + a, c.z), c.z); }
   ground(x: number, z: number, up = 0) { return V(x, this.k.ground(x, z) + up, z); }
 
   // ---------- joy ----------
@@ -222,11 +243,12 @@ export class Stage {
 
   // ---------- start and end ----------
   async run(id: string, host: Actor | null, play: (S: Stage) => Promise<void>): Promise<boolean> {
-    if (this.on) this.end(); this.bye = null; this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false;
+    if (this.on) this.end(); this.bye = null; this.on = id; this.farT = 0; this.nearest = 1e9; this.off = false; this.host = host; const tok = ++this.tok; if (host) this.a(host); this.L.startGame(); let won = false; this.visits = this.spots = this.steps = 0; if (this.kind === 'tale') this.pair?.at(id + ':1');
     try { await play(this); won = tok === this.tok; } catch (e) { if (e !== STOP) console.error(e); } if (tok === this.tok) this.end(); return won;
   }
   /** The next part of a long story: what the last one left lying about goes, those who walk with the child stay. */
   scene() {
+    this.visits = this.spots = 0; this.best_ = 1e9;
     if (!this.k.held()) this.k.player.carry = null; this.things = []; this.each = []; this.quizNow = this.spotNow = this.alone = this.wants = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of [...this.actors]) if (a.stage === this && a.side == null && a.chain == null) { a.goHome(); this.actors.delete(a); } this.k.player.act = null;
   }
@@ -235,7 +257,7 @@ export class Stage {
   /** the child wants to go on with it later */ onLater: () => void = () => {};
   /** it is over, or the child has had enough */
   end() {
-    if (!this.on) return; this.tok++; this.on = null; { const h = this.mine, p = this.k.player; if (h) { this.mine = null; this.k.drop(h); h.off(); p.carry = p.seat = p.orient = null; } } // nobody stays stuck in a film that has no story any more
+    if (!this.on) return; this.tok++; this.on = null; this.pair?.at(null); { const h = this.mine, p = this.k.player; if (h) { this.mine = null; this.k.drop(h); h.off(); p.carry = p.seat = p.orient = null; } } // nobody stays stuck in a film that has no story any more
     if (!this.k.held()) this.k.player.carry = null; this.things = []; this.waits = []; this.each = []; this.goal = null; this.quizNow = this.spotNow = this.alone = this.wants = null; this.show(null); this.load = null; for (const f of this.ends.splice(0)) f(); for (const q of this.own.splice(0)) this.toss(q); for (const c of this.solids.splice(0)) { thin.delete(c.handle); this.k.world.removeCollider(c, false); }
     for (const a of this.actors) if (a.stage === this) a.goHome(); this.actors.clear(); this.host = null; this.k.player.act = null; this.k.map.clear(); this.paint(); this.onEnd();
   }
@@ -267,7 +289,7 @@ export class Stage {
   private gone(dt: number) {
     const q = this.k.where(), to = this.goal?.at; let d = to ? Math.hypot(to.x - q.x, to.z - q.z) : 1e9; for (const t of this.things) if (!t.done) d = Math.min(d, Math.hypot(t.p.x - q.x, t.p.z - q.z));
     if (d > 1e8) for (const a of this.actors) if (a.stage === this) d = Math.min(d, Math.hypot(a.at.x - q.x, a.at.z - q.z));
-    this.dist = d; if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
+    this.dist = d; if (d < 1e8 && d < this.best_ - 8 || this.best_ > 1e8) { const w = this.best_; this.best_ = d; if (w < 1e8) this.pair?.mark('~', ++this.steps); } if (d < 60 || d > 1e8 || d < this.nearest - 6 || this.k.held()) { this.farT = 0; this.nearest = d < 60 ? 1e9 : Math.min(this.nearest, d); } else { this.nearest = Math.min(this.nearest, d); this.farT += dt; }
     const off = this.farT > (to ? 25 : 4); if (off !== this.off) { this.off = off; this.paint(); }
     if (this.farT > (to ? 180 : 45) && this.kind !== 'mission' && !this.k.ui.open) { const h = this.host; this.farT = 0; this.end(); if (h || this.bye) this.k.ui.toast(this.bye ?? `👋 ${h!.name}: Come back any time!`, 2.6); }
   }
