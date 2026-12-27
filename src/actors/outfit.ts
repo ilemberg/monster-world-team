@@ -5,17 +5,20 @@ import { HEROES } from './heroes';
 import { GOODS, goodHat } from './goods';
 import { RANKS, rankHat } from './ranks';
 
-export type Slot = 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
+export type Slot = 'body' | 'tall' | 'suit' | 'hat' | 'glasses' | 'style' | 'hair' | 'face' | 'eyes' | 'skin' | 'shirt' | 'print' | 'legs' | 'pants' | 'shoes' | 'pack' | 'back' | 'food';
 /** price 0 = free for everyone from the start */
 export interface ShopItem { id: string; slot: Slot; name: string; price: number; icon: string; color?: number; /** only sold in this one place (hero: HERO HQ, air: the airport shop, see goods.ts) */ shop?: string }
-export const SLOT_NAME: Record<Slot, string> = { suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair color', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants color', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
-export const SLOT_ICON: Record<Slot, string> = { suit: '🦖', hat: '🎩', glasses: '🕶️', style: '💇', hair: '🎨', face: '🎭', eyes: '👁️', skin: '✋', shirt: '👕', print: '⭐', legs: '🩳', pants: '👖', shoes: '👟', pack: '🎒', back: '🦋', food: '🍪' };
+export const SLOT_NAME: Record<Slot, string> = { body: 'Me', tall: 'How tall', suit: 'Costumes', hat: 'Hats', glasses: 'Glasses', style: 'Hair', hair: 'Hair color', face: 'Face paint', eyes: 'Eyes', skin: 'Skin', shirt: 'Shirt', print: 'Shirt picture', legs: 'Pants or skirt', pants: 'Pants color', shoes: 'Shoes', pack: 'Backpack', back: 'Capes and wings', food: 'Pet food' };
+export const SLOT_ICON: Record<Slot, string> = { body: '🧒', tall: '📏', suit: '🦖', hat: '🎩', glasses: '🕶️', style: '💇', hair: '🎨', face: '🎭', eyes: '👁️', skin: '✋', shirt: '👕', print: '⭐', legs: '🩳', pants: '👖', shoes: '👟', pack: '🎒', back: '🦋', food: '🍪' };
 /** the slots that are just a colour, and the ones that can be empty */
 export const COLOR_SLOTS: Slot[] = ['hair', 'eyes', 'skin', 'shirt', 'pants', 'shoes', 'pack'];
 export const EMPTY_SLOTS: Slot[] = ['suit', 'hat', 'glasses', 'face', 'back'];
 const colors = (slot: Slot, icon: string, word: string, list: [string, string, number, number][]): ShopItem[] => list.map(([id, n, color, price]) => ({ id: `${slot}-${id}`, slot, name: word ? `${n} ${word}` : n, price, icon, color }));
 
 export const CATALOG: ShopItem[] = [
+  // who the child is: only a look, never faster, slower or stronger
+  { id: 'body-girl', slot: 'body', name: 'Girl', price: 0, icon: '👧' }, { id: 'body-boy', slot: 'body', name: 'Boy', price: 0, icon: '👦' },
+  ...['Small', 'A bit small', 'Middle', 'A bit tall', 'Tall'].map((name, i): ShopItem => ({ id: `tall-${i + 1}`, slot: 'tall', name, price: 0, icon: '📏' })),
   { id: 'snack', slot: 'food', name: 'Pet snack', price: 3, icon: '🍪' },
   { id: 'party', slot: 'hat', name: 'Party hat', price: 15, icon: '🥳' },
   { id: 'cap', slot: 'hat', name: 'Red cap', price: 20, icon: '🧢' },
@@ -93,6 +96,14 @@ export const CATALOG: ShopItem[] = [
 ];
 /** What a kid wears before choosing anything (the free basics). */
 export const DEFAULT_WEAR: Partial<Record<Slot, string>> = { skin: 'skin-1', hair: 'hair-0', style: 'style-swoop', eyes: 'eyes-0', shirt: 'shirt-blue', print: 'print-stripes', legs: 'legs-long', pants: 'pants-navy', shoes: 'shoes-red', pack: 'pack-yellow' };
+/** how big the five heights are drawn; what the child bumps into stays the same for all of them */
+export const TALL: Record<string, number> = { 'tall-1': 0.84, 'tall-2': 0.92, 'tall-3': 1, 'tall-4': 1.08, 'tall-5': 1.16 };
+const FIRST_HAIR: Record<string, string> = { 'body-girl': 'style-long', 'body-boy': 'style-swoop' };
+/** The same clothes on a girl or a boy. Hair that nobody has chosen yet changes along. */
+export function asBody<W extends Partial<Record<Slot, string>>>(wear: W, body: string): W {
+  const first = !wear.style || Object.entries(FIRST_HAIR).some(([b, s]) => s === wear.style && b === (wear.body ?? 'body-boy'));
+  return { ...wear, body, ...(first ? { style: FIRST_HAIR[body] } : {}) };
+}
 export const isFree = (id: string) => (CATALOG.find((i) => i.id === id)?.price ?? 1) === 0;
 export const item = (id?: string) => CATALOG.find((i) => i.id === id);
 
