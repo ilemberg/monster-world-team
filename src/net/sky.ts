@@ -20,7 +20,7 @@ const DRY = 150_000;
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
 export class SharedSky {
-  private off: number; private theirs = false; private monthT = 0;
+  private off: number; private theirs = false; private monthT = 0; private run = false;
   constructor(private team: Team, private k: SkyTools) {
     const { city, year, weather } = k, now = () => team.now() / 1000;
     this.off = team.get<number>('day') ?? mod(city.clock - now(), city.DAY); if (team.get('day') == null) team.put('day', this.off);
@@ -45,7 +45,9 @@ export class SharedSky {
   /** once a frame, before the city's own update */
   update(dt: number) {
     const { city, year, weather } = this.k, t = this.team.now();
-    if (!city.still) { const want = mod(t / 1000 + this.off, city.DAY), d = mod(want - city.clock + city.DAY / 2, city.DAY) - city.DAY / 2; city.clock = mod(city.clock + (Math.abs(d) > 4 ? d : Math.max(-dt * 0.5, Math.min(dt * 0.5, d))), city.DAY); }
+    if (city.still) this.run = true; // a story held the sun: afterwards it runs on to the family's time instead of jumping
+    else if (this.run) { const left = mod(t / 1000 + this.off - city.clock, city.DAY), st = Math.max(dt, 1 / 60) * 60; if (left < 4 || left > city.DAY - 4) this.run = false; else city.clock = mod(city.clock + Math.min(left, st), city.DAY); }
+    else { const want = mod(t / 1000 + this.off, city.DAY), d = mod(want - city.clock + city.DAY / 2, city.DAY) - city.DAY / 2; city.clock = mod(city.clock + (Math.abs(d) > 4 ? d : Math.max(-dt * 0.5, Math.min(dt * 0.5, d))), city.DAY); }
     if ((this.monthT -= dt) <= 0) { this.monthT = 1; const w = this.team.get<MonthWord>('month')!, m = mod(w.m + Math.floor(Math.max(0, t - w.at) / 1000 / year.LONG), 12); if (m !== year.m && !year.hold?.()) year.turn(false, m); }
     weather.led = !this.team.leading;
   }

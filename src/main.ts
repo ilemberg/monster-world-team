@@ -75,7 +75,7 @@ import { door as familyDoor, savedGame, takeOut, typeCode } from './ui/savedGame
 import { newPlayer } from './ui/newPlayer';
 import { Awards } from './ui/awards';
 import { Tales } from './world/tales/tales';
-import { Invasion } from './world/invasion';
+import { Invasion, type Said } from './world/invasion';
 import { Surprises } from './world/surprises';
 import type { StageTools } from './world/tales/stage';
 import { Saga } from './world/missions/saga';
@@ -2133,7 +2133,9 @@ async function main() {
   // the alien invasion: once in the first twenty minutes of play
   invasion = new Invasion(scene, { ...stageTools, open: (x, z) => !(x > court!.place.box.min.x - 4 && x < court!.place.box.max.x + 4 && z > court!.place.box.min.z - 4 && z < court!.place.box.max.z + 4), crowd: crowd.all, fart: (w) => crowd.fart(w), cars: cars.cars, driving: () => drive?.car ?? null, buildings: city.S.buildings, lights: city.S,
     snack: (id) => { if (snacks!.on || rides.on || rides.jet || suits!.live || heroes!.live || toys!.live || magic.on || giantI!.big || !handsFree()) return false; snacks!.eat(id); return true; },
-    gift: (id) => { if (!learner || learner.p.owned.includes(id)) return false; learner.p.owned.push(id); learner.save(); return true; } });
+    gift: (id) => { if (!learner || learner.p.owned.includes(id)) return false; learner.p.owned.push(id); learner.save(); return true; },
+    mate: () => { const m = room ? null : mates.near[0]; return m ? { name: m.name, pos: m.pos, vel: m.vel, facing: m.facing, foot: !m.thing } : null; }, tell: (m) => team.tell('inv', m), now: () => team.now() });
+  team.on('inv', (m: Said, f) => invasion!.hear(m, f.name)); // one invasion for the whole family
   // now and then something just happens to the child: a thief, a game of tag, a ride in a bathtub
   surprises = new Surprises(tales, { cars: () => [...city.S.life.cars.map((c: any) => c.g.position), ...cars.cars.map((c) => c.g.position)], feet: () => rides.stop() });
   invasion.onEnd = () => surprises!.hush(10); // the aliens were surprise enough for a while
