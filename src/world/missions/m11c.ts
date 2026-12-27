@@ -40,7 +40,7 @@ export function signs(math: boolean): Sign[] {
  * tells where its car is). What one reads right is a turbo for both. Gives back the place, or 0 when the child got out of the car. */
 function race(S: Stage, M: Parameters<Act>[1], car: number, crew: Copies) {
   const R = M.T.race(), l = signs(S.math), D = new Duo(S, 'race'); let good = 0, theirs = 0, pal: (typeof R.cars)[number] | null = null, ps = -1, last = performance.now(), seen = 0; const at = new THREE.Vector3(), turn = new THREE.Quaternion(); S.group.userData.race = R;
-  const turbo = () => { const me = R.cars.find((c) => c.me); if (me && R.phase === 'run') me.boost = Math.max(me.boost, 1.3); }; D.on((ok: number) => { if (!ok) return; theirs++; turbo(); const w = `${S.mate ?? 'Your friend'} read it! Turbo for both!`; S.k.ui.toast(`🚀 ${w}`, 2); void say(w); });
+  const turbo = () => { const me = R.cars.find((c) => c.me); if (me && R.phase === 'run') me.boost = Math.max(me.boost, 1.3); }; D.on((ok: number) => { if (!ok) return; theirs++; turbo(); if (R.asked) return; /* our child reads its own sign: no words over it */ const w = `${S.mate ?? 'Your friend'} read it! Turbo for both!`; S.k.ui.toast(`🚀 ${w}`, 2); void say(w); });
   const off = figure(S, (_m, g) => { if (!pal || performance.now() - seen > 400) return false; sit(g, at, turn); return true; });
   return new Promise<number>((done) => {
     const story: RaceStory = { doors: DOORS, ask: (n) => l[n], answered: (n, ok) => { D.tell(ok ? 1 : 0); if (ok) { good++; void say(pick(['Yes! Turbo!', 'Right!', 'You read it!'])); } else { S.k.ui.toast(`🧠 ${l[n].why}`, 4.2); void say(l[n].why); } }, low: () => { const w = 'Battery... is... low...'; void say(w, { ...TWO, rate: 0.7 }); S.k.ui.toast('🔋 The copies: Battery... is... low...', 3); },
