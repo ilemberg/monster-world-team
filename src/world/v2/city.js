@@ -26,11 +26,13 @@ export const inDriveway = (x, z) => LOTS.some(l => { const c = Math.cos(l.ry), s
 export const inLot = (x, z, pad = 0) => (Math.abs(x - BLOCKO.x) < BLOCKO.half + pad && Math.abs(z - BLOCKO.z) < BLOCKO.half + pad) || LOTS.some(l => Math.abs(x - l.x) < 14.2 + pad && Math.abs(z - l.z) < 14.2 + pad);
 // GAME: places outside the city that are built on (src/world/beach, zoo...): x0, z0, x1, z1. No trees grow there.
 export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394], [326, 164, 338, 285], [336, 218, 530, 340], [10.5, 98.2, 40.5, 128], [-125, -57, -94, -48.5],
+  [236, 85, 281, 91], [280, 80, 296, 96], [285, 72, 291, 82], [238, 36, 286, 76], // the Ball Park, src/world/ball: the path, the square, soccer
   [246, 163, 270, 193], [289, 163, 315, 193], [269, 155, 291, 200], [250, 193, 310, 216], // the homes of Logan and Caleb, src/world/homes
   [-39.5, 98.5, -23.5, 123.5], // the game tables, src/world/tabletop
-  [-44, 263, -6, 303]]; // the pillow castle, src/world/duo
+  [-44, 263, -6, 303], // the pillow castle, src/world/duo
+  [-6, -302, 46, -240]]; // the giant claw machine, src/world/grab
 /** on the basketball court the deck of the game tables or in the pillow castle: no puddles, leaves or snow lie there */
-export const onCourt = (x, z) => (x > 11.5 && x < 38.5 && z > 102.5 && z < 117.5) || (x > -38.8 && x < -24.2 && z > 98.9 && z < 123.1) || Math.hypot(x + 25, z - 282) < 8.2;
+export const onCourt = (x, z) => (x > 11.5 && x < 38.5 && z > 102.5 && z < 117.5) || (x > -38.8 && x < -24.2 && z > 98.9 && z < 123.1) || Math.hypot(x + 25, z - 282) < 8.2 || (x > 242 && x < 282 && z > 44.5 && z < 69.5);
 export const isClear = (x, z) => CLEAR.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 const hx = c => '#' + c.getHexString();
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
