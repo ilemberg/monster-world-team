@@ -52,6 +52,8 @@ export const SPOTS: Spot[] = [
   { x: BASE.x0 - 10, z: BASE.z + 13, yaw: -P / 2, go: ['moto', { style: 'sports', acc: 0, paint: 'chrome', pattern: 'galaxy', glow: 'blue', wings: 'wings', horn: 'beep' }] },
   { x: ZOO.x - 122, z: ZOO.z + 16, yaw: P / 2, go: ['dock', jeep({ pattern: 'zebra', paint: 'white', horn: 'roar' }), 'quad'] },
   { x: 592, z: -520, yaw: 2.2, go: ['quad', { style: 'jeep', acc: 2, paint: 'purple', pattern: 'scales', top: 'spikes', wings: 'wings', horn: 'roar' }, 'quad'] }, { x: GREEN.x - 22, z: GREEN.z + 20, yaw: 2.2, go: ['quad', 'quad'] },
+  // the Ball Park
+  { x: 247, z: 95.5, yaw: P, go: ['dock', 'bike', 'bike'] },
   // the beach
   { x: -78, z: 397, yaw: 0, go: ['quad', 'quad'] }, { x: 62, z: 394, yaw: 0, go: [jeep({ paint: 'pink', pattern: 'hearts', top: '' }), 'quad'] }, { x: 208, z: 394, yaw: 0, go: ['quad', 'quad'] }, { x: -176, z: 397, yaw: 0, go: ['quad', 'ebike'] },
   // the islands, where the piers end
