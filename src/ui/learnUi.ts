@@ -10,7 +10,7 @@ import type { Asked, Kid } from '../learn/engine';
 import { BIG_XP, GROW_XP, MORE, players, progressOf, type Learner } from '../learn/engine';
 import { topicName } from '../learn/skills';
 import { shuffle } from '../learn/topics';
-import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
+import { asBody, CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
 import type { Wear } from '../actors/look';
 import type { DressingRoom } from './dressing';
 import { STARTERS, type PetName } from '../actors/pet';
@@ -651,22 +651,22 @@ export class LearnUi {
    *  the right. The first press tries something on; what is not yours yet asks for its coins on the second. */
   openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop', /** only the things of this one shop, or with a + in front: those too */ only?: string): Promise<void> {
     const plus = only?.startsWith('+') ? only.slice(1) : null, sh = this.shop, p = L.p, w = p.wear as Wear; if (plus) only = undefined; sh.classList.add('on', 'look');
-    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (only) tabs.splice(0, tabs.length, ...tabs.filter((t) => CATALOG.some((i) => i.slot === t && i.shop === only))); if (mode === 'shop' && only !== 'hero') tabs.push('food');
+    const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (only) tabs.splice(0, tabs.length, ...tabs.filter((t) => CATALOG.some((i) => i.slot === t && i.shop === only))); if (mode === 'shop' && only !== 'hero') tabs.push('food'); if (mode === 'closet') tabs.unshift('body'); // girl or boy and the five heights, on one page
     let tab: Slot = only ? tabs[0] : mode === 'shop' ? 'suit' : 'style', trying: ShopItem | null = null, msg = '';
     const has = (id: string) => isFree(id) || p.owned.includes(id), css = (c: number) => '#' + c.toString(16).padStart(6, '0'), need = (it: ShopItem) => `You need ${it.price - p.coins} more coins. Win games with monsters, or work a shift at a shop!`;
     /** what the child looks like with this on: a costume hides clothes, so those take it off; hats come off to show the hair */
-    const withIt = (it: ShopItem | null, slot: Slot): Wear => { const o: Wear = { ...w }; if (slot !== 'suit' && !['eyes', 'skin', 'glasses'].includes(slot)) delete o.suit; if (slot === 'style' || slot === 'hair') delete o.hat; if (it) o[slot] = it.id; return o; };
+    const withIt = (it: ShopItem | null, slot: Slot): Wear => { const o: Wear = slot === 'body' && it ? asBody(w, it.id) : { ...w }; if (slot !== 'suit' && !['eyes', 'skin', 'glasses', 'body', 'tall'].includes(slot)) delete o.suit; if (slot === 'style' || slot === 'hair') delete o.hat; if (it) o[slot] = it.id; return o; };
     const mirror = (pop = false) => { const o = trying ? withIt(trying, trying.slot) : { ...w }; if (tab === 'style' || tab === 'hair') { delete o.hat; delete o.suit; } room.show(o, pop); };
     room.open({ ...w }); room.part(tab);
     return new Promise((res) => {
       const close = () => { sh.classList.remove('on', 'look'); sh.onpointerdown = sh.onpointermove = sh.onpointerup = null; this.onKey = null; room.close(); onChange(); res(); };
       const $ = <T extends HTMLElement>(q: string) => sh.querySelector<T>(q)!;
-      const list = () => CATALOG.filter((i) => i.slot === tab && (only && tab !== 'food' ? i.shop === only : !i.shop || i.shop === plus || has(i.id))).sort((a, b) => a.price - b.price);
+      const list = () => CATALOG.filter((i) => (i.slot === tab || tab === 'body' && i.slot === 'tall') && (only && tab !== 'food' ? i.shop === only : !i.shop || i.shop === plus || has(i.id))).sort((a, b) => a.price - b.price);
       /** colours, prices and marks of the buttons, without building them again */
       const paint = () => {
         $('.coins').textContent = `🪙 ${p.coins}`; $('.msg').textContent = msg;
         for (const b of sh.querySelectorAll<HTMLButtonElement>('.it')) {
-          const it = item(b.dataset.id)!, food = it.slot === 'food', own = has(it.id), on = w[it.slot] === it.id, t = trying === it;
+          const it = item(b.dataset.id)!, food = it.slot === 'food', own = has(it.id), on = (w[it.slot] ?? (it.slot === 'body' ? 'body-boy' : it.slot === 'tall' ? 'tall-3' : '')) === it.id, t = trying === it;
           b.classList.toggle('on', on); b.classList.toggle('try', t); b.classList.toggle('poor', (food || !own) && p.coins < it.price);
           b.querySelector('.pr')!.textContent = food ? `🪙 ${it.price}${p.pet ? ` · have ${p.pet.food}` : ''}` : on ? '✔' : own ? '' : t && p.coins >= it.price ? `Buy 🪙 ${it.price}` : `🪙 ${it.price}`;
         }
@@ -682,9 +682,9 @@ export class LearnUi {
         } else { trying = null; wear(it, false); mirror(true); }
         paint();
       };
-      const wear = (it: ShopItem, keep: boolean) => { if (!keep && w[it.slot] === it.id && EMPTY_SLOTS.includes(it.slot)) delete w[it.slot]; else { const o = withIt(it, it.slot); if (!o.suit && it.slot !== 'suit') delete w.suit; w[it.slot] = it.id; } L.save(); };
+      const wear = (it: ShopItem, keep: boolean) => { if (!keep && w[it.slot] === it.id && EMPTY_SLOTS.includes(it.slot)) delete w[it.slot]; else { const o = withIt(it, it.slot); if (!o.suit && it.slot !== 'suit') delete w.suit; if (it.slot === 'body') Object.assign(w, o); else w[it.slot] = it.id; } L.save(); };
       /** a new look out of everything the child has */
-      const surprise = () => { trying = null; msg = ''; for (const s of tabs) { if (s === 'skin' || s === 'food') continue; const own = CATALOG.filter((i) => i.slot === s && has(i.id)), odds = s === 'suit' ? 0.2 : EMPTY_SLOTS.includes(s) ? 0.5 : 1; if (own.length && Math.random() < odds) w[s] = own[(Math.random() * own.length) | 0].id; else if (EMPTY_SLOTS.includes(s)) delete w[s]; } L.save(); room.show({ ...w }, true); paint(); };
+      const surprise = () => { trying = null; msg = ''; for (const s of tabs) { if (s === 'skin' || s === 'food' || s === 'body') continue; const own = CATALOG.filter((i) => i.slot === s && has(i.id)), odds = s === 'suit' ? 0.2 : EMPTY_SLOTS.includes(s) ? 0.5 : 1; if (own.length && Math.random() < odds) w[s] = own[(Math.random() * own.length) | 0].id; else if (EMPTY_SLOTS.includes(s)) delete w[s]; } L.save(); room.show({ ...w }, true); paint(); };
       const build = () => {
         const col = COLOR_SLOTS.includes(tab), items = list();
         sh.innerHTML = `<div class="mir"></div><div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins"></span><button class="mw-b rnd">🎲 Surprise!</button><button class="mw-b go x">Done</button></div>
@@ -693,7 +693,7 @@ export class LearnUi {
           <div class="low"><span class="msg"></span><button class="mw-b go buy"></button></div></div>`;
         $('.x').onclick = close; $('.rnd').onclick = surprise; $('.buy').onclick = () => { if (trying) press(trying); };
         sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => { b.onclick = () => { tab = b.dataset.tab as Slot; trying = null; msg = ''; room.part(tab); mirror(); build(); this.focusOn($(`[data-tab="${tab}"]`)); }; });
-        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { const it = item(b.dataset.id)!; b.onclick = () => { this.focusOn(b); press(it); }; const c = b.querySelector('canvas'); if (c) room.picture(c, withIt(it, tab), tab); });
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { const it = item(b.dataset.id)!; b.onclick = () => { this.focusOn(b); press(it); }; const c = b.querySelector('canvas'); if (c) room.picture(c, withIt(it, it.slot), it.slot); });
         paint(); this.focusOn(sh.querySelector<HTMLButtonElement>('.it.on') ?? $('.it'));
       };
       // drag the child round with the mouse
