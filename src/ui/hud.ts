@@ -122,6 +122,7 @@ export const HOW: Record<string, [string, string]> = {
   colossa: ['W A S D to walk, Space to STOMP, F to ROAR, E to slide down', 'Stick to walk, ✕ to STOMP, △ to ROAR, □ to slide down'],
   colslide: ['A and D to lean', 'Stick to lean'],
   stampede: ['A and D to choose, Space to JUMP', 'Stick to choose, ✕ to JUMP'],
+  dinorace: ['A and D to steer, Space to JUMP over the logs', 'Stick to steer, ✕ to JUMP over the logs'],
   rexchase: ['A and D to steer, Space to JUMP, F to throw a cookie', 'Stick to steer, ✕ to JUMP, △ to throw a cookie'],
   lavasurf: ['A and D to steer, Space to JUMP, Space again in the air for a FLIP', 'Stick to steer, ✕ to JUMP, ✕ again in the air for a FLIP'],
   whoosh: ['Hold Space to go FASTER!', 'Hold ✕ to go FASTER!'],
