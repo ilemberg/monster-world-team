@@ -7,7 +7,7 @@ import { familyCode } from '../net/family';
 import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
-import { BIG_XP, GROW_XP, players, progressOf, type Learner } from '../learn/engine';
+import { BIG_XP, GROW_XP, MORE, players, progressOf, type Learner } from '../learn/engine';
 import { topicName } from '../learn/skills';
 import { shuffle } from '../learn/topics';
 import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
@@ -299,7 +299,7 @@ export class LearnUi {
   /** '#code' = a grown-up has a family code from another computer (src/ui/savedGame.ts), '#new' = a new player (src/ui/newPlayer.ts) */
   pickKid(): Promise<Kid | '#code' | '#new'> {
     const all = players(), coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
-    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button></div><div class="row">${familyCode() ? '' : '<button class="mw-b code" data-k="#code">🔑 I have a family code</button>'}</div></div>`;
+    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}${MORE ? '<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button>' : ''}</div><div class="row">${familyCode() ? '' : '<button class="mw-b code" data-k="#code">🔑 I have a family code</button>'}</div></div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
       this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k!); }));

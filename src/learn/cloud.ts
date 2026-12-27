@@ -54,7 +54,7 @@ async function push(l: Lock, n: Kid): Promise<void> {
 export const pushAll = () => queue(async () => { const l = await lock(); if (l) for (const n of everybody()) await push(l, n); });
 /** Before somebody starts to play: the newest of all games, or what is here if the internet is slow or gone.
  *  News that comes in too late loads the page again, as nothing much has happened yet. */
-export const freshen = (secs = 4): Promise<boolean> => { if (!familyCode() || !server.online) return Promise.resolve(false); let old = false, late = false; const go = queue(async () => { old = await pullAll((await lock())!); }); void go.then(() => { if (late && old) location.reload(); }); return Promise.race([go, wait(secs * 1000)]).then(() => { late = !old; return old; }); };
+export const freshen = (secs = 4): Promise<boolean> => { if (!familyCode() || !server.online) return Promise.resolve(false); let old = false, late = false; const go = queue(async () => { old = await pullAll((await lock())!); }); void go.then(() => { if (late && old) location.reload(); }); return Promise.race([go, wait(secs * 1000).then(() => wait(250)) /* a busy loading screen may only look at the answer now */]).then(() => { late = !old; return old; }); };
 
 /** The first browser of the family: make the code and send what is here. Null when that did not work. */
 export async function share(): Promise<string | null> {

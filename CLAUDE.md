@@ -1,7 +1,32 @@
-# Monster World
+# Monster World Team World
 
 Educational 3D browser game for Logan (8, math track) and Caleb (6, reading track).
 The plan lives in the "Monster world game plan" doc: https://claude.ai/artifact/XcPnaVpGAZ1kJvqNigwUpR
+
+## This is the TEAM WORLD (ilya, 2026-12-27)
+A game of its own, made as a copy of `ilemberg/monster-world` (that one stays as it is; never push there from here). Nobody plays this one alone: every rule is made for a group first. Smoothness comes first, always. Still learning, still missions, one open world with all the fun things. Plan: https://claude.ai/artifact/S3uJzi76KKVPbArSss3V8z . Where a line further down says something else than this part, this part wins.
+- **Two players for now: Logan (math) and Caleb (reading), nobody else** (ilya, 2026-12-27). Build, tune and test every game for exactly these two: two against each other, or both against monsters. No "New player" button (`MORE` in `learn/engine.ts`), but nothing that already works for more is torn out.
+- **Both are in one world**, one browser each, on two computers or side by side on one computer. It is always going: no starting over, a fresh start is a new player. One rule for one or many players, never "as before when alone".
+- **The world never stops** for a duel, a menu, a question or a film: only the player who is in it stands still (🤔 over the head for the others).
+- **Learning**: no taking turns. Everybody gets a question of their own level at the same moment on their own screen; right answers add up (5 when only one is there, 8 for two), everybody gives at least 2; own progress stays own; prizes for all.
+- **One family story**: missions belong to everybody who is online, world changes hit everybody. Night, rain, month: whoever does it does it for all, all see who, then it rests for 2 minutes.
+- **Everybody walks with one pet**; monster friends and extra babies stay home.
+### How the browsers share it (`src/net/`)
+No server of our own and no boss. `team` (`team.ts`) in main.ts is all a feature needs; every browser runs its own child and tells the others:
+- `team.tell(what, data)` / `team.on(what, (data, friend) => ...)`: something happened now (a wave, a throw). Lost when nobody is there. Small, and only when it happens, never each frame.
+- `team.put(key, value)` / `team.word(key, (value, own) => ...)` / `team.get(key)`: something that lasts, for everybody and for tomorrow (weather, whose house looks how: `card:<name>`). The latest word counts. Kept online; keep it small, change it rarely.
+- `team.take(key)` / `leave` / `whose` / `team.onLost`: what only one can have (a car, a seat `seat:<thing>:<n>`, the ball). `take` says at once if it worked; `onLost(key)` = somebody was a moment earlier.
+- `new Table(team, key, max)` (`table.ts`) = a game for several players: `join`, `leave`, `players`, `host` (the first one works the game out and calls `share(state)`), `onState`, `onHost` (the host left: go on from the last state), `tell` / `on`. Use it for every match, race and board game. Empty places are played by monsters, moved by the host.
+- `team.now()`: one clock (ms) for all. What moves by a timetable or a fixed course (trains, rides) is worked out from it and is never sent.
+- `team.leading`: true in exactly one browser (the one here longest and awake). It works out what one has to decide for all (when a shower starts), then says so with `put` or `tell`. It can change at any moment.
+- `friends.ts` (`mates`) = the picture of the other players: `Look` (clothes, pet, ride, room, vehicle; sent when it changes) and the pose 16 times a second (`pose.ts`). Everything in `profile.wear` reaches the others by itself. `mates.near` = those in the same place. `things.ts` = vehicles by a name that is the same everywhere; a new kind of thing to ride needs a line in `name` and `get`.
+- A room is `roomKey()` in main.ts (all rooms stand on one spot, so never compare positions of players in different rooms).
+- `link.ts` = direct line (WebRTC) with Supabase standing in; `family.ts` = everything is locked with the family code. Never show, log or commit the code. `server.ts` = the store (`supabase/migrations`).
+- Random things that everybody must see the same: work them out from a number that was sent, not from `Math.random()` in each browser.
+### Tests with two games
+`/mnt/project-files/dev/test-scripts/two-player/team/`: start `node standin.mjs` (copy it to a folder with `npm i ws`; plays Supabase on port 9900) and `npx vite --port 5199`, then `two.mjs`: `const g = await games(['Logan', 'Caleb'])`, `g[0].E(() => game...)`, `await g.run(ms, act0, act1)`, `await g.shot(0, file)`, `await g.end()`.
+### Several builders at once
+Own folder for what is new; in `src/main.ts` one block with a headline for each part, touch nothing else there; small pull requests to main, merge main into your branch before each.
 
 ## How we work
 - Built step by step with ilya; assumptions change often. Change only what is asked.

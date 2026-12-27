@@ -14,6 +14,8 @@ export const KIDS: Player[] = [
 ];
 const COLORS = ['#8a5cff', '#ff5ca8', '#2f8cff', '#e0483e', '#3aa648', '#c77d00'], FACES = ['💜', '💗', '💙', '❤️', '💚', '💛'];
 /** everybody who plays on this computer: Logan, Caleb and the new players */
+/** Only Logan and Caleb play for now (ilya, 2026-12-27). True = the "New player" button is back; everything behind it still works. */
+export const MORE = false;
 export const players = (): Player[] => [...KIDS, ...made().map((p, i) => ({ ...p, color: COLORS[i % 6], blurb: KIDS.find((k) => k.track === p.track)!.blurb, face: FACES[i % 6] }))];
 
 interface ItemState {

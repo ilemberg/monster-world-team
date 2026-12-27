@@ -105,6 +105,8 @@ export class Team {
   /** Take it (a car, a seat). False when somebody has it. */
   take(key: string) { const w = this.have.get(key); if (w && w.by !== this.me.id) return false; if (!w) { const t = this.now(); this.have.set(key, { by: this.me.id, t }); this.tell('take', [key, t]); } return true; }
   leave(key: string) { if (this.have.get(key)?.by !== this.me.id) return; this.have.delete(key); this.tell('drop', key); }
+  /** this browser has it */ mine(key: string) { return this.have.get(key)?.by === this.me.id; }
+  /** who has something of this kind, the first one first */ holders(pre: string) { return [...this.have].filter(([k]) => k.startsWith(pre)).map(([key, w]) => ({ key, by: w.by, t: w.t })).sort((a, b) => a.t - b.t || (a.by < b.by ? -1 : 1)); }
   /** the friend who has it */
   whose(key: string) { const w = this.have.get(key); return w && w.by !== this.me.id ? this.friends.get(w.by) ?? null : null; }
   private taken(key: string, by: string, t: number) { const w = this.have.get(key); if (w && w.by !== by && (w.t < t || w.t === t && w.by < by)) return; this.have.set(key, { by, t }); if (w?.by === this.me.id) this.onLost(key); }
