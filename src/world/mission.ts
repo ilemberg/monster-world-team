@@ -100,7 +100,7 @@ export class Mission {
   private tvU: Usable; private crewU: Usable; private bossU: Usable; private chestU: Usable; private jailU: Usable;
   onPet2: (i: number) => void = () => {};
   /** the friends made here (actors/friends.ts): they change how the rest of the mission goes */
-  friends: { beaten(name: string, at: THREE.Vector3): Promise<boolean>; isWith(n: 'Bonkers' | 'Grizzle'): boolean; turnedAway(n: 'Bonkers' | 'Grizzle'): boolean } | null = null;
+  friends: { beaten(name: string, at: THREE.Vector3): Promise<boolean>; isFriend(n: 'Bonkers' | 'Grizzle'): boolean; turnedAway(n: 'Bonkers' | 'Grizzle'): boolean } | null = null;
   private knocked = false;
 
   constructor(private scene: THREE.Scene, private RAPIER: R, private world: World, private player: Player, private duel: Duel, private ui: LearnUi, private learner: () => Learner | null, private map: Lead, private sp: Sparkles, private fx: Particles, private cam: FollowCam, private onCoins: () => void) {
@@ -564,7 +564,7 @@ export class Mission {
       this.mudT -= dt;
       if (tk.s > MUD_FROM && this.mudT <= 0) {
         // Bonkers catches half the mud balls; told no, he helps Grumbo throw more
-        this.mudT = (1.1 + Math.random() * 0.5) * (this.friends?.isWith('Bonkers') ? 2 : this.friends?.turnedAway('Bonkers') ? 0.75 : 1);
+        this.mudT = (1.1 + Math.random() * 0.5) * (this.friends?.isFriend('Bonkers') ? 2 : this.friends?.turnedAway('Bonkers') ? 0.75 : 1);
         let ball = this.mud.find((m) => !m.alive);
         if (!ball) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshStandardMaterial({ color: 0x6e4424, roughness: 0.95 })); m.castShadow = true; this.group.add(m); ball = { m, s: 0, side: 0, sp: 0, alive: false }; this.mud.push(ball); }
         // aim near the child's side of the trail so there is something to dodge
@@ -601,7 +601,7 @@ export class Mission {
     }
 
     // Grizzle knows the secret knock for the last gate
-    if (ph === PHASE.GATES && this.st.gates === 2 && !this.knocked && this.friends?.isWith('Grizzle') && !this.busy && near(this.gates[2].u.p, 9)) {
+    if (ph === PHASE.GATES && this.st.gates === 2 && !this.knocked && this.friends?.isFriend('Grizzle') && !this.busy && near(this.gates[2].u.p, 9)) {
       this.knocked = true; say('Knock knock... knock! There! The secret knock!', monsterVoice(this.crew[2].m.seed, this.crew[2].m.size)); this.ui.toast('Grizzle: Knock knock... knock! The secret knock!', 3.5);
       this.openGate(this.gates[2]);
     }
