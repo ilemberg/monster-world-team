@@ -108,6 +108,19 @@ const PAIRS: Stand[][] = [['moto', 'bike'], ['ebike', 'bike'], ['moto', 'ebike']
 export type BagTab = 'rides' | 'fun' | 'mine' | 'set';
 const POCKETS: [BagTab, string, string][] = [['rides', '🛹', 'Rides'], ['fun', '✨', 'Magic and toys'], ['mine', '🏆', 'My things'], ['set', '⚙️', 'Settings']];
 
+/** A ride put on a child, the one who plays here or a friend: the things that were added, its turbo flames, its wheels. */
+export function wearRide(kid: any, on: RideKind | null, color: number, jet: boolean) {
+  const worn: THREE.Object3D[] = [], fires: ReturnType<typeof flame>[] = []; let model: RideModel | null = null, jetM: RideModel | null = null;
+  const add = (o: THREE.Object3D, to: THREE.Object3D) => { to.add(o); worn.push(o); };
+  if (on === 'skates') for (const k of kid.knees) { const m = skateModel(); fires.push(flame(m, 0, -0.5, -0.16, 0.09, 0.8)); add(m, k); }
+  else if (on === 'snowboard' || on === 'skis') {
+    const m = on === 'skis' ? skisModel() : snowboardModel(); add(m, kid.g); for (const x of [-0.13, 0.13]) fires.push(flame(m, x, 0.12, -0.85, 0.1, 1.5));
+    if (on === 'skis') for (const e of kid.elbows) add(poleModel(), e);
+  } else if (on) { model = make(on as Kind, color); add(model.g, kid.g); if (stands(on)) helmet(kid, color); const [y, z, r, n, w] = FIRE[on] ?? FIRE.board!; for (const x of [-w, w]) fires.push(flame(model.g, x, y, z, r, n)); }
+  if (jet) { jetM = jetModel(); jetM.g.position.set(0, 0.38, -0.55); add(jetM.g, kid.torso); }
+  return { worn, fires, model, jetM };
+}
+
 export class Rides {
   group = new THREE.Group();
   /** what the child is on or wearing right now */
@@ -117,7 +130,7 @@ export class Rides {
   riders: Rider[] = [];
   parked: Parked[] = [];
   private using: Parked | null = null;
-  private worn: THREE.Object3D[] = []; private wornOn: any = null; private model: RideModel | null = null; private jetM: RideModel | null = null; private color = 0;
+  private worn: THREE.Object3D[] = []; private wornOn: any = null; private model: RideModel | null = null; private jetM: RideModel | null = null; color = 0;
   private t = 0; private puff = 0;
   private u: Usable = { p: new THREE.Vector3(), reach: 3, verb: () => '', use: () => {} };
   private off: Usable = { p: new THREE.Vector3(), reach: 9, verb: () => `Get off the ${this.called || NAME[this.on!]}`, use: () => this.stop() };
@@ -217,20 +230,13 @@ export class Rides {
   lend(kind: Stand, color: number, called = '') { this.stop(); this.start(kind, color); this.called = called; }
   private called = '';
   /** Turbo fire behind the board, or behind each skate. */
-  private fires: THREE.Object3D[] = [];
+  private fires: THREE.Object3D[] = []; /** turbo or the jetpack is on */ get burning() { return this.fires.some((f) => f.visible) || !!this.jetM?.flames?.some((f) => f.visible); }
   private rocket(on: boolean) { for (const f of this.fires) { f.visible = on; if (on) f.scale.set(1, 1, 0.7 + Math.random() * 0.6); } }
   private undress() { if (this.wornOn) helmet(this.wornOn, null); for (const o of this.worn) o.parent?.remove(o); this.worn = []; this.wornOn = null; this.model = this.jetM = null; }
   /** Put the ride on the child (again after a change of clothes). */
   private dress() {
     const p = this.k.player; if (this.wornOn === p.kid && this.worn.length) return;
-    this.undress(); this.wornOn = p.kid; this.fires = [];
-    const add = (o: THREE.Object3D, to: THREE.Object3D) => { to.add(o); this.worn.push(o); };
-    if (this.on === 'skates') for (const k of p.kid.knees) { const m = skateModel(); this.fires.push(flame(m, 0, -0.5, -0.16, 0.09, 0.8)); add(m, k); }
-    else if (this.on === 'snowboard' || this.on === 'skis') {
-      const m = this.on === 'skis' ? skisModel() : snowboardModel(); add(m, p.mesh); for (const x of [-0.13, 0.13]) this.fires.push(flame(m, x, 0.12, -0.85, 0.1, 1.5));
-      if (this.on === 'skis') for (const e of p.kid.elbows) add(poleModel(), e);
-    } else if (this.on) { this.model = make(this.on as Kind, this.color); add(this.model.g, p.mesh); if (stands(this.on)) helmet(p.kid as any, this.color); const [y, z, r, n, w] = FIRE[this.on] ?? FIRE.board!; for (const x of [-w, w]) this.fires.push(flame(this.model.g, x, y, z, r, n)); }
-    if (this.jet) { this.jetM = jetModel(); this.jetM.g.position.set(0, 0.38, -0.55); add(this.jetM.g, p.kid.torso); }
+    this.undress(); this.wornOn = p.kid; const w = wearRide(p.kid, this.on, this.color, this.jet); this.worn = w.worn; this.fires = w.fires; this.model = w.model; this.jetM = w.jetM;
   }
 
   // ---------- the action button ----------

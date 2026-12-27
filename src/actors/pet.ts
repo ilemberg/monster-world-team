@@ -91,6 +91,13 @@ export class Pet {
     poseMonster(this.m, this.t, { emo: air || v > 9 ? 'laugh' : 'happy', hop, step: v > 0.5 && !air ? this.walk : 0, lean: 0.07 * go, cheer: air ? 0.8 : 0 });
     if (player.mount) player.mount.height = c.saddle + hop * BIG;
   }
+  /** Another player rides on it: `g` stands where their game says, this only moves its body. */
+  carryFriend(dt: number, v: number, air: boolean) {
+    this.t += dt; const go = Math.min(1, v / 6); this.walk += dt * (4 + v * 0.55); this.scale = BIG; this.setScale(BIG); this.pos.copy(this.m.g.position); if (this.hat) this.hat.visible = false; this.m.g.visible = true;
+    poseMonster(this.m, this.t, { emo: air || v > 9 ? 'laugh' : 'happy', hop: v > 0.5 && !air ? Math.abs(Math.sin(this.walk)) * 0.26 * go : 0, step: v > 0.5 && !air ? this.walk : 0, lean: 0.07 * go, cheer: air ? 0.8 : 0 });
+  }
+  /** They got off. */
+  dropFriend() { if (this.hat) this.hat.visible = true; }
   /** Is there room for a big pet near the child? Beside them, or else behind; `want` is where it walks to. */
   private look(player: Player, k: THREE.Vector3) {
     const f = player.facing, s = Math.sin(f), c = Math.cos(f);

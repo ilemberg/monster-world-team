@@ -10,7 +10,7 @@ import { KEY, SERVER, online } from './server';
 export interface Hello { id: string; born: number; name: string; /** when this game was built: an older one loads again */ build: number }
 type Letter = { k: 'hi' | 'yo'; me: Hello } | { k: 'bye' } | { k: 'offer' | 'answer'; sdp: string } | { k: 'say'; x: unknown };
 /** a direct way is looked for this often, in seconds after the last try */
-const TRIES = [9, 15, 30, 60, 120], /** through the meeting place, moves go this many times a second */ SLOW = 4;
+const TRIES = [9, 15, 30, 60, 120];
 /** somebody who said nothing for this long is gone (seconds) */
 const LOST = 34;
 
@@ -18,7 +18,7 @@ export class Link {
   /** directly, browser to browser */ direct = false;
   heard = performance.now();
   private pc: RTCPeerConnection | null = null; private sure: RTCDataChannel | null = null; private quick: RTCDataChannel | null = null;
-  private tries = 0; private next = 0; private slowT = 0; private down = 0;
+  private tries = 0; private next = 0; private down = 0;
   constructor(readonly hello: Hello, private meet: Meeting) { this.next = this.first ? 0 : performance.now() + 14_000; }
   /** of two browsers the one with the smaller name calls */
   private get first() { return this.meet.me.id < this.hello.id; }
@@ -51,10 +51,7 @@ export class Link {
   /** something that has to arrive */
   say(x: unknown) { if (this.direct && this.sure?.readyState === 'open') this.sure.send(JSON.stringify(x)); else this.meet.write(this.hello.id, { k: 'say', x }); }
   /** something that is old the moment the next one comes */
-  move(b: Uint8Array<ArrayBuffer>) {
-    if (this.direct && this.quick?.readyState === 'open') { if (this.quick.bufferedAmount < 20_000) this.quick.send(b); return; }
-    const now = performance.now(); if (now < this.slowT) return; this.slowT = now + 1000 / SLOW; this.meet.writeMove(this.hello.id, b);
-  }
+  move(b: Uint8Array<ArrayBuffer>) { if (this.quick?.readyState === 'open' && this.quick.bufferedAmount < 20_000) this.quick.send(b); }
   close() { this.pc?.close(); this.pc = null; this.direct = false; }
 }
 
@@ -64,7 +61,7 @@ export class Meeting {
   /** joined, so others can call */ open = false;
   onHi: (l: Link) => void = () => {}; onBye: (l: Link) => void = () => {};
   onSay: (l: Link, x: unknown) => void = () => {}; onQuick: (l: Link, b: ArrayBuffer) => void = () => {};
-  private client: RealtimeClient | null = null; private ch: RealtimeChannel | null = null; private hiT = 0; private gone = new Map<string, number>();
+  private client: RealtimeClient | null = null; private ch: RealtimeChannel | null = null; private hiT = 0; private gone = new Map<string, number>(); private early = new Map<string, Letter[]>();
 
   constructor(private lock: Lock, readonly me: Hello) {
     if (!online) return;
@@ -75,7 +72,7 @@ export class Meeting {
   private join() {
     const ch = (this.ch = this.client!.channel(lockName(this.lock), { config: { broadcast: { self: false, ack: false }, private: false } }));
     ch.on('broadcast', { event: 'l' }, ({ payload: p }) => { if (p.to && p.to !== this.me.id) return; void unseal<Letter>(this.lock, p.b).then((l) => this.got(p.from, l), () => {}); });
-    ch.on('broadcast', { event: 'm' }, ({ payload: p }) => { const k = this.links.get(p.from); if (p.to !== this.me.id || !k) return; void openBytes(this.lock, p.b).then((b) => { k.heard = performance.now(); this.onQuick(k, b); }, () => {}); });
+    ch.on('broadcast', { event: 'm' }, ({ payload: p }) => { const k = this.links.get(p.from); if (!k || k.direct) return; void openBytes(this.lock, p.b).then((b) => { k.heard = performance.now(); this.onQuick(k, b); }, () => {}); });
     ch.subscribe((s) => { this.open = s === 'SUBSCRIBED'; if (this.open) this.hiT = 0; });
   }
   /** `yo` tells who I am, `hi` also asks who is there */ private hello(k: 'hi' | 'yo', to?: string) { this.write(to, { k, me: this.me }); }
@@ -85,11 +82,11 @@ export class Meeting {
     if (l.k === 'bye') { this.drop(from); return; }
     let k = this.links.get(from);
     if (l.k === 'hi' || l.k === 'yo') {
-      if ((this.gone.get(from) ?? 0) > performance.now()) return;
+      if ((this.gone.get(from) ?? 0) > performance.now()) { this.early.delete(from); return; }
       const met = !!k; if (!k) { k = new Link(l.me, this); this.links.set(from, k); this.onHi(k); }
-      k.heard = performance.now(); if (l.k === 'hi' || !met) this.hello('yo', from); return;
+      k.heard = performance.now(); if (l.k === 'hi' || !met) this.hello('yo', from); const w = this.early.get(from); this.early.delete(from); for (const q of w ?? []) this.got(from, q); return;
     }
-    if (!k) { this.hello('hi', from); return; } // somebody we have not met: call again
+    if (!k) { const w = this.early.get(from); if (w) { if (w.length < 60) w.push(l); } else { this.early.set(from, [l]); this.hello('hi', from); } return; } // somebody we have not met yet: read it once we have
     k.heard = performance.now(); if (l.k === 'say') this.said(k, l.x); else void k.letter(l);
   }
   private drop(id: string) { const k = this.links.get(id); if (!k) return; k.close(); this.links.delete(id); this.gone.set(id, performance.now() + 3000); this.onBye(k); }
@@ -99,7 +96,13 @@ export class Meeting {
   }
   /** a locked letter to one browser of the family, or to all */
   write(to: string | undefined, l: Letter) { if (!this.open) return; void seal(this.lock, l).then((b) => this.ch?.send({ type: 'broadcast', event: 'l', payload: { from: this.me.id, to, b } })); }
-  writeMove(to: string, m: Uint8Array<ArrayBuffer>) { if (!this.open) return; void sealBytes(this.lock, m).then((b) => this.ch?.send({ type: 'broadcast', event: 'm', payload: { from: this.me.id, to, b } })); }
+  /** How the child moves, to everybody: straight to those there is a direct way to, once through the meeting place for all others
+   *  (the free plan counts every copy, so the more there are, the less often). */
+  move(m: Uint8Array<ArrayBuffer>) {
+    let slow = false; for (const k of this.links.values()) if (k.direct) k.move(m); else slow = true;
+    const now = performance.now(); if (!slow || !this.open || now < this.slowT) return; this.slowT = now + 125 * this.links.size + 125; void sealBytes(this.lock, m).then((b) => this.ch?.send({ type: 'broadcast', event: 'm', payload: { from: this.me.id, b } }));
+  }
+  private slowT = 0;
   bye() { for (const k of this.links.values()) k.say({ bye: true }); this.write(undefined, { k: 'bye' }); }
   close() { this.bye(); for (const id of [...this.links.keys()]) this.drop(id); void this.client?.disconnect(); this.open = false; }
 }

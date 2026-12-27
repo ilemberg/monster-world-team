@@ -77,7 +77,7 @@ export class Team {
   // ---------- telling ----------
   on(m: string, f: (d: any, from: Friend) => void) { let l = this.ears.get(m); if (!l) this.ears.set(m, (l = [])); l.push(f); }
   tell(m: string, d?: unknown, to?: Friend) { const x: Msg = { m, d }; if (to) to.link.say(x); else for (const f of this.friends.values()) f.link.say(x); }
-  move(b: Uint8Array<ArrayBuffer>) { for (const f of this.friends.values()) f.link.move(b); }
+  move(b: Uint8Array<ArrayBuffer>) { this.meet?.move(b); }
   private pingT = 0;
   /** once a frame */
   update() { const now = performance.now(); if (now > this.pingT && this.friends.size) { this.pingT = now + 5000; this.tell('ping', Date.now()); } }

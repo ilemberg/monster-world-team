@@ -37,7 +37,7 @@ const HOP_OFF_TOWN = V(16.5, 0.05, 18.5), HOP_OFF_GATE = V(588, 0, -500);
 
 export interface Drake {
   id: DrakeId; name: string; d: Dragon; kind: BreathKind; body: InstanceType<R['RigidBody']>; mode: 'home' | 'ridden' | 'wait' | 'come' | 'away'; pos: THREE.Vector3; yaw: number; home: THREE.Vector3; homeYaw: number;
-  /** flying in after the whistle */ t: number; from: THREE.Vector3; away: number; happy: number; mouth: number; talkT: number; pose: DragonPose; asleep: number;
+  /** flying in after the whistle */ t: number; from: THREE.Vector3; away: number; happy: number; mouth: number; talkT: number; pose: DragonPose; asleep: number; /** another player flies it */ friend?: boolean;
 }
 /** the state while the child flies one (the same record the planes use) */
 export interface DrakeFlight { pos: THREE.Vector3; yaw: number; pitch: number; speed: number; vy: number; flapT: number; landing: boolean }
@@ -191,7 +191,10 @@ export class Drakes {
     if (pals.length > 1) { const i = await this.k.ui.story('🎵', '<p style="font-size:30px;font-weight:700;margin:6px 0">Who do you want to call?</p>', pals.map((d) => ({ text: `${WHO[d.id].icon} ${d.name}` })), 'Who do you want to call?'); D = pals[i] ?? null; }
     if (D) this.call(D);
   }
+  /** another player flies it, or got off */
+  friend(D: Drake, on: boolean) { D.friend = on; if (on) { D.mode = 'ridden'; D.body.setEnabled(false); D.d.g.visible = true; D.away = 0; return; } const p = D.d.g.position, y = this.k.groundAt(p.x, p.z); if (y == null || p.y - y > 4) { this.goHome(D); return; } D.pos.copy(p); D.mode = 'wait'; D.pose = { fly: 0, flap: 0 }; this.stand(D); }
   call(D: Drake): boolean {
+    if (D.friend) { this.k.ui.toast(`🐉 Somebody is flying ${D.name} right now!`, 2.6); return false; }
     const p = this.k.player.position, near = near2(D.pos, p); if (D.mode !== 'away' && near < 12 && Math.abs(D.pos.y - p.y) < 3) { D.happy = 2; this.k.ui.toast(`${D.name} is right here!`, 2); return true; }
     const z = D.d.look.size, base = this.k.cam.yaw + PI; let spot: THREE.Vector3 | null = null; // somewhere flat and open, best straight ahead
     for (let i = 0; i < 40 && !spot; i++) { const a = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.33 % PI, r = 4.4 + 2.4 * z + (i > 19 ? 4 : 0), x = p.x + Math.sin(a) * r, q = p.z + Math.cos(a) * r, y = this.k.groundAt(x, q); if (y == null || Math.abs(y - p.y) > 2.2) continue; let ok = true; for (const [dx, dz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) { const g = this.k.groundAt(x + dx * z, q + dz * z); if (!this.k.free(x + dx * z, q + dz * z) || g == null || Math.abs(g - y) > 1.3) ok = false; } if (ok) spot = V(x, y, q); }
