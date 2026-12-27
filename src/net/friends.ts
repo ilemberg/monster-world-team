@@ -34,7 +34,7 @@ export interface FriendsTools {
 
 export class Mate {
   look: Look | null = null; kid: any = null; pet: Pet | null = null; thing: Thing | null = null; thingKey: string | null = null;
-  readonly track = new Track(); readonly pos = new THREE.Vector3(); facing = 0; speed = 0; /** seen in the last picture */ here = false; busy = false; away = false;
+  readonly track = new Track(); readonly pos = new THREE.Vector3(); facing = 0; speed = 0; /** seen in the last picture */ here = false; busy = false; away = false; /** when to ask for the looks again, 0 = nothing is missing */ lost = 0;
   /** they waved: seconds left */ hi = 0; private vel = new THREE.Vector3(); private ground = 0;
   private t = Math.random() * 9; private worn: ReturnType<typeof wearRide> | null = null; private bubble: THREE.Sprite; private was = new THREE.Vector3(); private air = 0; private saddle = 0;
   /** what a pet has to know about its child */ private stub: Player;
@@ -78,7 +78,9 @@ export class Friends {
     team.onJoin = (f) => { this.mates.set(f.id, new Mate(f, k)); if (this.look) team.tell('look', this.look, f); this.onJoin(f); };
     team.onLeft = (f) => { this.mates.get(f.id)?.gone(); this.mates.delete(f.id); this.onLeft(f); };
     team.on('look', (l: Look, f) => this.mates.get(f.id)?.wear(l));
-    team.onQuick = (f, b) => { const m = this.mates.get(f.id), r = m?.look && unpack(b); if (r && r.n === (m!.look!.n & 255)) m!.track.add(r, !f.link.direct); };
+    // (the very first message can come before this browser knows who sends it: whoever misses the friend's looks asks for them)
+    team.on('look?', (_, f) => { if (this.look) team.tell('look', this.look, f); });
+    team.onQuick = (f, b) => { const m = this.mates.get(f.id), r = m && unpack(b); if (!r) return; if (m.look && r.n === (m.look.n & 255)) { m.lost = 0; m.track.add(r, !f.link.direct); return; } const now = performance.now(); if (!m.lost) m.lost = now + 1000; else if (now > m.lost) { m.lost = now + 2000; team.tell('look?', 0, f); } };
   }
   onJoin: (f: Friend) => void = () => {}; onLeft: (f: Friend) => void = () => {};
   /** those in the same place as this child */ get near() { return [...this.mates.values()].filter((m) => m.here && !m.f.asleep); }
