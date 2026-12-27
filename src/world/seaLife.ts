@@ -4,6 +4,7 @@
 // drawn, so a sea full of fish costs four draw calls.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { inBay } from './park/bay';
 import { inBare, swarm, tint, fishGeo, seaLit, type Bare } from './reef';
 import { Kit } from './kit';
 import type { Particles } from '../fx/particles';
@@ -63,7 +64,7 @@ export class SeaLife {
   /** no water, no fish */ dry = false;
   /** `boat`: the boat's speed while the child drives one (dolphins come and play). */
   update(dt: number, at: THREE.Vector3, yaw: number, boat: number) {
-    this.group.visible = at.z > 340 && at.z < 1500 && at.y < 60; if (!this.group.visible) return;
+    this.group.visible = (at.z > 340 && at.z < 1500 || inBay(at.x, at.z, 60)) && at.y < 60; if (!this.group.visible) return;
     this.t += dt; this.fill(at.x, at.z); this.small.visible = !this.dry && this.small.count > 0; this.big.visible = !this.dry && this.big.count > 0; if (this.dry) { for (const d of this.pod) d.g.visible = false; return; }
     const f = this.floor(at.x + Math.sin(yaw) * 8, at.z + Math.cos(yaw) * 8), deep = f != null && f < this.top - 4; this.podOn += ((boat > 5 && deep ? 1 : 0) - this.podOn) * Math.min(1, dt * 0.8); this.at.copy(at); this.yaw = yaw;
     for (const d of this.pod) {

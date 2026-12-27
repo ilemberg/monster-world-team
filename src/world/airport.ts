@@ -169,17 +169,19 @@ export class Airport {
   }
 
   /** Off we go (the child is in their seat). */
-  depart() { this.trip = { s: 0, v: 0 }; this.stairsG.visible = false; this.park(this.air, true); this.air.flying = true; }
+  depart() { this.soon = false; this.trip = { s: 0, v: 0 }; this.stairsG.visible = false; this.park(this.air, true); this.air.flying = true; }
   /** at the gate, with its stairs out */
   get parked() { return !this.trip && !this.air.mine; }
   /** Where the child sits in the jet, in the world, and which way they face. */
   seatWorld(out = new THREE.Vector3()) { this.jet.g.updateMatrixWorld(true); return { p: out.copy(this.jet.seat).applyMatrix4(this.jet.g.matrixWorld), facing: this.jet.g.rotation.y }; }
   /** Where the jet is and which way it is going (for the camera). */
   /** in the air and not yet on the way down */
+  /** asked to land while it still climbs: it turns round as soon as it can */ soon = false;
   get canLand() { const t = this.trip; return !!t && !t.cut && t.s > this.up && t.s < this.home0; }
+  get climbs() { const t = this.trip; return !!t && !t.cut && t.s <= this.up; }
   /** Enough seen: straight back to the runway. */
   landNow() {
-    const t = this.trip; if (!t || !this.canLand) return; const p = this.jet.g.position, yaw = this.jet.g.rotation.y, u = this.home0 / this.len, b = this.path.getPointAt(u), d = this.path.getTangentAt(u), D = p.distanceTo(b), k = Math.min(260, D * 0.5);
+    const t = this.trip; if (t && !t.cut && t.s <= this.up) this.soon = true; if (!t || !this.canLand) return; this.soon = false; const p = this.jet.g.position, yaw = this.jet.g.rotation.y, u = this.home0 / this.len, b = this.path.getPointAt(u), d = this.path.getTangentAt(u), D = p.distanceTo(b), k = Math.min(260, D * 0.5);
     const c = new THREE.CubicBezierCurve3(p.clone(), p.clone().add(new THREE.Vector3(Math.sin(yaw) * k, 0, Math.cos(yaw) * k)), b.clone().addScaledVector(d, -k), b); t.cut = { c, len: c.getLength(), s: 0 };
   }
   view() { return { p: this.jet.g.position, h: this.jet.g.rotation.y, v: this.trip?.v ?? 0 }; }

@@ -64,9 +64,9 @@ export function cave(x: number, z: number, out: Spot = S): Spot {
   const ice = 1 - ss(Math.hypot(x - 44, z + 70), 14, 19);
   y = y / sw + (noise(x * 0.2, z * 0.2, 7) * 0.45 + noise(x * 0.6, z * 0.6, 9) * 0.12) * (1 - out.path * 0.8) * (1 - calm) * (1 - ice) + ss(d, -3, 0.6) * 0.5; c /= sw;
   // the crack: straight down, with raised lips where the bridge is tied
-  if (x > -24 && x < 24) { const m = (CRACK.z0 + CRACK.z1) / 2, h = (CRACK.z1 - CRACK.z0) / 2, w = h + noise(x * 0.3, 4) * 0.9 * ss(Math.abs(x), 2, 5), e = Math.abs(z - m) - w; if (z < -104 && z > -140) y -= CRACK.deep * (1 - ss(e, -1.1, 0.1)); }
+  if (x > -24 && x < 24) { const m = (CRACK.z0 + CRACK.z1) / 2, h = (CRACK.z1 - CRACK.z0) / 2, w = h + noise(x * 0.3, 4) * 0.9 * ss(Math.abs(x), 3.4, 6), e = Math.abs(z - m) - w; if (z < -104 && z > -140) y -= CRACK.deep * (1 - ss(e, -1.1, 0.1)); }
   if (x < -78) y -= LAKE.deep * (1 - ss(Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r - noise(x * 0.18, z * 0.18, 5) * 2.2, -1.5, 0.1));
-  if (z < -194 && z > -258) { const m = (PIT.z0 + PIT.z1) / 2, e = Math.abs(z - m) - (PIT.z1 - PIT.z0) / 2 - noise(x * 0.22, 8) * 1.6 * ss(Math.abs(x), 3, 8); y -= PIT.deep * (1 - ss(e, -1.4, 0.1)); }
+  if (z < -194 && z > -258) { const m = (PIT.z0 + PIT.z1) / 2, e = Math.abs(z - m) - (PIT.z1 - PIT.z0) / 2 - noise(x * 0.22, 8) * 1.6 * ss(Math.abs(x), 5.5, 9); y -= PIT.deep * (1 - ss(e, -1.4, 0.1)); }
   if (z < -244) {
     const dx = x - VALE.x, dz = z - VALE.z, r = Math.hypot(dx, dz), a = Math.atan2(dx, dz), t = THREE.MathUtils.clamp((-a - 0.25) / 1.75, 0, 1), lip = 43.4 - 6.5 * (1 - ss(Math.abs(a), 0.1, 0.3)) + noise(x * 0.3, z * 0.3, 4) * 0.7;
     y += ss(56 - r, 0, 9) * noise(x * 0.055, z * 0.055, 31) * 2.4 - 4.6 * (1 - ss(Math.hypot(x - POOL.x, z - POOL.z) - POOL.r - noise(x * 0.15, z * 0.15, 6) * 2.5, -6, 0.6));

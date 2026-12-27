@@ -8,6 +8,7 @@ import { islandAt } from './islandShape';
 import { isleAt } from './isles/shape';
 import { inDrake, drakeAt } from './drake/shape';
 import { RUN_TOP, carveRun, inRunBox, runHeight, runNear } from './pisteLine';
+import { bayAt } from './park/bay';
 
 /** The wild area (x0..x1, z0..z1; the sizes must divide by CELL, or the ground stops short of the city and leaves a hole). Outside it the flat land of the city carries on. */
 export const WILD = { x0: -1398, x1: -228, z0: -1000, z1: 900 };
@@ -283,7 +284,7 @@ export const before = { height: (x: number, z: number) => { if (!inRunBox(x, z))
 export function heightAt(x: number, z: number) {
   if (inDesert(x, z)) return duneAt(x, z);
   if (inDrake(x, z)) return drakeAt(x, z);
-  if (!inWild(x, z)) { const i = islandAt(x, z) ?? isleAt(x, z); if (i != null && i > LAND_Y) return i; }
+  if (!inWild(x, z)) { const i = islandAt(x, z) ?? isleAt(x, z) ?? bayAt(x, z); if (i != null && i > LAND_Y) return i; }
   if (!inWild(x, z)) return x > -232 && x < 232 && z > -232 && z < 232 ? 0 : LAND_Y;
   const g = ensureGrid();
   const fx = (x - WILD.x0) / CELL, fz = (z - WILD.z0) / CELL;

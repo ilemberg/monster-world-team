@@ -23,7 +23,7 @@ export interface Actions {
   wings: boolean;
   /** start or stop the rain (press the right stick) */
   rain: boolean;
-  /** open or close the world map: Tab, or Share / the touchpad on the pad */
+  /** open or close the world map: Tab, or Create (Share on a PS4 pad) / the touchpad */
   map: boolean;
   /** pressed this frame: hold up the binoculars or put them away (Z, or L2 on foot) */
   scope: boolean;
@@ -38,7 +38,7 @@ export interface Actions {
 }
 
 // Pads the browser knows (PS4, PS5, Xbox) all work the same with no setup:
-// ✕ jump and choose · □ use · △ hint · ○ back · Options pet care · Share or touchpad map ·
+// ✕ jump and choose · □ use · △ hint · ○ back · Options pet care · Create or touchpad map ·
 // L1 R1 zoom · R2 run, or gas in a car · L2 binoculars, or the brake in a car · right stick looks, pressed in: rain ·
 // d-pad: clothes, backpack, mission, music (in a car: lights, wipers, mission, bounce; the left stick pressed in honks).
 // In a car ✕ or R1 is turbo and △ puts a flying car's wings out.

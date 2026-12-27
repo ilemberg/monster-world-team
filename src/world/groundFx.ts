@@ -48,6 +48,7 @@ if (uWet + uSnow + uWinter > 0.004) {
   float gUp = smoothstep(0.35, 0.8, gN.y);
   gUp *= step(gP.x, 3000.0) * (1.0 - step(${DRY.x0}.0, gP.x) * step(gP.x, ${DRY.x1}.0) * step(gP.z, ${DRY.z1}.0) * step(${DRY.z0}.0, gP.z));
   float gSn = max(uSnow, uWinter * (1.0 - smoothstep(300.0, 330.0, gP.z)) * (1.0 - step(490.0, gP.x) * step(gP.z, -390.0)) * step(gP.x, 1500.0));
+  gSn *= mix(1.0, smoothstep(-1.3, -1.0, gP.y), step(gP.x, -1432.0)); // not on the floor of Scream Bay
   float gA = gfxNoise(gP.xz * 0.23), gB = gfxNoise(gP.xz * 1.7);
   float gW = uWet * gUp;
   diffuseColor.rgb *= 1.0 - 0.42 * gW;

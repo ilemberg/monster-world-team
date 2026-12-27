@@ -242,7 +242,7 @@ export class Invasion {
   }
   private follow(a: Alien, i: number, dt: number, kid: THREE.Vector3, foot: boolean) {
     const v = Math.hypot(this.vel.x, this.vel.z), d = Math.hypot(a.at.x - kid.x, a.at.z - kid.z), high = this.airT > 0.9;
-    a.farT = d > 17 || !foot || v > 11.5 || high || Math.abs(kid.y - a.at.y) > 4 ? a.farT + dt : 0;
+    a.farT = d > 17 || !foot || v > 13.5 || high || Math.abs(kid.y - a.at.y) > 4 ? a.farT + dt : 0;
     if (!a.flying && a.farT > 0.25 + i * 0.12) this.hopIn(a, true);
     if (a.flying) {
       // in the saucer: at the child's sides and a little ahead, never between the child and the camera

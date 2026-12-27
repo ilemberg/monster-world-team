@@ -66,7 +66,7 @@ export class Place extends Hall {
   }
   // ---------- games ----------
   play(g: Game) { if (this.game) this.stop(); if (g.how) HOW.inside = g.free || g.verb === '' ? g.how : [`${g.how[0]} (E: stop)`, `${g.how[1]} (□: stop)`]; this.offU.quiet = !!g.how; this.game = g; this.busy = true; this.hand.tap = false; }
-  stop() { const g = this.game; if (!g) return; this.game = null; this.busy = false; this.tag(); if (!g.free) { this.kid.carry = null; this.kid.seat = null; } this.kid.act = null; this.kid.arms = null; g.end?.(); }
+  stop() { const g = this.game; if (!g) return; this.game = null; this.busy = false; this.tag(); if (!g.free) { this.kid.carry = null; this.kid.seat = null; } this.kid.act = null; this.kid.arms = null; this.kid.armsSeated = false; g.end?.(); }
   /** put the child somewhere, looking along `h` */
   put(x: number, y: number, z: number, h = PI) { this.kid.carry = null; this.kid.seat = null; this.kid.teleport(O.x + x, O.y + y + 0.03, O.z + z, h); }
   hold(x: number, y: number, z: number, h: number) { this.kid.carry = { x: O.x + x, y: O.y + y, z: O.z + z, facing: h }; }
