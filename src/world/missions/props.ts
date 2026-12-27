@@ -5,10 +5,11 @@ import type { Saga } from './saga';
 
 /** The sun goes down (or comes up) in a few seconds. */
 export async function makeNight(S: Stage, day = false) {
-  const ok = () => (day ? S.k.night() < 0.05 : S.k.night() >= 0.93); let t = 0; await S.wait(0.05);
-  const go = S.every((dt) => { t += dt; if (!ok()) S.k.skip(dt * 95); }); await S.until(() => ok() || t > 11); go();
-  // and it stays like this for this act (12 minutes at most, for a child who does something else)
-  if (!day) { let s = 0; S.k.stay(true); S.after(() => S.k.stay(false)); S.every((dt) => { s += dt; if (s > 720 && s - dt <= 720) S.k.stay(false); }); }
+  const ok = () => (day ? S.k.night() < 0.05 : S.k.night() >= 0.93); let t = 0, s = 0; await S.wait(0.05);
+  // the family's clock must not pull the sun back while it turns, and it stays like this for this act
+  // (12 minutes at most, for a child who does something else)
+  S.k.stay(true); S.after(() => S.k.stay(false)); S.every((dt) => { s += dt; if (s > 720 && s - dt <= 720) S.k.stay(false); });
+  const go = S.every((dt) => { t += dt; if (!ok()) S.k.skip(dt * 95); }); await S.until(() => ok() || t > 14); go();
 }
 /** a picture that belongs to one sign and goes away with it */
 export function sign(w: number, h: number, draw: (x: CanvasRenderingContext2D, W: number, H: number) => void, W = 256, glow = true) {
