@@ -180,11 +180,12 @@ export abstract class Game<X extends Sim = Sim> {
       if (this.overT > 0 && (this.overT -= dt) <= 0) { if (this.on) void this.finish(); else if (demo) { this.clear(); this.redraw(); m = null; } }
     }
     if (m) {
-      m.pose(dt, t); if (this.on) { const k = m.me!; this.P.marks.show(t, m.men, k, this.intro <= 0 && this.arrow(m)); m.kids.slice(0, 2).forEach((q, i) => this.P.vests.put(i, q.own ? T.player.kid : this.P.mates?.mates.get(q.id!)?.kid, q.team)); if (k.star >= 1 && m.phase === 'play' && (this.hintT -= dt) <= 0) { this.hintT = 6; T.ui.toast(this.I.gift[T.pad() ? 1 : 0], 2.4); } }
+      m.pose(dt, t); if (this.on) { const k = m.me!; this.P.marks.show(t, m.men, k, this.intro <= 0 && this.arrow(m)); m.kids.slice(0, 2).forEach((q, i) => this.P.vests.put(i, q.own ? T.player.kid : this.P.mates?.mates.get(q.id!)?.kid, q.team)); if (k.star >= 1 && m.phase === 'play' && this.superNow(m, k) && (this.hintT -= dt) <= 0) { this.hintT = 6; T.ui.toast(this.I.gift[T.pad() ? 1 : 0], 2.4); } }
     }
     this.draw(dt, m, kid); if (this.on && m) this.camera(dt, m); this.stand(dt, t, kid, play);
   }
   protected arrow(_m: X) { return true; }
+  /** the super thing can be used at this moment (else no hint) */ protected superNow(_m: X, _k: Body) { return true; }
   private camera(dt: number, m: X) {
     const k = m.me!; let { eye, at, fov, q } = this.view(m, k); if (this.intro > 0.35) { const u = 1 - (this.intro - 0.35) / 2.25, f = m.team(k.team ? 0 : 1), c = V(); for (const b of f) c.addScaledVector(b.p, 1 / f.length); const s = Math.sign(this.B.x - c.x) || 1; eye = V(c.x + s * (6.4 - u * 1.2), 1.7, c.z + 4.4 - u * 3.4); at = V(c.x, 1.15, c.z); fov = 50; q = 30; }
     if (this.cut) { this.eye.copy(eye); this.at.copy(at); this.fov = fov; this.cut = false; } const s = 1 - Math.exp(-q * dt); this.eye.lerp(eye, s); this.at.lerp(at, s); this.fov += (fov - this.fov) * s; this.shakeK = Math.max(0, this.shakeK - dt * 0.35); this.film = { eye: this.eye, at: this.at, fov: this.fov, ...(this.shakeK > 0 ? { shake: this.shakeK } : {}) };
