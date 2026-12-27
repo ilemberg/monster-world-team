@@ -92,6 +92,7 @@ export const HOW: Record<string, [string, string]> = {
   says11: ['W jump · S duck · A and D step left and right', 'Stick up jump, down duck, left and right a step'],
   move11: ['W A S D: make your dance', 'Stick: make your dance'],
   hall11: ['W A S D to walk', 'Stick to walk'],
+  loops11: ['W A D for a card · S takes a card away · F how often · Space starts Two', 'Stick for a card, down takes one away · △ how often · ✕ starts Two'],
   path11: ['W A S D for a card · F takes a card away · Space starts Two', 'Stick for a card · △ takes a card away · ✕ starts Two'],
   mirror11: ['W A S D to walk. The copy does it too, like in a mirror!', 'Stick to walk. The copy does it too, like in a mirror!'],
   cups10: ['A and D to choose a cup · Space to lift it', 'Stick to choose a cup · ✕ to lift it'],
