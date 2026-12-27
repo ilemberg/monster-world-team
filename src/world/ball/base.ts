@@ -102,7 +102,7 @@ export abstract class Game<X extends Sim = Sim> {
   /** somebody came or went in the middle of a game: a child for a monster, a monster for a child */
   private swap(set: Setup): Setup {
     const at = this.table.players, men = set.men.map((m): Slot => (m.kid && !at.some((p) => p.id === m.kid) ? { team: m.team, mon: this.P.crew.pick(1, set.men.map((q) => q.mon ?? ''))[0] } : m));
-    for (const p of at) if (!men.some((m) => m.kid === p.id)) { let i = men.findIndex((m) => m.mon && !m.role && m.team === 0); if (i < 0) i = men.findIndex((m) => m.mon && !m.role); if (i >= 0) men[i] = { team: men[i].team, kid: p.id, name: p.name, kind: this.small(p.name) }; }
+    for (const p of at) if (!men.some((m) => m.kid === p.id)) { const to = set.mode === 'one' && men.some((m) => m.kid && m.team === 0) ? 1 : 0; /* (against each other stays against each other) */ let i = men.findIndex((m) => m.mon && !m.role && m.team === to); if (i < 0) i = men.findIndex((m) => m.mon && !m.role); if (i >= 0) men[i] = { team: men[i].team, kid: p.id, name: p.name, kind: this.small(p.name) }; }
     return { ...set, men, n: set.n + 1 };
   }
   private recast() { const m = this.sim!; if (m.phase === 'over') return; const set = this.swap(m.set); if (JSON.stringify(set.men) === JSON.stringify(m.set.men)) return; const ph = m.phase; this.build(set, false, m.snap(), m.me?.p); this.sim!.phase = ph === 'pause' ? 'play' : ph; }
