@@ -4,6 +4,7 @@
 // monster's mouth, twists through glowing rings, loops once more over the rooftops, and races
 // round the building back into the station.
 import * as THREE from 'three';
+import { Run, TICK, pack, together, unpack, type Place } from './park/together';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // @ts-ignore preview code is plain JS
 import { makeMonster, poseMonster } from './v2/actors.js';
@@ -99,6 +100,7 @@ export class Coaster {
     this.track(y0, blocks); this.scenery();
     this.buildCar();
     this.s = this.stop; this.place();
+    this.run = new Run('big-scream', 'THE BIG SCREAM', this, together); this.run.at.copy(this.seat); this.run.where = (n, o) => { this.seatOf(n, o); return true; };
   }
 
   /** where the track is, for checks */
@@ -182,13 +184,13 @@ export class Coaster {
     fuse(this.car, this.pals.map((p) => p.g)); this.group.add(this.car);
   }
 
-  private place() {
+  place() {
     const L = this.n, i0 = Math.floor(this.s) % L, i1 = (i0 + 1) % L, k = this.s - Math.floor(this.s);
     const p = this.P[i0].clone().lerp(this.P[i1], k), T = this.T[i0].clone().lerp(this.T[i1], k).normalize(), U = this.U[i0].clone().lerp(this.U[i1], k); U.addScaledVector(T, -U.dot(T)).normalize();
     const S = new THREE.Vector3().crossVectors(U, T);
     this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(S, U, T));
     this.car.position.copy(p); this.car.quaternion.copy(this.q);
-    this.seat.copy(p).addScaledVector(U, 0.72).addScaledVector(T, -0.3);
+    this.seat.copy(p).addScaledVector(U, 0.72).addScaledVector(T, -0.3 - (this.run?.seat === 1 ? 2.1 : 0));
     this.facing = Math.atan2(T.x, T.z);
   }
   facing = 0;
@@ -196,13 +198,21 @@ export class Coaster {
   /** 0..1 round the track since the station */
   get progress() { return (((this.s - this.stop) % this.n) + this.n) % this.n / this.n; }
 
-  start() { this.running = true; this.speed = 0; this.said.clear(); }
+  // ---------- the same in every browser (park/together.ts): seat 0 is the front car, seat 1 the one behind it ----------
+  readonly run: Run; /** it waits in the station, with a child in it */ held = false; private wait = 0; private go = 0; private static KEYS = ['s', 'speed', 'running', 'held', 'wait', 'go'] as const;
+  save() { return pack(this, Coaster.KEYS); }
+  load(l: number[]) { const go = this.go; unpack(this, Coaster.KEYS, l); if (go !== this.go) { this.said.clear(); const m = this.s % this.n; if (this.running) for (const [k, a] of this.spots) if (m > a) this.said.add(k); } this.place(); }
+  hold() { if (!this.running) { this.held = true; this.wait = 0; } }
+  free() { this.held = false; }
+  start() { this.running = true; this.held = false; this.speed = 0; this.go++; this.said.clear(); }
+  seatOf(n: number, o: Place) { o.h = this.facing; (o.q ??= new THREE.Quaternion()).copy(this.q); o.p.set(0, 0.72, -0.3 - n * 2.1).applyQuaternion(this.q).add(this.car.position); }
+  step() { this.run.step(); this.place(); }
 
-  step(dt: number) {
-    this.t += dt;
+  tick(quiet = false) {
+    const dt = TICK; if (this.held && (this.wait += dt) > 30) this.held = false;
     if (this.running) {
       const go = ((this.s - this.stop) % this.n + this.n) % this.n, left = this.n - go, top = this.top - this.stop, y = this.height;
-      const once = (k: string) => { if (!this.said.has(k)) { this.said.add(k); this.onMoment(k); } };
+      const once = (k: string) => { if (!this.said.has(k)) { this.said.add(k); if (!quiet) this.onMoment(k); } };
       if (go < top) { // the chain pulls it up: quick at first, slow and shivery near the top
         const want = go < 14 ? 6 : top - go < 14 ? 6 : 27; this.speed += Math.sign(want - this.speed) * Math.min(Math.abs(want - this.speed), 9 * dt);
         if (go > 20) once('climb'); if (top - go < 12) once('top');
@@ -214,10 +224,9 @@ export class Coaster {
         if (left < 110) this.speed = Math.min(this.speed, Math.max(1.2, left * 0.42));
       }
       this.s = (this.s + this.speed * dt) % this.n;
-      if (go > this.n * 0.5 && left < 0.7) { this.s = this.stop; this.running = false; this.speed = 0; this.place(); this.onDone(); }
-      this.place();
+      if (go > this.n * 0.5 && left < 0.7) { this.s = this.stop; this.running = false; this.speed = 0; this.place(); if (!quiet) this.onDone(); }
     }
   }
   /** once a frame: the monsters behind throw their arms up on the way down */
-  animate() { this.lamp.color.setScalar(1 + 0.35 * Math.sin(this.t * 9)); const wild = this.running && this.speed > 14; for (const p of this.pals) poseMonster(p, this.t, { cheer: wild ? 1 : 0, emo: wild ? 'laugh' : 'happy' }); }
+  animate(dt: number) { this.t += dt; this.pals[0].g.visible = !this.run.sits(1); this.lamp.color.setScalar(1 + 0.35 * Math.sin(this.t * 9)); const wild = this.running && this.speed > 14; for (const p of this.pals) poseMonster(p, this.t, { cheer: wild ? 1 : 0, emo: wild ? 'laugh' : 'happy' }); }
 }
