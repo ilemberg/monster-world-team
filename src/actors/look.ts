@@ -5,10 +5,10 @@ import { Kit } from '../world/kit';
 import type { Top } from './helmet';
 import { GOOD_COVERS, GOOD_TOPS, goodBack } from './goods';
 import { RANK_TOPS, rankBack } from './ranks';
-import { accessory, CATALOG, item, type Slot } from './outfit';
+import { accessory, CATALOG, item, TALL, type Slot } from './outfit';
 import { BOTS, PAINT, botGeos, wearBot, type BotId } from './botSuit';
 // @ts-ignore preview code is plain JS
-import { makeKid } from '../world/v2/actors.js';
+import { makeKid, KID_SHARED } from '../world/v2/actors.js';
 // @ts-ignore preview code is plain JS
 import { G as SHARED } from '../world/v2/core.js';
 
@@ -245,7 +245,7 @@ export function dressKid(wear: Wear) {
   const hat = S ? S.hat ?? (S.hood && S.hood !== 'patch' ? undefined : wear.hat) : wear.hat, full = !!S?.hood && FULL.includes(S.hood), low = full || (!!hat && COVERS.includes(hat));
   const hairC = col('hair') ?? BASE_LOOK.hair, style = wear.style ?? 'style-swoop', hair = hairPiece(style, hairC, low), legs = S ? S.legs ?? 'legs-long' : wear.legs ?? 'legs-long';
   const shirt = S?.shirt ?? col('shirt') ?? BASE_LOOK.shirt, pants = S?.pants ?? col('pants') ?? BASE_LOOK.pants, map = shirtMap(S?.print ?? wear.print ?? 'print-stripes', shirt);
-  const kid = makeKid({ ...BASE_LOOK, shirt, pants, hair: hairC, skin: col('skin'), eyes: col('eyes'), hairTuft: style === 'style-spiky' && !low, shoes: S?.shoes ?? col('shoes') ?? 0xff5a4d, pack: S?.pack ?? col('pack') ?? BASE_LOOK.pack, shirtMap: map, bare: legs !== 'legs-long', cap: hair.cap && (!full || S?.hood === 'robot' || S?.hood === 'bot'), tufts: hair.tufts && !full && S?.hood !== 'tiara', tip: !low && !S?.hood && !(hat && TOP.includes(hat)), arms: S?.arms, hands: S?.hands });
+  const kid = makeKid({ ...BASE_LOOK, girl: wear.body === 'body-girl', tall: TALL[wear.tall ?? ''] ?? 1, shirt, pants, hair: hairC, skin: col('skin'), eyes: col('eyes'), hairTuft: style === 'style-spiky' && !low, shoes: S?.shoes ?? col('shoes') ?? 0xff5a4d, pack: S?.pack ?? col('pack') ?? BASE_LOOK.pack, shirtMap: map, bare: legs !== 'legs-long', cap: hair.cap && (!full || S?.hood === 'robot' || S?.hood === 'bot'), tufts: hair.tufts && !full && S?.hood !== 'tiara', tip: !low && !S?.hood && !(hat && TOP.includes(hat)), arms: S?.arms, hands: S?.hands });
   if (hair.m && !full) kid.head.add(hair.m);
   let flatHair: THREE.Object3D | null | undefined; const top: Top = { hair: full ? null : hair.m, closed: !!S?.bot || hat === 'astro' || S?.hood === 'robot' || S?.hood === 'helmet', low: full || low ? undefined : () => (flatHair === undefined ? (flatHair = hairPiece(style, hairC, true).m) : flatHair) };
   const face = S?.face ?? wear.face, f = face && facePiece(face, hairC); if (f) kid.head.add(f);
@@ -255,7 +255,7 @@ export function dressKid(wear: Wear) {
   const sk = skirtPiece(legs, pants, S ? S.shoes : 0xffe14d); if (sk) kid.inner.add(sk);
   return Object.assign(kid, { top });
 }
-const shared = new Set<unknown>(Object.values(SHARED));
+const shared = new Set<unknown>([...Object.values(SHARED), ...KID_SHARED]);
 /** Hand back what an old child took on the graphics card (the shapes everybody shares stay). */
 export function undress(kid: { g: THREE.Object3D }) { kid.g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (!shared.has(m.geometry) && !botGeos.has(m.geometry)) m.geometry.dispose(); const t = (m.material as THREE.MeshStandardMaterial).map; if (t && (t as any).isCanvasTexture) t.dispose(); }); }
 /** One small hidden piece of every kind of cloth in `kids` (the kinds differ in what the graphics card has to do for them). */
@@ -271,6 +271,6 @@ export function clothKinds(kids: Iterable<{ g: THREE.Object3D }>, done = new Set
 const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true; blank.userData.keep = true;
 /** Everything there is to wear, for the loading screen: a new costume must never be the first of its kind while playing. */
 export function wardrobe() {
-  const kids = function* () { for (const i of CATALOG) if (['suit', 'back', 'face', 'hat', 'style', 'legs', 'glasses'].includes(i.slot)) { const k = dressKid({ [i.slot]: i.id } as Wear); yield k; undress(k); } };
+  const kids = function* () { for (const i of CATALOG) if (['body', 'suit', 'back', 'face', 'hat', 'style', 'legs', 'glasses'].includes(i.slot)) { const k = dressKid({ [i.slot]: i.id } as Wear); yield k; undress(k); } };
   return clothKinds(kids());
 }

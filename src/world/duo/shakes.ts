@@ -31,6 +31,7 @@ export const MOVES: Move[] = [
   { id: 'wiggle', name: 'Silly wiggle', face: '🐛', color: '#ffe06b', a: at({ d: 0.8, r: [-2.6, -0.6, -0.6], l: [-0.3, -0.7, -1.4] }), b: at({ d: 0.7, r: [-2.6, -0.6, -0.6], l: [-0.3, -0.7, -1.4] }), emo: 'laugh', sound: 'honk', h: 1.3, live: (p, u, t) => { const k = ease(u, 0, 0.2) * (1 - ease(u, 0.85, 1)); p[4] = Math.sin(t * 13) * 0.28 * k; p[5] += Math.sin(t * 13) * 0.5 * k; p[8] -= Math.sin(t * 13) * 0.7 * k; p[2] = Math.abs(Math.sin(t * 13)) * 0.07 * k; } },
   { id: 'foot', name: 'Foot tap', face: '🦶', color: '#ff9ecf', a: at({ d: 0.72, r: [-0.3, -0.9, 0], l: [-0.3, -0.9, 0], foot: [0.6, 0.7] }), b: at({ d: 0.5, lean: -0.2, r: [-0.3, -1.1, 0], l: [-0.3, -1.1, 0], foot: [-0.95, 0.05] }), emo: 'happy', sound: 'tap', h: 0.45 },
 ];
+/** moves in which hands have to meet */ const REACHES = new Set(['five', 'low', 'fist', 'ten']);
 const moveOf = (id: string) => MOVES.find((m) => m.id === id) ?? MOVES[0];
 
 /** seconds: one move, the moment in it when the hands meet, walking up to each other, the cheering at the end */
@@ -40,9 +41,11 @@ const mixed = [...REST] as Pose;
 /** how both stand `u` (0..1) into a move */
 function poseAt(m: Move, u: number, t: number): Pose { const a = ease(u, 0, 0.36), b = ease(u, 0.42, HIT) , c = ease(u, 0.72, 1); for (let i = 0; i < REST.length; i++) { const q = REST[i] + (m.a[i] - REST[i]) * a, h = q + (m.b[i] - q) * b; mixed[i] = h + (REST[i] - h) * c; } m.live?.(mixed, u, t); return mixed; }
 /** put arms, legs and back of a child into it (the rest of the pose was done before) */
-function bend(kid: any, p: Pose) {
+/** how tall a child is (0.84 to 1.16) */ const tall = (kid: any): number => kid?.size?.userData.k ?? 1;
+/** `up` = how much higher (or lower) than usual the hands go: the two may be of different heights */
+function bend(kid: any, p: Pose, up = 0) {
   kid.inner.position.y = p[2]; kid.inner.rotation.z = p[4]; kid.torso.rotation.x = p[3];
-  kid.arms[0].rotation.set(p[5], 0, p[6]); kid.elbows[0].rotation.set(p[7], 0, 0); kid.arms[1].rotation.set(p[8], 0, -p[9]); kid.elbows[1].rotation.set(p[10], 0, 0);
+  kid.arms[0].rotation.set(p[5] - up, 0, p[6]); kid.elbows[0].rotation.set(p[7], 0, 0); kid.arms[1].rotation.set(p[8] - up, 0, -p[9]); kid.elbows[1].rotation.set(p[10], 0, 0);
   for (let i = 0; i < 2; i++) { const l = p[11 + i * 2]; if (l || p[12 + i * 2]) { kid.legs[i].rotation.set(l, 0, 0); kid.knees[i].rotation.x = p[12 + i * 2]; } }
 }
 
@@ -106,7 +109,7 @@ export class Shakes {
   private start(g: Go, host: boolean) {
     const T = this.T, m = T.mate(); if (!m) return; const p = T.player.position; if (this.phase === 'go') this.letGo(); this.phase = 'go'; this.host = host; this.asked = 0; this.go = g; this.from = { me: p.clone(), it: m.pos.clone() }; this.done = -1; this.good = 0; this.hits.clear(); this.fresh = false; this.held = true; this.lastE = -9;
     const c = V(g.x, g.y, g.z), e = T.cam.camera.position, rx = Math.cos(g.yaw), rz = -Math.sin(g.yaw); this.side = (e.x - g.x) * rx + (e.z - g.z) * rz >= 0 ? 1 : -1; const free = (s: number) => this.room(c, V(rx * s, 0.22, rz * s)); let f = free(this.side); if (f < 3) { const o = free(-this.side); if (o > f) { f = o; this.side = -this.side; } } this.camD = Math.max(1.8, Math.min(4.6, f - 0.3));
-    m.place = (q) => this.put(q); T.player.arms = (kid) => { if (this.go) bend(kid, this.pose(this.e)); };
+    m.place = (q) => this.put(q); T.player.arms = (kid) => { if (this.go) bend(kid, this.pose(this.e), this.up(kid)); };
     this.hold('shake', (push, fire) => {
       const e = this.e; if (push && !this.held) { const i = Math.floor(e / BEAT); if (i >= 0 && i < g.m.length && !this.hits.has(i) && Math.abs(e / BEAT - i - HIT) < 0.3) { this.hits.add(i); this.spark(i, 0); T.team.tell('shake', ['hit', i]); } } this.held = push;
       if (fire && !this.fresh) { this.fresh = true; T.team.tell('shake', ['new']); T.ui.toast('🤝 A new handshake comes next!', 2); } this.stand(); return this.phase === 'go';
@@ -117,25 +120,28 @@ export class Shakes {
   private room(c: THREE.Vector3, d: THREE.Vector3) { const { RAPIER, world } = this.T; d.normalize(); const h = world.castRay(new RAPIER.Ray({ x: c.x + d.x * 0.7, y: c.y + 1.2, z: c.z + d.z * 0.7 }, d), 5, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); return h ? h.timeOfImpact + 0.7 : 5.7; }
   private hold(how: string, step: (push: boolean, fire: boolean) => boolean) { this.T.S.hold = { verb: '', how: how || undefined, off: () => this.stop(), shot: () => (this.phase === 'go' ? this.shot() : null), step: (_dt, _x, _y, push, fire) => (this.phase ? step(push, !!fire) : false) }; }
   /** seconds since the first move began */ private get e() { return this.go ? (this.T.team.now() - this.go.t) / 1000 : 0; }
+  /** the middle of the two heights */ private get both() { return (tall(this.T.player.kid) + tall(this.T.mate()?.kid)) / 2; }
+  /** how much further up this child has to reach so that the hands meet in the middle */
+  private up(kid: any) { const g = this.go!, i = Math.floor(this.e / BEAT), m = g.m[i] && moveOf(g.m[i]); if (!m || !REACHES.has(m.id)) return 0; const u = this.e / BEAT - i, k = tall(kid); return ((this.both - k) * m.h * 1.5 / k) * ease(u, 0.36, HIT) * (1 - ease(u, 0.72, 1)); }
   private pose(e: number): Pose {
     const g = this.go!, n = g.m.length; if (e < 0) return REST; if (e < n * BEAT) { const i = Math.floor(e / BEAT); return poseAt(moveOf(g.m[i]), e / BEAT - i, e); }
     const u = e - n * BEAT, k = ease(u, 0, 0.25), p = mixed; for (let i = 0; i < REST.length; i++) p[i] = REST[i]; p[0] = 0.75; p[2] = Math.abs(Math.sin(u * 7)) * 0.42 * k * (1 - ease(u, 1.9, 2.3)); p[5] = p[8] = -2.9 * k; p[6] = p[9] = -0.3 - Math.sin(u * 14) * 0.2; p[7] = p[10] = -0.2; return p;
   }
   /** where one of the two stands: 0 = who asked, 1 = the other */
   private spot(who: number, from: THREE.Vector3, o: { x: number; y: number; z: number; h: number; walk: number }) {
-    const g = this.go!, e = this.e, p = this.pose(e), s = who ? 1 : -1, sx = Math.sin(g.yaw), cz = Math.cos(g.yaw), w = ease(e, -WALK, 0), x = g.x + sx * s * p[0], z = g.z + cz * s * p[0]; o.x = from.x + (x - from.x) * w; o.z = from.z + (z - from.z) * w; o.y = from.y + (g.y - from.y) * w; o.h = g.yaw + (who ? PI : 0) + p[1]; o.walk = e < 0 && w > 0.02 ? 0.8 : 0; return p;
+    const g = this.go!, e = this.e, p = this.pose(e), s = who ? 1 : -1, sx = Math.sin(g.yaw), cz = Math.cos(g.yaw), w = ease(e, -WALK, 0), d = p[0] * this.both, x = g.x + sx * s * d, z = g.z + cz * s * d; o.x = from.x + (x - from.x) * w; o.z = from.z + (z - from.z) * w; o.y = from.y + (g.y - from.y) * w; o.h = g.yaw + (who ? PI : 0) + p[1]; o.walk = e < 0 && w > 0.02 ? 0.8 : 0; return p;
   }
   private o = { x: 0, y: 0, z: 0, h: 0, walk: 0 };
   private stand() { if (!this.go || !this.from) return; const P = this.T.player, o = this.o; this.spot(this.host ? 0 : 1, this.from.me, o); P.carry = { x: o.x, y: o.y, z: o.z, facing: o.h, vx: Math.sin(o.h) * o.walk * 2.5, vz: Math.cos(o.h) * o.walk * 2.5 }; P.act = { emo: this.emo(this.e) }; }
   private emo(e: number) { const g = this.go!; return e < 0 ? 'happy' : e < g.m.length * BEAT ? moveOf(g.m[Math.floor(e / BEAT)]).emo : 'laugh'; }
   /** the friend, posed here by the same sums */
-  private put(m: Mate) { if (!this.go || !this.from || !m.kid) return; const o = this.o, p = this.spot(this.host ? 1 : 0, this.from.it, o), q = m.kid.g as THREE.Object3D; poseKid(m.kid, this.e, { emo: this.emo(this.e), walk: o.walk, phase: this.e * 9 }); q.position.set(o.x, o.y, o.z); q.quaternion.setFromAxisAngle(UP, o.h); bend(m.kid, p); m.pos.copy(q.position); }
+  private put(m: Mate) { if (!this.go || !this.from || !m.kid) return; const o = this.o, p = this.spot(this.host ? 1 : 0, this.from.it, o), q = m.kid.g as THREE.Object3D; poseKid(m.kid, this.e, { emo: this.emo(this.e), walk: o.walk, phase: this.e * 9 }); q.position.set(o.x, o.y, o.z); q.quaternion.setFromAxisAngle(UP, o.h); bend(m.kid, p, this.up(m.kid)); m.pos.copy(q.position); }
   private shot() { const g = this.go!, e = this.e, a = Math.sin(e * 0.5) * 0.22, y = g.yaw + (this.side > 0 ? PI / 2 : -PI / 2) + a, d = this.camD - ease(e, -WALK, 0) * 0.5 + ease(e, g.m.length * BEAT, g.m.length * BEAT + 0.6) * 0.6, f = this.film; f.eye.set(g.x + Math.sin(y) * d, g.y + 1.65, g.z + Math.cos(y) * d); f.at.set(g.x, g.y + 1.15, g.z); return f; }
 
   /** pressed right on the beat: extra sparks */
-  private spark(i: number, _who: number) { const g = this.go; if (!g || typeof i !== 'number' || !g.m[i]) return; this.good++; this.T.sp.burst(V(g.x, g.y + moveOf(g.m[i]).h, g.z), 16, [0xffe14d, 0xff7ac8, 0x7cf0ff], 3.4, 0.12, -1); sfx('sparkle', { vol: 0.7 }); }
+  private spark(i: number, _who: number) { const g = this.go; if (!g || typeof i !== 'number' || !g.m[i]) return; this.good++; this.T.sp.burst(V(g.x, g.y + moveOf(g.m[i]).h * this.both, g.z), 16, [0xffe14d, 0xff7ac8, 0x7cf0ff], 3.4, 0.12, -1); sfx('sparkle', { vol: 0.7 }); }
   private meet(i: number) {
-    const g = this.go!, m = moveOf(g.m[i]), c = V(g.x, g.y + m.h, g.z); sfx(m.sound, { at: c, near: 9, rate: 1 + i * 0.06 }); this.T.sp.burst(c, m.id === 'fist' ? 26 : 12, [parseInt(m.color.slice(1), 16), 0xffffff], m.id === 'fist' ? 4 : 2.6, 0.12, -1); if (m.id === 'belly' || m.id === 'fist') this.T.fx.dust(V(g.x, g.y + 0.1, g.z), 0.7, 0xffffff); 
+    const g = this.go!, m = moveOf(g.m[i]), c = V(g.x, g.y + m.h * this.both, g.z); sfx(m.sound, { at: c, near: 9, rate: 1 + i * 0.06 }); this.T.sp.burst(c, m.id === 'fist' ? 26 : 12, [parseInt(m.color.slice(1), 16), 0xffffff], m.id === 'fist' ? 4 : 2.6, 0.12, -1); if (m.id === 'belly' || m.id === 'fist') this.T.fx.dust(V(g.x, g.y + 0.1, g.z), 0.7, 0xffffff); 
     sfx('beep', { rate: 0.8 + i * 0.15, vol: 0.5 });
   }
   private finale() {

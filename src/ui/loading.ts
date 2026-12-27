@@ -20,5 +20,6 @@ export async function step(name: string, k = 0) {
   // let the screen draw (a tab in the background never does, so don't wait for it for long)
   if (!k) await new Promise<void>((r) => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
 }
+let go = () => {}; /** done when the game is on the screen: what needs the graphics card for itself (a stage of its own) waits for this */ export const onScreen = new Promise<void>((r) => { go = r; });
 /** Everything is ready: open the monster's mouth. */
-export function loaded() { times[last] = Math.round(performance.now() - t0); (window as any).__times = times; bar(1, 150); }
+export function loaded() { go(); times[last] = Math.round(performance.now() - t0); (window as any).__times = times; bar(1, 150); }
