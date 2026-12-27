@@ -17,6 +17,7 @@ export class Quality {
     let kept = 0; try { kept = +(localStorage.getItem(KEY) ?? 0); } catch { /* no storage */ }
     this.now = Math.min(this.most, kept >= 0.58 && kept <= 2 ? kept : 1.25); apply(this.now);
   }
+  /** 2 = another game runs on the same computer: each may have half of the graphics card */ share = 1;
   get ratio() { return this.now; }
   /** the sharpest that makes sense: the screen itself, and never more than a 4K picture */
   private get most() { return Math.max(0.58, Math.min(2, devicePixelRatio || 1, Math.sqrt(MOST / Math.max(1, innerWidth * innerHeight)))); }
@@ -47,8 +48,8 @@ export class Quality {
     if (this.now > this.most + 0.01) return this.set(this.most); // the window grew
     const card = this.ms;
     if (this.ext && this.n > 400 && card != null) {
-      if (fps < 52 && card > SLOW) { this.good = 0; if (++this.slow >= 2) { this.set(this.lower); this.wait = 60000 * ++this.times; } }
-      else { this.slow = 0; if (this.now < this.most - 0.01 && !this.wait && card * 1.1 < EASY) { if (++this.good >= 3) this.set(Math.max(this.now, this.now * Math.sqrt(EASY / card / 1.1))); } else this.good = 0; }
+      if (fps < 52 && card > SLOW / this.share) { this.good = 0; if (++this.slow >= 2) { this.set(this.lower); this.wait = 60000 * ++this.times; } }
+      else { this.slow = 0; if (this.now < this.most - 0.01 && !this.wait && card * 1.1 < EASY / this.share) { if (++this.good >= 3) this.set(Math.max(this.now, this.now * Math.sqrt(EASY / this.share / card / 1.1))); } else this.good = 0; }
       return;
     }
     if (this.ext && this.n < 1500) return; // the first answers of the timer are on their way
