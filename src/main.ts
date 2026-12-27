@@ -2299,6 +2299,9 @@ async function main() {
   // ---------- BIBI'S WAY HOME: riding sea creatures together (src/world/searide) ----------
   const seaRide = new SeaRide(scene, RAPIER, world, { S: seaside.S, team, call: () => invite.friend ? invite.call('searide', 'the sea creature adventure') : Promise.resolve(false), mate: (id) => mates.mates.get(id), dry: () => ocean.low }), seaRidePlace: Place = { name: 'Sea creature adventure', icon: '🐋', p: V(320, 398), at: V(322, 470) };
   seaside.more.push(seaRide); ocean.piers.push({ x0: 317, x1: 323, z0: 402, z1: 474, y: 0.55 }, { x0: 312, x1: 328, z0: 466, z1: 484, y: 0.55 }); mapPlaces.push(seaRidePlace); invite.add('searide', { place: seaRidePlace, alone: 'Bibi swims with you!', come: () => seaRide.start() }); seaRide.lights((kind, x, y, z, c, s) => night.put(kind, x, y, z, c, s));
+  // ---------- the mini adventures for two (world/tales/both.ts) ----------
+  tales!.friends({ friend: () => invite.friend, figure: (f) => mates.mates.get(f.id), add: (id, place, come) => invite.add('tale:' + id, { place, come }), call: (id, name) => { const f = invite.friend; if (f) team.tell('come', { n: 1 + ((Math.random() * 1e9) | 0), id: 'tale:' + id, what: name, data: null }, f); } });
+  { const shake = duo.calm.best; duo.calm.best = (p) => (tales!.stage.on ? null : shake(p)); const hand = blocko!; hand.best = (p) => (tales!.stage.things.length ? null : Blocko.prototype.best.call(hand, p)); } // (no secret handshake in the middle of a story, and the giant robot's hand waits until its button is not needed)
   // ---------- ball games for two (world/court, world/ball) ----------
   court.friends(mates, invite); balls.connect(mates, invite);
   // ---------- races against each other (world/races/rally.ts) ----------

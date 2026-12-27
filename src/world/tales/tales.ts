@@ -1,6 +1,8 @@
 // The mini adventures: monsters with a yellow star over their head who need help. One can be played
 // at any time, also in the middle of a big mission (which waits). The first win gives a trophy, and
 // it can be played again as often as the child likes. The stories are in one.ts, two.ts and so on.
+// The two play them together (both.ts): when one begins, the other one gets a card and may come along, or walks up to
+// the same monster and helps, also in the middle.
 import * as THREE from 'three';
 import type { Usable } from '../interiors';
 import { Cast, Mold, pick, PI, Stage, V, type Actor, type StageTools } from './stage';
@@ -13,6 +15,10 @@ import { THREE_TALES } from './three';
 import { FOUR } from './four';
 import { say } from '../../audio/voice';
 import { decoMat } from '../year/deco';
+import { Both, type Figure } from './both';
+import { dice } from '../../net/story';
+import type { Friend } from '../../net/team';
+import type { Place } from '../../ui/map';
 
 const PLAYS: Plays = { ...ONE, ...TWO, ...THREE_TALES, ...FOUR };
 /** a golden cup with the adventure's picture on it */
@@ -21,6 +27,10 @@ export function cup(icon: string) {
   const m = new THREE.Mesh(q.geo(), decoMat()); m.castShadow = true; g.add(m); for (const s of [1, -1]) { const l = label(icon, 0.34, 0.34, null); l.position.set(0, 0.82, s * 0.36); l.rotation.y = s > 0 ? 0 : PI; g.add(l); } g.traverse((o) => { o.userData.noCollide = true; }); return g;
 }
 
+/** what is needed of the friend: their figure, and a way to call them */
+export interface TaleFriends { friend(): Friend | null; figure(f: Friend): Figure | undefined; /** a card for the friend: come along! */ call(id: TaleId, name: string): void; add(id: TaleId, place: Place, come: () => void): void }
+/** where the friend lands who comes along, when the one who asks stands in the water */ const LAND: Partial<Record<TaleId, THREE.Vector3>> = { whale: V(40, 0.6, 556) };
+
 export class Tales {
   readonly cast: Cast; readonly stage: Stage; private u: Usable = { p: V(), reach: 4, verb: () => '', use: () => {} }; private asking = false; private hosts = new Map<Actor, TaleId>(); /** a trophy was won just now */ onWin: (id: TaleId) => void = () => {}; private cups = new Map<TaleId, THREE.Group>();
   constructor(readonly k: StageTools) {
@@ -28,6 +38,16 @@ export class Tales {
     this.cast.star = (a) => { const id = this.hosts.get(a); return !!id && !this.stage.on && !this.won(id); };
     // one cup stands by from the start, so its paint is known to the graphics card
     for (const t of TALES) if (PLAYS[t.id]) { const c = cup(t.icon); c.visible = false; this.cast.group.add(c); this.cups.set(t.id, c); }
+  }
+  // ---------- two in one adventure ----------
+  private T: TaleFriends | null = null;
+  friends(T: TaleFriends) { this.T = T; for (const t of TALES) { const p = PLAYS[t.id]; if (!p) continue; const a = this.cast.get(p.host); T.add(t.id, { name: t.name, icon: t.icon, p: LAND[t.id] ?? a.home!, off: 3.4 }, () => { void this.start(t.id, this.friendIn(t.id) != null); }); } }
+  /** the friend plays this one right now */
+  private friendIn(id: TaleId) { const f = this.T?.friend(); return f && this.stage.pair?.in(f) === `${id}:1` ? f : null; }
+  /** Both browsers roll the same dice in this story: the number of the one who was here first, or the higher one when they begin together. */
+  private async seed(S: Stage, id: TaleId) {
+    const P = S.pair; let n = P?.marked('seed') || 1 + Math.floor(Math.random() * 1e9); if (P) { const first = !P.marked('seed'); P.mark('seed', n); if (first && this.T?.friend()) { await S.wait(0.5); n = Math.max(n, P.marked('seed')); P.mark('seed', n); } }
+    S.same = (what) => dice(`${id}|${n}|${what}`); S.after(() => { delete (S as Partial<Stage>).same; });
   }
   get actors() { return this.cast.all.map((a) => a.g); }
   ready(id: TaleId) { return !!PLAYS[id]; }
@@ -40,12 +60,13 @@ export class Tales {
 
   best(p: THREE.Vector3): { u: Usable; d: number; first?: boolean } | null {
     if (this.stage.on) return this.stage.best(p); if (this.asking || !this.k.learner()) return null; let b: Actor | null = null, bd = 3.6; for (const a of this.hosts.keys()) { const d = Math.hypot(a.at.x - p.x, a.at.z - p.z); if (d < bd && a.show && !a.stage && Math.abs(a.at.y - p.y) < 4) { bd = d; b = a; } } if (!b) return null;
-    const a = b; this.u.p.set(a.at.x, a.at.y + a.lift + a.tall + (this.cast.star(a) ? 1.9 : 0.9), a.at.z); this.u.verb = () => (this.won(this.hosts.get(a)!) ? 'Talk' : 'Help'); this.u.name = a.name; this.u.use = () => { void this.start(this.hosts.get(a)!); }; return { u: this.u, d: bd - 1.6 };
+    const a = b; this.u.p.set(a.at.x, a.at.y + a.lift + a.tall + (this.cast.star(a) ? 1.9 : 0.9), a.at.z); const id = this.hosts.get(a)!, f = this.friendIn(id); this.u.verb = () => (f ? `Help ${f.name}` : this.won(id) ? 'Talk' : 'Help'); this.u.name = a.name; this.u.use = () => { void this.start(id, !!f); }; return { u: this.u, d: bd - 1.6 };
   }
   async start(id: TaleId, sure = false) {
     if (this.busy) return; const p = PLAYS[id]!, a = this.cast.get(p.host), t = TALES.find((q) => q.id === id)!;
     if (!sure) { this.asking = true; a.talkT = 4; void say(this.won(id) ? p.again : p.ask, a.voice); const i = await this.k.ui.story(t.icon, `<p style="font-size:26px;font-weight:700;margin:6px 0"><span style="color:#d6336c">${a.name}</span><br>${this.won(id) ? p.again : p.ask}</p>`, [{ text: p.yes }, { text: 'Not now' }], undefined); this.asking = false; if (i !== 0) return; }
-    this.k.map.clear(); const ok = await this.stage.run(id, a, async (S) => { await p.play(S); await this.trophy(S, id); }); if (ok) this.onWin(id);
+    const f = this.friendIn(id); if (f) this.k.ui.toast(`${t.icon} You help ${f.name}!`, 2.4); else if (this.T?.friend()) this.T.call(id, t.name);
+    this.k.map.clear(); const ok = await this.stage.run(id, a, async (S) => { const B = new Both(S, (q) => this.T?.figure(q)); await this.seed(S, id); await p.play(S, B); B.pass('end'); await this.trophy(S, id); }); if (ok) this.onWin(id);
   }
   /** the cup comes down from the sky into the child's hands */
   private async trophy(S: Stage, id: TaleId) {
