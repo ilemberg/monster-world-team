@@ -24,6 +24,10 @@ import { say } from '../audio/voice';
 import { SkiCrowd, LINE_UP } from './skiers';
 import { Sleighs } from './sleigh';
 import { bigText } from '../fx/rocket';
+import { follow, LIGHTS, type Rally } from './races/rally';
+import type { Friends, Mate } from '../net/friends';
+import type { Invite } from '../net/invite';
+import type { Place } from '../ui/map';
 
 type World = InstanceType<R['World']>;
 export interface SkiTools { sp: Sparkles; player: Player; cam: FollowCam; ui: LearnUi; learner: () => Learner | null; onCoins(): void; rides: Rides; usingPad: () => boolean; /** Shift or R2 is held */ turbo(): boolean; hold(h: Hold | null): void; held(): boolean; /** no story, card or game wants the child */ free(): boolean; title(t: string): void; /** a mission waits on top of the old short slope */ oldTop(): boolean; bump: THREE.Texture | null }
@@ -37,7 +41,7 @@ export class SkiHill {
   /** the child's chair, and the wait for the next free one */
   private chair = -1; private calling = false; private near = false; private shown = true;
   private t = 0; private back: Gear | null = null;
-  /** the race against the three monsters at the top: counting down, on, and where the child is on the run */
+  /** the race from the top: counting down, on, and how far down the children are */
   private duel = { on: false, count: 0, u: 0, t: 0, place: 0 }; private over = 0; private won = 0;
   private cable: THREE.CatmullRomCurve3; private len: number;
   private chairs: THREE.InstancedMesh; private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private one = new THREE.Vector3(1, 1, 1); private e = new THREE.Euler();
@@ -111,22 +115,69 @@ export class SkiHill {
   private stand(old: boolean) {
     const p = this.k.player, a = old ? { p: new THREE.Vector3(SKI_TOP.x + 4, SKI_TOP.y + 0.1, SKI_TOP.z + 1), yaw: -0.6 } : runAt(1, 0.6); p.seat = null; this.ride.cool = 0; p.setSolid(true); p.teleport(a.p.x, a.p.y + 0.2, a.p.z, a.yaw); this.k.cam.snap(p.position, a.yaw + Math.PI); this.k.cam.pitch = 0.3;
   }
-  // ---------- the race ----------
-  private line(g: Gear) {
-    this.stand(false); this.k.rides.give(g); this.k.rides.wear(g); this.k.ui.toast('', 0.01); this.crowd.lineUp(); this.duel = { on: true, count: 3.99, u: 0, t: 0, place: 0 }; this.ride.go(true, LINE_UP, 0.6, 0); this.ride.wait = true;
+  // ---------- the race: Logan and Caleb against each other and two monsters, see races/rally.ts ----------
+  /** everybody's race; the one this child is in */ rally: Rally | null = null; heat: Rally | null = null; private invite: Invite | null = null; private mates: Friends | null = null;
+  private busy = false; private missed = false; private gear: Gear = 'skis'; private waitT = 0; /** seconds since this child came in, -1 = still on the way */ private inT = -1; private settled = true; private done = 0; private card = false;
+  /** the friend's place on the run, worked out for right now */ private pal: { id: string; s: number; x: number; v: number; vx: number; over: number } | null = null; private set = new Set<Mate>(); private pa = new THREE.Vector3(); private pb = new THREE.Vector3();
+  /** Put into the family's world: called once. */
+  connect(rally: Rally, mates: Friends, invite: Invite, where: Place) {
+    this.rally = rally; this.mates = mates; this.invite = invite; invite.add('ski', { place: where, come: () => this.come() }); this.ride.hurry = () => rally.now();
+    rally.onSeats = () => { if (this.heat && this.ride.wait) this.lineUp(); };
+    rally.onMissed = () => { this.missed = true; this.k.ui.toast('🏁 They started without you. Be in the next race!', 3); if (this.heat && this.ride.wait) this.quit(true); };
+    rally.onOut = (id, name) => { if (this.pal?.id === id) this.pal = null; if (this.heat && !this.ride.wait && name) this.k.ui.toast(`${name} left the race`, 2.4); };
   }
+  /** where a race begins */ get startAt() { return runAt(8).p.clone(); }
+  private async startRace() {
+    const R = this.rally; if (this.busy || this.heat || !R) return; if (R.waiting) { this.come(); return; } if (R.running) { this.k.ui.toast('🏁 They are racing already. Be in the next one!', 3); return; }
+    this.busy = true; const yes = this.invite ? await this.invite.call('ski', 'a ski race') : false; this.busy = false; if (yes !== null) this.line(yes ? 25 : 0);
+  }
+  /** The friend called and this child said yes. */
+  private come() { if (!this.heat && !this.busy && this.k.learner()) this.line(20); }
+  /** Up to the line on skis or on the board, whichever is on. `wait` = so many seconds a friend is waited for. */
+  private line(wait: number) {
+    const R = this.rally, k = this.k, r = k.rides.on; if (!R || this.heat) return; this.missed = false; if (!R.join(0, wait)) { k.ui.toast('🏁 They are racing already. Be in the next one!', 3); return; } if (this.missed) return;
+    this.gear = r === 'snowboard' || r === 'skis' ? r : 'skis'; this.stand(false); k.rides.give(this.gear); k.rides.wear(this.gear); k.ui.toast('', 0.01);
+    this.heat = R; this.duel = { on: true, count: -1, u: 0, t: 0, place: 0 }; this.inT = -1; this.settled = true; this.won = this.over = this.waitT = 0; this.pal = null; this.card = false; this.ride.go(true, LINE_UP, 0.6, 0); this.ride.wait = true; this.lineUp();
+  }
+  /** The children side by side, monsters in the other places. Again whenever somebody comes or goes before the start. */
+  private lineUp() { const R = this.heat!, l = R.seats, two = l.length > 1, i = l.findIndex(([id]) => id === R.me); this.ride.u = two ? (i ? -1.3 : 1.3) : 0.6; this.crowd.lineUp(two ? [0, 2] : [0, 1, 2]); }
+  /** Out of the race. `off` = also off the run. */
+  private quit(off = false) { const R = this.heat; if (!R) return; this.heat = null; this.duel.on = false; this.pal = null; this.card = false; this.crowd.led = null; bigText(''); R.quit(); if (off && this.ride.long) this.k.hold(null), this.ride.stop(); }
   private runRace(dt: number) {
-    const D = this.duel, p = this.k.player, R = this.ride; if (!D.on) { if (this.over > 0 && (this.over -= dt) <= 0) bigText(''); return; }
-    if (!R.long) { D.on = false; bigText(''); return; } // the child let go
-    if (D.count > 0) { const n = Math.ceil(D.count - 1); D.count -= dt; const m = Math.ceil(D.count - 1); if (D.t === 0 || m !== n) { bigText(m > 0 ? `${m}` : 'GO!'); say(m > 0 ? `${m}` : 'Go!'); } D.t = 0.001; if (D.count <= 1) { D.count = 0; D.t = 0; this.crowd.go(); this.over = 0; R.wait = false; R.v = 5; } return; }
-    D.t += dt; if (D.t > 1 && D.t < 1.2) bigText('');
-    D.u = R.far;
-    if (R.s > FINISH) {
-      D.place = 1 + this.crowd.racers.filter((s) => s.fin).length; D.on = false; const c = [6, 4, 3, 2][D.place - 1]; this.won = c; this.k.learner()?.addCoins(c);
-      bigText(['1st! YOU WIN!', '2nd place!', '3rd place!', 'You made it!'][D.place - 1]); say(['You win! You are the fastest!', 'Second place! So fast!', 'Third place! Great race!', 'What a race! Try again!'][D.place - 1]); this.over = 3.2; this.crowd.party = 8;
-      this.k.sp.burst(p.position.clone().add(new THREE.Vector3(0, 2, 0)), 110, undefined, 7, 0.15, -2);
+    const D = this.duel, k = this.k, R = this.heat, ride = this.ride; this.rally?.update(dt); this.led(); if (this.over > 0 && (this.over -= dt) <= 0) bigText(''); if (!R) return;
+    if (D.on && !ride.long || !this.near) { this.quit(); return; } // the child let go, or went away
+    const f = R.friends[0], c = R.clock;
+    if (ride.wait) {
+      if (!R.go) { if ((this.waitT -= dt) < 0) { this.waitT = 0.7; k.ui.toast(f ? `⛷️ ${f.name} is coming...` : `⏳ Waiting for your friend...  ${k.usingPad() ? '✕' : 'Space'} = start now`, 1.1); } return; }
+      const n = Math.floor((c + LIGHTS - 0.9) / 0.85); if (D.count < 0) { D.count = 0; say('On your marks! Get set!'); } if (n >= 0 && n < 3 && D.count !== n + 1) { D.count = n + 1; bigText(String(3 - n)); }
+      if (c < 0) return; bigText('GO!'); say('Go!'); this.over = 1; this.crowd.go(); ride.wait = false; ride.v = 5;
     }
+    // ---- where the friend is right now
+    const h = f && R.heard.get(f.id); if (h) { const v = h.v, a = R.age(h.t); this.pal ??= { id: f.id, s: v[0], x: v[1], v: 0, vx: 0, over: 0 }; const o = this.pal; follow(o, v, a, dt); o.s = Math.min(o.s, RUN_LEN - 2); o.over += (Math.max(0, v[4]) - o.over) * (1 - Math.exp(-dt * 14)); }
+    if (R.host) { for (const i of this.crowd.field) { const r = this.crowd.racers[i]; if (r.fin) R.finish('m' + i, c); } R.bots(this.crowd.field.map((i) => { const r = this.crowd.racers[i]; return [r.u * RUN_LEN, 0, r.mode === 'ski' ? r.v : 0, 0, 0, 0, 0, 0, i]; })); }
+    if (D.on) {
+      const s = ride.s, o = this.pal; R.say([s, ride.u, ride.v, ride.side, ride.over, 0, 0, ride.air ? 1 : 0, 0], dt); this.done = s; if (o) { ride.help = THREE.MathUtils.clamp((o.s - s - 8) / 700, 0, 0.06); if (Math.abs(o.s - s) < 2.4 && !ride.air) ride.apart(o.x, dt); }
+      if (s > FINISH) { R.finish(R.me, Math.max(0.01, c - (s - FINISH) / Math.max(5, ride.v))); D.on = false; this.inT = 0; this.settled = false; this.waitT = 4; k.sp.burst(k.player.position.clone().add(new THREE.Vector3(0, 2, 0)), 110, undefined, 7, 0.15, -2); }
+    } else if (ride.long) { if (this.pal && Math.abs(this.pal.s - ride.s) < 2.4) ride.apart(this.pal.x, dt); R.say([ride.s, ride.u, ride.v, ride.side, ride.over, 0, 0, 0, 0], dt); this.done = ride.s; } else R.say([this.done, ride.u, 0, 0, 0, 0, 0, 0, 0], dt);
+    D.u = (o => (o ? (this.done + o.s) / 2 : this.done))(this.pal) / RUN_LEN;
+    if (this.inT < 0) return; this.inT += dt;
+    if (!this.settled && this.inT > 0.5) { this.settled = true; const p = (D.place = Math.min(4, R.placeOf(R.me) || 1)), c = [6, 4, 3, 2][p - 1]; this.won = c; k.learner()?.addCoins(c); bigText(['1st! YOU WIN!', '2nd place!', '3rd place!', 'You made it!'][p - 1]); say(['You win! You are the fastest!', 'Second place! So fast!', 'Third place! Great race!', 'What a race! Try again!'][p - 1]); this.over = 3.2; this.crowd.party = 8; }
+    if (this.inT < 4 || this.card) return; if (!f) { this.quit(); return; }
+    const t = R.fins.get(f.id), mine = R.fins.get(R.me) ?? 0; if (c < (t !== undefined ? Math.max(t, mine) + 6 : mine + 60)) { if (t === undefined && (this.waitT -= dt) < 0) { this.waitT = 6; k.ui.toast(`📣 Go, ${f.name}, go!`, 3); say(`Go, ${f.name}, go!`); } return; }
+    if (this.riding || k.held() || !k.free()) { if (c > Math.max(t ?? mine, mine) + 20) this.quit(); return; } void this.again();
   }
+  /** Both are down: who was first, and once more? */
+  private async again() {
+    this.card = true; const R = this.heat!, k = this.k, me = k.learner()?.p.name ?? '', p = this.duel.place, list = R.order.slice(0, 3).map((id, i) => `${['🥇', '🥈', '🥉'][i]} ${id === R.me ? `<b>${me}</b>` : id[0] === 'm' && id.length === 2 ? this.crowd.racers[+id[1]].name : R.heard.get(id)?.name ?? 'Your friend'}`).join(' &nbsp; '), sec = Math.round(R.fins.get(R.me) ?? 0); this.quit();
+    const i = await k.ui.story(['', '🥇', '🥈', '🥉', '⛷️'][p], `<b>${['', '1st', '2nd', '3rd', '4th'][p]} place!</b><br>${list}<br>🪙 +${[0, 6, 4, 3, 2][p]} &nbsp; ⏱️ ${sec} seconds`, [{ text: 'Race again', face: '🏁', color: '#7af07a' }, { text: 'Bye!', face: '👋' }], 'Race again?', 'Escape'); if (this.heat) return; if (i === 0) this.line(20); else this.rally!.no();
+  }
+  /** The monsters of a race that another browser moves, and the friend exactly where they are by now. */
+  private led() {
+    const R = this.rally; if (!R) return; const h = this.heat ? (R.host || this.ride.wait || !R.go ? null : R.herd) : this.near ? R.running : null; this.crowd.led = h?.bots.length ? { v: h.bots, age: R.age(h.at) } : null;
+    for (const m of this.mates?.all ?? []) { if (this.heat && !this.ride.wait && this.pal?.id === m.f.id && this.pal.v > 0.5) { m.place = this.seat; this.set.add(m); } else if (this.set.delete(m) && m.place === this.seat) m.place = null; }
+  }
+  /** (arms, legs and flips come over the line; a flip turns round the middle of the body) */
+  private seat = (m: Mate) => { const o = this.pal; if (!o || !m.kid || !m.here) return; const g = m.kid.g as THREE.Object3D, p = runAt(o.s, o.x, this.pa).p, up = this.pb.set(0, 0.9, 0).applyQuaternion(g.quaternion), k = THREE.MathUtils.smoothstep(0.62 - up.y, 0, 0.4); g.position.set(p.x - up.x * k, p.y + o.over + (0.9 - up.y) * k, p.z - up.z * k); m.pos.copy(g.position); };
   /** Down at the bottom: what they caught on the way, coins, and the best run so far. */
   private end(e: RideEnd) {
     if (!e.long) return; const k = this.k, L = k.learner(), points = e.stars + e.flags * 2 + e.men + e.flips * 3, c = Math.min(6, 1 + Math.floor(points / 30)), raced = this.won; this.won = 0; if (!L) return;
@@ -142,12 +193,12 @@ export class SkiHill {
   private yawAt(k: number) { k = ((k % 2) + 2) % 2; const h = Math.max(0, Math.min(1, ((k < 1 ? k : 2 - k) - this.mid) / 0.03 + 0.5)); return this.yaws[0] + (this.yaws[1] - this.yaws[0]) * h * h * (3 - 2 * h); }
 
   best(p: THREE.Vector3): { u: Usable; d: number } | null {
-    if (this.riding || this.duel.on || this.ride.way || !this.k.learner()) return null;
+    if (this.riding || this.duel.on || this.busy || this.ride.way || !this.k.learner()) return null;
     const sl = this.sleigh.best(p); if (sl) return sl;
     if (Math.hypot(p.x - LIFT_A.x, p.z - LIFT_A.z) > 60 && Math.hypot(p.x - LIFT_C.x, p.z - LIFT_C.z) > 45) return null;
     const u = this.u, a = this.board0, d = Math.hypot(a.x - p.x, a.z - p.z);
     if (d < 3.2 && Math.abs(p.y - a.y) < 2.5) { u.p.copy(a).add(new THREE.Vector3(0, 2.6, 0)); u.verb = () => 'Ride the ski lift'; u.use = () => { this.calling = true; }; return { u, d: d - 1 }; }
-    for (const s of this.crowd.racers) { if (s.mode !== 'wait' || s.p.distanceToSquared(p) > 14) continue; u.p.copy(s.p).add(new THREE.Vector3(0, 2.4, 0)); u.verb = () => 'Race the ski monsters'; u.use = () => { const r = this.k.rides.on; this.line(r === 'snowboard' || r === 'skis' ? r : 'skis'); }; return { u, d: 0.5 }; }
+    for (const s of this.crowd.racers) { if (s.mode !== 'wait' || s.p.distanceToSquared(p) > 14) continue; u.p.copy(s.p).add(new THREE.Vector3(0, 2.4, 0)); u.verb = () => (this.rally?.waiting ? `Race ${this.rally.waiting}` : 'Race down the mountain'); u.use = () => void this.startRace(); return { u, d: 0.5 }; }
     if (this.k.rides.on || Math.abs(p.y - this.hut.y) > 3) return null;
     for (const [g, x] of [['snowboard', -1.6], ['skis', 1.5]] as [Gear, number][]) {
       const q = Math.hypot(this.hut.x + x - p.x, this.hut.z + 0.8 - p.z); if (q > 1.9) continue;
@@ -176,13 +227,12 @@ export class SkiHill {
   update(dt: number, kid: THREE.Vector3) {
     this.t += dt; this.sleigh.update(dt, this.sleigh.on ? this.k.player.mesh.position : kid);
     this.air.rotation.y = Math.sin(this.t * 0.12) * 0.5; this.air.position.x = SKI_BASE.x - 22 + Math.sin(this.t * 0.4) * 0.8;
-    this.near = Math.hypot(kid.x + 540, kid.z + 590) < 540; if (this.near !== this.shown) { this.shown = this.near; this.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh && !o.frustumCulled) o.visible = this.near; }); } if (!this.near) return; // from far away the skiers are specks
+    this.near = Math.hypot(kid.x + 540, kid.z + 590) < 540; this.runRace(dt); if (this.near !== this.shown) { this.shown = this.near; this.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh && !o.frustumCulled) o.visible = this.near; }); } if (!this.near) return; // from far away the skiers are specks
     for (let i = 0; i < CHAIRS; i++) {
       const k = (this.last + (i * 2) / CHAIRS) % 2, h = this.hook(k); this.q.setFromEuler(this.e.set(Math.sin(this.t * 1.3 + i) * 0.04, this.yawAt(k) + (k < 1 ? 0 : Math.PI), 0)); this.chairs.setMatrixAt(i, this.m4.compose(h, this.q, this.one));
     }
     this.chairs.instanceMatrix.needsUpdate = true;
     this.piste.update(dt, kid, this.ride.long ? this.ride.s : null);
-    this.crowd.clear = !!this.ride.way; this.crowd.update(dt, kid, { on: this.duel.on, u: this.duel.u }, (o) => { const p = this.k.player; if (this.riding) return false; if (this.ride.way) this.ride.bump((o.p.x - p.mesh.position.x) * Math.cos(p.facing) - (o.p.z - p.mesh.position.z) * Math.sin(p.facing) > 0 ? 1 : -1); else p.knock(Math.cos(p.facing) * 2.5, -Math.sin(p.facing) * 2.5); return true; });
-    this.runRace(dt);
+    this.crowd.clear = !!this.ride.way; this.crowd.update(dt, kid, { on: !!this.heat, u: this.duel.u }, (o) => { const p = this.k.player; if (this.riding) return false; if (this.ride.way) this.ride.bump((o.p.x - p.mesh.position.x) * Math.cos(p.facing) - (o.p.z - p.mesh.position.z) * Math.sin(p.facing) > 0 ? 1 : -1); else p.knock(Math.cos(p.facing) * 2.5, -Math.sin(p.facing) * 2.5); return true; });
   }
 }
