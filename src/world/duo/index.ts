@@ -1,7 +1,8 @@
 // What only Logan's and Caleb's characters do with each other (ilya, 2026-12-27). Everything here is made for exactly
 // these two: each browser moves its own child, both work out the rest from the shared clock (src/net).
 //   shakes.ts = the secret handshake
-//   bout.ts = the rules of a silly fight in a ring, ring.ts = a place for it, swords.ts = the pillow castle
+//   bout.ts = the rules of a silly fight in a ring, ring.ts = a place for it, swords.ts = the pillow castle,
+//   robots.ts = the giant robots on Robot Island
 import * as THREE from 'three';
 import type { R } from '../../engine/physics';
 import type { Mate } from '../../net/friends';
@@ -13,6 +14,7 @@ import type { Actions } from '../../engine/input';
 import type { Ring } from './ring';
 import { Shakes } from './shakes';
 import { Swords } from './swords';
+import { Robots } from './robots';
 // @ts-ignore preview code is plain JS
 import { poseKid } from '../v2/actors.js';
 
@@ -29,8 +31,8 @@ export interface DuoTools extends BeachTools {
 type Offer = { u: Usable; d: number } | null;
 
 export class Duo {
-  readonly shakes: Shakes; readonly swords: Swords; readonly rings: Ring[]; readonly T: DuoTools;
-  constructor(T: Omit<DuoTools, 'poseKid'>) { this.T = { ...T, poseKid } as DuoTools; this.shakes = new Shakes(this.T); this.swords = new Swords(this.T); this.rings = [this.swords]; }
+  readonly shakes: Shakes; readonly swords: Swords; readonly bots: Robots; readonly rings: Ring[]; readonly T: DuoTools;
+  constructor(T: Omit<DuoTools, 'poseKid'>) { this.T = { ...T, poseKid } as DuoTools; this.shakes = new Shakes(this.T); this.swords = new Swords(this.T); this.bots = new Robots(this.T); this.rings = [this.swords, this.bots]; }
   /** once the invitations are there */
   init() { for (const r of this.rings) r.init(); }
   /** what cannot wait: the friend asked for something (goes before everything else nearby) */

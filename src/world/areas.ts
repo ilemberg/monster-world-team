@@ -2,6 +2,7 @@
 // rides, the animals, the houses. Pick one and the arrows lead there. The pictures are made with
 // tools/map/areas.mjs (public/areas/<id>.webp, 16 by 9): make one again when its part changes.
 import * as THREE from 'three';
+import { BONK } from './duo/robots';
 import type { Place } from '../ui/map';
 import { DESERT_STATION, FUN_STATION, LIFT_A, PARTY, RANCH, inSki } from './terrain';
 import { runAt } from './pisteLine';
@@ -66,7 +67,7 @@ export function makeAreas(T: AreaStuff): Area[] {
       ...T.zoo.usables.filter((u, i, l) => u.id && T.animals[u.id] && l.findIndex((q) => q.id === u.id) === i).map((u) => { const a = T.animals[u.id!]; return pl(a.name[0].toUpperCase() + a.name.slice(1), a.icon, u.p.clone().setY(Math.max(0, u.p.y - 1.9)), 4.5); }),
       pl('Zoo shop', '🎁', V(369, 264.5), 4), pl('The way out', '🚪', V(ZOO_GATE.x - 11, ZOO_GATE.z), 5),
     ] },
-    { id: 'robots', name: 'Robot Island', icon: '🤖', sea: true, x: 60, z: 1142, w: 760, has: (p) => near(ROBO.x, ROBO.z, 190)(p) || near(BOX.x, BOX.z, 110)(p) || near(RUN.x, RUN.z, 94)(p), places: [pl('Box City', '📦', T.robo.city, 6), pl('Robo Run', '🏁', T.robo.run, 5), pl('Whoosh tube', '🌀', T.robo.tube, 4), pl('Build a robot', '🔧', T.robo.shop, 5), ...T.robots.bots.map((b) => pl(T.who[b.id].name, T.who[b.id].icon, b.p.clone().setY(0), 4)), home('robot'), pl('Robot plane', '🛩️', T.planes.find((p) => p.name === 'Bolt')!.home, 8)] },
+    { id: 'robots', name: 'Robot Island', icon: '🤖', sea: true, x: 60, z: 1142, w: 760, has: (p) => near(ROBO.x, ROBO.z, 190)(p) || near(BOX.x, BOX.z, 110)(p) || near(RUN.x, RUN.z, 94)(p), places: [pl('Box City', '📦', T.robo.city, 6), pl('Robo Run', '🏁', T.robo.run, 5), pl('Whoosh tube', '🌀', T.robo.tube, 4), pl('Build a robot', '🔧', T.robo.shop, 5), pl('Bonk Bots', '🥊', new THREE.Vector3(BONK.x + 14, 0, BONK.z + 17), 2), ...T.robots.bots.map((b) => pl(T.who[b.id].name, T.who[b.id].icon, b.p.clone().setY(0), 4)), home('robot'), pl('Robot plane', '🛩️', T.planes.find((p) => p.name === 'Bolt')!.home, 8)] },
     { id: 'library', name: 'Library Island', icon: '📚', sea: true, x: LIBR.x, z: LIBR.z + 12, w: 340, has: near(LIBR.x, LIBR.z, 160), places: [pl('The Big Library', '📚', V(LHOUSE.x, LHOUSE.front + 5), 4, V(LHOUSE.x, LHOUSE.z)), home('library'), pl('Book plane', '🛩️', T.planes.find((p) => p.name === 'Page Turner')!.home, 8)] },
     { id: 'race', name: 'Race Island', icon: '🏎️', sea: true, x: RACE.x - 40, z: RACE.z - 18, w: 840, has: near(RACE.x, RACE.z, 275), places: [pl('Start the race', '🏁', START_AT, 6), home('race'), pl('Racing plane', '🛩️', T.planes.find((p) => p.name === 'Zoom Racer')!.home, 8)] },
     { id: 'dinos', name: 'Dinosaur Island', icon: '🦖', sea: true, x: 1540, z: 588, w: 820, has: (p) => near(DINO.x, DINO.z, 200)(p) || near(BIG.x, BIG.z, 190)(p), places: [

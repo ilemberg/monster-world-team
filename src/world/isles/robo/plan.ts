@@ -26,4 +26,5 @@ export const atSpan = (x: number, z: number, r: number) => SPANS.some((s) => { c
 /** the workshop on the first gear, and the station of the glass tube there: both keep free */
 export const WORKSHOP = { x: 96, z: 1118, yaw: Math.atan2(70 - 96, 1096 - 1118) }, STATION = { x: 45, z: 1122, r: 9 };
 /** the open square where Rusty lives (tales/four.ts) */ export const RUSTY = { x: 120, z: 1147, r: 13 };
-export const keep = (x: number, z: number, r: number) => atSpan(x, z, r) || Math.hypot(x - WORKSHOP.x, z - WORKSHOP.z) < 10 + r || Math.hypot(x - STATION.x, z - STATION.z) < STATION.r + r || Math.hypot(x - RUSTY.x, z - RUSTY.z) < RUSTY.r + r;
+/** the ring of the robot battles (world/duo/robots.ts) */ export const BATTLE = { x: 28, z: 1028, r: 25 };
+export const keep = (x: number, z: number, r: number) => atSpan(x, z, r) || Math.hypot(x - BATTLE.x, z - BATTLE.z) < BATTLE.r + r || Math.hypot(x - WORKSHOP.x, z - WORKSHOP.z) < 10 + r || Math.hypot(x - STATION.x, z - STATION.z) < STATION.r + r || Math.hypot(x - RUSTY.x, z - RUSTY.z) < RUSTY.r + r;
