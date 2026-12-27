@@ -45,7 +45,7 @@ export class Rocket extends Home {
     }, view: () => ({ p: this.w(this.me0.x * 0.5, 1 + this.me0.y * 0.6, this.me0.z * 0.5), h: f, v: 0, far: 3.5 }) };
   }
   override update(dt: number, t: number, p: THREE.Vector3, night: number) {
-    const on = this.flying, s = this.t, { T } = this; this.lift = on ? liftAt(s) : 0; super.update(dt, t, p, night); this.plug.setEnabled(on && !this.riding);
+    const on = this.flying, s = this.t, { T } = this; this.lift = on ? liftAt(s) : 0; super.update(dt, t, p, night); const shut = on && !this.riding; if (shut !== this.plug.isEnabled()) this.plug.setEnabled(shut); // only when it changes: each call makes the physics look at everything here again
     this.button.position.y = on ? 0.94 : 1.02; this.fire.visible = on && s > 1.6 && s < FLIGHT_S - 0.3; const shake = on && (s < FLIGHT.count + 2 || s > FLIGHT_S - 2) ? 0.05 : 0; this.g.position.x = this.x + Math.sin(t * 61) * shake; this.g.position.z = this.z + Math.cos(t * 53) * shake; if (!on) return;
     const far = Math.hypot(p.x - this.x, p.z - this.z); if (this.fire.visible) { this.fire.scale.set(1, 0.75 + Math.sin(t * 40) * 0.12 + Math.random() * 0.12, 1); hum('fire', 0.8, 0.7, this.w(0, -3, 0)); }
     if (far < 160 && this.lift < 14 && s > 1.6 && Math.random() < dt * 30) { const a = Math.random() * TAU; T.sp.burst(V(this.x + Math.cos(a) * 8, LAND + 0.8, this.z + Math.sin(a) * 8), 2, [0xffffff, 0xe6e9f2, 0xffd9a0], 4, 0.5, 0.6); }
