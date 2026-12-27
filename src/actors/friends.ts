@@ -14,6 +14,8 @@ import type { Usable } from '../world/interiors';
 import { askOne } from '../learn/quick';
 import { say, monsterVoice } from '../audio/voice';
 
+/** team world: the other child is the one who comes along, monster friends stay by the fountain */
+const ALONG = false as boolean;
 export type FriendName = 'Bonkers' | 'Grizzle';
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 const wait = (s: number) => new Promise<void>((r) => setTimeout(r, s * 1000));
@@ -57,7 +59,8 @@ export class Friends {
   }
 
   private rec(n: FriendName) { return this.k.learner()?.p.friends?.[n]; }
-  isWith(n: FriendName) { const r = this.rec(n); return !!r?.joined && !!r.with; }
+  isWith(n: FriendName) { const r = this.rec(n); return ALONG && !!r?.joined && !!r.with; }
+  /** a friend for good: helps on the mission */ isFriend(n: FriendName) { return !!this.rec(n)?.joined; }
   /** told no on the trail: that one warns Grumbo */
   turnedAway(n: FriendName) { return this.rec(n)?.said === 'no' && !this.rec(n)?.joined; }
   private save(n: FriendName, o: Partial<{ said: 'yes' | 'sorry' | 'no'; joined: boolean; with: boolean; hearts: number }>) {
@@ -69,7 +72,7 @@ export class Friends {
   private feel(f: Friend, mood: string, secs = 4) { f.mood = mood; f.moodT = secs; }
   private card(f: Friend, text: string, options: string[]) { return this.k.ui.story(FACE[f.name], `<p style="font-size:26px;font-weight:700;margin:6px 0">${f.name}: ${text}</p>`, options.map((t) => ({ text: t })), text); }
   private hearts(f: Friend, n: number) { this.save(f.name, { hearts: Math.max(0, (this.rec(f.name)?.hearts ?? 1) + n) }); if (n > 0) this.k.sp.burst(f.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), 24, [0xff5c8a, 0xff9ecb, 0xffffff], 2.6, 0.13, 0.4); }
-  private join(f: Friend, at?: THREE.Vector3) { this.save(f.name, { joined: true, with: true }); f.left = 260; if (at) f.pos.copy(at); this.ideaIn = Math.max(this.ideaIn, 30); this.hearts(f, 1); }
+  private join(f: Friend, at?: THREE.Vector3) { this.save(f.name, { joined: true, with: ALONG }); f.left = 260; if (at) f.pos.copy(at); this.ideaIn = Math.max(this.ideaIn, 30); this.hearts(f, 1); }
 
   // ---------- on the mission ----------
   /** The child just beat this one in a duel. Resolves true when it stays instead of running off. */
@@ -79,7 +82,7 @@ export class Friends {
     try {
       const B = f.name === 'Bonkers';
       const i = await this.card(f, B ? 'You\'re fun! Grumbo never plays with me. Can I be on YOUR team?' : 'Okay, you win. Nobody ever talks to me up here. Can we be friends?',
-        B ? ['💛 Yes, be my friend!', '🤨 Say sorry first', '🙅 No way!'] : ['💚 Yes, come with me!', '🤭 Tickle him', '🙅 No way!']);
+        B ? ['💛 Yes, be my friend!', '🤨 Say sorry first', '🙅 No way!'] : ['💚 Yes, be my friend!', '🤭 Tickle him', '🙅 No way!']);
       if (i === 2) { this.save(f.name, { said: 'no' }); this.voice(f, B ? 'Hmph! Then I\'m telling Grumbo to throw MORE mud!' : 'Oh. Okay then. I\'ll go sit by myself.'); return false; }
       if (i === 1 && B) { this.save(f.name, { said: 'sorry' }); this.voice(f, 'I\'m sorry I sneezed on you. Here, take my coins. 🪙 +5'); this.pay(5); this.join(f, at); await wait(3); this.voice(f, 'I\'ll catch the mud balls for you!'); }
       else if (i === 1) { this.save(f.name, { said: 'yes' }); this.voice(f, 'Hee hee! Stop! Ha ha! Coins fell out of my fur! 🪙 +3'); this.feel(f, 'laugh'); this.pay(3); this.join(f, at); await wait(3); this.voice(f, 'You\'re funny. I know the secret knock for the last gate!'); }
@@ -112,10 +115,10 @@ export class Friends {
       if (!r?.joined) {
         const i = await this.card(f, r?.said === 'no' ? 'You said no before. That made me sad. Can we be friends now?' : 'I left Grumbo\'s crew. Do you want to be friends?', ['💛 Yes, friends!', '🤔 Only if you tell a joke']);
         if (i === 1) { this.voice(f, pick(JOKES), 5); this.feel(f, 'laugh', 5); await wait(5); }
-        this.join(f); this.voice(f, 'Best day ever! Let\'s go!'); return;
+        this.join(f); this.voice(f, 'Best day ever! Come and see me here any time!'); return;
       }
-      const i = await this.card(f, pick(['Hi, friend! What should we do?', 'You came back! What now?', 'I was hoping you\'d come!']), ['👣 Come with me!', '😂 Tell me a joke', '🤫 Any secrets?']);
-      if (i === 0) { this.join(f); this.voice(f, pick(['Yay! Adventure!', 'I\'ll race you! Just kidding. Wait for me!'])); }
+      const i = await this.card(f, pick(['Hi, friend! What should we do?', 'You came back! What now?', 'I was hoping you\'d come!']), ['💡 Do you have an idea?', '😂 Tell me a joke', '🤫 Any secrets?']);
+      if (i === 0) await this.ideas(f, this.order++ % 6);
       else if (i === 1) { this.voice(f, pick(JOKES), 5); this.feel(f, 'laugh', 5); }
       else await this.secret(f);
     } finally { this.busy = false; }
@@ -186,7 +189,7 @@ export class Friends {
     for (const f of this.list) {
       const r = this.rec(f.name), g = f.m.g;
       if (f.moodT > 0 && (f.moodT -= dt) <= 0) f.mood = null;
-      const withKid = !!r?.joined && r.with;
+      const withKid = this.isWith(f.name);
       if (withKid && riding) { g.visible = false; f.far = true; continue; }
       if (withKid) {
         f.left -= free ? dt : 0;

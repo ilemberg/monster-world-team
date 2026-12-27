@@ -88,7 +88,7 @@ export class Saga {
   /** Dumpling is where he belongs: at home when his mission is done, nowhere before that */
   home() { const D = this.dump; D.g.visible = false; if (this.done('baby')) { const x = GIANT.x + 17, z = GIANT.z + 3; D.put(x, this.k.ground(x, z), z, PI, 'sit'); } }
   /** another child, or the same one again */
-  load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set(this.p?.pets ?? []); this.settle(); }
+  load() { this.rest = false; this.wait = 5; this.stage.end(); this.parade.set([]); this.settle(); /* the babies live at home (homes/nursery.ts) */ }
   /** the friends of the missions that are done live in the world from now on */
   private settle() { this.home(); dressTwo(this.cast.get('two'), this.done('copy') ? this.p?.two : undefined); dressBlank(this.cast.get('blank'), this.done('nothing') ? this.p?.blank : undefined); this.T.medal(this.done('boo')); { const w = this.done('weather'), r = this.cast.get('rumble'); this.house.on = w; r.voice = { who: w ? 'rumblet' : 'rumble' }; r.base = w ? 0.8 : 1; r.idle = w ? { soft: true } : {}; } this.T.dino.king.golden(this.done('tooth')); for (const [id, l] of Object.entries(HOMES)) for (const [who, h] of Object.entries(l!)) { const a = this.cast.get(who), on = this.done(id as MissionId); if (on === !!a.home) continue; a.home = on ? V(h[0], h[3] ?? 0, h[1]) : null; a.homeYaw = h[2]; if (!a.stage) a.goHome(); } }
   private u: Usable = { p: V(), reach: 4, verb: () => '', use: () => {} };
