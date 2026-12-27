@@ -1442,7 +1442,7 @@ async function main() {
     if (p.x > -228) out.push({ text: 'Down in the deep sea there is a CITY in a BUBBLE!', how: 'Take a submarine at the beach pier. Follow the lanterns, then dive down into the big hole!', at: () => new THREE.Vector3(SUB_PIER.x, 0.6, SUB_PIER.z0 + 4) });
     out.push({ text: 'There is a giant stone monster in the mountains, and you can walk INTO its mouth!', how: 'Take the train to the Mountains, then follow the arrow. Inside, press E to take a fire stick. The fire is alive!', at: () => new THREE.Vector3(CAVE.x, CAVE.y, CAVE.z + 6) });
     out.push({ text: 'Let\'s go skiing! The flying sleigh takes us right to the top!', how: 'Press E by the red sleigh next to the fountain. Then point downhill and go!', at: () => SLEIGH_TOWN });
-    out.push({ text: 'Let\'s play basketball with the monsters!', how: 'Coach Whistle waits at the court in the park. Play two on two or three on three!', at: () => new THREE.Vector3(20.6, 0, 119.5) });
+    out.push({ text: 'Let\'s play basketball with the monsters!', how: 'Coach Whistle waits at the court in the park. Play two on two, one on one or HORSE!', at: () => new THREE.Vector3(20.6, 0, 119.5) });
     const b = near(buildings, (x: any) => new THREE.Vector3(x.door[0], 0, x.door[1]));
     if (b) out.push({ text: `Let's peek inside ${b.name}!`, how: 'Go to the door and press E to go in.', at: () => new THREE.Vector3(b.door[0] + b.nx, 0, b.door[1] + b.nz) });
     if (weather.snow > 0.4 || player.onSnow) out.push({ text: 'Snow! Let\'s have a snowball fight!', how: 'Stand still and press E to make a snowball. Press E again to throw it at a monster!', at: null });
@@ -1752,7 +1752,7 @@ async function main() {
   ];
   // ninjas who live somewhere: two of them, always at the place nearest to the child
   const spots = new NinjaSpots(scene, { sp: sparkles, fx, player, camera, learner: () => learner, onCoins: coinsShown, groundAt, free: (x, z) => !inWall(x, z) && waterAt(x, z) == null && wildWater(x, z) == null && !oceanAt(x, z), toast: (t, n) => learnUi.toast(t, n), R: RAPIER, world }, [
-    { id: 'park', x: -24, z: 97, act: 'bush' }, { id: 'court', x: 35.5, z: 122.5, act: 'crate' }, { id: 'roof', x: -61, z: -27, y: sky.museumY, act: 'spar' }, { id: 'airport', x: airport.terminal.x - 33, z: airport.terminal.z - 17, act: 'stack' }, { id: 'beach', x: 16, z: 394, act: 'spar' },
+    { id: 'park', x: -24, z: 97, act: 'bush' }, { id: 'court', x: 35.5, z: 122.5, act: 'crate', off: () => !!court?.on }, { id: 'roof', x: -61, z: -27, y: sky.museumY, act: 'spar' }, { id: 'airport', x: airport.terminal.x - 33, z: airport.terminal.z - 17, act: 'stack' }, { id: 'beach', x: 16, z: 394, act: 'spar' },
     { id: 'beachfront', x: 30, z: 384, act: 'stack' }, { id: 'hotel', x: 116, z: 397, act: 'crate' }, { id: 'aqua', x: -130, z: 380, act: 'poles' }, { id: 'zoo', x: ZOO.x + 70, z: ZOO.z - 40, act: 'bush' }, { id: 'ranch', x: RANCH.x + 11.5, z: RANCH.z - 22, act: 'crate' }, { id: 'trail', x: HORSE_TRAIL[330].x + 6, z: HORSE_TRAIL[330].z + 12, act: 'hang' }, { id: 'jungle', x: JUNGLE_STATION.x + 24, z: JUNGLE_STATION.z + 32, act: 'hang' }, { id: 'mountain', x: -430, z: -250, act: 'float' }, { id: 'desert', x: PARTY_ROAD.x - 13, z: PARTY_ROAD.z1 + 14, act: 'cactus' }, { id: 'ski', x: SKI_BASE.x + 2, z: SKI_BASE.z + 13, act: 'snowman' },
     { id: 'funpark', x: FUN_GATE.x + 12, z: FUN_GATE.z + 16, act: 'poles' }, { id: 'island', x: LANDING.x + 14, z: LANDING.z + 10, act: 'poles' }, { id: 'space', x: BASE.x0 - 13, z: BASE.z + 14, act: 'crate' }, { id: 'lake', x: -436, z: 396, act: 'bush' }, { id: 'dragons', x: 664, z: -600, act: 'float' }, { id: 'weather', x: onWH(-11, -3).x, z: onWH(-11, -3).z, y: WHOUSE.y, act: 'spar' }, { id: 'robots', x: 34, z: 1050, act: 'crate' }, { id: 'boxcity', x: BOX_CITY.x - 38.6, z: BOX_CITY.z + 43, act: 'crate' }, { id: 'roborun', x: ROBO_RUN.x - 4, z: ROBO_RUN.z + 29.7, act: 'stack' }, { id: 'library', x: LIBR.x + 22, z: LIBR.z + 34, act: 'stack' }, { id: 'dino', x: DINO.x + 27, z: DINO.z + 58, act: 'bush' }, { id: 'valley', x: BIG.x - 60, z: BIG.z - 58, act: 'bush' }, { id: 'giants', x: GIANT.x + 17, z: GIANT.z - 66, act: 'stack' }, { id: 'giants', x: GIANT.x + 34, z: GIANT.z + 98, act: 'bush' }, { id: 'race', x: RACE.x - 26, z: RACE.z + PITS.z - 14, act: 'crate' }, { id: 'race', x: RACE.x - 66, z: RACE.z - 172, act: 'crate' }, { id: 'caves', x: CAVE.x + 21, z: CAVE.z + 17, act: 'float' }, { id: 'subs', x: SUB_PIER.x + 13, z: SUB_PIER.z0 - 3, act: 'stack' },
     { id: 'turtle', x: 253.5, z: 657, y: OCEAN_Y + shellAt(6.1), act: 'poles', off: () => ocean.low },
@@ -2044,7 +2044,7 @@ async function main() {
   for (const q of city.S.nightMats.slice(playMats)) q[2] = 1;
   // the basketball court in the park: monsters to play with, 2 on 2 and 3 on 3
   await step('court');
-  court = new Court(scene, RAPIER, world, seaside.S); court.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
+  court = new Court(scene, RAPIER, world, seaside.S, team); court.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
   // the aquarium: the giant fishbowl and the dolphin show
   // the bigger Robot Island: Box City, Robo Run, the belts between the gears, the glass tube, the workshop
   await step('robomore');
@@ -2197,6 +2197,8 @@ async function main() {
     ui: learnUi, hop: (pl) => hop(pl), far: (pl) => room ? Infinity : player.position.distanceTo(pl.p),
     free: () => !!learner && !busy && !learnUi.open && !duel.active && !care.active && !arcade.open && !worldMap.open && !onRide() && !fests.on && !tales?.stage.on && !saga?.stage.on && !saga?.away && !invasion?.film && !base.fly && !flight && !onTrain && !jetRide && !player.sky && !player.jetFlying && !lots!.jobs.cur && !(room as { exit?: unknown } | null)?.exit,
   });
+  // ---------- ball games for two (world/court, world/ball) ----------
+  court.friends(mates, invite);
   /** the same child began to play in another window: this one rests */
   team.onReplaced = () => { stopSaving(); const n = learner?.p.name ?? ''; void learnUi.story('👯', `<p style="font-size:28px;font-weight:700;margin:6px 0">${n} is playing in another window now.</p>`, [{ text: 'Play here again', face: '▶️' }], '').then(() => location.reload()); };
   /** somebody has a newer game: this one is loaded again as soon as nothing is going on */ let newer = false;
