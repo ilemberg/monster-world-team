@@ -14,7 +14,7 @@ const COL = ['#3f8cf0', '#f0407e', '#23a350', '#ff7ab8', '#8a5cf0', '#12b0d8', '
 export class YearWheel {
   readonly group = new THREE.Group(); private disc = new THREE.Group(); private a: number; private kick = 0;
   readonly u: Usable = { p: new THREE.Vector3(WHEEL.x, 6.4, WHEEL.z), reach: 4.2, verb: () => (this.rest > 0 ? '' : 'Turn the year'), use: () => this.turn() }; private rest = 0;
-  constructor(scene: THREE.Scene, RAPIER: R, world: InstanceType<R['World']>, private year: Year, private o: { ok(): boolean; pop(at: THREE.Vector3): void }) {
+  constructor(scene: THREE.Scene, RAPIER: R, world: InstanceType<R['World']>, private year: Year, private o: { ok(): boolean; /** the child turned it */ did?(): void; pop(at: THREE.Vector3): void }) {
     const g = this.group; g.name = 'year-wheel'; g.position.set(WHEEL.x, 0, WHEEL.z); g.rotation.y = WHEEL.ry; scene.add(g); this.a = this.want(); const mat = decoMat();
     const d = new Mold(); d.cyl(1.7, 1.9, 0.3, 0x7a5cff, 0, 0.15, -0.1, { seg: 26 }).cyl(1.5, 1.5, 0.08, 0xffc928, 0, 0.33, -0.1, { seg: 26 }); for (const s of [-1, 1]) d.cyl(0.12, 0.16, 3.3, 0xff5ca8, s * 0.62, 1.75, -0.42, { rz: s * 0.2, seg: 10 }); d.cyl(0.2, 0.2, 0.6, 0xffc928, 0, 3.05, -0.25, { rx: PI / 2, seg: 14 });
     d.tor(2.3, 0.17, 0xffc928, 0, 3.05, 0, { seg: 8, n: 44 }); for (let i = 0; i < 24; i++) { const q = (i / 24) * TAU; d.ball(0.1, SKY[i % 6], Math.cos(q) * 2.3, 3.05 + Math.sin(q) * 2.3, 0.17, { g: 1.8, mv: BLINK, seg: 6 }); }
@@ -28,7 +28,7 @@ export class YearWheel {
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), WHEEL.ry); world.createCollider(RAPIER.ColliderDesc.cylinder(0.17, 1.8).setTranslation(WHEEL.x, 0.17, WHEEL.z)); world.createCollider(RAPIER.ColliderDesc.cuboid(2.3, 2.6, 0.3).setTranslation(WHEEL.x, 3.0, WHEEL.z).setRotation(q)); g.traverse((k) => { k.userData.noCollide = true; });
   }
   private want() { return (this.year.m / 12) * TAU; }
-  private turn() { if (!this.o.ok()) return; this.rest = 1.6; this.kick = 1; this.year.turn(true); this.o.pop(new THREE.Vector3(WHEEL.x + 0.6, 5.4, WHEEL.z + 0.6)); }
+  private turn() { if (!this.o.ok()) return; this.rest = 1.6; this.kick = 1; this.year.turn(true); this.o.did?.(); this.o.pop(new THREE.Vector3(WHEEL.x + 0.6, 5.4, WHEEL.z + 0.6)); }
   /** a mission turns it: where it stands now, in months (it counts on past 12) */ story: number | null = null;
   best(p: THREE.Vector3) { if (this.story != null) return null; const d = Math.hypot(p.x - WHEEL.x, p.z - WHEEL.z); return d < 4.2 && p.y < 3 && this.rest <= 0 ? { u: this.u, d: d - 1.8 } : null; }
   update(dt: number) { if (this.story != null) { this.a = (this.story / 12) * TAU; this.disc.rotation.z = this.a; return; } this.rest -= dt; this.kick = Math.max(0, this.kick - dt * 0.9); let d = this.want() - this.a; d = ((d % TAU) + TAU) % TAU; if (d > TAU - 0.02) d -= TAU; if (Math.abs(d) > 0.001) this.a += d * Math.min(1, dt * 3.2); this.disc.rotation.z = this.a + Math.sin(this.kick * 26) * 0.05 * this.kick; }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Actions } from '../../engine/input';
 import type { Team } from '../../net/team';
+import type { Invite } from '../../net/invite';
 import { Table } from '../../net/table';
 import type { Usable } from '../interiors';
 import type { Film, Hold } from '../beach/house';
@@ -17,7 +18,7 @@ import { Bar } from './bar';
 import { makeMonster, poseMonster } from '../v2/actors.js';
 
 export interface Seats { /** the browser on each chair, null = a monster (or nobody) */ seats: [string | null, string | null]; /** the last child on it: whoever comes back goes on */ who: [string, string] }
-export interface Tools { team: Team; S: Stage; camera: THREE.Camera; bar: Bar; track(): 'math' | 'reading' }
+export interface Tools { team: Team; S: Stage; camera: THREE.Camera; bar: Bar; track(): 'math' | 'reading'; /** calls the other child over */ invite: Invite | null }
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), pick = <T,>(a: readonly T[]) => a[(Math.random() * a.length) | 0];
 /** chair 0 is on the east side of its table, chair 1 on the west side */
 export const DIR = [1, -1];
@@ -37,7 +38,7 @@ export class Host {
 export abstract class Spot<St extends Seats> {
   readonly group = new THREE.Group(); readonly table: Table<St>; s: St; /** this child sits here */ on = false; readonly usables: Usable[]; protected tap = false; protected hint = false; protected t = 0; protected near = false; /** a card or a question is open for this child */ protected busy = false;
   private hold: Hold; private wishes = new Map<string, number>(); private since = new Map<string, number>(); private beat = 0; private kept = 0; private wait = 0; private rep = 0; private was = [0, 0]; private yaw = 0; private eye = V(); private at = V(); private cut = true; private film: Film; /** the last thing the child touched was the mouse */ protected byMouse = false; protected get pointer() { return this.mouse; } private mouse = { x: 0, y: 0, moved: false, down: false }; private ray = new THREE.Raycaster();
-  constructor(readonly T: Tools, readonly key: string, readonly c: THREE.Vector3, readonly reach: number, readonly verb: string, how: string) {
+  constructor(readonly T: Tools, readonly key: string, readonly c: THREE.Vector3, readonly reach: number, readonly verb: string, how: string, /** as in "wants to play ... with you" */ private game = how) {
     this.group.position.copy(c); this.table = new Table<St>(T.team, 'desk:' + key, 2); this.s = this.fresh(); this.film = { eye: this.eye, at: this.at, fov: 56 };
     this.table.onState = (s) => { this.s = s; this.kept = performance.now(); }; this.table.onHost = (s) => { if (s) this.s = s; };
     this.table.onFull = () => { if (this.on) { T.S.T.ui.toast('😅 Somebody was faster!', 2.4); this.stand(); } };
@@ -68,8 +69,14 @@ export abstract class Spot<St extends Seats> {
 
   sit(i: number) {
     const S = this.T.S; if (this.on || S.hold) return; if (!this.table.join()) { S.T.ui.toast('😅 Somebody was faster!', 2.4); return; } if (performance.now() - this.kept > KEEP && this.table.host) this.s = this.fresh();
-    this.on = true; this.wait = 0; this.tap = this.hint = false; this.cut = true; this.mouse.moved = this.mouse.down = false; this.wishes.set(this.T.team.me.id, i); this.table.tell('sit', i); this.yaw = S.T.cam.yaw; S.hold = this.hold; sfx('tap'); if (this.table.host) this.seat();
+    this.on = true; this.wait = 0; this.tap = this.hint = false; this.cut = true; this.mouse.moved = this.mouse.down = false; this.wishes.set(this.T.team.me.id, i); this.table.tell('sit', i); this.yaw = S.T.cam.yaw; S.hold = this.hold; sfx('tap'); if (this.table.host) this.seat(); void this.call();
   }
+  private called = -1e9;
+  /** alone at the table: the other child gets a card, wherever they are */
+  private async call() {
+    const I = this.T.invite; if (!I?.friend || this.table.players.length > 1 || performance.now() - this.called < 60e3) return; this.called = performance.now(); this.busy = true; try { const yes = await I.call(this.key, this.game); if (yes === null) this.stand(); else if (yes) await I.waitFor(this.table); } finally { this.busy = false; }
+  }
+  /** the other child said yes to a call */ come() { if (this.T.S.hold) return; const i = this.s.seats.findIndex((_, k) => !this.taken(k)); this.sit(i < 0 ? 0 : i); }
   stand() {
     if (!this.on) return; const i = this.me, P = this.T.S.T.player; this.on = false; this.kept = performance.now(); if (this.T.S.hold === this.hold) this.T.S.hold = null; this.table.leave(); this.wishes.delete(this.T.team.me.id); if (i >= 0) this.s.seats[i] = null;
     P.seat = null; if (i >= 0) P.teleport(this.c.x + DIR[i] * (this.reach + 0.75), DECK.y + 0.1, this.c.z + 0.5, DIR[i] > 0 ? -Math.PI / 2 : Math.PI / 2); this.T.S.T.cam.yaw = this.yaw; topCard.clear(); this.T.bar.show(null); this.up();

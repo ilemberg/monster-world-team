@@ -51,7 +51,7 @@ export class PokerTable extends Spot<Poker> {
   private cards: Cards; private chips: Chips; private out = new Set<number>(); private at0 = 0; private r = -1; private ph = ''; private heard = 0; private hand: Hand | null = null; private handKey = ''; private think = 0; private due = 0; private shown = 0; private fly: { a: THREE.Vector3; b: THREE.Vector3; u: number; c: number }[] = []; private pot = 0; private spoke = ''; private dirty = true; private lastSeat = -9; private clock = 0; private wasTurn = false; private gave = false;
   private readonly bold = [0, 0, 0.15, 0.7]; /** the card under the mouse */ private over = -1;
   constructor(T: Tools) {
-    super(T, 'poker', SPOTS.poker, REACH.poker, 'Play cards', 'poker'); const c = this.c, d = REACH.poker + 0.12;
+    super(T, 'poker', SPOTS.poker, REACH.poker, 'Play cards', 'poker', 'cards'); const c = this.c, d = REACH.poker + 0.12;
     this.hosts.push(new Host('Blabby', { color: 0x49c96d, shape: 'egg', eyes: 3, top: 'tuft', acc: 'cap', accColor: 0xe8434f }, 63, V(c.x, c.y + 0.1, c.z - d), 0, 0.8), new Host('Stoneface', { color: 0x5aa0c8, shape: 'bean', eyes: 2, top: 'fin', acc: 'bowtie' }, 88, V(c.x, c.y + 0.1, c.z + d), Math.PI, 0.78)); this.cards = new Cards(this.group); this.chips = new Chips(this.group);
   }
   fresh() { return fresh(); }
