@@ -2,7 +2,8 @@
 // picture choices, letter tiles, help), the pie splat, and the hidden parent peek.
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
 import { LOOKS, itemOf, keyOf, type CarLook, type LookSlot } from '../world/carLook';
-import { readSave } from '../learn/save';
+import { NAMES, readSave } from '../learn/save';
+import { familyCode } from '../net/family';
 import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
@@ -298,7 +299,7 @@ export class LearnUi {
   /** '#code' = a grown-up has a family code from another computer (src/ui/savedGame.ts), '#new' = a new player (src/ui/newPlayer.ts) */
   pickKid(): Promise<Kid | '#code' | '#new'> {
     const all = players(), coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
-    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button></div><div class="row"><button class="mw-b code" data-k="#code">🔑 I have a family code</button></div></div>`;
+    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button></div><div class="row">${familyCode() ? '' : '<button class="mw-b code" data-k="#code">🔑 I have a family code</button>'}</div></div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
       this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k!); }));
@@ -755,7 +756,7 @@ export class LearnUi {
   }
 
   // ---------- parent peek (Shift+P) ----------
-  onStartOver: (n: Kid) => void = () => {};
+  /** a grown-up takes a player out of the family's world */ onRemove: (n: Kid) => void = () => {};
   togglePeek() {
     if (this.peek.classList.toggle('on')) this.drawPeek();
   }
@@ -771,9 +772,9 @@ export class LearnUi {
     let html = `<div class="wrap"><h1>Progress</h1><div class="note">Only for grown-ups. Shift+P or Esc closes. Mastered means right without help on 3 different days.</div>`;
     for (const k of players()) {
       const pr = progressOf(k.name);
-      html += `<div class="kid"><h2 style="margin-top:0">${k.name} </h2>`;
+      html += `<div class="kid">${NAMES.includes(k.name) ? '' : `<button class="mw-b" data-over="${k.name}" style="float:right;font-size:18px;padding:8px 14px">🗑️ Take out of our world</button>`}<h2 style="margin-top:0">${k.name} </h2>`;
       if (!pr) { html += `<div class="note">Hasn't played yet.</div></div>`; continue; }
-      html += `<button class="mw-b" data-over="${k.name}" style="float:right;font-size:18px;padding:8px 14px">🔄 Start over</button>`;
+      
       const t = pr.days[0];
       html += `<div>🪙 ${pr.p.coins}${pr.p.placed ? '' : ' · placement not finished'}</div>`;
       html += `<h3>${pr.main} (on step ${pr.p.level})</h3><table><tr><th>Step</th><th></th><th>Mastered</th><th>Learning</th><th>Not yet</th></tr>${pr.steps.map((s) => `<tr><td>${s.step}. ${stepName[k.track][s.step]}</td><td><div class="st"><b style="flex:${s.mastered}"></b><s style="flex:${s.learning}"></s><i style="flex:${s.fresh}"></i></div></td><td>${s.mastered}</td><td>${s.learning}</td><td>${s.fresh}</td></tr>`).join('')}</table>`;
@@ -784,6 +785,6 @@ export class LearnUi {
       html += `</div>`;
     }
     this.peek.innerHTML = html + '</div>';
-    this.peek.querySelectorAll<HTMLButtonElement>('[data-over]').forEach((b) => b.addEventListener('click', () => { this.togglePeek(); if (!this.open) this.onStartOver(b.dataset.over as Kid); }));
+    this.peek.querySelectorAll<HTMLButtonElement>('[data-over]').forEach((b) => b.addEventListener('click', () => { this.togglePeek(); if (!this.open) this.onRemove(b.dataset.over as Kid); }));
   }
 }

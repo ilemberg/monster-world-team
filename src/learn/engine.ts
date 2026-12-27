@@ -142,8 +142,9 @@ export function loadProfile(name: Kid): Profile {
   return p;
 }
 export const saveProfile = (p: Profile) => writeSave(p);
-export const whoIsPlaying = (): Kid | null => { const w = localStorage.getItem(WHO); return w && everybody().includes(w) ? w : null; };
-export const setWho = (k: Kid) => localStorage.setItem(WHO, k);
+/** who plays in this window (every window has its own player; tests on this computer may say it beforehand) */
+export const whoIsPlaying = (): Kid | null => { const w = sessionStorage.getItem(WHO) ?? (/^(localhost|127\.)/.test(location.hostname) ? localStorage.getItem(WHO) : null); return w && everybody().includes(w) ? w : null; };
+export const setWho = (k: Kid) => sessionStorage.setItem(WHO, k);
 
 export interface Asked {
   q: Question;

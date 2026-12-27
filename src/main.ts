@@ -68,7 +68,7 @@ import { Care } from './learn/care';
 import { Learner, whoIsPlaying, setWho } from './learn/engine';
 import { freshen, setLive, startCloud } from './learn/cloud';
 import { guardSaves } from './learn/save';
-import { savedGame, startAgain, typeCode } from './ui/savedGame';
+import { door as familyDoor, savedGame, takeOut, typeCode } from './ui/savedGame';
 import { newPlayer } from './ui/newPlayer';
 import { Awards } from './ui/awards';
 import { Tales } from './world/tales/tales';
@@ -449,7 +449,7 @@ async function main() {
   }
   await fresh;
   setLive(() => learner?.p ?? null, () => { if (duel.active || mission?.busy || mission2?.busy || saga?.busy) return; mission?.load(); mission2?.load(); saga?.load(); base.load(); dress(); }); startCloud();
-  const saved = whoIsPlaying();
+  const saved = whoIsPlaying(); if (!saved) await familyDoor(learnUi);
   if (saved) { learner = new Learner(saved); dress(); ensurePet(); } else choose();
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.shiftKey && !e.repeat) openCare(); });
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet && !onPet()) care.open(); }
@@ -477,7 +477,7 @@ async function main() {
     const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'My trophies', face: '🏆', color: '#ffe08a' }, { text: 'Change my look', face: '👕', color: '#ffb8d8' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Saved game', face: '💾', color: '#d9c8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
     if (i === 0) void awards?.open(); else if (i === 1) openCloset(); else if (i === 2) choose(); else if (i === 3) void savedGame(learnUi, learner.p.name);
   });
-  learnUi.onStartOver = (n) => { if (!busy && !duel.active) void startAgain(learnUi, n); };
+  learnUi.onRemove = (n) => { if (!busy && !duel.active) void takeOut(learnUi, n); };
 
   // ---------- little scripted scenes: walking through doors, climbing into cars ----------
   type Step = { begin?: () => void; tick?: (dt: number) => boolean };
