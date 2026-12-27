@@ -100,7 +100,7 @@ async function breathe(S: Stage, W: White) {
 export const M12: Mission = {
   tv: ['GOOD MOR', '⬜⬜⬜', 'The ____ is gone!'], news: 'Good morning! Today in Monster City the... the... oh. I forgot the word! Something takes our words away. And the colors. And the...', go: 'And the WHAT? 😮',
   win: 'You gave the words back, told a king that he is not a chicken, made a whole desert laugh, folded the sea, and drew a bridge over nothing at all. And you gave a face to somebody who never had one. All the colors are back!',
-  calm: (M) => { M.T.paper.stop(); M.T.square(false); M.T.fade(false); M.away = false; M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(0, 0.3, 16, 0); } },
+  calm: (M) => { M.T.paper.stop(); M.T.square(false); M.T.fade(false); M.away = false; M.T.indoors(false); M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(0, 0.3, 16, 0); } },
   acts: [
     async (S, M) => {
       void makeNight(S, true).catch(() => {}); const kid = S.k.player, y = S.k.ground(0, 16), P = M.T.paper, at = V(1.8, y, 16.4); M.T.noBoo(true); M.T.square(true); S.after(() => { M.T.noBoo(false); M.T.square(false); kid.act = null; });

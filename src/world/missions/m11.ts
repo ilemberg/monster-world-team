@@ -104,7 +104,7 @@ async function wordForWord(S: Stage) {
 export const M11: Mission = {
   tv: ['WAS IT YOU?', '🥧❓', 'All the pies are gone!'], news: 'All the pies of Monster City are gone! Somebody painted a car pink and said good morning to the same lady forty times. And everybody says... it was YOU!', go: 'That was not me! 😮',
   win: 'You led your own copies through a mirror, wrote programs, read IF signs at full speed, turned a robot into a hat, and showed a lonely machine that a friend is somebody who is not the same as you!',
-  calm: (M) => { M.T.fade(false); M.away = false; M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(0, 0.3, 16, 0); } },
+  calm: (M) => { M.T.fade(false); M.away = false; M.T.indoors(false); M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(0, 0.3, 16, 0); } },
   acts: [
     async (S, M) => {
       void makeNight(S, true).catch(() => {}); const kid = S.k.player, y = S.k.ground(0, 16), at = V(3, 0, 15.5); S.aim('Everybody looks at you. They are cross! Go and ask what happened.', '😠', V(at.x, y, at.z), 'Follow the arrows to the three monsters by the fountain.');

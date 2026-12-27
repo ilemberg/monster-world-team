@@ -44,7 +44,7 @@ export async function vanish(S: Stage, who: string, up = 9) { const a = S.a(who)
 export const M10: Mission = {
   tv: ['BOO IS GONE!', '👻❓', 'Have you seen this ghost?'], news: 'Boo the helper ghost did not come to work today! Nobody shows the way. Monsters walk in circles! There is only a letter, floating by the fountain.', go: 'I will find Boo! 👻',
   win: 'You read invisible ink, flew on a bed, went to ghost school, rode the ghost train, and showed Boo that a friend who helps is worth more than a hundred who scare!',
-  calm: (M) => { M.T.noBoo(false); M.T.jail(false, 0); M.T.light(null); M.T.dark(0); M.T.power(1); M.T.park(1); M.away = false; M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(PARK.x, 0.2, PARK.z, 0); } },
+  calm: (M) => { M.T.noBoo(false); M.T.jail(false, 0); M.T.light(null); M.T.dark(0); M.T.power(1); M.T.park(1); M.away = false; M.T.indoors(false); M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(PARK.x, 0.2, PARK.z, 0); } },
   acts: [
     async (S, M) => {
       M.T.noBoo(true); M.T.jail(true, 0); void makeNight(S).catch(() => {}); const kid = S.k.player, g0 = S.a('grumbo'); g0.base = g0.scale = 0.78; g0.range = 260; g0.put(JAIL.x, JAIL.z, 0.78, 0.3); g0.show = 1; g0.pose = { waveR: 0 };
