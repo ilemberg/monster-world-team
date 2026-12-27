@@ -17,11 +17,13 @@ export const LOTS = [
   { id: 'fire', i: 0, j: -2, x: 22.5, z: -66, ry: -Math.PI / 2 }, { id: 'police', i: -1, j: -2, x: -22.5, z: -66, ry: Math.PI / 2 }, { id: 'hospital', i: 0, j: 1, x: 22.5, z: 66, ry: Math.PI },
   { id: 'garage', i: -2, j: 2, x: -66, z: 110, ry: Math.PI }, { id: 'shop', i: -3, j: 1, x: -110, z: 66, ry: 0 },
 ];
+// GAME: THE PLAY STORE (src/world/playstore): the tallest building of all, with a block to itself. The normal building there is still worked out and then taken away.
+export const PLAY = { i: -3, j: -2, x: -110, z: -69, half: 12.8, H: 200, name: 'PLAY STORE' };
 /** the way in from the street has to stay free of trees, lamps and parked cars */
 export const inDriveway = (x, z) => LOTS.some(l => { const c = Math.cos(l.ry), s = Math.sin(l.ry), dx = x - l.x, dz = z - l.z, a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < 14.6 && b > 12 && b < 21.5; });
 export const inLot = (x, z, pad = 0) => LOTS.some(l => Math.abs(x - l.x) < 14.2 + pad && Math.abs(z - l.z) < 14.2 + pad);
 // GAME: places outside the city that are built on (src/world/beach, zoo...): x0, z0, x1, z1. No trees grow there.
-export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394], [326, 164, 338, 285], [336, 218, 530, 340], [10.5, 98.2, 40.5, 128]];
+export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394], [326, 164, 338, 285], [336, 218, 530, 340], [10.5, 98.2, 40.5, 128], [-125, -57, -94, -48.5]];
 /** on the basketball court: no puddles, leaves or snow lie there */
 export const onCourt = (x, z) => x > 11.5 && x < 38.5 && z > 102.5 && z < 117.5;
 export const isClear = (x, z) => CLEAR.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
@@ -94,7 +96,8 @@ function facadeTile(style, color) {
 }
 
 // GAME: roofs the child walks about on. 'bare' takes everything off, 'deck' only the tanks and boxes (horns and eyes stay).
-export const ROOFS = [[-66, 66, 'bare'], [-66, -66, 'bare'], [-66, -22.5, 'bare'], [-58.1, 22.5, 'bare'], [-30.5, -30.5, 'deck'], [30.5, -30.5, 'deck'], [30.5, 30.5, 'deck'], [-30.5, 30.5, 'deck']];
+export const ROOFS = [[-66, 66, 'bare'], [-66, -66, 'bare'], [-66, -22.5, 'bare'], [-58.1, 22.5, 'bare'], [-30.5, -30.5, 'deck'], [30.5, -30.5, 'deck'], [30.5, 30.5, 'deck'], [-30.5, 30.5, 'deck'],
+  [-58.1, -102.1, 'bare'], [22.5, -110, 'bare']]; // these two belong to the slides between buildings (world/slides.ts)
 export const roofKind = (x, z) => ROOFS.find(r => Math.abs(x - r[0]) < 0.9 && Math.abs(z - r[1]) < 0.9)?.[2] ?? null;
 // GAME: buildings with a front of their own (src/world/fronts.ts draws it, up to height h): no shop sign or awning there.
 export const SPECIAL = [{ x: -66, z: -22.5, h: 14.5, kind: 'nature', name: 'NATURAL HISTORY MUSEUM' }, { x: 110, z: -22.5, h: 14.5, kind: 'wonders', name: 'MUSEUM OF MONSTER WONDERS' },
@@ -286,7 +289,7 @@ export function buildCity(scene, S, R) {
     if (j === -1) det.push(2); if (j === 0) det.push(3); if (i === -1) det.push(0); if (i === 0) det.push(1);
     if (Math.hypot(cx, cz) < 95) { if (Math.abs(cx) < 30) det.push(cz > 0 ? 3 : 2); if (Math.abs(cz) < 30) det.push(cx > 0 ? 1 : 0); }
     const bbk = [bx0, bz0, bx1, bz1];
-    const lot = LOTS.some(l => l.i === i && l.j === j), was = lot && [S.statics.length, S.buildings.length, S.facades.length, S.blinkers.length, S.bigEyes.length, city.children.length]; // the normal building is still worked out, so the rest of the city stays the same
+    const play = i === PLAY.i && j === PLAY.j, lot = play || LOTS.some(l => l.i === i && l.j === j), was = lot && [S.statics.length, S.buildings.length, S.facades.length, S.blinkers.length, S.bigEyes.length, city.children.length]; // the normal building is still worked out, so the rest of the city stays the same
     const clear = () => { if (!lot) return; S.statics.length = was[0]; S.buildings.length = was[1]; S.facades.length = was[2]; S.blinkers.length = was[3]; S.bigEyes.length = was[4]; for (const c of city.children.slice(was[5])) city.remove(c); };
     if (TOWERS[key]) { tower(bx0 + 2, bz0 + 2, bx1 - 2, bz1 - 2, TOWERS[key], { detail: det }); continue; }
     const pat = (R() * 4) | 0, hh = () => H * rr(0.7, 1.2), o = () => ({ detail: det, bb: bbk, billboard: R() < 0.16 ? rr(0, 6.28) : 0 });
@@ -295,6 +298,7 @@ export function buildCity(scene, S, R) {
     else if (pat === 2) { building(bx0, bz0, mx - 1, mz - 1, hh(), o()); building(mx + 1, bz0, bx1, mz - 1, hh(), o()); building(bx0, mz + 1, mx - 1, bz1, hh(), o()); building(mx + 1, mz + 1, bx1, bz1, hh(), o()); }
     else { building(bx0, bz0, bx1, mz - 1, hh(), o()); building(bx0, mz + 1, mx - 1, bz1, hh(), o()); building(mx + 1, mz + 1, bx1, bz1, hh(), o()); }
     clear();
+    if (play) { const { x, z, half: h } = PLAY; S.buildings.push({ own: { kind: 'play', name: PLAY.name, h: 20 }, panelM: DOORM[0], x0: x - h, z0: z - h, x1: x + h, z1: z + h, H: PLAY.H, name: PLAY.name, style: 'deco', color: 0xffc93a, face: 2, nx: 0, nz: 1, ry: 0, door: [x, z + h - 0.25] }); }
   }
   // the four blocks around the square: curved inner corner, three buildings each
   const QB = [[[28, 8, 37, 22], 19, 'deco'], [[8, 28, 22, 37], 16, 'eye'], [[24, 24, 37, 37], 27, 'deco']];
