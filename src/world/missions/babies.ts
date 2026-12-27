@@ -180,12 +180,12 @@ export interface ParadeTools { sp: Sparkles; ground(x: number, z: number): numbe
 const SIZE = 0.66;
 export class Parade {
   readonly group = new THREE.Group(); private l: Walker[] = []; private t = 0; private wasOut = false; private n = 0; /** they wait (a small room, a car) */ away = false; /** everybody dances */ party = 0;
-  constructor(private parent: THREE.Object3D, private k: ParadeTools) { this.group.name = 'parade'; parent.add(this.group); }
+  constructor(private parent: THREE.Object3D, private k: ParadeTools, private more: (id: string) => Baby | undefined = () => undefined) { this.group.name = 'parade'; parent.add(this.group); }
   get count() { return this.l.length; }
   get at() { return this.l.map((w) => w.p); }
   set(ids: string[]) { for (const w of this.l) w.g.removeFromParent(); this.l = []; for (const id of ids) this.add(id); this.wasOut = false; }
   add(id: string, at?: THREE.Vector3) {
-    const b = babyOf(id); if (!b || this.l.some((w) => w.b.id === id)) return; const geo = pages(b), g = new THREE.Mesh(geo[0], decoMat()); g.castShadow = g.receiveShadow = true; g.userData.noCollide = true; g.scale.setScalar(SIZE); this.group.add(g);
+    const b = babyOf(id) ?? this.more(id); if (!b || this.l.some((w) => w.b.id === id)) return; const geo = pages(b), g = new THREE.Mesh(geo[0], decoMat()); g.castShadow = g.receiveShadow = true; g.userData.noCollide = true; g.scale.setScalar(SIZE); this.group.add(g);
     this.l.push({ b, g, geo, p: at?.clone() ?? new THREE.Vector3(0, -99, 0), yaw: 0, v: 0, ph: this.l.length * 1.3, y: 0, t: Math.random() * 9, fun: null, ft: 0, next: 4 + Math.random() * 8 });
   }
   moveTo(parent: THREE.Object3D) { if (parent !== this.parent) { this.parent = parent; parent.add(this.group); this.wasOut = false; } }
