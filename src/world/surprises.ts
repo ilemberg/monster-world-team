@@ -159,7 +159,7 @@ export class Surprises {
       if (down > 0) { down -= dt; a.pose = { emo: 'wow', lean: 1.15, squash: 0.12, cheer }; if (down <= 0) { trip = rand(4.5, 7); a.pose = {}; } return false; }
       if (d > 15) { r.v = 0; a.look = 'kid'; a.pose = { emo: 'laugh', cheer, waveR: 1, hop: Math.abs(Math.sin(t * 8)) * 0.3 }; if ((said -= dt) <= 0) { said = 7; void S.say(a, pick(o.tease)).catch(() => {}); } return false; }
       if ((trip -= dt) <= 0 && r.v > 1) { down = 1.7; r.v = 0; sfx('thump', { at: a.at }); S.puff(V(a.at.x, a.at.y + 0.3, a.at.z), 14); return false; }
-      const tired = clamp(1.12 - t / 80, 0.5, 1); r.step(dt, Math.atan2(a.at.x - me.x, a.at.z - me.z), t < 1.6 ? 12.5 : o.speed * tired, 26); a.pose = { ...r.legs, emo: d < 5 ? 'wow' : 'laugh', cheer, lean: 0.16 }; return false;
+      const tired = clamp(1.12 - t / 80, 0.5, 1); r.step(dt, Math.atan2(a.at.x - me.x, a.at.z - me.z), t < 1.6 ? 14 : o.speed * tired, 26); a.pose = { ...r.legs, emo: d < 5 ? 'wow' : 'laugh', cheer, lean: 0.16 }; return false;
     }); this.runner = null; S.things = []; S.show(null); return caught;
   }
   /** for tests: who is running */ runner: Runner | null = null;
@@ -170,7 +170,7 @@ export class Surprises {
     sfx('swish', { at: a.at }); up(); a.pose = { cheer: 1, emo: 'laugh' }; kid.act = { emo: 'wow', hop: 0.12 }; S.k.cam.kick(0.04, 0.2); S.k.startle(a.at, 9); S.sparkle(V(a.at.x, a.at.y + 1.6, a.at.z), 20); void this.two(S, a, 2.9).catch(() => {});
     await S.say(a, `Hee hee! Your ${l.name} is MINE now!`, -0.3); kid.act = null;
     let caught = false; for (let n = S.math ? 2 : 1; n > 0; n--) {
-      caught = await this.flee(S, a, r, { speed: S.math ? 8.4 : 6.2, hold: true, max: 75, card: `🏃 Catch ${a.name}! &nbsp; ${l.icon}`, tease: ['Nah nah! Over here!', 'You can not catch me!', 'I am waiting! Hee hee!'] }); if (!caught) break; S.k.player.knock(0, 0); sfx('boing', { at: a.at });
+      caught = await this.flee(S, a, r, { speed: S.math ? 9.7 : 7.2, hold: true, max: 75, card: `🏃 Catch ${a.name}! &nbsp; ${l.icon}`, tease: ['Nah nah! Over here!', 'You can not catch me!', 'I am waiting! Hee hee!'] }); if (!caught) break; S.k.player.knock(0, 0); sfx('boing', { at: a.at });
       if (n > 1) { a.pose = { emo: 'wow', cheer: 1, twist: 0.5 }; void S.say(a, 'Whoa! Too slippery! Try again!').catch(() => {}); let t = 0; await S.until((dt) => { t += dt; r.step(dt, Math.atan2(a.at.x - S.kid.x, a.at.z - S.kid.z), 11, 40); a.pose = { ...r.legs, emo: 'laugh', cheer: 1 }; return t > 1.1; }); }
     }
     // it comes back, whatever happened
@@ -183,11 +183,11 @@ export class Surprises {
   private async tag(S: Stage) {
     const a = this.tagger, kid = S.k.player, r = await this.come(S, a, 10, 1.5), hit = () => { sfx('pop', { at: a.at }); S.sparkle(V((a.at.x + S.kid.x) / 2, S.kid.y + 1.2, (a.at.z + S.kid.z) / 2), 26); S.k.cam.kick(0.03, 0.18); };
     hit(); kid.act = { emo: 'wow', hop: 0.15 }; a.pose = { cheer: 1, emo: 'laugh' }; void this.two(S, a, 2.2).catch(() => {}); await S.say(a, 'TAG! You are it! Catch me!', -0.4); kid.act = null;
-    const run = () => this.flee(S, a, r, { speed: S.math ? 8.2 : 6, max: 60, card: `🏃 You are it! Tag ${a.name}!`, tease: ['Come and get me!', 'Over here! Hee hee!', 'You are it! You are it!'] });
+    const run = () => this.flee(S, a, r, { speed: S.math ? 9.5 : 7, max: 60, card: `🏃 You are it! Tag ${a.name}!`, tease: ['Come and get me!', 'Over here! Hee hee!', 'You are it! You are it!'] });
     let mine = await run(); if (mine) {
       hit(); a.look = 'kid'; this.apart(S, a); a.pose = { emo: 'wow', cheer: 1 }; await S.say(a, 'You got me! Now I am it! Run! Three, two, one...', 0.3);
       // now the other way round
-      S.show(`😱 Run away from ${a.name}!`); let t = 0, got = false, rest = 0; r.from.copy(a.at); S.things = [{ p: a.at, reach: 0, arrow: a.tall + 0.9 }]; this.runner = r; const LONG = 22, fast = S.math ? 6.6 : 4.4;
+      S.show(`😱 Run away from ${a.name}!`); let t = 0, got = false, rest = 0; r.from.copy(a.at); S.things = [{ p: a.at, reach: 0, arrow: a.tall + 0.9 }]; this.runner = r; const LONG = 22, fast = S.math ? 7.6 : 5.1;
       await S.until((dt) => { t += dt; const me = S.k.where(), d = flat(a.at, me); if (d < 1.3 && Math.abs(me.y - a.at.y) < 1.2 && S.k.how() === 'foot') { got = true; return true; } if (rest > 0) rest -= dt; else if (t % 7 < dt) { rest = 1.1; r.v = 0; } if (rest > 0) { a.look = 'kid'; a.pose = { emo: 'happy', squash: 0.06 + Math.sin(t * 12) * 0.05 }; } else { r.step(dt, Math.atan2(me.x - a.at.x, me.z - a.at.z), d > 14 ? fast * 1.5 : fast); a.pose = { ...r.legs, emo: 'happy', cheer: 0.6 }; } return t > LONG; }); this.runner = null; S.things = []; S.show(null); r.v = 0; a.look = 'kid'; this.apart(S, a);
       if (got) { hit(); a.pose = { cheer: 1, emo: 'laugh' }; await S.say(a, 'Tag! Got you! You are fun to play with!'); } else { a.pose = { emo: 'wow', squash: 0.1 }; await S.say(a, 'Puff, puff! You are too fast for me!'); }
     } else { r.v = 0; a.look = 'kid'; a.pose = { emo: 'happy' }; }

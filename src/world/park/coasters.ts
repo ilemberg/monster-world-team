@@ -91,26 +91,34 @@ const log = () => { const k = new Kit(), b = 0x9a6236, d = 0x7a4a26, n = 0xe8c08
   for (const s of [-1, 1]) k.ball(0.26, 0xffffff, s * 0.4, 1.02, 2.72).ball(0.12, 0x1b1b2f, s * 0.4, 1.03, 2.94); k.ball(0.18, n, 0, 0.72, 2.95).box(1.6, 0.12, 0.6, n, 0, 0.72, 0.7).box(1.6, 0.12, 0.6, n, 0, 0.72, -0.9).box(1.5, 0.6, 0.12, n, 0, 1, 0.36).box(1.5, 0.6, 0.12, n, 0, 1, -1.24); return car(k, { roughness: 0.8, metalness: 0 }); };
 
 // ---------- a ride on a track ----------
+/** Sitting differently: lying, hanging, or in seats that turn over by themselves. */
+export interface Sit {
+  /** where the seats are to the side (the child has the first one of the front car), and how far under the hips a monster's feet are */ xs: number[]; feet: number;
+  /** how far the body is tipped forward at metre s, in radians (lying: a quarter turn) */ turn: (s: number) => number; /** parts of the cars that turn along */ flips?: THREE.Object3D[];
+  /** arms and legs; `up` = hands in the air, 0..1 */ pose: (kid: any, t: number, up: number) => void;
+  /** the camera: how high over the rails, how far to the side, how far it looks down, and how far back it may go */ y: number; x: number; tip: number; look: number; far: number; /** the child has the front car alone */ alone?: boolean;
+}
 export class TrackRide implements ParkRide {
   done = false; readonly track: RideTrack; readonly group = new THREE.Group(); private p = new THREE.Vector3(); fast = 14; /** hears the big moments: 'top', 'drop', 'splash' */ onMoment: (m: string) => void = () => {};
   /** leaning, -1 left .. 1 right, and hands in the air 0..1 */ lean = 0; up = 0; stars: Stars | null = null; private fires: Fire[] = []; private q = new THREE.Quaternion(); private roll = new THREE.Quaternion(); private S = new THREE.Vector3();
-  constructor(parent: THREE.Object3D, public name: string, public verb: string, public at: THREE.Vector3, public out: THREE.Vector3, private o: TrackSpec, private rows: number[], private look: number) { parent.add(this.group); this.track = new RideTrack(this.group, o); this.track.onHome = () => { if (this.track.kid) this.done = true; }; }
+  constructor(parent: THREE.Object3D, public name: string, public verb: string, public at: THREE.Vector3, public out: THREE.Vector3, private o: TrackSpec, private rows: number[], private look: number, private sit: Sit | null = null) { parent.add(this.group); this.track = new RideTrack(this.group, o); this.track.onHome = () => { if (this.track.kid) this.done = true; }; }
   moment(name: string, m = name, off = 0) { this.track.events.push({ i: this.track.at(name) + off, f: () => { if (this.track.kid) this.onMoment(m); } }); return this; }
   /** rockets that burn while the train is shot off: where they sit on a car (0 is the front one), how wide, how long */
   burners(l: [number, number, number, number, number, number][]) { for (const [c, x, y, z, r, len] of l) { const f = makeFire(r, len, true); f.g.position.set(x, y, z); this.o.cars[c].add(f.g); this.fires.push(f); } return this; }
   ready() { this.track.call(); return this.track.home; }
   begin() { this.done = false; this.lean = this.up = 0; this.stars?.reset(); this.track.kid = true; this.track.start(); }
   seat(o: Seat) {
-    o.p.copy(this.track.seat); o.h = this.track.facing; o.q = this.track.q; if (!this.stars || !this.track.running) return; const q = this.q.copy(this.track.q);
-    o.p.add(this.S.set(-this.lean * 0.5, this.up * 0.34 - Math.abs(this.lean) * 0.06, 0).applyQuaternion(q)); o.q = q.multiply(this.roll.setFromAxisAngle(this.S.set(0, 0, 1), this.lean * 0.5));
+    o.p.copy(this.track.seat); o.h = this.track.facing; o.q = this.track.q; const w = this.sit; if (w) { o.pose = this.pose; o.q = this.tq.copy(this.track.q).multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), w.turn(this.track.s))); } if (!this.stars || !this.track.running) return; const q = this.q.copy(this.track.q);
+    o.p.add(this.S.set(-this.lean * 0.5, this.up * 0.34 - Math.abs(this.lean) * 0.06, 0).applyQuaternion(q)); o.q = q.multiply(this.roll.setFromAxisAngle(this.S.set(0, 0, 1), this.lean * 0.5)); if (w) q.multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), w.turn(this.track.s)));
   }
-  view(): View { return { p: this.track.seat, h: this.track.facing, v: this.track.speed, far: 0, q: this.track.q, fast: THREE.MathUtils.clamp((this.track.speed - this.fast) / 42, 0, 1), rail: this.rail }; }
-  private rail = (b: number) => this.track.behind(b);
+  view(): View { return { p: this.track.seat, h: this.track.facing, v: this.track.speed, far: 0, q: this.track.q, fast: THREE.MathUtils.clamp((this.track.speed - this.fast) / 42, 0, 1), rail: this.rail, tip: this.sit?.tip, turn: this.sit?.look }; }
+  private rail = (b: number) => { const w = this.sit; return w ? this.track.behind(Math.min(b, w.far), w.y, w.x) : this.track.behind(b); }; private tq = new THREE.Quaternion(); private pose = (kid: any, t: number) => this.sit!.pose(kid, t, this.up);
   step(dt: number, on: boolean, hands?: Hands) {
     const T = this.track, was = T.s; T.kid = on; const e = Math.min(1, dt * 11); this.lean += ((on && hands ? THREE.MathUtils.clamp(hands.x * 1.3, -1, 1) : 0) - this.lean) * e; this.up += ((on && hands?.push ? 1 : 0) - this.up) * e; T.boost = this.up;
     T.step(dt, !on); if (on && this.stars && T.running) this.stars.pass(was, T.s, this.lean, this.up); if (T.water) T.water.offset.y -= dt * 0.55;
   }
   draw(dt: number, r: Riders) {
+    if (this.sit) { const w = this.sit, o = this.o, Q = this.q; o.cars.forEach((c, i) => { const a = w.turn(this.track.s - i * o.gap - (i ? o.lead ?? 0 : 0)); if (w.flips) w.flips[i].rotation.x = a; Q.copy(c.quaternion).multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), a)); this.rows.forEach((z, j) => w.xs.forEach((x, n) => { if (!i && (w.alone || !j && !n && this.track.kid)) return; r.ride(this.look + i * 3 + j * 2 + n, this.p.set(0, -w.feet, 0).applyQuaternion(Q).add(this.S.set(x, o.seat.y, z).applyQuaternion(c.quaternion)).add(c.position), Q, 0.78); })); }); } else
     this.o.cars.forEach((c, i) => this.rows.forEach((z, j) => { for (const s of [-0.42, 0.42]) { if (!i && !j && s < 0) continue; r.ride(this.look + i * 3 + j * 2 + (s > 0 ? 1 : 0), this.p.set(s, 0.62, z).applyQuaternion(c.quaternion).add(c.position), c.quaternion, 0.78); } }));
     this.stars?.draw(dt, this.track.kid && this.track.running); if (this.fires.length) { this.heat += ((this.track.burning ? 0.8 + this.up * 0.5 : 0) - this.heat) * Math.min(1, dt * 7); if (this.heat < 0.01) this.heat = 0; if (this.heat) tickFire(dt); for (const f of this.fires) f.set(this.heat); }
   }
@@ -118,11 +126,12 @@ export class TrackRide implements ParkRide {
 }
 
 /** A little station: a roof on posts over the track, gates, and a sign with the ride's name. `face`: the way the crowd comes from. */
-function station(parent: THREE.Object3D, k: ParkTools, x: number, z: number, alongX: boolean, side: number, len: number, text: string, bg: string, fg: string, roof: number) {
+export function station(parent: THREE.Object3D, k: ParkTools, x: number, z: number, alongX: boolean, side: number, len: number, text: string, bg: string, fg: string, roof: number, big = { half: 2.6, roof: 5.5 }) {
+  const w = big.half, H = big.roof, top = H - 5.5;
   const f = new Kit(), b = new Kit(true), ry = alongX ? 0 : Math.PI / 2; f.origin(x, PAVE, z, ry); b.origin(x, PAVE, z, ry);
-  for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) f.cyl(0.18, 0.22, 5.4, 0xe2d3b4, i * len * 0.45, 2.7, s * 2.6, {}, 10); f.box(len + 1.5, 0.3, 6.6, roof, 0, 5.5, 0); for (const s of [-1, 1]) { f.box(len + 1.9, 0.6, 0.25, 0xffc928, 0, 5.4, s * 3.4); for (let i = 0; i <= len; i++) b.ball(0.18, [0xff5ca8, 0xffc928, 0x5ce1e6, 0x5cffb0][i % 4], i - len / 2, 5.05, s * 3.45); }
-  for (let i = 0; i < 9; i++) f.cone(0.9, 1.5, i % 2 ? 0xe2d3b4 : roof, -len / 2 + (i + 0.5) * (len / 9), 6.3, 0, {}, 4); for (const s of [-1, 1]) f.box(len, 0.1, 0.1, 0xffc928, 0, 1.0, s * 1.75).box(len, 0.1, 0.1, 0xffc928, 0, 0.55, s * 1.75); f.box(len + 3, 0.08, 9, 0xd8cff0, 0, 0.02, 0); shine(f.mesh(parent, { roughness: 0.6 }), 0.5); b.mesh(parent).material = bulbs.m;
-  const t = signTex(text, bg, fg, 1024, 200), sg = new THREE.Mesh(new THREE.BoxGeometry(11, 2.2, 0.3), [0, 0, 0, 0, 1, 1].map((i) => i ? new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0 }) : new THREE.MeshStandardMaterial({ color: 0xffc928 }))); sg.position.set(x + (alongX ? 0 : side * 3.5), PAVE + 8, z + (alongX ? side * 3.5 : 0)); sg.rotation.y = ry; sg.castShadow = true; parent.add(sg);
+  for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) f.cyl(0.18, 0.22, H - 0.1, 0xe2d3b4, i * len * 0.45, H / 2 - 0.05, s * w, {}, 10); f.box(len + 1.5, 0.3, w * 2 + 1.4, roof, 0, H, 0); for (const s of [-1, 1]) { f.box(len + 1.9, 0.6, 0.25, 0xffc928, 0, H - 0.1, s * (w + 0.8)); for (let i = 0; i <= len; i++) b.ball(0.18, [0xff5ca8, 0xffc928, 0x5ce1e6, 0x5cffb0][i % 4], i - len / 2, H - 0.45, s * (w + 0.85)); }
+  for (let i = 0; i < 9; i++) f.cone(0.9, 1.5, i % 2 ? 0xe2d3b4 : roof, -len / 2 + (i + 0.5) * (len / 9), H + 0.8, 0, {}, 4); for (const s of [-1, 1]) f.box(len, 0.1, 0.1, 0xffc928, 0, 1.0, s * (w - 0.85)).box(len, 0.1, 0.1, 0xffc928, 0, 0.55, s * (w - 0.85)); f.box(len + 3, 0.08, w * 2 + 3.8, 0xd8cff0, 0, 0.02, 0); shine(f.mesh(parent, { roughness: 0.6 }), 0.5); b.mesh(parent).material = bulbs.m;
+  const t = signTex(text, bg, fg, 1024, 200), sg = new THREE.Mesh(new THREE.BoxGeometry(11, 2.2, 0.3), [0, 0, 0, 0, 1, 1].map((i) => i ? new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0 }) : new THREE.MeshStandardMaterial({ color: 0xffc928 }))); sg.position.set(x + (alongX ? 0 : side * (w + 0.9)), PAVE + 8 + top, z + (alongX ? side * (w + 0.9) : 0)); sg.rotation.y = ry; sg.castShadow = true; parent.add(sg);
   k.solid(x, 0.7, z, len / 2, 0.7, 1.3, ry); return (sg.material as THREE.MeshStandardMaterial[]).slice(4);
 }
 

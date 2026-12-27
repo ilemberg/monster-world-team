@@ -10,10 +10,10 @@ import type { Learner } from '../../learn/engine';
 
 /** the park lies on the flat land; its paving is a hair above the grass */
 export const LAND = -0.27, PAVE = -0.2;
-export interface ParkTools { sp: Sparkles; fx: Particles; player: Player; cam: FollowCam; ui: LearnUi; learner: () => Learner | null; onCoins: () => void; usingPad: () => boolean; solid: (x: number, y: number, z: number, hx: number, hy: number, hz: number, ry?: number) => void; round: (x: number, y: number, z: number, r: number, hh: number) => void }
-export interface Seat { p: THREE.Vector3; h: number; /** leaning or upside down */ q: THREE.Quaternion | null }
+export interface ParkTools { sp: Sparkles; fx: Particles; player: Player; cam: FollowCam; ui: LearnUi; learner: () => Learner | null; onCoins: () => void; usingPad: () => boolean; solid: (x: number, y: number, z: number, hx: number, hy: number, hz: number, ry?: number) => void; round: (x: number, y: number, z: number, r: number, hh: number) => void; /** any shape, solid */ shape: (pos: Float32Array, idx: Uint32Array) => void }
+export interface Seat { p: THREE.Vector3; h: number; /** leaning or upside down */ q: THREE.Quaternion | null; /** not sitting but hanging or lying */ pose?: (kid: any, t: number) => void }
 export interface Hands { x: number; y: number; push: boolean }
-export interface View { p: THREE.Vector3; h: number; v: number; far: number; /** the camera turns with the seat (roller coasters) */ q?: THREE.Quaternion; fast?: number; rail?: (back: number) => THREE.Vector3; chase?: boolean; /** how far the camera looks down */ pitch?: number }
+export interface View { p: THREE.Vector3; h: number; v: number; far: number; /** the camera turns with the seat (roller coasters) */ q?: THREE.Quaternion; fast?: number; rail?: (back: number) => THREE.Vector3; /** with a rail: how far the camera looks down (-) or up, and how far to the left */ tip?: number; turn?: number; chase?: boolean; /** how far the camera looks down */ pitch?: number }
 
 export interface ParkRide {
   name: string; verb: string;
