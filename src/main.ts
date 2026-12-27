@@ -2237,6 +2237,7 @@ async function main() {
   const raceAt = (name: string, icon: string, p: THREE.Vector3): Place => ({ name, icon, off: 3, get p() { return room || drive || boat || mounted || player.seat || player.swimming ? p : player.position; } });
   race!.connect(new Rally(team, 'cars'), mates, invite, raceAt('Race Island', '🏎️', raceIsle!.worlds.turns[2].position.clone().add(new THREE.Vector3(0, 0, 6))));
   dinoMore.race.connect(new Rally(team, 'dinos'), mates, invite, raceAt('Dinosaur race', '🦖', dinoMore.race.at));
+  horses!.connect(new Rally(team, 'horses'), mates, invite, raceAt('Forest race', '🏇', horses!.startAt));
   // ---------- sword play for two (world/duo) ----------
   duo.init();
   /** the same child began to play in another window: this one rests */
