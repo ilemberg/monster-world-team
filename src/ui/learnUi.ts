@@ -3,7 +3,6 @@
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
 import { LOOKS, itemOf, keyOf, type CarLook, type LookSlot } from '../world/carLook';
 import { NAMES, readSave } from '../learn/save';
-import { familyCode } from '../net/family';
 import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
@@ -34,12 +33,10 @@ const css = `
 #mw-who .mw-b small { font-size: 24px; font-weight: 500; color: #fff; padding: 4px 16px; border-radius: 99px; }
 #mw-who .face { font-size: 70px; line-height: 1; }
 #mw-who .nm { line-height: 1.05; } #mw-who .nm.long { font-size: .68em; }
-#mw-who:has(.many) { overflow: auto; align-items: safe center; } #mw-who .many { max-width: 1120px; padding: 20px; } #mw-who .many h1 { margin-bottom: 20px; } #mw-who .many .row { flex-wrap: wrap; gap: 20px; } #mw-who .many .mw-b:not(.code) { width: 200px; height: 212px; font-size: 36px; gap: 7px; } #mw-who .many .face { font-size: 50px; } #mw-who .many .mw-b small { font-size: 19px; } #mw-who .many .mw-b em { font-size: 18px; } #mw-who .many .code { margin-top: 6px; }
+#mw-who:has(.many) { overflow: auto; align-items: safe center; } #mw-who .many { max-width: 1120px; padding: 20px; } #mw-who .many h1 { margin-bottom: 20px; } #mw-who .many .row { flex-wrap: wrap; gap: 20px; } #mw-who .many .mw-b { width: 200px; height: 212px; font-size: 36px; gap: 7px; } #mw-who .many .face { font-size: 50px; } #mw-who .many .mw-b small { font-size: 19px; } #mw-who .many .mw-b em { font-size: 18px; } #mw-who .many .code { margin-top: 6px; }
 #mw-who .mw-b em { font-style: normal; font-size: 22px; opacity: .75; }
-#mw-who .mw-b.code { width: auto; height: auto; font-size: 20px; margin-top: 34px; padding: 10px 22px; background: #ffffff22; color: #fff; box-shadow: none; }
 .mw-form { max-width: 640px; margin: 0 auto; } .mw-form p { font-size: 22px; line-height: 1.35; margin: 8px 0; } .mw-form p.big { font-size: 34px; font-weight: 700; } .mw-form p.bad { color: #d3345a; font-weight: 600; min-height: 30px; }
 .mw-form .row2 { flex-wrap: wrap; } .mw-form input { font: 600 28px Fredoka, system-ui, sans-serif; color: #23305a; width: 100%; box-sizing: border-box; padding: 12px 18px; border-radius: 16px; border: 4px solid #ffc928; background: #fff; text-align: center; outline: none; }
-.mw-form .words { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 14px 0; user-select: text; } .mw-form .words b { background: #fff; border-radius: 14px; padding: 8px 18px; font-size: 32px; box-shadow: 0 4px 0 #0002; }
 .mw-form .hold { background: linear-gradient(90deg, #ff8ba0 var(--h, 0%), #ffdbe1 var(--h, 0%)); touch-action: none; user-select: none; }
 /* badge with name and coins */
 #mw-badge { position: fixed; top: 14px; left: 14px; z-index: 10; font: 600 20px Fredoka, system-ui, sans-serif; color: #23305a; background: #fffbef;
@@ -305,10 +302,10 @@ export class LearnUi {
   back() { if (this.onQuit) this.onQuit(); else this.onKey?.({ code: 'Escape' } as KeyboardEvent); }
 
   // ---------- who's playing ----------
-  /** '#code' = a grown-up has a family code from another computer (src/ui/savedGame.ts), '#new' = a new player (src/ui/newPlayer.ts) */
-  pickKid(): Promise<Kid | '#code' | '#new'> {
+  /** '#new' = a new player (src/ui/newPlayer.ts) */
+  pickKid(): Promise<Kid | '#new'> {
     const all = players(), coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
-    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}${MORE ? '<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button>' : ''}</div><div class="row">${familyCode() ? '' : '<button class="mw-b code" data-k="#code">🔑 I have a family code</button>'}</div></div>`;
+    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}${MORE ? '<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button>' : ''}</div></div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
       this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k!); }));

@@ -5,7 +5,7 @@
 //   take / leave  something only one child can have (a car, the wheel of a boat): the first one has it
 //   now           one clock for everybody
 //   lead          the one who has been here longest, for things one browser has to work out for all
-import { familyCode, lockOf, seal, unseal, type Lock } from './family';
+import { homeLock, seal, unseal, type Lock } from './family';
 import { Meeting, type Hello, type Link } from './link';
 import * as server from './server';
 
@@ -54,11 +54,11 @@ export class Team {
   /** The family's clock, in ms: the same in every browser. */
   now() { return Date.now() + this.shift; }
 
-  /** Into the family's world, as this player. Without a family code or internet the child plays alone. */
+  /** Into the family's world, as this player. Without internet the child plays alone. */
   async enter(name: string) {
-    if (this.me.name === name && this.meet) return; const code = familyCode(); this.meet?.close(); this.meet = null; for (const f of [...this.friends.values()]) this.left(f);
-    this.replaced = false; Object.assign(this.me, { name, born: Date.now() }); this.have.clear(); this.known = !code || !server.online; if (!code) return;
-    this.lock = await lockOf(code); if (this.me.name !== name) return;
+    if (this.me.name === name && this.meet) return; this.meet?.close(); this.meet = null; for (const f of [...this.friends.values()]) this.left(f);
+    this.replaced = false; Object.assign(this.me, { name, born: Date.now() }); this.have.clear(); this.known = !server.online; if (!server.online) return;
+    this.lock = await homeLock(); if (this.me.name !== name) return;
     const m = (this.meet = new Meeting(this.lock, this.me));
     m.onHi = (l) => this.joined(l); m.onBye = (l) => { const f = this.friends.get(l.hello.id); if (f) this.left(f); };
     m.onSay = (l, x) => { const f = this.friends.get(l.hello.id), q = x as Msg; if (f && q && typeof q.m === 'string') for (const e of this.ears.get(q.m) ?? []) e(q.d, f); };
@@ -95,7 +95,8 @@ export class Team {
   private hear(key: string, w: Word, own: boolean) { const o = this.words.get(key); if (o && (o.t > w.t || o.t === w.t && o.by >= w.by)) return; this.words.set(key, w); try { localStorage.setItem(WORLD, JSON.stringify(Object.fromEntries(this.words))); } catch { /* no space: it is online too */ } if (JSON.stringify(o?.v) !== JSON.stringify(w.v)) this.wordEars.get(key)?.(w.v, own); }
   /** what is online was read (or there is nothing to wait for): only then a word that only grows may be put */ known = false;
   private worldT: ReturnType<typeof setTimeout> | null = null; private worldV = 0;
-  private async fetchWorld() { try { const l = this.lock!, r = await server.read(l.fam, await l.id('/world')); this.worldV = r?.v ?? 0; if (r?.body) for (const [k, w] of await unseal<[string, Word][]>(l, r.body)) this.hear(k, w, false); this.known = true; return true; } catch { return false; } }
+  private async fetchWorld() { try { const l = this.lock!, r = await server.read(l.fam, await l.id('/world')); this.worldV = r?.v ?? 0; const all = r?.body ? await unseal<[string, Word][]>(l, r.body) : []; for (const [k, w] of all) this.hear(k, w, false); this.known = true;
+    const there = new Map(all); if ([...this.words].some(([k, w]) => (there.get(k)?.t ?? 0) < w.t)) this.sendWorld(); /* said while there was no internet, or before this browser was in the family's world */ return true; } catch { return false; } }
   private sendWorld() {
     if (this.worldT || !this.lock || !server.online) return; this.worldT = setTimeout(async () => {
       this.worldT = null; const l = this.lock!; try { for (let i = 0; i < 3; i++) { const v = await server.write(l.fam, await l.id('/world'), this.worldV, await seal(l, [...this.words])); if (v) { this.worldV = v; return; } if (!(await this.fetchWorld())) return; } } catch { /* the next change takes it along */ }
