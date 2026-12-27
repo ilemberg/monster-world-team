@@ -124,6 +124,7 @@ import { BUILT, Team } from './net/team';
 import { together } from './world/park/together';
 import { Invite } from './net/invite';
 import { Friends as Mates, type Mate } from './net/friends';
+import { Powers } from './world/powers';
 import { SharedSky } from './net/sky';
 import { Things } from './net/things';
 import { Getabout } from './world/getabout';
@@ -464,7 +465,7 @@ async function main() {
   async function choose() {
     let k = await learnUi.pickKid(); while (k[0] === '#') { const made = k === '#new' ? await newPlayer(learnUi) : (await typeCode(learnUi), null); k = made ?? await learnUi.pickKid(); }
     if (learner && k !== learner.p.name) { // what the other child was in the middle of ends here: its questions, prizes and borrowed things are not for this one
-      tales?.stage.end(); invasion?.stop(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null); slides?.stop();
+      tales?.stage.end(); invasion?.stop(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null); slides?.stop(); powers?.quit();
     }
     setWho(k); learner = new Learner(k); dress(); void team.enter(k);
     mission?.load(); mission2?.load(); saga?.load(); base.load(); blocko?.load(); ghost.soon();
@@ -2231,6 +2232,7 @@ async function main() {
   const raceAt = (name: string, icon: string, p: THREE.Vector3): Place => ({ name, icon, off: 3, get p() { return room || drive || boat || mounted || player.seat || player.swimming ? p : player.position; } });
   race!.connect(new Rally(team, 'cars'), mates, invite, raceAt('Race Island', '🏎️', raceIsle!.worlds.turns[2].position.clone().add(new THREE.Vector3(0, 0, 6))));
   dinoMore.race.connect(new Rally(team, 'dinos'), mates, invite, raceAt('Dinosaur race', '🦖', dinoMore.race.at));
+  horses!.connect(new Rally(team, 'horses'), mates, invite, raceAt('Forest race', '🏇', horses!.startAt));
   // ---------- sword play for two (world/duo) ----------
   duo.init();
   /** the same child began to play in another window: this one rests */
@@ -2249,6 +2251,14 @@ async function main() {
   // ---------- rides for two (world/park/together.ts): the same train on the same metre in every browser ----------
   together.connect(team, mates, { toast: (text, secs) => learnUi.toast(text, secs), here: () => !!learner && !busy && !learnUi.open && !duel.active });
 
+  // ---------- the magical powers: Logan and Caleb each have one of eight (world/powers) ----------
+  const powers = new Powers({ RAPIER, world, scene, team, mates, things, player, cam, ui: learnUi, sp: sparkles, crowd: crowd.all, learner: () => learner, S: seaside!.S, cars: cars.cars, wild, pad: () => input.usingPad, stopRides: () => rides.stop(), below: (x, y, z) => { downRay.origin = { x, y, z }; const h = world.castRay(downRay, 600, true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, player.collider); return h ? y - h.timeOfImpact : heightAt(x, z); }, water: (x, z) => oceanAt(x, z) ? OCEAN_Y : waterAt(x, z) ?? wildWater(x, z) });
+  seaside!.more.splice(1, 0, powers); /* (the answer to a handshake goes first) */ { const was = rides.more; rides.more = () => [{ tab: 'fun' as const, text: `${powers.icon} My power`, use: () => void powers.choose() }, ...was()]; }
+  /** each frame, before the friends hear what this child does */
+  const powersStep = (dt: number) => { const story = !!tales?.stage.on || !!saga?.stage.on || !!mission?.busy || !!mission2?.busy || !!fests.on || !!lots?.jobs.cur || !!race?.phase || !!base.fly || !!invasion?.film, free = !!learner && !busy && !shopping && !learnUi.open && !duel.active && !care.active && !worldMap.open && !binoc.on;
+    const out = !room && !busy && !duel.active && !care.active && !player.sky && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !ride && !onRide() && !player.holding && !seaside!.inside && !player.diving && !player.jetFlying && !desert.playing && !giantI!.big && !suits!.live && !heroes!.live && !toys!.live && !snacks!.on && !magic.on && !saga?.away;
+    powers.update(dt, out, free && !story && !trouble.busy && !friends.busy && !(window as any).__noLoop, free && actions.fire, free && actions.hold, free && actions.boost); };
+  /** how many times as big as usual the child is (the camera steps back) */ const tall = () => Math.max(giantI!.size, powers.view);
   const waveUsable: Usable = { p: new THREE.Vector3(), reach: 3.4, verb: () => 'Wave', use: () => {} };
   const hello = (m: Mate) => { team.tell('hi', null, m.f); player.act = { emo: 'laugh', cheer: 0.9 }; setTimeout(() => { player.act = null; }, 1300); sparkles.burst(player.mesh.position.clone().add(new THREE.Vector3(0, 2.1, 0)), 12, [0xffe14d, 0xffffff, 0xff7ac8], 2, 0.1, -1); sfx('pop'); };
   team.on('hi', (_, f) => { const m = mates.mates.get(f.id); if (!m?.here || !learner) return; m.hi = 2.6; sparkles.burst(m.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), 16, [0xffe14d, 0xffffff, 0xff7ac8], 2.4, 0.1, -1); void speak(`Hi, ${learner.p.name}!`, monsterVoice(71, 0.6)); });
@@ -2490,7 +2500,7 @@ async function main() {
     if (!room) stalls.update(dt, focus, duel.active || learnUi.open);
     awards!.update(dt, !busy && !learnUi.open && !duel.active && !mission?.busy && !mission2?.busy && !trouble.busy && !friends.busy && !fests.on && !tales!.busy && !saga!.busy && !race?.phase && !seaside!.S.hold && !base.fly && !(room?.name === 'SPACE' && (room as unknown as { mode: string }).mode !== 'moon'), room ? null : player.position);
     fishing.update(dt, player.position, !!room); market.update(dt, player.position, !!room);
-    if (!room) { wild.update(dt, focus); ocean.mega.kid = busy || boat || flight || player.seat ? null : player; ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < tide.y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); sea.update(dt, !busy && !giants.talking && !duel.active && !care.active && !boat && !flight && !drive && !mounted && !onTrain && !jetRide && !player.sky && !tales!.stage.on && !player.seat, actions.fire && !learnUi.open && !toys!.live && !magic.on, camera); giants.update(dt, focus, true); } else { giants.update(dt, FAR, false); sea.update(dt, false, false, camera); }
+    if (!room) { wild.update(dt, focus); ocean.mega.kid = busy || boat || flight || player.seat ? null : player; ocean.update(dt, focus); ocean.reef.carry(player, dt); ocean.reef.update(dt, focus, camera.position, camera.position.y < tide.y - 0.05 && !!oceanAt(camera.position.x, camera.position.z)); sea.update(dt, !busy && !giants.talking && !duel.active && !care.active && !boat && !flight && !drive && !mounted && !onTrain && !jetRide && !player.sky && !tales!.stage.on && !player.seat, actions.fire && !learnUi.open && !toys!.live && !magic.on && !(powers.id && !player.diving), camera); giants.update(dt, focus, true); } else { giants.update(dt, FAR, false); sea.update(dt, false, false, camera); }
     {
       const riding = !!drive || onTrain || !!mounted || !!flight || jetRide || boat || player.swimming || onRide() || !!player.seat, free = !busy && !duel.active && !learnUi.open && !care.active && !riding && !room && !worldMap.open && !binoc.on && !player.sky;
       const moving = Math.hypot(actions.moveX, actions.moveY) > 0.5;
@@ -2562,7 +2572,7 @@ async function main() {
       else if (ride) cam.update(dt, player.mesh.position, player.facing, 0, -1.8);
       else if (onTrain) cam.update(dt, player.mesh.position, player.facing, 0, 1.0);
       else if (player.sky) { const s = player.sky; if (cam.manualT > 2.5) cam.pitch += ((s.open ? 0.42 : s.h > 80 ? 0.85 : 0.5) - cam.pitch) * Math.min(1, dt * 1.2); cam.update(dt, player.position.add(new THREE.Vector3(0, s.open ? 2.4 : 0, 0)), player.facing, 3, s.open ? 8 : 2.5, true); }
-      else if (!duel.active && !care.active) magic.height > 8 && cam.manualT > 2.5 && (cam.pitch += (0.2 - cam.pitch) * Math.min(1, dt * 1.5)), cam.climb(dt, !!player.climbing || player.swinging || giants.close && (player.swimming || boat), player.position), cam.update(dt, giantI!.size > 1.02 ? player.position.add(new THREE.Vector3(0, (giantI!.size - 1) * 1.3, 0)) : suits!.size > 1 || snacks!.size !== 1 ? player.position.add(new THREE.Vector3(0, (Math.max(suits!.size, snacks!.size) - 1 + (snacks!.size < 1 ? snacks!.size - 1 : 0)) * 1.25, 0)) : player.position, player.facing, player.climbing ? 3 : giantI!.big ? 0.6 + Math.min(1, Math.hypot(player.vel.x, player.vel.z)) : Math.hypot(player.vel.x, player.vel.z), player.climbing ? 2.2 : giantI!.size > 1.02 ? (giantI!.size - 1) * 3 : rides.on === 'moto' || rides.on === 'ebike' ? 2 : magic.height > 3 ? 3 + magic.height * 0.32 : player.jetFlying || player.flung ? 3 : suits!.size > 1 || snacks!.size !== 1 ? (snacks!.size < 1 ? (snacks!.size - 1) * 2.6 : Math.max(suits!.size, snacks!.size) - 1) * (snacks!.size < 1 ? 1 : 3.4) : suits!.on === 'spring' && !player.grounded ? 3 : rides.on || suits!.live && suits!.on === 'wheel' ? 0.8 : 0, !!player.climbing || rides.standing);
+      else if (!duel.active && !care.active) magic.height > 8 && cam.manualT > 2.5 && (cam.pitch += (0.2 - cam.pitch) * Math.min(1, dt * 1.5)), cam.climb(dt, !!player.climbing || player.swinging || giants.close && (player.swimming || boat), player.position), cam.update(dt, tall() > 1.02 ? player.position.add(new THREE.Vector3(0, (tall() - 1) * 1.3 + powers.up, 0)) : suits!.size > 1 || snacks!.size !== 1 ? player.position.add(new THREE.Vector3(0, (Math.max(suits!.size, snacks!.size) - 1 + (snacks!.size < 1 ? snacks!.size - 1 : 0)) * 1.25, 0)) : player.position, player.facing, player.climbing ? 3 : tall() > 2 ? 0.6 + Math.min(1, Math.hypot(player.vel.x, player.vel.z)) : Math.hypot(player.vel.x, player.vel.z), player.climbing ? 2.2 : tall() > 1.02 ? (tall() - 1) * 3 : rides.on === 'moto' || rides.on === 'ebike' ? 2 : magic.height > 3 ? 3 + magic.height * 0.32 : player.jetFlying || player.flung ? 3 : suits!.size > 1 || snacks!.size !== 1 ? (snacks!.size < 1 ? (snacks!.size - 1) * 2.6 : Math.max(suits!.size, snacks!.size) - 1) * (snacks!.size < 1 ? 1 : 3.4) : suits!.on === 'spring' && !player.grounded ? 3 : rides.on || suits!.live && suits!.on === 'wheel' ? 0.8 : 0, !!player.climbing || rides.standing);
       city.update(wdt, focus);
       // trees, pillars and the train line fade out of the way between the camera and the child (or the car)
       ground.update(dt, focus, true);
@@ -2598,7 +2608,7 @@ async function main() {
     // through the binoculars everything is drawn round the place they look at
     const eye = binoc.on ? cam.camera.position.clone().addScaledVector(binoc.dir(), 75) : cam.camera.position;
     facades.update(eye); Flock.eye.copy(eye);
-    claim(); renew(); team.update(); together.update(); mates.update(dt); homes.after(); duo.update(dt); tabletop.update(dt, player.position);
+    claim(); renew(); team.update(); powersStep(dt); together.update(); mates.update(dt); powers.after(); homes.after(); duo.update(dt); tabletop.update(dt, player.position);
     for (const g of offShot) g.visible = true; offShot.length = 0; culler.update(eye); wild.show(eye);
     { const f = tales?.stage.on || saga?.stage.on || invasion?.film ? seaside?.S.hold?.shot?.() : null; if (f) stepOut(f); }
     windows.update(city.S.skyK ? city.S.skyK.night : 0, city.S.power); decoU.uPow.value = city.S.power;
@@ -2671,7 +2681,7 @@ async function main() {
       dj: desert.spots.dj, band: desert.spots.band, stall: desert.spots.stall, floor: desert.spots.floor, sleigh: SLEIGH_HILL, hut: ski.hut, race: runAt(8).p }); }
   // the submarine is where the child left it
   { const q = worldMap.areas.find((a) => a.id === 'deep')!.places.find((o) => o.name === 'Submarine')!, dock = q.p, at = new THREE.Vector3(); Object.defineProperty(q, 'p', { get: () => { const s = deepRoom()?.sub.pos; return s ? at.copy(s).setY(deepFloor(s.x, s.z)).add(ROOM_ORIGIN) : dock; } }); }
-  (window as any).game = { together, sharedSky, team, mates, invite, things, homes, tabletop, grass: ground.grass,
+  (window as any).game = { together, powers, sharedSky, team, mates, invite, things, homes, tabletop, grass: ground.grass,
     voiceInfo, say: speak, sounds, sfx, sfxLog, humming, soundsReady, windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, blocko, duo, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, surprises, saga, invasion, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, slides, tower, playLift, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     SPANS, missionButton, hop, flyTo, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
