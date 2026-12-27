@@ -32,10 +32,15 @@ export const mixed = <T,>(S: Stage, what: string, l: readonly T[]) => { const D 
 export const oneOf = <T,>(S: Stage, what: string, l: readonly T[]) => l[(S.same(what)() * l.length) | 0];
 export { shuffle };
 
+/** when a wait for the friend last ran out, and they got nothing done since: the next waits are short */
+let ranOut = -1e9;
+export const waited = () => { ranOut = performance.now(); };
+export const still = (S: Stage) => { const b = S.pair?.here; return !!b && ranOut > 0 && b.idle * 1000 > performance.now() - ranOut + 500; };
+
 /** Both have to come this far. A friend who gets nothing done for `calm` seconds is not waited for, and never longer than `most`. True = the friend is here. */
 export async function together(S: Stage, name: string, calm = 14, most = 50, text?: (n: string) => string) {
-  const P = S.pair; if (!P) return false; P.mark('=' + name); const from = S.t; let told = 1.2; const behind = () => { const b = P.here; return !!b && !P.marked('=' + name); };
-  if (behind()) await S.until(() => { const b = P.here, s = S.t - from; if (!b || !behind()) return true; if (s > told) { told = s + 7; S.k.ui.toast(text?.(b.name) ?? `⏳ ${b.name} is still at it. Almost!`, 2.4); } return s > calm && b.idle > calm || s > most; });
+  const P = S.pair; if (!P) return false; P.mark('=' + name); const from = S.t; if (still(S)) calm = Math.min(calm, 3); let told = 1.2; const behind = () => { const b = P.here; return !!b && !P.marked('=' + name); };
+  if (behind()) await S.until(() => { const b = P.here, s = S.t - from; if (!b || !behind()) return true; if (s > told) { told = s + 7; S.k.ui.toast(text?.(b.name) ?? `⏳ ${b.name} is still at it. Almost!`, 2.4); } if (s > calm && b.idle > calm || s > most) { waited(); return true; } return false; });
   return !!P.here && P.marked('=' + name) > 0;
 }
 
@@ -88,7 +93,7 @@ export async function heave(S: Stage, o: Heave) {
   const P = S.pair, D = new Duo(S, 'h:' + o.name), key = 'h:' + o.name, secs = o.secs ?? 2.6; let k = 0, was = true, lone = 0, hint = 0, help = false, over = false, full = false, held = false, late = 0; S.group.userData.heave = true; S.show(o.html); void say(o.speak);
   await S.held({ get how() { return o.how; }, lift: 99, shot: () => o.shot(k), step: (dt, _x, _y, push) => {
     const me = push && !was; if (!push) was = false; if (held && !me && k > 0.15 && !full && o.release) { void say('Almost! Hold it longer!'); S.k.ui.toast('Almost! Hold it longer!', 2); } held = me; const n = S.mate, r = D.step(dt, [me ? 1 : 0, k]) ? D.raw : null, mate = !!r && r[0] > 0.5; S.fullNow = k; S.latNow = 1; S.spotNow = o.at;
-    if (r && !mate || n && !r) lone += me ? dt : 0; else if (mate) lone = 0; if (n && lone > 9 && !help) { help = true; const t = `${o.helper ?? 'Somebody'} helps you!`; S.k.ui.toast(`💪 ${t}`, 2.2); void say(t); }
+    if (r && !mate || n && !r) lone += me ? dt : 0; else if (mate) lone = 0; if (n && lone > (still(S) ? 3 : 9) && !help) { help = true; const t = `${o.helper ?? 'Somebody'} helps you!`; S.k.ui.toast(`💪 ${t}`, 2.2); void say(t); }
     const go = me && (!n || mate || help); if (go) k = Math.min(1, k + dt / secs); else if (me) k = Math.max(k - dt * 0.3, Math.min(0.22, k + dt * 0.3)); else k = Math.max(0, k - dt * 0.8); if (r && go && r[1] > k) k += (r[1] - k) * Math.min(1, dt * 4); if (k > 0.97) full = true; if (full) k = 1;
     if (me && n && !mate && !help && (hint += dt) > 2.2) { hint = -5; const t = `${n}, hold it too! Both together!`; void say(t); S.k.ui.toast(`🤝 ${t}`, 2.4); }
     o.step?.(k, me, mate, dt); if (full) { if (o.release && !late) { void say('Now! Let go!'); S.k.ui.toast('🖐️ Now! Let go!', 2.4); } late += dt; if (!o.release || !push || late > 5) over = true; } if (P?.here && P.marked(key) > 0) over = true; return !over; } });

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { say } from '../../audio/voice';
 import { Mold, pick, PI, shuffle, TAU, V, type Stage, xId } from '../tales/stage';
-import { alike, beside, Shared, side, stand as put2, together } from './both';
+import { alike, beside, Shared, side, stand as put2, still, together, waited } from './both';
 import { loud } from './babytalk';
 import { mix, ss, yell } from './ghostkit';
 import { march, pieShape, TWO } from './m11';
@@ -82,7 +82,7 @@ async function play(S: Stage, b: Board, stand: THREE.Vector3, n: number, head: T
   const left = () => (b.word ? letter < b.word.length : got.includes(false)), home = () => { at = from = to = b.start; dir = d0 = b.dir; if (!b.word) { got.fill(false); pies.forEach((p, k) => { if (p.parent !== g) { g.add(p); p.position.set(X(b.pies[k]), 0.1, Z(b.pies[k])); p.scale.setScalar(1); } }); } };
   await S.held({ get how() { return R ? (b.rep && (!my || !S.mate) ? 'loops11' : 'path11') : S.math ? (b.rep ? 'loop11' : 'prog11') : 'path11'; }, lift: 99, off: () => { kid.act = null; }, shot: () => ({ eye: V(0.4, Y + 9.6, 12.6), at: V(0.4, Y - 0.3, -0.4), fov: 52 }), step: (dt, x, y, push, fire) => {
     t += dt; kid.carry = { x: stand.x + beside(S, 0.8), y: stand.y, z: stand.z, facing: 2.6 }; const ex = Math.abs(x) > 0.5 && Math.abs(x) >= Math.abs(y) ? Math.sign(x) : 0, ey = Math.abs(y) > 0.5 && !ex ? Math.sign(y) : 0, go = push && !was, f = !!fire && !wasF; let px = X(at), pz = Z(at), py = 0.1, face = yaw[dir];
-    if (R) { R.step(); rest += dt; const z = !!S.mate && (rest > 14 && (S.pair?.here?.idle ?? 0) > 10 || rest > 40); if (z !== lazy) { lazy = z; if (z) S.k.ui.toast('🃏 You have all the cards now!', 2.4); show(); } }
+    if (R) { R.step(); rest += dt; const z = !!S.mate && (rest > (still(S) ? 3 : 14) && (S.pair?.here?.idle ?? 0) > 10 || rest > 40); if (z !== lazy) { lazy = z; if (z) waited(); if (z) S.k.ui.toast('🃏 You have all the cards now!', 2.4); show(); } }
     if (R && st === 'write') { // one row for both
       if (R.st.done && ran === R.st.run) { st = 'end'; t = 0; letter = R.st.letter; got.fill(true); } // the other browser saw it: done is done
       else if (ran < R.st.run) { ran = R.st.run; l = [...R.st.r]; rep = R.st.rr; st = 'run'; i = 0; t = 9; bad = -1; tries++; void say('Yes, boss!', TWO); }
