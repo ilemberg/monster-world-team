@@ -3,6 +3,7 @@
 // `outfit.ts` puts them in the catalog, `goodHat` and `goodBack` build them.
 import * as THREE from 'three';
 import { Kit } from '../world/kit';
+import { GRAB_GOODS, grabBack, grabHat } from '../world/grab/wear';
 import { decoMat, hatG } from '../world/year/deco';
 import type { FestId } from '../world/year/months';
 import type { ShopItem, Slot } from './outfit';
@@ -28,11 +29,12 @@ export const GOODS: ShopItem[] = [
   ...of('dino', [['horns', 'hat', 'Thunder horns', 60, '🦏'], ['ranger', 'hat', 'Ranger hat', 60, '🤠'], ['flame', 'hat', 'Fire hair', 60, '🔥']]).map((i) => ({ ...i, shop: 'prize' })), // won in Thunder Valley (world/isles/dino/big)
   ...of('hoops', [['band', 'hat', 'Basketball headband', 25, '🏀'], ['ball', 'hat', 'Basketball hat', 60, '⛹️'], ['cup', 'back', 'The golden cup', 90, '🏆']]).map((i) => ({ ...i, shop: 'prize' })), // won on the basketball court (world/court)
   ...of('ball', [['soccer', 'hat', 'Soccer ball hat', 50, '⚽']]).map((i) => ({ ...i, shop: 'prize' })), // won in the Ball Park (world/ball)
+  ...GRAB_GOODS, // won in the giant claw machine (world/grab), never in a shop
   ...of('market', [['taco', 'hat', 'Taco hat', 25, '🌮'], ['poop', 'hat', 'Golden poop', 30, '💩'], ['chicken', 'hat', 'Chicken', 35, '🐔'], ['nose', 'glasses', 'Funny nose', 15, '🥸'], ['rocket', 'back', 'Toy rockets', 45, '🚀'], ['key', 'back', 'Wind-up key', 25, '🔑']]),
 ];
 /** hats that leave no room for hair on top */
-export const GOOD_COVERS = ['air-pilot', 'beach-straw', 'snow-pom', 'snow-snowman', 'jungle-safari', 'park-melon', 'pool-shower', 'pool-octopus', 'holiday-splash', 'holiday-lucky', 'holiday-lanterns', 'holiday-halloween', 'holiday-winter', 'holiday-fireworks', 'holiday-thanks', 'aqua-shark', 'zoo-keeper', 'zoo-croc', 'ranch-hat', 'hoops-ball', 'robo-boxhead', 'dino-ranger', 'space-cap'];
-export const GOOD_TOPS = ['sea-crown', 'cave-crystal', 'air-cloud', 'air-ufo', 'park-cone', 'park-nest', 'pool-ducky', 'market-taco', 'market-poop', 'market-chicken', 'jungle-frog', 'jungle-banana', 'beach-crab', 'cave-gloomy', 'holiday-apples', 'holiday-newyear', 'aqua-bowl', 'aqua-jelly', 'zoo-giraffe', 'ranch-gold', 'robo-spring', 'dino-horns', 'dino-flame', 'space-saturn'];
+export const GOOD_COVERS = ['air-pilot', 'beach-straw', 'snow-pom', 'snow-snowman', 'jungle-safari', 'park-melon', 'pool-shower', 'pool-octopus', 'grab-claw', 'holiday-splash', 'holiday-lucky', 'holiday-lanterns', 'holiday-halloween', 'holiday-winter', 'holiday-fireworks', 'holiday-thanks', 'aqua-shark', 'zoo-keeper', 'zoo-croc', 'ranch-hat', 'hoops-ball', 'robo-boxhead', 'dino-ranger', 'space-cap'];
+export const GOOD_TOPS = ['sea-crown', 'cave-crystal', 'air-cloud', 'air-ufo', 'park-cone', 'park-nest', 'pool-ducky', 'market-taco', 'market-poop', 'market-chicken', 'jungle-frog', 'jungle-banana', 'beach-crab', 'cave-gloomy', 'holiday-apples', 'grab-disco', 'grab-gum', 'grab-gift', 'holiday-newyear', 'aqua-bowl', 'aqua-jelly', 'zoo-giraffe', 'ranch-gold', 'robo-spring', 'dino-horns', 'dino-flame', 'space-saturn'];
 
 const dome = (r: number, part = 0.5) => new THREE.SphereGeometry(r, 26, 12, 0, PI * 2, 0, PI * part);
 const star = (r: number, d: number) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2 + L, q = i % 2 ? r * 0.45 : r; i ? s.lineTo(Math.cos(a) * q, Math.sin(a) * q) : s.moveTo(Math.cos(a) * q, Math.sin(a) * q); } return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); };
@@ -40,6 +42,7 @@ const star = (r: number, d: number) => { const s = new THREE.Shape(); for (let i
 const mover = (parent: THREE.Object3D, k: Kit, x: number, y: number, z: number, f: (g: THREE.Group, t: number) => void, o: THREE.MeshStandardMaterialParameters = {}) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); const m = k.mesh(g, { roughness: 0.6, ...o }); m.onBeforeRender = () => f(g, performance.now() / 1000); return g; };
 
 export function goodHat(id: string): THREE.Object3D | null {
+  if (id.startsWith('grab-')) return grabHat(id);
   const g = new THREE.Group(), k = new Kit(); let o: THREE.MeshStandardMaterialParameters = { roughness: 0.65 };
   if (id.startsWith('holiday-')) { const m = new THREE.Mesh(hatG(id.slice(8) as FestId), decoMat()); m.scale.setScalar(1.42); m.position.set(0, 0.38, -0.02); m.rotation.x = -0.1; g.add(m); return g; }
   switch (id) {
@@ -110,6 +113,7 @@ export function goodHat(id: string): THREE.Object3D | null {
 
 /** on the back (from the shoulders: y 0.6 is the neck, z -0.2 the back), or round the hips */
 export function goodBack(id: string): { g: THREE.Object3D; hips?: boolean } | null {
+  if (id.startsWith('grab-')) return grabBack(id);
   const g = new THREE.Group(), k = new Kit(); let o: THREE.MeshStandardMaterialParameters = { roughness: 0.6 }, hips = false;
   switch (id) {
     case 'air-plane': { for (const s of [-1, 1]) k.box(0.95, 0.05, 0.32, 0xe0452a, s * 0.62, 0.3, -0.3, { rz: s * 0.12 }).box(0.2, 0.055, 0.325, WHITE, s * 0.92, 0.336, -0.3, { rz: s * 0.12 }).ball(0.17, 0xe0452a, s * 1.08, 0.355, -0.3, { sy: 0.18 }); k.box(0.4, 0.5, 0.14, 0xffc928, 0, 0.3, -0.3).box(0.05, 0.34, 0.24, 0xe0452a, 0, 0.62, -0.42); const p = new Kit(); p.ball(0.06, INK, 0, 0, 0).box(0.7, 0.07, 0.02, WHITE, 0, 0, -0.03, { rx: 0.3 }).box(0.07, 0.7, 0.02, WHITE, 0, 0, -0.03, { ry: 0.3 }); mover(g, p, 0, 0.3, -0.5, (q, t) => { q.rotation.z = t * 14; }); break; }

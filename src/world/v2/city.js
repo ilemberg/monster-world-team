@@ -29,7 +29,8 @@ export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124
   [236, 85, 281, 91], [280, 80, 296, 96], [285, 72, 291, 82], [238, 36, 286, 76], // the Ball Park, src/world/ball: the path, the square, soccer
   [246, 163, 270, 193], [289, 163, 315, 193], [269, 155, 291, 200], [250, 193, 310, 216], // the homes of Logan and Caleb, src/world/homes
   [-39.5, 98.5, -23.5, 123.5], // the game tables, src/world/tabletop
-  [-44, 263, -6, 303]]; // the pillow castle, src/world/duo
+  [-44, 263, -6, 303], // the pillow castle, src/world/duo
+  [-6, -302, 46, -240]]; // the giant claw machine, src/world/grab
 /** on the basketball court the deck of the game tables or in the pillow castle: no puddles, leaves or snow lie there */
 export const onCourt = (x, z) => (x > 11.5 && x < 38.5 && z > 102.5 && z < 117.5) || (x > -38.8 && x < -24.2 && z > 98.9 && z < 123.1) || Math.hypot(x + 25, z - 282) < 8.2 || (x > 242 && x < 282 && z > 44.5 && z < 69.5);
 export const isClear = (x, z) => CLEAR.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
