@@ -70,6 +70,7 @@ export class Ghost {
   /** a story is about Boo himself: the helper does not come */ away = false;
   /** Boo can be turned off (B); the next time the game is opened he is back */
   on = true;
+  /** the younger child keeps him: he leads until he is turned off in the backpack */ stay: () => boolean = () => false;
   toggle() { this.on = !this.on; if (!this.on) this.dismiss(); else { this.wait = 4; this.gone = ''; this.quiet = 0; } return this.on; }
   /** another child, or something new to tell: he comes soon */ soon(secs = 8) { this.wait = Math.min(this.wait, secs); this.last = ''; }
   /** words for the hands: the keys, or the buttons of the pad in use */ words: (s: string, aloud: boolean) => string = (s) => s;
@@ -101,6 +102,12 @@ export class Ghost {
   /** he is ahead, showing the way */ get leads() { return !!this.key && this.vis > 0; }
   /** The child said no thanks (Esc): bye right away, and for two minutes he only comes when he is called. */
   dismiss() { if (!this.idea && !this.key) return; this.gone = this.key; this.goneT = 1e9; this.quiet = 120; this.wait = Math.max(this.wait, 120); this.key = ''; this.endT = 0; this.drop = true; this.done('Okay! Bye!', 0.8); }
+  /** only the card goes away, he stays and leads on (his own idea is over then) */
+  hush() { if (!this.idea && this.sayT <= 0) return; if (this.key.endsWith(BOO_GOAL)) { this.key = ''; this.drop = true; } this.done('Okay!', 0.8); }
+  /** a place was picked: he is there again, also when he was turned off or sent away */ back() { this.on = true; this.gone = ''; this.quiet = 0; }
+  /** what to do at the lift, the plane, the door on the way: said now, and again while the child stands there */ private task = ''; private taskT = 0; private taskN = 0;
+  tell(text: string) { this.task = text; this.taskN = 0; this.speakTask(); }
+  private speakTask() { this.taskT = 8 * 2 ** this.taskN++; if (this.on) say(this.words(this.task, true), this.away ? {} : VOICE); }
   /** the mission button: he shows the way at once */ call() { this.quiet = 0; this.gone = ''; this.soon(1.5); }
   /** gone without a word */ vanish() { this.idea = null; this.key = ''; this.endT = this.leaving = this.sayT = 0; this.bub.s.visible = false; }
   /** since mission 10 he wears his medal: first class helper ghost */ private badge: THREE.Mesh | null = null;
@@ -147,7 +154,7 @@ export class Ghost {
     if (this.mark < 0 || left > this.mark + 60) this.mark = left; this.lookT += dt; if (this.lookT > 10) { this.lookT = 0; if (left < this.mark - 4) this.bored = 0; else this.bored += 10; this.mark = left; }
     this.still = this.v < 0.8 ? this.still + dt : 0; if (this.still === 0) this.called = 0;
     if (foot && a.free && !this.idea && this.called < 2 && this.still > [8, 24][this.called] && left > 6 && voiceLoud() < 1) { this.called++; say(WAIT[(Math.random() * WAIT.length) | 0], VOICE); }
-    if (this.bored >= 40 && !this.idea) { this.gone = this.key; this.goneT = 90; this.key = ''; this.drop = true; this.done('Bye bye!'); return false; }
+    if (this.bored >= 40 && !this.idea && !this.stay()) { this.gone = this.key; this.goneT = 90; this.key = ''; this.drop = true; this.done('Bye bye!'); return false; }
     return true;
   }
   private f = new THREE.Vector3(); private eye = new THREE.Vector3(); private to = new THREE.Vector3();
@@ -179,6 +186,7 @@ export class Ghost {
     if (dt > 0 && !jump) this.v += (moved / dt - this.v) * Math.min(1, dt * 4);
     // by the child's shoulder: here he pops up and talks
     const size = a.size, home = this.dir.set(kid.x + (Math.cos(a.facing) * 1.1 - Math.sin(a.facing) * 0.4) * size, kid.y + (a.by === 'foot' ? 2.1 : 3.4) * size, kid.z - (Math.sin(a.facing) * 1.1 + Math.cos(a.facing) * 0.4) * size), hx = home.x, hy = home.y, hz = home.z;
+    if (this.task) { const l = a.guide.leg; if (!l || Math.hypot(l.p.x - kid.x, l.p.z - kid.z) > 22 || a.by === 'ride') this.task = ''; else if (this.v < 0.8 && a.show && this.taskN < 4 && (this.taskT -= dt) <= 0 && voiceLoud() < 1) this.speakTask(); }
     const leading = this.lead(dt, a); if (this.drop) { this.drop = false; if (a.guide.dest?.name === BOO_GOAL) a.guide.clear('hint'); }
     let out = leading;
     if (this.idea) {
