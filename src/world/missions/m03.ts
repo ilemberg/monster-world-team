@@ -14,7 +14,7 @@ import { clockCard, clockSign, facing, flyLamp, hopTo, makeNight, picture, shado
 import { chances, find, pal, put, told } from './two';
 import { wires } from './wires';
 
-const VALLEY = { x: -783, z: -253 }, BOX = { x: -92.6, z: -48.5 }, STATION = { x: -560, z: -255 };
+const VALLEY = { x: -783, z: -253 }, BOX = { x: -92.6, z: -64.5 }, STATION = { x: -560, z: -255 };
 const IGHT: [string, string, string, string[]][] = [ // word, picture, the sentence, the other words
   ['night', '🌃', 'It was as dark as the ___.', ['bite', 'nine', 'net']], ['light', '💡', 'It took my ___!', ['like', 'let', 'lit']], ['right', '➡️', 'Then it ran to the ___.', ['ride', 'rat', 'write']],
   ['bright', '☀️', 'A lamp is ___.', ['bring', 'bride', 'brick']], ['fight', '🥊', 'No, I do not want to ___!', ['fit', 'five', 'fish']], ['flight', '🛫', 'A bird went by in ___.', ['flip', 'fly', 'flat']], ['knight', '🤴', 'I saw a brave ___.', ['kite', 'knit', 'nine']],
