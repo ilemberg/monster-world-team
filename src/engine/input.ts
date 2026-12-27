@@ -63,9 +63,12 @@ function normal(g: Gamepad): Raw {
 }
 /** The pad being played on: of several (some PCs list ghosts), the one last touched. */
 let lastPad = -1;
+/** Two children on one computer (net/desk.ts): `own` = the number of this child's controller, -1 = plays with the keys, null = any. `rest` = it is just being asked whose is whose. */
+export const pads = { own: null as number | null, rest: false };
 export function readPad(): Raw | null {
   const list = [...(navigator.getGamepads?.() ?? [])].filter((g): g is Gamepad => !!g && g.connected);
-  if (!list.length) return null;
+  if (!list.length || pads.rest) return null;
+  if (pads.own != null) { const g = list.find((q) => q.index === pads.own); return g ? normal(g) : null; }
   const busy = list.find((g) => g.buttons.some((q) => q.pressed)); if (busy) lastPad = busy.index;
   return normal(list.find((g) => g.index === lastPad) ?? list.find((g) => g.mapping === 'standard') ?? list[0]);
 }

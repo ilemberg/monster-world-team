@@ -221,6 +221,9 @@ import { Slides } from './world/slides';
 import { Homes } from './world/homes';
 import { Along } from './net/along';
 import { Railway } from './net/railway';
+import { Desk } from './net/desk';
+import { Street, type Game } from './net/street';
+import { pads } from './engine/input';
 import { Tower } from './world/playstore/tower';
 import { buildPlayStore, PLAY_LIFT } from './world/playstore/inside';
 
@@ -1630,6 +1633,7 @@ async function main() {
     // monsters on the street: challenge one to a game
     if (learner && p.y < 2) for (const w of crowd.all) {
       const d = dist(w.pos) - w.r;
+      if (w.held && street.game) { if (d < 6 && d - 3 < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); duelUsable.verb = () => `Help ${street.close?.name ?? 'your friend'}!`; duelUsable.name = w.name; duelUsable.use = () => helpDuel(w); best = duelUsable; bd = d - 3; } continue; }
       if (d < duelUsable.reach && d < bd) { duelUsable.p.copy(w.pos).add(new THREE.Vector3(0, (w.m.top + 0.6) * w.m.g.scale.y, 0)); const k = gameOf(w); duelUsable.verb = () => GAME_VERB[k]; duelUsable.name = w.name; duelUsable.use = () => { duel.start(w, k); }; best = duelUsable; bd = d; }
     }
     for (const st of train.stations) {
@@ -2232,6 +2236,19 @@ async function main() {
     free: () => !!learner && !busy && !room && !drive && !flight && !boat && !mounted && !ride && !onTrain && !jetRide && !onRide() && !player.seat && !player.carry && !player.script && !player.sky && !player.jetFlying && !player.holding && !player.diving && !duel.active && !care.active && !learnUi.open && !giantI!.big && !desert.playing && !(powers.size > 1.05 || powers.size < 0.95),
     chute: (p, yaw, v) => { player.teleport(p.x, p.y, p.z, yaw); player.vel.set(Math.sin(yaw) * Math.min(v, 32), 3, Math.cos(yaw) * Math.min(v, 32)); player.sky = { open: false, t: 0, openT: 0, bank: 0, h: 99 }; hud.title('Geronimoooo!'); },
     mine: () => (rides.on === 'bike' ? { g: player.mesh, bike: rides.color } : null) });
+  // the same monsters on the street for both, and their games for two (net/street.ts)
+  const street: Street = new Street(team, mates, crowd.all, crowd.settle, (x, y, z) => unseen(x, y, z)); let gameSay = 0;
+  const myGame = (): Game | null => { const n = duel.on && duel.w ? crowd.all.indexOf(duel.w) : -1; if (n < 0) return null; const q = duel.spot; return { n, k: duel.kind, x: q.x, z: q.z, yaw: duel.w!.yaw, ...duel.score }; };
+  const partnerOf = (g: { rights: number; asked: number }) => { const m = street.close ?? mates.near[0]; return m ? { name: m.name, rights: g.rights, asked: g.asked, at: () => m.pos.clone() } : null; };
+  duel.onTell = (what, right) => { if (what === 'off') { street.tell(null); return; } const g = myGame(); if (!g) return; if (what === 'on') street.tell(g); else street.hit(g.rights, g.asked, !!right); };
+  street.onGame = (g) => { if (duel.on && duel.w === crowd.all[g.n]) duel.mate(partnerOf(g)); };
+  street.onHit = (g) => { if (street.game) Object.assign(street.game, { rights: g.rights, asked: g.asked }); if (duel.on && duel.w && street.game?.n === crowd.all.indexOf(duel.w)) duel.mate(partnerOf(g), g.right); };
+  const helpDuel = (w: (typeof crowd.all)[number]) => { const g = street.game; if (!g || duel.active) return; w.led = null; w.pos.x = g.x; w.pos.z = g.z; w.yaw = g.yaw; crowd.settle(w); const m = street.close; duel.partner = partnerOf(g); void duel.start(w, g.k, { noInvite: true, join: { rights: g.rights, x: m?.pos.x ?? g.x, z: m?.pos.z ?? g.z } }); };
+  const streets = () => { // (each frame, before the monsters walk)
+    street.update(!room, player.position.x, player.position.z, (w) => (w.ring?.sp ?? w.line?.sp ?? w.route?.sp ?? 0) * w.go); crowd.others.length = 0; if (!room) for (const m of mates.near) crowd.others.push(m.pos);
+    if (duel.partner && !street.game) duel.mate(null); if (duel.on && team.friends.size && performance.now() > gameSay) { gameSay = performance.now() + 2000; const g = myGame(); if (g) street.tell(g); }
+  };
+  /** both on one computer: whose controller, half the graphics card, one music (net/desk.ts) */ const desk = new Desk({ team, say: (t) => speak(t), ready: () => !!learner && !busy && !learnUi.open && !padSetup.active });
   const railway = new Railway(team, train), /** the friend sits on this seat of the train */ seatTaken = (k: number) => { const q = train.seatWorld(0, k).p; return mates.near.some((m) => Math.hypot(m.pos.x - q.x, m.pos.z - q.z) < 0.55 && Math.abs(m.pos.y - q.y) < 2); };
   /** the friends on the map: their letter where they are; a friend in a room is at its door */
   const mapMates = () => worldMap.setMates(mates.all.map((m) => { const k = players().find((q) => q.name === m.name), door = new THREE.Vector3(); return { color: k?.color ?? '#8a7bff', letter: m.name[0].toUpperCase(), place: { name: m.name, icon: k?.face ?? '🙂', off: 2.4, get p() { const r = m.look?.room; if (!r) return m.pos; const [, x, z] = r.split('|'); return door.set(+x, Math.max(0, heightAt(+x, +z)), +z); } } as Place }; }));
@@ -2539,9 +2556,9 @@ async function main() {
     // the town is busy wherever the child is: walkers, cars and riders from far away come here
     if (!room && (gatherT -= dt) <= 0) {
       gatherT = 0.2; const k: Gather = { x: focus.x, z: focus.z, fresh: Math.hypot(focus.x - gathered.x, focus.z - gathered.z) > 45, unseen }; gathered.copy(focus);
-      crowd.gather(k); city.S.life.gather(k); rides.gather(k);
+      if (!street.led) crowd.gather(k); city.S.life.gather(k); rides.gather(k);
     }
-    crowd.update(dt, focus, fvel, (w, strength) => {
+    streets(); crowd.update(dt, focus, fvel, (w, strength) => {
       if (duel.active) return; // nothing disturbs a child who thinks
       if (drive) { drive.speed *= 0.4; drive.bump = 0.4; fx.dust(w.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0.5, 0xffffff); return; }
       // bounce off the monster a little
@@ -2668,6 +2685,7 @@ async function main() {
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
     padSetup.update();
     input.pedals = !!drive || boat && !subNow() || !!flight?.ground || !!race?.driving;
+    desk.update(); quality.share = desk.same ? 2 : 1; music.silent = !desk.music;
     const a = input.read();
     if (padSetup.active) { a.moveX = a.moveY = 0; a.jump = a.action = a.help = a.pause = a.mission = false; a.tool = 0; a.lookX = a.lookY = a.zoom = 0; }
     // keep one-shot presses alive until a physics step consumes them
@@ -2708,7 +2726,7 @@ async function main() {
       dj: desert.spots.dj, band: desert.spots.band, stall: desert.spots.stall, floor: desert.spots.floor, sleigh: SLEIGH_HILL, hut: ski.hut, race: runAt(8).p }); }
   // the submarine is where the child left it
   { const q = worldMap.areas.find((a) => a.id === 'deep')!.places.find((o) => o.name === 'Submarine')!, dock = q.p, at = new THREE.Vector3(); Object.defineProperty(q, 'p', { get: () => { const s = deepRoom()?.sub.pos; return s ? at.copy(s).setY(deepFloor(s.x, s.z)).add(ROOM_ORIGIN) : dock; } }); }
-  (window as any).game = { along, railway, driveTrain, ridePet, under: (x: number, y: number, z: number) => under3(x, y, z).y, together, grab: bigGrab, powers, sharedSky, team, mates, invite, things, homes, tabletop, grass: ground.grass,
+  (window as any).game = { street, along, desk, quality, pads, railway, driveTrain, ridePet, under: (x: number, y: number, z: number) => under3(x, y, z).y, together, grab: bigGrab, powers, sharedSky, team, mates, invite, things, homes, tabletop, grass: ground.grass,
     voiceInfo, say: speak, sounds, sfx, sfxLog, humming, soundsReady, windows, night, getabout, redress: () => dress(), newCar, dropCar, carFun, partsOf, lots, FIRES, underB: underGate.b, caveB: caveMouth.b, caveMouth, outOnTop,
     get raceHi() { return raceHi; }, blocko, duo, RUN_LINE, runAt, dressKid, CATALOG, get awards() { return awards; }, tales, surprises, saga, invasion, parade, wiresNow, breathNow, brushNow, pullNow, horses, HTRAIL: HORSE_TRAIL, drakes, year, deco, fests, wheel, aqua, zoo, court, balls, robots, roboMore, libr, dino, dinoMore, giantI, heroes, arcade, GAMES, raceIsle, race, storyBook, shelves, suits, toys, snacks, seaside, express, snowballs, park, sky, slides, tower, playLift, helis, travel, binoc, jumpOut, feelWater, oceanAt, wildWater, waterAt, seaFloor, drifters, rides, ski, skiAt, skiNear, fun, villages, island, isle, facades, quick, desert, ninjas, spots, critters, home, goFloor, cabin, extras, stalls, flyUfo, trouble, friends,
     SPANS, missionButton, hop, flyTo, canHop, mapPlaces, fleet, sail, fishing, market, FISH, sea, giants, magic, get deep() { return deepRoom(); }, player, cam, scene, renderer, city, world, THREE, crowd, get mission() { return mission; }, get pet2() { return pet2; }, get pet3() { return pet3; }, get mission2() { return mission2; }, base, toSpace, towerB, trailAt, hAt: heightAt, makeQuestion, topics: TOPIC, topicQueue, fx, sparkles, train, weather, ghost, wild, airport, ocean, worldMap, guide, getInBoat, getOutOfBoat, get boat() { return boat; }, boardJet, leaveJet, flyPlane, getOutOfPlane, get jetRide() { return jetRide; }, heightAt, rideOn, flyOn, getOffAnimal, get mounted() { return mounted; }, get flight() { return flight; }, get ride() { return ride; }, liftUp, liftDown, getOn, getOffTrain, props, cars, buildings, hud,
@@ -2717,7 +2735,7 @@ async function main() {
     current, enter, leave, getIn, getOut, duel, learnUi, care, music, get pet() { return pet; }, get learner() { return learner; },
     input,
     /** tests: read the real input devices and run frames with them */
-    play(frames = 1) { for (let i = 0; i < frames; i++) { input.pedals = !!drive || boat || !!flight?.ground || !!race?.driving; actions = input.read(); simulate(1 / 60); sounds(1 / 60); } drawUi(); },
+    play(frames = 1) { for (let i = 0; i < frames; i++) { desk.update(); input.pedals = !!drive || boat || !!flight?.ground || !!race?.driving; actions = input.read(); simulate(1 / 60); sounds(1 / 60); } drawUi(); },
     /** tests: draw one frame (with window.__noLoop set, nothing draws on its own) */
     draw() { drawUi(); renderer.info.reset(); if (dressing?.on) dressing.render(1 / 60); else city.composer.render(1 / 60); },
     // test hook: run logic for `secs` at 60 Hz with fixed input, no drawing

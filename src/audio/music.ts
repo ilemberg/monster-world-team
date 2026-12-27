@@ -83,7 +83,8 @@ export class Music {
   }
 
   /** the music steps back while somebody speaks */
-  private get want() { return Math.min(1, (this.quiet ? GAME_VOL : CITY_VOL + (PARTY_VOL - CITY_VOL) * this.party) * (this.story?.vol ?? 1) * (voiceLoud() ? 0.5 : 1)); }
+  /** the other game on this computer plays the music */ silent = false;
+  private get want() { return this.silent ? 0 : Math.min(1, (this.quiet ? GAME_VOL : CITY_VOL + (PARTY_VOL - CITY_VOL) * this.party) * (this.story?.vol ?? 1) * (voiceLoud() ? 0.5 : 1)); }
   /** Each frame. In a game: switch to the game tracks if there are any, and play quieter. The volume glides. */
   setQuiet(q: boolean, dt = 1 / 60) {
     if (q !== this.quiet) { this.quiet = q; if (this.on && this.started && this.lists.games.length) this.next(); }

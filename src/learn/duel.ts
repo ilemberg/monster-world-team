@@ -25,7 +25,7 @@ import { sfx } from '../audio/sfx';
 
 export type GameKind = 'duel' | 'race' | 'balloon' | 'spell';
 export const GAME_VERB: Record<GameKind, string> = { duel: 'Pie duel', race: 'Race', balloon: 'Balloon pop', spell: 'Magic spell' };
-const QUIT = Symbol('quit');
+const QUIT = Symbol('quit'), WON = Symbol('won');
 const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 type Attack = 'pie' | 'water' | 'sneeze' | 'goo' | 'mud' | 'fire';
 /** Mission duels change the rules: how many right answers win, the most questions, mixed practice, their own attacks and words. */
@@ -33,7 +33,12 @@ export interface DuelOpts {
   rights?: number; maxQ?: number; mixed?: boolean; noInvite?: boolean;
   attacks?: Attack[]; coins?: number; icon?: string;
   winText?: [string, string]; winLine?: string; windup?: string[];
+  /** the friend plays this already: right answers so far of theirs, and where they stand */ join?: { rights: number; x: number; z: number };
 }
+/** The friend in the same game (net/street.ts tells what they do). Right answers of both add up. */
+export interface Partner { name: string; rights: number; asked: number; /** where the friend's child is now */ at: () => THREE.Vector3 }
+/** right answers that win: alone, and for two (5 and 8; both have to give at least `EACH`) */
+const forTwo = (n: number) => Math.ceil(n * 1.6), EACH = 2, ENOUGH = 8;
 type Spell = 'tiny' | 'giant' | 'spin' | 'float' | 'flip' | 'pancake';
 type Surprise = 'gold' | 'rainbow' | 'fireworks' | 'candy' | 'backflip';
 const LINES = {
@@ -50,6 +55,7 @@ const LINES = {
   zapKid: ['Zap! Now you\'re tiny!', 'Abracadabra, shrinky dink!'],
   win: { duel: ['I can\'t stop giggling!', 'You win! Hee hee!'], race: ['You win the race!', 'You\'re so fast!'], balloon: ['All popped! Yay!', 'You popped them all!'], spell: ['You\'re a real wizard!', 'Best magic ever!'] },
 };
+const TEAM = { join: (n: string) => [`${n} helps! Now I play against two!`, `Oh no, ${n} too! Hee hee!`], hit: (n: string) => `🙌 ${n} got one!` };
 const WIN_R = 5, MAX_Q = 6, WIN_COINS = 5;
 const RACE_LEN = 15;
 
@@ -135,6 +141,25 @@ export class Duel {
   /** the surprises shown this game (tests read it) */
   surprises: Surprise[] = [];
   private playing = false;
+  /** the friend who plays along */ partner: Partner | null = null; private rights = 0; private asked = 0;
+  /** tells the friend: a game began or goes on, our child answered, it is over */ onTell: (what: 'on' | 'answer' | 'off', right?: boolean) => void = () => {};
+  /** where the monster stood when the game began (a race runs away from there) */ get spot() { return this.kind === 'race' ? this.raceStart : this.w!.pos; } get on() { return this.playing; }
+  get score() { return { rights: this.rights, asked: this.asked }; }
+  private get need() { const n = this.o.rights ?? WIN_R; return this.partner ? forTwo(n) : n; }
+  private get sum() { return this.rights + (this.partner?.rights ?? 0); }
+  /** enough right answers, and both gave some of them (who was asked eight times has done their part) */
+  private get won() { const q = this.partner; return this.sum >= this.need && (!q || (this.rights >= EACH || this.asked >= ENOUGH) && (q.rights >= EACH || q.asked >= ENOUGH)); }
+  /** The friend joined, answered, or left (null). */
+  mate(p: Partner | null, right = false) {
+    const was = this.partner; if (!this.playing || this.quitting) { this.partner = p; return; } this.partner = p; const w = this.w;
+    if (p && !was) { this.ui.toast(`🙌 ${p.name} plays with you!`, 2.6); if (!isSpeaking()) say(pick(TEAM.join(p.name)), this.voice); }
+    if (p && right && w) { // the friend's pie comes flying, too
+      this.ui.toast(TEAM.hit(p.name), 1.6); const from = p.at().add(new THREE.Vector3(0, 1.3, 0)), to = this.monFace(w), done = () => { if (!this.playing) return; this.sp?.burst(to, 18, [0xfffaf0, 0xffe14d, 0xff9ecb], 3, 0.08, -4); sfx('splat', { at: to, vol: 0.7 }); };
+      if (this.kind === 'duel') this.throwPie(() => from, () => to, 1).then(done, () => {}); else done();
+    }
+    this.ui.meter(this.sum / this.need); if (this.won && this.asking) { stopVoice(); this.cardFail?.(); this.cardFail = null; }
+  }
+  /** a question is on the screen: it goes away when the friend gave the last right answer */ private asking = false;
   private quitting = false;
   private anims: { t: number; dur: number; fn: (u: number) => void; done: () => void; fail: (e: unknown) => void }[] = [];
   private t = 0;
@@ -164,7 +189,7 @@ export class Duel {
     if (this.quitting) return Promise.reject(QUIT);
     return new Promise<T>((res, rej) => {
       p.then((v) => (this.quitting ? rej(QUIT) : res(v)));
-      this.cardFail = () => rej(QUIT);
+      this.cardFail = () => rej(this.quitting ? QUIT : WON);
     });
   }
   private cardFail: (() => void) | null = null;
@@ -235,7 +260,7 @@ export class Duel {
       // the child lines up beside the monster, on the road side of the sidewalk
       this.side.set(-fwd.z, 0, fwd.x);
       if (this.side.dot(w.pos) > 0) this.side.multiplyScalar(-1);
-      await this.walkKid(w.pos.x + this.side.x * 2.0, w.pos.z + this.side.z * 2.0, 3);
+      const out = this.o.join ? 3.3 : 2.0; await this.walkKid(w.pos.x + this.side.x * out, w.pos.z + this.side.z * out, 3);
       this.player.facing = Math.atan2(fwd.x, fwd.z); w.yaw = this.player.facing;
       const flag = this.add(makeFlag());
       flag.position.copy(w.pos).addScaledVector(fwd, RACE_LEN).addScaledVector(this.side, -0.8);
@@ -252,7 +277,8 @@ export class Duel {
       const head = new THREE.Vector3((kx + w.pos.x) / 2, 1.4, (kz + w.pos.z) / 2);
       const camHit = this.cam.probe?.(head, new THREE.Vector3(Math.sin(cy) * Math.cos(cp), Math.sin(cp), Math.cos(cy) * Math.cos(cp)), 7) ?? null;
       const kidHit = this.cam.probe?.(new THREE.Vector3(w.pos.x, 0.6, w.pos.z).addScaledVector(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), w.r + 0.3), new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), gap - w.r) ?? null;
-      const score = (camHit ?? 8) + (kidHit == null ? 4 : 0) - k * 0.01;
+      const j = this.o.join, close = j ? Math.hypot(kx - j.x, kz - j.z) : 9; // beside the friend, not inside, and not on the other side of the monster
+      const score = (camHit ?? 8) + (kidHit == null ? 4 : 0) - k * 0.01 - (close < 1.5 ? 20 : j ? close * 2 : 0);
       if (score > bestScore) { bestScore = score; best = a; }
     }
     await this.walkKid(w.pos.x + Math.sin(best) * gap, w.pos.z + Math.cos(best) * gap, 3);
@@ -286,7 +312,7 @@ export class Duel {
     this.voice = monsterVoice(w.m.seed, w.m.size);
     this.mPose = { emo: 'happy', cream: 0, lean: 0, hop: 0, waveR: 0.6, step: 0, talk: 0, spin: 0, scale: 1, lift: 0, flip: 0, squash: 0, tilt: 0, cheer: 0 };
     const L = this.learner(); this.reading = L.track === 'reading';
-    this.earned = 0;
+    this.earned = 0; this.rights = this.asked = 0; if (!opts.join) this.partner = null;
     try {
       await this.setup(w);
       this.mPose.waveR = 0;
@@ -297,7 +323,7 @@ export class Duel {
         const yes = await this.ui.invite(w.name, inv[0], inv[1]);
         if (!yes) { stopVoice(); this.stop(); return false; }
       }
-      this.playing = true;
+      this.playing = true; this.onTell('on');
       this.ui.onQuit = () => this.quit();
       L.startGame();
       await this.petOut();
@@ -343,9 +369,9 @@ export class Duel {
   private async play(w: Walker, L: Learner) {
     const kind = this.kind, reading = this.reading;
     let superMove = L.petBonus;
-    let rights = 0, asked = 0, streak = 0, note = '', kidAt = 0, monAt = 0;
-    const WIN_RIGHTS = this.o.rights ?? WIN_R, MAX_QUESTIONS = this.o.maxQ ?? MAX_Q;
-    while (rights < WIN_RIGHTS && asked < MAX_QUESTIONS) {
+    let streak = 0, note = '', kidAt = 0, monAt = 0;
+    const MAX_QUESTIONS = this.o.maxQ ?? MAX_Q; this.ui.meter(this.sum / this.need);
+    while (!this.won && (this.partner || this.asked < MAX_QUESTIONS)) {
       // the monster gets ready
       if (kind === 'duel') await this.windup(w);
       else if (kind === 'race') {
@@ -364,30 +390,31 @@ export class Duel {
         a = { ...a, q: asChoices(a.q) }; this.cur = a;
         await this.showBalloons(a);
       }
-      const ans = await this.card(this.ui.ask(a, reading, note, kind === 'balloon'));
+      this.asking = true; let ans: Awaited<ReturnType<LearnUi['ask']>>; try { ans = await this.card(this.ui.ask(a, reading, note, kind === 'balloon')); } catch (e) { if (e === WON) break; throw e; } finally { this.asking = false; }
       note = '';
-      asked++;
+      this.asked++;
       const res = L.answer(a, ans.right, ans.helped, ans.ms, ans.think);
       if (ans.right) {
-        rights++; streak++;
+        this.rights++; streak++;
         this.earned += streak >= 3 ? 2 : 1;
         // care before the game: the pet's first move is a super move worth two
-        const sup = superMove; if (sup) { rights = Math.min(WIN_RIGHTS, rights + 1); superMove = false; this.petSay('Super move!'); }
+        const sup = superMove; if (sup) { if (!this.partner) this.rights = Math.min(this.need, this.rights + 1); superMove = false; this.petSay('Super move!'); }
+        this.onTell('answer', true);
         this.ui.right(sup ? `Super move from ${this.pet()?.name ?? 'your pet'}!` : streak >= 3 ? `Yes! ${streak} in a row!` : 'Yes!');
         // reading: the word is blended back slowly; a sentence becomes the pet's move
         if (reading && a.q.praise) say(a.q.praise);
         if (a.q.move) await this.petMove(a.q.move);
         this.player.act = { emo: 'laugh', cheer: 1 };
         if (kind === 'duel') await this.hitMonster(w, sup ? 3 : streak);
-        if (kind === 'race') { kidAt = rights >= WIN_RIGHTS ? RACE_LEN + 1.5 : Math.min(RACE_LEN - 1, kidAt + RACE_LEN / WIN_RIGHTS); this.talk(pick(LINES.raceKid), false); await this.dash(true, kidAt); }
+        if (kind === 'race') { kidAt = this.won ? RACE_LEN + 1.5 : Math.max(kidAt, Math.min(RACE_LEN - 1, (this.sum / this.need) * RACE_LEN)); this.talk(pick(LINES.raceKid), false); await this.dash(true, kidAt); }
         if (kind === 'balloon') await this.popBalloon(a, ans.given, true);
         if (kind === 'spell') await this.castSpell(w, sup);
-        this.ui.meter(rights / WIN_RIGHTS);
+        this.ui.meter(this.sum / this.need);
         // a magical surprise now and then (at least one each game)
-        const owed = this.surprises.length === 0 && rights >= 4;
-        if (rights < WIN_RIGHTS && (owed || Math.random() < 0.3)) this.earned += await this.surprise();
+        const owed = this.surprises.length === 0 && this.sum >= this.need - 1;
+        if (!this.won && (owed || Math.random() < 0.3)) this.earned += await this.surprise();
       } else {
-        streak = 0;
+        streak = 0; this.onTell('answer', false);
         this.ui.hideCard();
         let how: SplatKind = 'pie';
         if (kind === 'duel') { how = this.attack; await this.hitKid(w); }
@@ -694,6 +721,7 @@ export class Duel {
   }
 
   stop() {
+    if (this.playing) this.onTell('off'); this.partner = null; this.asking = false;
     this.petReady = false; this.playing = false; this.quitting = false; this.trail = false;
     this.anims = []; this.cardFail = null;
     this.ui.endDuel();
