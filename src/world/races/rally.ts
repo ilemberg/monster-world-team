@@ -30,7 +30,7 @@ export class Rally {
     t.on('me', ([at, v]: [number, number[]], f) => { const o = this.heard.get(f.id); if (!o || at > o.t) this.heard.set(f.id, { t: at, v, name: f.name }); });
     t.on('no', () => { this.till = 0; });
     t.on('off', (_d, f) => { this.heard.delete(f.id); });
-    t.on('pick', ([n, i]: [number, number], f) => { const h = t.state; if (!t.host || !h || h.go || n && n !== h.n) return; const s = h.seats.find(([id]) => id === f.id), v = i >= 0 && h.seats.some(([id, k]) => id !== f.id && k === i) ? this.free(h, i) : i; if (s) { if (s[1] === v) return; s[1] = v; } else h.seats.push([f.id, v]); this.changed(); });
+    t.on('pick', ([n, i]: [number, number], f) => { const h = t.state; if (!t.host || !h || h.go || n && n !== h.n) return; const s = h.seats.find(([id]) => id === f.id), gone = i >= 0 && h.seats.some(([id, k]) => id !== f.id && k === i), v = gone ? this.free(h, i) : i; if (s) { if (s[1] === v || gone && s[1] >= 0) return; s[1] = v; } else h.seats.push([f.id, v]); this.changed(); });
     t.on('fin', ([n, id, at]: [number, string, number]) => { if (n === this.n) this.fins.set(id, at); });
     t.onState = (h) => { if (this.in && this.n && h.n !== this.n && !h.go) { this.n = h.n; this.fins.clear(); } if (h.n === this.n || !this.in) for (const [id, at] of h.fins) this.fins.set(id, at); if (this.in) this.look(); };
     t.onHost = () => { const h = t.state; if (h && this.in) { this.till = this.team.now() + 8000; h.seats = h.seats.filter(([id]) => t.players.some((p) => p.id === id)); this.changed(); } };
@@ -56,7 +56,7 @@ export class Rally {
     const t = this.table, h = t.state; if (!this.in) { if (t.players.length && (!h || h.go) || !t.join()) return false; this.in = true; this.fins.clear(); this.going = 0; if (t.host) { t.state = { n: 1 + Math.floor(Math.random() * 1e9), go: 0, seats: [], bots: [], at: 0, fins: [] }; this.till = this.team.now() + wait * 1000; } this.n = t.state?.n ?? 0; }
     this.mine = i; this.pick(); return true;
   }
-  private pick() { const t = this.table, h = t.state; this.pickT = 0.4; if (!t.host) { t.tell('pick', [this.n, this.mine]); return; } if (!h) return; const s = h.seats.find(([id]) => id === this.me); if (s) { if (s[1] === this.mine) return; s[1] = this.mine; } else h.seats.push([this.me, this.mine]); this.changed(); }
+  private pick() { const t = this.table, h = t.state; this.pickT = 0.4; if (!t.host) { t.tell('pick', [this.n, this.mine]); return; } if (!h) return; if (this.mine >= 0 && h.seats.some(([id, k]) => id !== this.me && k === this.mine)) this.mine = this.free(h, this.mine); const s = h.seats.find(([id]) => id === this.me); if (s) { if (s[1] === this.mine) return; s[1] = this.mine; } else h.seats.push([this.me, this.mine]); this.changed(); }
   /** the host has news about the line-up */ private changed() { const h = this.table.state; if (h) this.table.share(h, true); this.look(); }
   private look() { const h = this.table.state; if (!h) return; const k = `${h.n} ${h.go} ${this.seats}`; if (k === this.was) return; this.was = k; if (h.go && !h.seats.some(([id, i]) => id === this.me && i >= 0)) { this.quit(); this.onMissed(); return; } if (h.go) this.n = h.n; this.onSeats(); }
   /** Do not wait any longer: the monsters take the empty places. */
