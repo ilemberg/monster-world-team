@@ -39,7 +39,7 @@ export class Bumper implements ParkRide {
     if ((this.tellT -= TICK) <= 0) { this.tellT = 0.1; put(this.me); } if (first && (this.restT -= TICK) <= 0) { this.restT = 0.5; for (let i = 0; i < 9; i++) if (i !== this.me && !this.run.sits(i)) put(i); } if (out.length) together.say('bump', out);
   }
   /** one car rolls over to the way in */
-  ready() { const n = this.run.free(); if (n < 0) return false; if (this.call < 2 && this.run.watched) together.say('bump-call', n); this.call = Math.max(this.call, 3); this.calls = n; const c = this.cars[n]; return Math.hypot(c.x + HX - 2.2, c.z) < 2.6; } private call = 0; private calls = 0;
+  ready() { const n = this.run.free(); if (n < 0) return false; this.waits = this.call > 0 ? this.waits + TICK : 0; if (this.call < 2 && this.run.watched) together.say('bump-call', n); this.call = Math.max(this.call, 3); this.calls = n; const c = this.cars[n]; return this.waits > 8 || Math.hypot(c.x + HX - 2.2, c.z) < 2.6; } /** how long the child waits already */ private waits = 0; private call = 0; private calls = 0;
   begin() { this.done = false; this.on = 0; this.bumps = 0; this.quit = false; this.call = 0; const c = this.cars[this.me]; c.ex = c.ez = c.eh = 0; c.h = Math.PI / 2; c.vx = c.vz = 0; }
   stop() { this.quit = true; }
   step(dt: number, on: boolean, hands: Hands, near = true) {
@@ -54,6 +54,7 @@ export class Bumper implements ParkRide {
       }
       c.h += (turn * 2.5 + c.spin) * dt; c.spin *= 1 - dt * 2.5; const fx = Math.sin(c.h), fz = Math.cos(c.h), a = go * 13, f = c.vx * fx + c.vz * fz, sx = c.vx - fx * f, sz = c.vz - fz * f; // rolls easily forwards, slides sideways only a little
       c.vx += fx * a * dt - fx * f * 1.25 * dt - sx * 3.4 * dt; c.vz += fz * a * dt - fz * f * 1.25 * dt - sz * 3.4 * dt; const v = Math.hypot(c.vx, c.vz); if (v > TOP) { c.vx *= TOP / v; c.vz *= TOP / v; }
+      if (i === this.calls && this.call > 0 && !this.run.sits(i)) { const dx = -HX + 1.8 - c.x, dz = -c.z, l = Math.hypot(dx, dz) || 1, w = Math.min(7, l * 2), k = Math.min(1, dt * 4); c.vx += ((dx / l) * w - c.vx) * k; c.vz += ((dz / l) * w - c.vz) * k; } // straight to the way in, no circles round it
       if (c.ex || c.ez || c.eh) { const e = Math.min(1, dt * 9); c.x += c.ex * e; c.z += c.ez * e; c.h += c.eh * e; c.ex *= 1 - e; c.ez *= 1 - e; c.eh *= 1 - e; }
       c.x += c.vx * dt; c.z += c.vz * dt; c.hop = Math.max(0, c.hop - dt * 2.4);
       for (const [k, lim, n] of [['x', HX - R, 'vx'], ['z', HZ - R, 'vz']] as const) if (Math.abs(c[k]) > lim) { const s = Math.sign(c[k]), hit = c[n] * s; c[k] = s * lim; if (hit > 0) { c[n] = -s * hit * 0.75; if (hit > 3) { c.hop = 0.4; if (i !== me && !this.run.sits(i)) c.spin = (Math.random() - 0.5) * 3; this.onBump(this.p.set(this.c.x + c.x, this.c.y + 0.6, this.c.z + c.z), hit * 0.5, i === me); } } }

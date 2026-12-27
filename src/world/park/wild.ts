@@ -21,7 +21,7 @@ const legs = (kid: any, f: (i: number) => [number, number]) => { for (let i = 0;
 export function buildWild(parent: THREE.Object3D, k: ParkTools, glow: (m: THREE.MeshStandardMaterial, v: number) => void): Wild {
   const sign = (l: THREE.MeshStandardMaterial[]) => l.forEach((m) => glow(m, 1.3)), z = -58;
   // ---------- MANTA DIVE ----------
-  const lie: Sit = { xs: [-0.95, 0.95], feet: 0.5, turn: () => PI / 2 - 0.12, y: -2.7, x: -2.3, tip: 0.1, look: 0.24, far: 9, alone: true, pose: (kid, t, up) => { arms(kid, up, [-0.5, 1.35, -0.1], [-2.95, 0.12, 0]); legs(kid, (i) => [0.12 + Math.sin(t * 5 + i * 2.5) * 0.1, 0.2 + Math.sin(t * 4 + i) * 0.1]); } };
+  const lie: Sit = { xs: [-0.95, 0.95], feet: 0.5, turn: () => PI / 2 - 0.12, y: -2.7, x: -2.3, tip: 0.1, look: 0.24, far: 9, pose: (kid, t, up) => { arms(kid, up, [-0.5, 1.35, -0.1], [-2.95, 0.12, 0]); legs(kid, (i) => [0.12 + Math.sin(t * 5 + i * 2.5) * 0.1, 0.2 + Math.sin(t * 4 + i) * 0.1]); } };
   const manta = new TrackRide(parent, 'MANTA DIVE', 'Ride MANTA DIVE', V(-1642, PAVE, z - 4.6), V(-1642, PAVE, z - 7), { ...SPECS.manta(), cars: mantaCars(4) }, [0], 2, lie);
   // ---------- VOLCANO BLAST ----------
   const hang: Sit = { xs: [-0.55, 0.55], feet: 0.5, turn: () => 0, y: -2.7, x: -2.9, tip: 0.06, look: 0.26, far: 8, pose: (kid, t, up) => { arms(kid, up, [-1.15, 0.12, -0.7], [-2.9, 0.35, -0.1]); legs(kid, (i) => [-1.2 + Math.sin(t * 3.1 + i * 1.7) * 0.1, 0.75 + Math.sin(t * 3.7 + i * 2) * 0.28]); } };
