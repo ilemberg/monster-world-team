@@ -22,7 +22,7 @@ import { give, type Won } from './prizes';
 type World = InstanceType<R['World']>;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)), PI = Math.PI, GRABBO = { who: 'bigbot' };
 Object.assign(HOW, { grab: ['W A S D drives the claw, Space drops it and holds tight, Esc ends the game', 'The stick drives the claw, ✕ drops it and holds tight, ○ ends the game'] } as Record<string, [string, string]>);
-export interface GrabTools { S: Stage; team: Team; /** the garage shows its cars again */ garage(): void; /** eat this now */ snack(id: SnackId): void }
+export interface GrabTools { S: Stage; team: Team; /** the garage shows its cars again */ garage(): void; /** eat this now */ snack(id: SnackId): void; /** ask the friend to come: yes, no, or null = this child does not want to play any more */ call(): Promise<boolean | null> }
 /** how long each part takes, in seconds */
 const SECS = { hello: 2.4, answer: 90, shut: 0.7, let: 0.9, win: 5, end: 3.6 };
 
@@ -36,8 +36,7 @@ export class Grab {
     t.onState = (s) => { this.state = s; }; t.onHost = (s) => { if (s) this.state = s; }; t.onFull = () => { this.S.T.ui.toast('😅 Somebody was faster!', 2.4); this.leave(); };
     t.on('at', (d: [number, number], from) => { const s = this.state; if (!s || !t.host || from.id !== this.mover(s)) return; s.x = clamp(d[0], -REACH.x, REACH.x); s.z = clamp(d[1], -REACH.z, REACH.z); });
     t.on('do', (what: string, from) => { if (t.host) this.act(what, from.id); }); t.on('ans', (ok: number, from) => { if (t.host && this.state) this.state.a[from.id] = ok; });
-    T.team.on('grab:come', (_, f) => { if (!this.near && this.S.T.learner()) this.S.T.ui.toast(`🕹️ ${f.name} plays THE BIG GRAB!`, 3.4); });
-    this.use = { p: this.machine.w(CHAIR.x, 3.4, CHAIR.z), reach: 5, name: 'THE BIG GRAB', verb: () => { const n = this.table.players.length; return n >= 2 || this.state?.ph === 'end' ? '' : n ? 'Ride on the giant claw' : 'Play THE BIG GRAB'; }, use: () => this.start() };
+    this.use = { p: this.machine.w(CHAIR.x, 3.4, CHAIR.z), reach: 5, name: 'THE BIG GRAB', verb: () => { const n = this.table.players.length; return this.calling || n >= 2 || this.state?.ph === 'end' ? '' : n ? 'Ride on the giant claw' : 'Play THE BIG GRAB'; }, use: () => void this.begin() };
   }
   best(p: THREE.Vector3): { u: Usable; d: number } | null { if (this.on) return null; const d = Math.hypot(p.x - this.use.p.x, p.z - this.use.p.z); return d < this.use.reach && p.y < 4 && this.use.verb() ? { u: this.use, d } : null; }
   private get me() { return this.team.me.id; }
@@ -47,9 +46,15 @@ export class Grab {
   private name(id: string) { return this.table.players.find((p) => p.id === id)?.name ?? 'your friend'; }
 
   // ---------- in and out ----------
+  /** the first one calls the friend; when nobody comes now the game starts, and the friend may still come later */
+  private calling = false;
+  private async begin() {
+    if (this.calling || this.on) return; if (this.table.players.length) { this.start(); return; } this.calling = true; const yes = await this.T.call();
+    if (yes) for (let i = 0; i < 120 && !this.table.players.length; i++) await new Promise((r) => setTimeout(r, 100)); this.calling = false; if (yes != null && this.near && !this.S.hold && !this.S.T.ui.open) this.start();
+  }
   start() {
     if (this.on) return; const T = this.S.T; if (!this.table.join()) { T.ui.toast('😅 Two are playing now!', 2.4); return; } this.on = true; this.cut = true; this.spot = ''; this.asked = -1; this.was = true; this.won = []; this.got = []; T.player.arms = null;
-    if (this.table.host) { this.pile = goodPile(this.team.get('claw:pile')) ? this.team.get<string>('claw:pile')! : this.idle; this.state = { n: -1, ph: 'ask', t: this.team.now(), d: this.me, r: '', x: 0, y: REST.y, z: 0, x0: 0, z0: 0, a: {}, pw: 0, h: [], g: 0, sl: 0, pile: this.pile, won: '' }; this.next(this.state); this.team.tell('grab:come'); }
+    if (this.table.host) { this.pile = goodPile(this.team.get('claw:pile')) ? this.team.get<string>('claw:pile')! : this.idle; this.state = { n: -1, ph: 'ask', t: this.team.now(), d: this.me, r: '', x: 0, y: REST.y, z: 0, x0: 0, z0: 0, a: {}, pw: 0, h: [], g: 0, sl: 0, pile: this.pile, won: '' }; this.next(this.state); }
     this.S.hold = { verb: '', how: 'grab', off: () => this.leave(), shot: () => this.film, step: (dt, x, y, push) => { if (!this.on) return false; this.hand.x = x; this.hand.y = y; this.push = push; this.steer(dt); return true; } };
   }
   private leave() {

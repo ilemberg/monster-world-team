@@ -137,15 +137,21 @@ export class Weather {
     return () => { list.forEach((o, i) => { o.visible = was[i]; }); S.rainMat.opacity = op; this.scene.remove(tmp); tmp.geometry.dispose(); };
   }
 
+  /** what the sky does now */ get now() { return { want: this.want, snowy: this.snowy, storm: this.storm }; }
+  /** it changed here (not by a story) */ onChange: () => void = () => {}; /** may this child change it now, and: it did (net/sky.ts) */ may: () => boolean = () => true; did: () => void = () => {};
+  /** a child starts or stops a shower */ hand() { if (this.story || !this.may()) return; this.toggle(); this.did(); }
+  /** another browser starts and stops the showers */ led = false;
+  /** what another browser says */
+  set(w: { want: number; snowy: boolean; storm: boolean }) { this.want = w.want; this.snowy = w.snowy; this.storm = w.storm; this.boltIn = 6; this.timer = w.want ? 110 : 220; }
   /** the weather machine: this weather, from now on for a while */
-  make(k: 'sun' | 'rain' | 'snow' | 'storm' | 'rainbow') { if (this.story) return; this.want = k === 'sun' || k === 'rainbow' ? 0 : 1; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 5; this.timer = this.want ? 110 : 260; if (k === 'sun' || k === 'rainbow') { sky.wet.value *= 0.4; } if (k === 'rainbow') this.onRainbow?.(); }
+  make(k: 'sun' | 'rain' | 'snow' | 'storm' | 'rainbow') { if (this.story) return; this.want = k === 'sun' || k === 'rainbow' ? 0 : 1; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 5; this.timer = this.want ? 110 : 260; if (k === 'sun' || k === 'rainbow') { sky.wet.value *= 0.4; } if (k === 'rainbow') this.onRainbow?.(); this.onChange(); }
   /** Start or stop a shower now. */
-  toggle() { if (this.story) return; this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % this.kinds.length; const k = this.kinds[this.turn]; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; }
+  toggle() { if (this.story) return; this.want = this.want > 0.5 ? 0 : 1; if (this.want) { this.turn = (this.turn + 1) % this.kinds.length; const k = this.kinds[this.turn]; this.snowy = k === 'snow'; this.storm = k === 'storm'; this.boltIn = 7; } this.timer = this.want ? 100 + Math.random() * 40 : 180 + Math.random() * 120; this.onChange(); }
 
   update(dt: number, wt: number, around: THREE.Vector3, indoors: boolean, cold = 0, look = 0) {
     this.timer -= dt; const story = this.story;
     if (story) { this.told = true; this.want = story.fall; this.timer = 60; this.storm = story.kind === 'storm'; this.snowy = story.kind === 'snow'; if (story.lies != null) { const d = story.lies - sky.snow.value; sky.snow.value += Math.sign(d) * Math.min(Math.abs(d), dt * 0.4); } } else if (this.told) { this.told = false; this.want = 0; this.timer = 150; }
-    if (this.timer <= 0) this.toggle();
+    if (this.timer <= 0) { if (this.led) this.timer = 5; else this.toggle(); }
     const was = this.rain;
     this.rain += Math.sign(this.want - this.rain) * Math.min(Math.abs(this.want - this.rain), dt / (story ? 1.6 : 6));
     if (was > 0.5 && this.rain <= 0.5 && !this.snowy && !story) this.onRainbow?.();

@@ -11,6 +11,7 @@ const KEY = 'mw.year', LONG = 1200;
 export interface YearWorld { scene: THREE.Scene; S: any; groundAt(x: number, z: number): number | null; free(x: number, z: number): boolean; city: { tint: { top: THREE.Color; bot: THREE.Color; sun: THREE.Color; k: number } }; weather: { kinds: ('rain' | 'snow' | 'storm')[] } }
 
 export class Year {
+  readonly LONG = LONG; /** the months follow the family's clock (net/sky.ts) */ byClock = false;
   m: number; private t = 0; private saveIn = 20; readonly air: Air;
   /** how frozen the river is (0..1) */ ice = 0;
   /** a new month has begun: `turned` = by hand on the wheel */ onMonth: ((m: Month, turned: boolean) => void) | null = null;
@@ -37,7 +38,7 @@ export class Year {
   }
   update(dt: number, kid: THREE.Vector3, speed: number, eye: THREE.Vector3, o: { out: boolean; night: number; landed: boolean; dry: boolean }) {
     this.t += dt; if ((this.saveIn -= dt) < 0) this.save();
-    if (this.t > LONG && this.shown == null && !this.hold?.()) this.turn();
+    if (!this.byClock && this.t > LONG && this.shown == null && !this.hold?.()) this.turn();
     this.ease(dt); this.air.update(dt, kid, speed, eye, { out: o.out, day: 1 - o.night, landed: o.landed, dry: o.dry });
   }
 }
