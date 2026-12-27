@@ -27,3 +27,5 @@ room in `src/world/inside/` changes how it looks, or when a building gets a new 
 
 `node tools/map/portals.mjs <folder> <name>=<eye x,y,z>,<looks at x,y,z>,<field of view>` with the preview running
 makes the square pictures of `public/portals` (`LANDS` in `src/world/missions/portal.ts`).
+
+If Playwright is installed globally: `PLAYWRIGHT=$(npm root -g)/playwright/index.js` in front of the `node` commands. A new place outside the city that is hidden when far away needs its name in the list in `bake.mjs`.

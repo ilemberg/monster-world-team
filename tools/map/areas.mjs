@@ -15,7 +15,7 @@ let p, b; if (process.env.CDP) { b = await chromium.connectOverCDP(process.env.C
   await p.goto('http://localhost:4173/?q=fast');
 }
 mkdirSync(DIR, { recursive: true });
-const ready = async () => { await p.waitForFunction(() => window.game?.player, null, { timeout: 300000 }); await p.evaluate(() => { const g = game; g.guide.clearAll(); g.year.turn(true, 6); g.year.ease(1e3); g.sim(0.5, {}); g.city.skipTime(((0.32 - g.city.timeOfDay + 1) % 1) * 1200); }); };
+const ready = async () => { await p.waitForFunction(() => window.game?.player, null, { timeout: 300000 }); await p.evaluate(() => { const g = game; g.guide.clearAll(); g.sharedSky.update = () => {}; g.weather.set({ want: 0, snowy: false, storm: false }); g.year.turn(true, 6); g.year.ease(1e3); g.sim(0.5, {}); g.city.skipTime(((0.32 - g.city.timeOfDay + 1) % 1) * 1200); }); };
 await ready();
 const all = await p.evaluate(() => game.worldMap.areas.map((a) => ({ id: a.id, room: a.room ?? null })));
 for (const { id, room } of all) {

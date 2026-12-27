@@ -141,7 +141,7 @@ export class WorldMap {
     const clip = this.clip = document.createElement('div'); clip.className = 'clip'; this.sheet.appendChild(clip);
     this.land = document.createElement('div'); this.land.className = 'land'; clip.appendChild(this.land); this.land.appendChild(picture('map.webp'));
     this.line = this.dots(this.land);
-    for (const pl of places) if (!pl.tucked) this.button(this.land, inCity(spot(pl)) ? 'city' : 'world', pl.name, pl.icon, PX(spot(pl).x) / W, PZ(spot(pl).z) / H, () => { if (this.here?.name === pl.name) this.page(this.here); else this.choose(pl); }, '', pl);
+    this.fill();
     this.button(this.land, 'world', 'City', '🏙️', CITY_AT[0], CITY_AT[1], () => this.page('city'), 'door');
     this.button(this.land, 'city', 'The whole world', '🌍', CORNER[0], CORNER[1], () => this.page('world'), 'door');
     this.you = document.createElement('div'); this.you.className = 'you'; this.you.innerHTML = '<svg viewBox="-20 -20 40 40"><path d="M0 -17 L13 14 L0 7 L-13 14 Z" fill="#ff4fa3" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke"/></svg>'; this.land.appendChild(this.you);
@@ -149,6 +149,11 @@ export class WorldMap {
     const close = document.createElement('button'); close.className = 'x'; close.textContent = '✖'; close.setAttribute('aria-label', 'Close the map'); close.addEventListener('click', () => this.toggle(false)); this.sheet.appendChild(close);
     this.big.addEventListener('click', (e) => { if (e.target === this.big) this.toggle(false); });
     document.body.appendChild(this.big);
+  }
+
+  /** a button for every place that has none yet: some places are added after the map is made */
+  private fill() {
+    for (const pl of this.places) if (!pl.tucked && !this.items.some((it) => it.place === pl && (it.page === 'world' || it.page === 'city'))) this.button(this.land, inCity(spot(pl)) ? 'city' : 'world', pl.name, pl.icon, PX(spot(pl).x) / W, PZ(spot(pl).z) / H, () => { if (this.here?.name === pl.name) this.page(this.here); else this.choose(pl); }, '', pl);
   }
 
   // ---------- the first page for the younger child: a few big pictures, their names said aloud ----------
@@ -215,7 +220,7 @@ export class WorldMap {
 
   toggle(on = !this.open) { if (on !== this.open) sfx(on ? 'open' : 'close');
     this.open = on; this.big.style.display = on ? 'block' : 'none'; this.shut();
-    if (on) { this.land.style.transition = 'none'; this.page(this.first && this.easy() ? 'first' : this.usual()); void this.land.offsetWidth; this.land.style.transition = ''; }
+    if (on) { this.fill(); this.land.style.transition = 'none'; this.page(this.first && this.easy() ? 'first' : this.usual()); void this.land.offsetWidth; this.land.style.transition = ''; }
   }
 
   /** Turn to the city, a part of the world, or back to the whole world. */
