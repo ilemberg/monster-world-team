@@ -2228,6 +2228,7 @@ async function main() {
   /** The start of a race takes the child there by itself, so a friend on foot is called right where they are; anybody else hops out first. */
   const raceAt = (name: string, icon: string, p: THREE.Vector3): Place => ({ name, icon, off: 3, get p() { return room || drive || boat || mounted || player.seat || player.swimming ? p : player.position; } });
   race!.connect(new Rally(team, 'cars'), mates, invite, raceAt('Race Island', '🏎️', raceIsle!.worlds.turns[2].position.clone().add(new THREE.Vector3(0, 0, 6))));
+  dinoMore.race.connect(new Rally(team, 'dinos'), mates, invite, raceAt('Dinosaur race', '🦖', dinoMore.race.at));
   /** the same child began to play in another window: this one rests */
   team.onReplaced = () => { stopSaving(); const n = learner?.p.name ?? ''; void learnUi.story('👯', `<p style="font-size:28px;font-weight:700;margin:6px 0">${n} is playing in another window now.</p>`, [{ text: 'Play here again', face: '▶️' }], '').then(() => location.reload()); };
   /** somebody has a newer game: this one is loaded again as soon as nothing is going on */ let newer = false;
