@@ -176,6 +176,7 @@ import { GiantIsle } from './world/isles/giant/giantIsle';
 import { MUFFIN } from './world/isles/giant/games';
 import { FAIR, GIANT, GPIER, KITCHEN, MOE, TOWN as BUTTONS } from './world/isles/giant/plan';
 import { RaceIsle } from './world/isles/race/raceIsle';
+import { Rally } from './world/races/rally';
 import { Race } from './world/isles/race/race';
 import { START_AT, Welcome } from './world/isles/race/welcome';
 import { PITS, RACE, RPIER2, RUNWAY } from './world/isles/race/plan';
@@ -2205,6 +2206,10 @@ async function main() {
     ui: learnUi, hop: (pl) => hop(pl), far: (pl) => room ? Infinity : player.position.distanceTo(pl.p),
     free: () => !!learner && !busy && !learnUi.open && !duel.active && !care.active && !arcade.open && !worldMap.open && !onRide() && !fests.on && !tales?.stage.on && !saga?.stage.on && !saga?.away && !invasion?.film && !base.fly && !flight && !onTrain && !jetRide && !player.sky && !player.jetFlying && !lots!.jobs.cur && !(room as { exit?: unknown } | null)?.exit,
   });
+  // ---------- races against each other (world/races/rally.ts) ----------
+  /** The start of a race takes the child there by itself, so a friend on foot is called right where they are; anybody else hops out first. */
+  const raceAt = (name: string, icon: string, p: THREE.Vector3): Place => ({ name, icon, off: 3, get p() { return room || drive || boat || mounted || player.seat || player.swimming ? p : player.position; } });
+  race!.connect(new Rally(team, 'cars'), mates, invite, raceAt('Race Island', '🏎️', raceIsle!.worlds.turns[2].position.clone().add(new THREE.Vector3(0, 0, 6))));
   /** the same child began to play in another window: this one rests */
   team.onReplaced = () => { stopSaving(); const n = learner?.p.name ?? ''; void learnUi.story('👯', `<p style="font-size:28px;font-weight:700;margin:6px 0">${n} is playing in another window now.</p>`, [{ text: 'Play here again', face: '▶️' }], '').then(() => location.reload()); };
   /** somebody has a newer game: this one is loaded again as soon as nothing is going on */ let newer = false;
