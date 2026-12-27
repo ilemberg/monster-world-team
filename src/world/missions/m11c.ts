@@ -7,9 +7,10 @@ import type { RaceStory } from '../isles/race/race';
 import { RACERS } from '../isles/race/raceCars';
 import { START_AT } from '../isles/race/welcome';
 import { pick, PI, shuffle, V, type Stage } from '../tales/stage';
+import { alike, Duo, figure, side, stand as put2, together } from './both';
 import { Copies } from './copykit';
 import { loud } from './babytalk';
-import { yell } from './ghostkit';
+import { sit, yell } from './ghostkit';
 import { TWO } from './m11';
 import type { Act } from './saga';
 
@@ -35,11 +36,17 @@ export function signs(math: boolean): Sign[] {
   return l;
 }
 
-/** One race against five copies. Gives back the place, or 0 when the child got out of the car. */
+/** One race against five copies, or against four and the friend, who sits in one of the cars (each browser runs its own race and
+ * tells where its car is). What one reads right is a turbo for both. Gives back the place, or 0 when the child got out of the car. */
 function race(S: Stage, M: Parameters<Act>[1], car: number, crew: Copies) {
-  const R = M.T.race(), l = signs(S.math); let good = 0; S.group.userData.race = R; return new Promise<number>((done) => {
-    const story: RaceStory = { doors: DOORS, ask: (n) => l[n], answered: (n, ok) => { if (ok) { good++; void say(pick(['Yes! Turbo!', 'Right!', 'You read it!'])); } else { S.k.ui.toast(`🧠 ${l[n].why}`, 4.2); void say(l[n].why); } }, low: () => { const w = 'Battery... is... low...'; void say(w, { ...TWO, rate: 0.7 }); S.k.ui.toast('🔋 The copies: Battery... is... low...', 3); },
-      riders: (o) => { crew.begin(); for (const q of o) crew.put(q.boost || q.spin > 0.2 ? 1 : 0, q.p, q.q, 0.96); crew.done(); }, over: (p) => { crew.begin(); crew.done(); S.score(good >= 4); done(p); } };
+  const R = M.T.race(), l = signs(S.math), D = new Duo(S, 'race'); let good = 0, theirs = 0, pal: (typeof R.cars)[number] | null = null, ps = -1, last = performance.now(), seen = 0; const at = new THREE.Vector3(), turn = new THREE.Quaternion(); S.group.userData.race = R;
+  const turbo = () => { const me = R.cars.find((c) => c.me); if (me && R.phase === 'run') me.boost = Math.max(me.boost, 1.3); }; D.on((ok: number) => { if (!ok) return; theirs++; turbo(); if (R.asked) return; /* our child reads its own sign: no words over it */ const w = `${S.mate ?? 'Your friend'} read it! Turbo for both!`; S.k.ui.toast(`🚀 ${w}`, 2); void say(w); });
+  const off = figure(S, (_m, g) => { if (!pal || performance.now() - seen > 400) return false; sit(g, at, turn); return true; });
+  return new Promise<number>((done) => {
+    const story: RaceStory = { doors: DOORS, ask: (n) => l[n], answered: (n, ok) => { D.tell(ok ? 1 : 0); if (ok) { good++; void say(pick(['Yes! Turbo!', 'Right!', 'You read it!'])); } else { S.k.ui.toast(`🧠 ${l[n].why}`, 4.2); void say(l[n].why); } }, low: () => { const w = 'Battery... is... low...'; void say(w, { ...TWO, rate: 0.7 }); S.k.ui.toast('🔋 The copies: Battery... is... low...', 3); },
+      riders: (o) => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), me = R.cars.find((c) => c.me); last = now;
+        if (me) { D.step(dt, [me.s, me.x, me.v * me.slow, me.h, me.boost > 0 ? 1 : 0, me.i]); const f = D.raw; if (f) { if (!pal || !R.cars.includes(pal)) { pal = R.cars.find((c) => !c.me && c.i === f[5]) ?? R.cars.find((c) => !c.me) ?? null; ps = f[0]; } if (pal) { ps += f[2] * dt; ps += (f[0] - ps) * Math.min(1, Math.abs(f[0] - ps) > 30 ? 1 : dt * 3); pal.s = ps; pal.x += (f[1] - pal.x) * Math.min(1, dt * 8); pal.v = f[2]; pal.h = f[3]; pal.boost = f[4] ? 0.2 : 0; pal.spin = pal.goo = 0; } } else pal = null; }
+        crew.begin(); for (const q of o) if (pal && q.i === pal.i) { at.copy(q.p); turn.copy(q.q); seen = now; } else crew.put(q.boost || q.spin > 0.2 ? 1 : 0, q.p, q.q, 0.96); crew.done(); }, over: (p) => { off(); crew.begin(); crew.done(); if (theirs && p) S.k.ui.toast(`🤝 Together you read ${good + theirs} signs right!`, 3.4); S.score(good >= 4); done(p); } };
     void R.start(car, false, story);
   });
 }
@@ -49,12 +56,12 @@ export const ifRace: Act = async (S, M) => {
   S.aim('The fastest copies are on Race Island. They know where the machine is!', '🏁', P, 'Go to Race Island: with the Hopper, or with the racing plane from the pier on the beach.'); await S.reach(P, 13);
   // five copies in front of the cars, all of them the first
   S.quiet(); const y = P.y, X = (i: number) => P.x + 3.2 - i * 1.35, Z = P.z + 1.6; let t = 0, how = 2, stand = true; S.every((dt) => { t += dt; if (!stand || S.k.held() && M.T.race().phase) return; crew.begin(); for (let i = 0; i < 5; i++) { const w = how === 4 ? (Math.floor(t * 1.6) % 5 === i ? 4 : 2) : how; crew.set(w, X(i), y + (w === 3 ? Math.abs(Math.sin(t * 7 + i)) * 0.3 : 0), Z, PI + Math.sin(t * 0.8 + i) * 0.1); } crew.done(); });
-  const us = () => { kid.carry = null; kid.teleport(P.x + 5.6, y + 0.1, P.z - 0.9, -1.0); two.side = null; two.put(P.x + 6.9, P.z + 0.3, -1.2, y); two.look = -1.2; two.yaw = -1.2; void S.film(999, () => ({ eye: V(P.x + 1.2, y + 2.8, P.z - 8.4), at: V(P.x + 0.1, y + 1.15, P.z + 1), fov: 52, wide: 8 })).catch(() => {}); }; us(); how = 4;
+  const us = () => { kid.carry = null; put2(S, P.x + 5.6, P.z - 0.9, -1.0, y + 0.1); two.side = null; two.put(P.x + 6.9, P.z + 0.3, -1.2, y); two.look = -1.2; two.yaw = -1.2; void S.film(999, () => ({ eye: V(P.x + 1.2, y + 2.8, P.z - 8.4), at: V(P.x + 0.1, y + 1.15, P.z + 1), fov: 52, wide: 8 })).catch(() => {}); }; us(); how = 4;
   await S.tell('two', 'There they are. They are all <b>first</b>. Ask who is first!', ['Who is first? 🏆']); for (const [i, l] of ['I am first.', 'No. I am first.', 'No. I am first.', 'We are all first.'].entries()) { S.k.ui.toast(`Copy ${i + 1}: ${l}`, 1.3); void say(l, TWO); await S.wait(1.15); } how = 2;
   await S.tell('two', S.math ? 'They think like me: with rules. <b>IF</b> you are faster, <b>THEN</b> they tell you the secret. <b>ELSE</b> they tell you nothing.' : 'They have a rule. <b>If</b> you win, they tell you the secret. <b>If not</b>, they tell you nothing.', ['Then I must win! 🏎️']);
-  await S.tell('two', S.math ? 'On the road there are <b>signs</b>. Read from the top. The <b>first line that is true</b> tells you which door is right!' : 'On the road there are <b>signs</b>. Look at the picture. Read the sign. Take the door that is right!', ['Got it! 🚦']);
-  const l = shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3); let car = l[await S.tell(null, 'Which car do you want?', l.map((i) => `${RACERS[i].icon} ${RACERS[i].name}`), '🏎️')], place = 0;
-  for (;;) { S.k.hold(null); stand = false; two.show = 0; place = await S.other(race(S, M, car, crew)); two.show = 1; stand = true; if (place) break; us(); how = 3; const n = await S.tell('two', 'You got out! The copies are happy. They still know the secret, and you do not.', ['Race again! 🏁', 'Another car 🏎️']); how = 2; if (n) car = (car + 1) % 6; }
+  await S.tell('two', S.math ? 'On the road there are <b>signs</b>. Read from the top. The <b>first line that is true</b> tells you which door is right!' : 'On the road there are <b>signs</b>. Look at the picture. Read the sign. Take the door that is right!', ['Got it! 🚦']); if (S.mate) await S.tell('two', `${S.mate} drives, too! When one of you reads a sign right, you <b>both</b> get turbo.`, ['Teamwork! 🚀']);
+  const l = alike(S, 'cars', () => shuffle([0, 1, 2, 3, 4, 5])).slice(side(S) * 3, side(S) * 3 + 3); let car = l[await S.tell(null, 'Which car do you want?', l.map((i) => `${RACERS[i].icon} ${RACERS[i].name}`), '🏎️')], place = 0;
+  for (let n = 0; ; n++) { await together(S, 'race' + n, 14, 40); S.k.hold(null); stand = false; two.show = 0; place = await S.other(race(S, M, car, crew)); two.show = 1; stand = true; if (place) break; us(); how = 3; const c2 = await S.tell('two', 'You got out! The copies are happy. They still know the secret, and you do not.', ['Race again! 🏁', 'Another car 🏎️']); how = 2; if (c2) car = (car + 1) % 6; }
   us(); how = 3; loud(S, 'YOU ARE FAST!'); S.confetti(V(P.x, y + 3, P.z)); await S.wait(1.4); how = 2;
   const ask = 'IF you are faster. THEN we tell. You are faster.'; void say(ask, TWO); S.k.ui.toast(`Copies: ${ask}`, 3.2); how = 4; await S.wait(2.8); how = 2;
   await S.tell(null, 'We come from the <b>copy machine</b>. It is deep under the plaza of <b>Robot Island</b>. The door opens for everybody who is a copy.', ['But I am the real one! 🤔'], '🤖');

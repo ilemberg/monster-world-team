@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { say } from '../../audio/voice';
 import { Mold, pick, PI, shuffle, V, type Stage } from '../tales/stage';
 import { loud } from './babytalk';
+import { oneOf, stand, together } from './both';
 import { bedRide, flit, fright, greenLamp, grumbo, ink, mix, ss, theBed, yell, type Lie } from './ghostkit';
 import { story } from './m10b';
 import { school } from './m10c';
@@ -43,7 +44,7 @@ export async function vanish(S: Stage, who: string, up = 9) { const a = S.a(who)
 export const M10: Mission = {
   tv: ['BOO IS GONE!', '👻❓', 'Have you seen this ghost?'], news: 'Boo the helper ghost did not come to work today! Nobody shows the way. Monsters walk in circles! There is only a letter, floating by the fountain.', go: 'I will find Boo! 👻',
   win: 'You read invisible ink, flew on a bed, went to ghost school, rode the ghost train, and showed Boo that a friend who helps is worth more than a hundred who scare!',
-  calm: (M) => { M.T.noBoo(false); M.T.jail(false, 0); M.T.light(null); M.T.dark(0); M.T.power(1); M.T.park(1); M.away = false; M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(PARK.x, 0.2, PARK.z, 0); } },
+  calm: (M) => { M.T.noBoo(false); M.T.jail(false, 0); M.T.light(null); M.T.dark(0); M.T.power(1); M.T.park(1); M.away = false; M.T.indoors(false); M.veil = null; const k = M.k.player; if (k.position.y > 200) { k.carry = k.seat = null; k.teleport(PARK.x, 0.2, PARK.z, 0); } },
   acts: [
     async (S, M) => {
       M.T.noBoo(true); M.T.jail(true, 0); void makeNight(S).catch(() => {}); const kid = S.k.player, g0 = S.a('grumbo'); g0.base = g0.scale = 0.78; g0.range = 260; g0.put(JAIL.x, JAIL.z, 0.78, 0.3); g0.show = 1; g0.pose = { waveR: 0 };
@@ -53,7 +54,7 @@ export const M10: Mission = {
       await S.tell(null, 'Dear friend,<br>I am a <b>bad ghost</b>. I can not scare anybody. Not even a chicken.<br>So I am going away.<br><small>Please drink enough water.</small><br>Your <b>Boo</b> 💧', ['Oh no! Poor Boo! 🥺'], '💌', ''); fl(); S.puff(paper.position, 30, [0xd8c8ff, 0xffffff]); paper.visible = false; yell('We have to find him!'); await S.wait(1.6);
       // Grumbo
       void say('Psst! Hey! You there! Over here!', { who: 'grumbo' }); S.k.ui.toast('Grumbo: Psst! Hey! You there! Over here!', 3); g0.pose = { waveR: 1 }; S.aim('Somebody calls from the silly jail!', '🤫', DOOR.clone(), 'Follow the arrows to the pink and yellow jail on the plaza.'); await S.press(DOOR.clone(), 'Talk to Grumbo', { reach: 3.4 }); S.quiet(); g0.pose = {};
-      void S.film(999, (t) => ({ eye: V(-12.5 + Math.sin(t * 0.2) * 0.2, 2.4, -19.5), at: V(-20.6, 1.6, -21), fov: 52, wide: 7 })).catch(() => {}); kid.teleport(-16.9, 0.15, -20.0, -2.0);
+      void S.film(999, (t) => ({ eye: V(-12.5 + Math.sin(t * 0.2) * 0.2, 2.4, -19.5), at: V(-20.6, 1.6, -21), fov: 52, wide: 7 })).catch(() => {}); stand(S, -16.9, -20.0, -2.0, 0.15);
       await S.tell('grumbo', 'Boo is gone? <b>My</b> Boo? Every evening he waved at me and asked: Are you okay? Nobody ever asks me that!', ['We will find him! 💪']);
       await S.tell('grumbo', 'But who shows you the way now? I know! <b>ME!</b> I am a GREAT helper! Wait, I am coming out.', ['But you are in jail! 😮']); let k = 0; g0.pose = { cheer: 0.6 }; await S.until((dt) => { k = Math.min(1, k + dt * 0.9); M.T.jail(true, k + Math.sin(k * PI) * 0.15); return k === 1; }); delete g0.pose.cheer; S.k.cam.kick(0.05, 0.3); loud(S, 'BOINGGG!');
       void S.walk(g0, [V(-18.9, 0, -21.6)], 2.4).catch(() => {}); await S.tell('grumbo', 'Oh, these? They are made of <b>rubber</b>. I only stay because I like the polka dots.', ['You could get out ALL the time?! 🤯']);
@@ -66,7 +67,10 @@ export const M10: Mission = {
         S.aim(i ? 'Find the next secret message!' : 'Find the secret message with the ghost lamp!', '🏮', null, 'Something glitters green on the ground. Walk there, and the lamp will show what it says.'); S.show(`👻 ${r.html}`); void say(S.aloud(r.speak, all.map((q) => q.t))); if (!i) { await S.wait(4.5); void say('It glitters green on the ground! Take the lamp there.'); }
         for (;;) { const c = await S.choose(l.map((q) => ({ p: q.p, verb: 'This one!', reach: 2.5, arrow: 0, tall: 2.2 })), right); if (c === right) break; first = false; void say(all[c].why); S.k.ui.toast(all[c].why, 3.4); l[c].gone = true; S.puff(l[c].p, 20, [0x7dffb0, 0xffffff]); await S.wait(2.6); l[c].gone = false; }
         S.score(first, S.math && i < 2 ? 'n:round' : ''); S.quiet(); S.show(null); l.forEach((q, n) => { q.gone = n !== right; q.show = n === right; }); S.sparkle(V(l[right].p.x, l[right].p.y + 1, l[right].p.z), 40, [0x7dffb0, 0xffffff, 0xffe14d]); void say(`${r.right}! ${pick(['Yes!', 'That is it!', 'Right!'])}`); await S.wait(1.4); l[right].gone = true;
-        const p = l[right].p, f = Math.atan2(S.kid.x - p.x, S.kid.z - p.z), sp = V(p.x - Math.sin(f) * 0.8, p.y, p.z - Math.cos(f) * 0.8); void S.film(999, () => ({ eye: V(p.x + Math.sin(f + 0.75) * 6.2, p.y + 2.5, p.z + Math.cos(f + 0.75) * 6.2), at: V(p.x + Math.sin(f) * 0.6, p.y + 1.1, p.z + Math.cos(f) * 0.6), fov: 52, wide: 5 })).catch(() => {}); const a = await appear(S, who[i], sp);
+        // two lamps show more: whoever is done first goes and helps
+        if (S.mate) { const P = S.pair!, n = S.mate, b = P.friend; if (b && !P.marked(`=ink${i}`)) S.aim(`Help ${n}! Two lamps show more!`, '🏮', P.where(b.f), `Take your lamp to ${n}. In its light ${n} can read the secret words, too.`); }
+        const two = await together(S, `ink${i}`, 22, 100, (n) => `🏮 ${n} is still searching. Bring your lamp!`); S.quiet();
+        const p = two ? oneOf(S, `ghost${i}`, at) : l[right].p, f = two ? Math.atan2(-p.x, -p.z) : Math.atan2(S.kid.x - p.x, S.kid.z - p.z); if (two) stand(S, p.x + Math.sin(f) * 2.4, p.z + Math.cos(f) * 2.4, f + PI, undefined, 1.7); const sp = V(p.x - Math.sin(f) * 0.8, p.y, p.z - Math.cos(f) * 0.8); void S.film(999, () => ({ eye: V(p.x + Math.sin(f + 0.75) * 6.2, p.y + 2.5, p.z + Math.cos(f + 0.75) * 6.2), at: V(p.x + Math.sin(f) * 0.6, p.y + 1.1, p.z + Math.cos(f) * 0.6), fov: 52, wide: 5 })).catch(() => {}); const a = await appear(S, who[i], sp);
         if (i === 0) { fright(S); void say('AAAH! A GHOST!', { who: 'grumbo' }); loud(S, 'AAAH! A GHOST!'); await S.wait(1.5); a.pose = { scare: 1 }; void say('EEEK! A MONSTER!', a.voice); await S.wait(1.4); a.pose = {}; await S.tell('eek', 'You can <b>see</b> me? Oh! The green lamp! I am Eek. I am hiding. I hide every night. I am very good at it.', ['Have you seen Boo?']); await S.tell('eek', 'He flew away. He was so sad! Drip, drip, drip. His tears are all over the plaza. Look for the next message!', ['Thank you, Eek! 👋']); }
         else if (i === 1) { await S.tell('woo', 'Good evening. My name is Woo. <b>Wooo!</b> Were you frightened? No? What a pity. I practice every day in front of a mirror.', ['A little bit 😄']); fright(S, 1.1); await S.tell('woo', 'Boo said: "Nobody is ever afraid of me. I am not a real ghost." And then he folded his sheet and went to look for his bed.', ['His bed? 🛏️']); }
         else { a.pose = { scare: 1 }; void say('MOOOOO!', a.voice); loud(S, 'MOOOOO!'); await S.wait(1.6); a.pose = {}; await S.tell('moo', 'I am a <b>terrible ghost</b>! Fear me!', ['You said MOO, not BOO 🐮']); await S.tell('moo', 'Did I? Oh no. Not again. I always forget the other word.', ['Where is Boo, please?']); await S.tell('moo', 'He is where the ghosts go at night: in the <b>Fun Park</b>! At night all the rides are free for ghosts. Take his <b>flying bed</b>! It knows the way.', ['A FLYING BED?! 🤩']); }
@@ -74,7 +78,7 @@ export const M10: Mission = {
       }
       // the bed
       const B = S.spot(here, 9, 14, [V(-10, 0, 16)], 6), bed = theBed(S, V(B.x, 0.1, B.z), PI / 2); S.puff(V(B.x, 1, B.z), 60, [0x9dffcb, 0xd8c8ff, 0xffffff]); S.sparkle(V(B.x, 2, B.z), 60, [0x9dffcb, 0xffffff, 0xffe14d], 6); let h = 0; const hv = S.every((dt) => { h += dt; bed.position.y = 0.35 + Math.sin(h * 1.7) * 0.18; bed.rotation.z = Math.sin(h * 1.2) * 0.04; });
-      S.aim('Climb into the flying bed!', '🛏️', V(B.x, 0, B.z), 'Follow the arrows to the bed that floats on the plaza.'); await S.press(V(B.x, 0, B.z), 'Climb into bed', { reach: 3.8, arrow: 4.2, tall: 3.4 }); hv(); S.quiet(); L.on = false; void G;
+      S.aim('Climb into the flying bed!', '🛏️', V(B.x, 0, B.z), 'Follow the arrows to the bed that floats on the plaza.'); await S.press(V(B.x, 0, B.z), 'Climb into bed', { reach: 3.8, arrow: 4.2, tall: 3.4 }); S.quiet(); await together(S, 'bed', 16, 60, (n) => `🛏️ Wait for ${n}!`); hv(); L.on = false; void G;
       await S.say('grumbo', 'A blanket! I am not scared of flying. I just like blankets. Over my head.'); void say('To the Fun Park, please! And good night!', { who: 'kid' });
       await fly(S, M, bed, B);
     },

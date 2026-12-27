@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import type { Paper } from '../../fx/paper';
 import { V, type Actor, type Stage } from '../tales/stage';
+import { friendAt } from './both';
 import { mix } from './ghostkit';
 import type { Saga } from './saga';
 
 export type Mixed = [number, number, number];
 export class White {
-  readonly P: Paper; /** how big the spot of colour round the child is (0 = the child is white, too) */ bubble = 0; /** colour that nobody walks on goes away in so many seconds (0 = it stays) */ fades = 0;
+  readonly P: Paper; /** how big the spot of colour round the child (and round the friend) is (0 = the child is white, too) */ bubble = 0; /** colour that nobody walks on goes away in so many seconds (0 = it stays) */ fades = 0;
   /** those who carry colour with them */ readonly with = new Map<Actor, number>(); /** spots that stay */ readonly spots: { x: number; z: number; r: number; to: number }[] = [];
   private want: Mixed; private t = 0;
   constructor(private S: Stage, M: Saga, have: Mixed) {
@@ -17,7 +18,7 @@ export class White {
   }
   private update(dt: number) {
     const P = this.P, p = this.S.k.where(), h = P.have, k = Math.min(1, dt * 1.6); this.t += dt; P.follow(p.x, p.z); h.set(mix(h.x, this.want[0], k), mix(h.y, this.want[1], k), mix(h.z, this.want[2], k)); for (const c of ['x', 'y', 'z'] as const) if (Math.abs(h[c] - Math.round(h[c])) < 0.01) h[c] = Math.round(h[c]);
-    if (this.fades) P.fade(dt, this.fades); for (const s of this.spots) { s.r += (s.to - s.r) * Math.min(1, dt * 5); if (s.r > 0.05) P.paint(s.x, s.z, s.r); } if (this.bubble > 0.05) P.paint(p.x, p.z, this.bubble); for (const [a, r] of this.with) if (a.g.visible) P.paint(a.at.x, a.at.z, r);
+    if (this.fades) P.fade(dt, this.fades); for (const s of this.spots) { s.r += (s.to - s.r) * Math.min(1, dt * 5); if (s.r > 0.05) P.paint(s.x, s.z, s.r); } if (this.bubble > 0.05) P.paint(p.x, p.z, this.bubble); if (this.bubble > 0.05) { const f = friendAt(this.S); if (f) P.paint(f.x, f.z, this.bubble); } for (const [a, r] of this.with) if (a.g.visible) P.paint(a.at.x, a.at.z, r);
   }
   /** red, yellow and blue come back (1) or go (0), slowly */ mix(r: number, y: number, b: number) { this.want = [r, y, b]; }
   /** a splash that stays */ splash(x: number, z: number, r: number, n = 50, c?: number[]) { const s = { x, z, r: 0.3, to: r }; this.spots.push(s); this.S.sparkle(V(x, this.S.k.ground(x, z) + 1, z), n, c ?? [0xff3b3b, 0xffd21f, 0x2f6bff, 0x5fc84e, 0xff8a1f, 0x8a3fd6], 6); return s; }

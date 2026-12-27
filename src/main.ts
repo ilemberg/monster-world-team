@@ -82,6 +82,7 @@ import { Surprises } from './world/surprises';
 import type { StageTools } from './world/tales/stage';
 import { setFigures } from './world/missions/two';
 import { Saga } from './world/missions/saga';
+import { bothTools } from './world/missions/both';
 import { at as onWH, WH as WHOUSE } from './world/missions/weatherhouse';
 import { Parade } from './world/missions/babies';
 import { fillCrew } from './world/missions/crew';
@@ -2251,6 +2252,8 @@ async function main() {
         shown: player.mesh.visible || binoc.on, busy: duel.active || learnUi.open || care.active || worldMap.open || arcade.open, fire: rides.burning, away: petsWait };
     },
   });
+  // ---------- missions 10 to 12 for two (missions/both.ts): a game may put the friend's figure somewhere itself ----------
+  bothTools.mate = (id) => mates.mates.get(id) ?? null;
   // ---------- going along with the friend, and one train for both (net/along.ts, net/railway.ts) ----------
   const along: Along = new Along({ team, mates, S: seaside!.S, player, toast: (t, n) => learnUi.toast(t, n), say: (t) => speak(t, monsterVoice(71, 0.6)), stopRides: () => rides.stop(), ground: (x, y, z) => { const q = under3(x, y, z).y, w = oceanAt(x, z) ? OCEAN_Y - 0.6 : -1e9; return Math.max(q, w); },
     free: () => !!learner && !busy && !room && !drive && !flight && !boat && !mounted && !ride && !onTrain && !jetRide && !onRide() && !player.seat && !player.carry && !player.script && !player.sky && !player.jetFlying && !player.holding && !player.diving && !duel.active && !care.active && !learnUi.open && !giantI!.big && !desert.playing && !(powers.size > 1.05 || powers.size < 0.95),
