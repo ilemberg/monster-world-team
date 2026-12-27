@@ -3,6 +3,10 @@
 // calls one from anywhere. Around it: the forest race (race.ts), the lost foals, the pony salon, Bucky the
 // bucking barrel, the hay loft, ten golden horseshoes, the riding school and the wild herd on the trail.
 // Riding is the same as on the other animals (`mounted` in main.ts, through `Critter.own`).
+import type { Friends } from '../../net/friends';
+import type { Invite } from '../../net/invite';
+import type { Place } from '../../ui/map';
+import type { Rally } from '../races/rally';
 import * as THREE from 'three';
 import { SMALL } from '../../engine/cull';
 import type { R } from '../../engine/physics';
@@ -135,7 +139,7 @@ export class Horses {
   private places() {
     this.use(DUSTY.u, DUSTY.v + 0.9, 2.0, 3.6, 'Dusty', () => (this.round ? '' : 'Talk to Dusty'), () => void this.chat(), true); this.use(SHOP.u, SHOP.v + 3.7, 1.9, 3.4, 'tack shop', () => 'Look at the tack shop', () => { this.talk.tess = 2.5; say(pick(['Howdy! Do you want to be a cowboy?', 'New hats! Moo tested, horse approved!', 'Try the pony! You wear it, and it wears you!']), monsterVoice(63, 0.95)); this.k.shop(); });
     this.use(SALON.u, SALON.v + 3.4, 1.9, 4.2, 'pony salon', () => (this.styled() ? `Give ${this.styled()!.b.name} a new hairdo` : ''), () => this.salon(this.styled()!), true); this.use(BUCKY.u, BUCKY.v - 1.9, 2.0, 3.0, 'Bucky', () => 'Ride Bucky the bucking barrel', () => this.buck());
-    const s = trail(1, 0, V()).p; const r = this.use(s.x - RANCH.x, s.z - RANCH.z, 1.9, 6.4, 'forest race', () => (this.round ? '' : this.racer() ? 'Start the forest race' : 'Look at the forest race'), () => this.startRace(), true); r.p.y = s.y + 1.9;
+    const s = trail(1, 0, V()).p; const r = this.use(s.x - RANCH.x, s.z - RANCH.z, 1.9, 6.4, 'forest race', () => (this.round ? '' : this.racer() ? 'Start the forest race' : 'Look at the forest race'), () => void this.startRace(), true); r.p.y = s.y + 1.9;
   }
   /** whose hair can be done now: the one the child sits on, or a friend who stands close */
   private styled() { const at = P(SALON.u, SALON.v + 3), p = this.S.T.player.position; if (near2(at, p) > 7) return null; return this.mine ?? this.pals.filter((h) => near2(h.rig.g.position, at) < 10)[0] ?? this.pals.find((h) => h.b.id === this.p?.horse) ?? null; }
@@ -167,11 +171,31 @@ export class Horses {
     this.prints.visible = !!goal && on && near2(goal, p) > 5; if (goal && this.prints.visible) { const a = Math.atan2(goal.x - p.x, goal.z - p.z), dist = near2(goal, p), run = (this.t * 1.6) % 1.7; for (let i = 0; i < 14; i++) { const r = 2.6 + i * 1.7 + run, k = r > dist - 1.5 ? 0 : Math.min(1, (r - 2.6) * 0.8, (2.6 + 14 * 1.7 - r) * 0.5) * (0.9 + Math.sin(this.t * 5 - i) * 0.12), s = i % 2 ? 0.32 : -0.32, x = p.x + Math.sin(a) * r - Math.cos(a) * s, z = p.z + Math.cos(a) * r + Math.sin(a) * s, y = heightAt(x, z), nx = heightAt(x + 0.6, z) - y, nz = heightAt(x, z + 0.6) - y; this.q.setFromUnitVectors(V(0, 1, 0), V(-nx, 0.6, -nz).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), a)); this.prints.setMatrixAt(i, this.m.compose(V(x, y + 0.13, z), this.q, V(k, k, k))); } this.prints.instanceMatrix.needsUpdate = true; }
   }
   // ---------- the race ----------
-  private startRace() {
-    const T = this.S.T, h = this.racer(); if (!h) { T.ui.toast('🏇 You need a horse for this! Make friends with one at the ranch.', 4); return; } const go = () => { const o = this.steeds.filter((q) => q !== h).sort(() => Math.random() - 0.5).slice(0, 3); for (const q of [h, ...o]) { q.mode = 'race'; q.eat = q.happy = 0; q.to = null; } this.race.start({ id: h.b.id, rig: h.rig }, o.map((q) => ({ id: q.b.id, rig: q.rig }))); };
-    if (this.mine) go(); else { h.mode = 'wait'; const t = trail(0, 0.9, V()); h.rig.g.position.copy(t.p); h.yaw = t.h; h.c.facing = t.h; this.mount(h); this.busy = true; let n = 0; const iv = setInterval(() => { if (this.mine === h) { clearInterval(iv); this.busy = false; go(); } else if (++n > 60) { clearInterval(iv); this.busy = false; } }, 100); }
+  private invite: Invite | null = null; private rally: Rally | null = null; /** horses that monsters ride in a race */ private racing = new Set<Steed>();
+  /** Put into the family's world: called once. */
+  connect(rally: Rally, mates: Friends, invite: Invite, where: Place) {
+    this.rally = rally; this.invite = invite; invite.add('horses', { place: where, come: () => void this.come() });
+    this.race.connect(rally, mates, { horse: (i) => ({ i, rig: this.steeds[i].rig, name: this.steeds[i].b.name }), busy: (i) => !!this.steeds[i].friend || this.steeds[i] === this.mine, use: (l) => this.steeds.forEach((h, i) => { if (l.includes(i)) { if (h !== this.mine && !h.friend && !this.racing.has(h)) { this.racing.add(h); h.mode = 'race'; h.eat = h.happy = 0; h.to = null; } } else if (this.racing.delete(h) && h.mode === 'race' && h !== this.mine) { h.mode = 'home'; h.rig.g.position.copy(h.home); h.yaw = h.face; h.v = 0; } }) });
   }
-  private raceOver(p: number) { for (const h of this.steeds) if (h.mode === 'race') { if (h === this.mine) { h.mode = 'ridden'; h.yaw = h.rig.g.rotation.y; } else { h.mode = 'home'; h.rig.g.position.copy(h.home); h.yaw = h.face; h.v = 0; } } if (!p) return; const T = this.S.T, sec = Math.round(this.race.best.clock); T.ui.toast(`${['', '🥇', '🥈', '🥉', '🏇'][p]} ${sec} seconds! 🪙 +${[0, 8, 6, 4, 3][p]}. Press ${T.pad() ? '□' : 'E'} at the start to race again.`, 6); }
+  private async startRace() {
+    const T = this.S.T, R = this.rally; if (this.busy || !R) return; if (R.waiting) { void this.come(); return; } let h: Steed | null = this.racer(); if (!h) { T.ui.toast('🏇 You need a horse for this! Make friends with one at the ranch.', 4); return; }
+    this.busy = true; if (h.friend) h = await this.choose(); const yes = !h ? null : this.invite ? await this.invite.call('horses', 'a forest race') : false; this.busy = false; if (h && yes !== null) this.ride(h, yes ? 25 : 0);
+  }
+  /** a card with the horses who are free: this child's friends, or any of them for who has none yet (borrowed for the race) */
+  private async choose(): Promise<Steed | null> {
+    const T = this.S.T, R = this.rally!; for (;;) { const open = (q: Steed) => q === this.mine || !q.friend && !R.taken(this.steeds.indexOf(q)), own = this.pals.filter(open), list = own.length ? own : this.steeds.filter(open), i = await T.ui.story('🏇', '<b>Pick your horse!</b>', [...list.map((q) => ({ text: q.b.name, face: q.b.icon, color: '#8fd8ff' })), { text: 'Not now', face: '👋', color: '#e6e0d4' }], 'Pick your horse!', 'Escape'), h = list[i] ?? null; if (!h || open(h)) return h; T.ui.toast(`🐴 Your friend rides ${h.b.name}. Pick another one!`, 3); }
+  }
+  /** up on `h` at the start line, then into the race */
+  private ride(h: Steed, wait: number) {
+    const i = this.steeds.indexOf(h), go = () => { this.busy = false; this.race.start(i, wait); }; if (this.mine === h) { go(); return; } h.mode = 'wait'; const t = trail(0, 0.9, V()); h.rig.g.position.copy(t.p); h.yaw = t.h; h.c.facing = t.h; this.mount(h); this.busy = true; let n = 0; const iv = setInterval(() => { if (this.mine === h) { clearInterval(iv); go(); } else if (++n > 60) { clearInterval(iv); this.busy = false; this.rally?.no(); } }, 100);
+  }
+  /** The friend called and this child said yes: pick a horse. */
+  private async come() {
+    const T = this.S.T, R = this.rally; if (this.busy || this.race.phase || !R || !T.learner()) return; if (!R.join(-1)) { T.ui.toast('🏁 They are racing already. Be in the next one!', 3); return; }
+    this.busy = true; void this.race.late; const h = await this.choose(); this.busy = false; if (this.race.late) return; if (!h) { R.no(); return; } this.ride(h, 20);
+  }
+  /** where a race begins */ get startAt() { return trail(5, 1.6, V()).p.clone(); }
+  private raceOver(p: number) { const m = this.mine; if (m) { m.mode = 'ridden'; m.yaw = m.rig.g.rotation.y; } if (!p) return; const T = this.S.T, sec = Math.round(this.race.best.clock); T.ui.toast(`${['', '🥇', '🥈', '🥉', '🏇'][p]} ${sec} seconds! 🪙 +${[0, 8, 6, 4, 3][p]}. Press ${T.pad() ? '□' : 'E'} at the start to race again.`, 6); }
   // ---------- the pony salon ----------
   private salon(h: Steed) {
     const S = this.S, T = S.T, kid = T.player, at = P(SALON.u, SALON.v + 2.9, 0.23), up = this.mine === h; let wx = 0, wy = 0, wp = true, t = 0; h.rig.g.position.copy(at); h.yaw = h.rig.g.rotation.y = 0; if (!up) h.mode = 'race'; else kid.carry = { x: at.x, y: at.y, z: at.z, facing: 0 }; if (!up) kid.carry = { x: at.x + 2.1, y: at.y, z: at.z + 0.4, facing: -0.6 }; kid.setSolid(false); h.rig.say(pick(['Make me pretty!', 'Not too short, please!', 'I want to look like a star!']));
@@ -199,7 +223,7 @@ export class Horses {
   lights(put: (kind: Glow, x: number, y: number, z: number, c: number, s?: number) => void) { for (const [x, y, z, c] of this.ranch.globe) put('globe', x, y, z, c, 0.5); for (const [x, y, z, c] of this.ranch.bulb) put('bulb', x, y, z, c); }
   /** with the physics: nothing here needs it but the ridden horse's speed */
   update(dt: number, t: number, p: THREE.Vector3) {
-    this.t = t; const T = this.S.T, dr = Math.max(Math.abs(p.x - RANCH.x) - RANCH.hx, Math.abs(p.z - RANCH.z) - RANCH.hz), tr = this.boxes.reduce((a, b) => Math.min(a, b.distanceToPoint(p)), 1e9), near = dr < 110 || tr < 90; this.near.visible = near || !!this.fl.find((f) => f.t > -5) || !!this.mine; this.dressAll(); if (this.k.mounted()) this.powers(dt); else this.pow.t = 0;
+    this.t = t; const T = this.S.T, dr = Math.max(Math.abs(p.x - RANCH.x) - RANCH.hx, Math.abs(p.z - RANCH.z) - RANCH.hz), tr = this.boxes.reduce((a, b) => Math.min(a, b.distanceToPoint(p)), 1e9), near = dr < 110 || tr < 90; this.race.visit(dt, near); this.near.visible = near || !!this.fl.find((f) => f.t > -5) || !!this.mine; this.dressAll(); if (this.k.mounted()) this.powers(dt); else this.pow.t = 0;
     for (const h of this.steeds) if (h.mode !== 'home' || dr < 130) this.think(h, dt, p); this.grow(dt); if (!this.near.visible) return; if (near) this.golden(p); this.foalStep(dt, p);
     this.riders.begin(); this.herd.begin(); if (near) { this.crowd(dt, t, p, dr); this.race.riders(this.riders, t); } this.foals.forEach((f) => { if (near2(f.p, p) < 200) this.herd.put(f.p, this.q.setFromAxisAngle(V(0, 1, 0), f.yaw), 0.52, f.ph, f.v, f.col, 1); }); this.riders.end(); this.herd.end();
     if (dr < 60) {
@@ -213,7 +237,7 @@ export class Horses {
   /** the wild herd on the trail, the riding school, the ponies in the barn, the visitors */
   private crowd(dt: number, t: number, p: THREE.Vector3, dr: number) {
     const H = this.herd, r = this.riders, q = this.q, v = V(), Yx = V(0, 1, 0), C = [0xffffff, 0xf0b46a, 0x9a6a4a, 0xff9ac0, 0x8fd0f0, 0x6a5a8a, 0xb8e08a, 0xe8dcc8];
-    if (!this.race.phase) { this.herdS += dt * 10.5; for (let i = 0; i < 9; i++) { const s = this.herdS - (i % 3) * 1.4 - Math.floor(i / 3) * 4.4 + Math.sin(t * 0.6 + i * 2) * 0.8, a = trail(s, ((i % 3) - 1) * 1.9 + Math.sin(t * 0.8 + i * 3) * 0.35, V()), d = near2(a.p, p); if (d > 210) continue; const up = leap(((s % LAP) + LAP) % LAP); if (d < 2.6 && p.y - a.p.y < 2) { const k = (2.6 - d) / Math.max(d, 0.2); a.p.x += (a.p.x - p.x) * k; a.p.z += (a.p.z - p.z) * k; } a.p.y += up; H.put(a.p, q.setFromAxisAngle(Yx, a.h), 0.92 + (i % 4) * 0.06, up > 0.3 ? 2.2 : s * 1.43 + i * 1.1, 10.5, C[i % 8]); if (up < 0.1 && d < 60 && Math.random() < dt * 5) this.S.T.sp.burst(a.p.clone().add(V(0, 0.15, 0)), 2, [0xd8b080, 0xb98a58], 1.2, 0.18, -0.5); } }
+    if (!this.race.phase && !this.race.passing) { this.herdS += dt * 10.5; for (let i = 0; i < 9; i++) { const s = this.herdS - (i % 3) * 1.4 - Math.floor(i / 3) * 4.4 + Math.sin(t * 0.6 + i * 2) * 0.8, a = trail(s, ((i % 3) - 1) * 1.9 + Math.sin(t * 0.8 + i * 3) * 0.35, V()), d = near2(a.p, p); if (d > 210) continue; const up = leap(((s % LAP) + LAP) % LAP); if (d < 2.6 && p.y - a.p.y < 2) { const k = (2.6 - d) / Math.max(d, 0.2); a.p.x += (a.p.x - p.x) * k; a.p.z += (a.p.z - p.z) * k; } a.p.y += up; H.put(a.p, q.setFromAxisAngle(Yx, a.h), 0.92 + (i % 4) * 0.06, up > 0.3 ? 2.2 : s * 1.43 + i * 1.1, 10.5, C[i % 8]); if (up < 0.1 && d < 60 && Math.random() < dt * 5) this.S.T.sp.burst(a.p.clone().add(V(0, 0.15, 0)), 2, [0xd8b080, 0xb98a58], 1.2, 0.18, -0.5); } }
     if (dr < 85) {
       for (let i = 0; i < 4; i++) { const w = 3.4 / RING.r, a = t * w + (i / 4) * TAU, y = Math.abs(Math.sin(t * 5.4 + i)) * 0.06; v.copy(P(RING.u + Math.cos(a) * RING.r, RING.v + Math.sin(a) * RING.r * 0.86, y)); const h = Math.atan2(-Math.sin(a), Math.cos(a) * 0.86); q.setFromAxisAngle(Yx, h); H.put(v, q, 0.86, t * 5.4 + i, 3.4, C[i + 2]); v.y += 1.42; r.ride(i + 1, v, q, 0.92); }
       for (const [u, z, h, i] of [[-25.6, -17.2, 0.15, 1], [-21.4, -17.4, -0.1, 7]]) H.put(P(u, z), q.setFromAxisAngle(Yx, h), 0.86, t * 0.4, 0, C[i]);
