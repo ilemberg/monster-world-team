@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { glow, mesh, G, rbox, lerp, sstep, rng, taperTube, pmat } from './core.js';
 import { canvas, tex, T } from './tex.js';
 import { tidy } from './tidy.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI;
 const SHAPES = {
@@ -334,6 +335,27 @@ export function poseMonster(m, t, p = {}) {
 }
 
 // ---------- kid: jointed arms and legs, a face that can act ----------
+/** GAME: the lashes of a girl's eyes, one shape for the left and one for the right; every child shares them. */
+const lashes = {};
+function lashGeo(s) {
+  return (lashes[s] ??= (() => {
+    const l = [taperTube([[-0.06 * s, 0.076, 0.012], [-0.02 * s, 0.097, 0.024], [0.03 * s, 0.096, 0.024], [0.072 * s, 0.069, 0.012], [0.094 * s, 0.036, -0.004]], 0.003, 0.012, 12, 6)];
+    for (const [x, y, a, n] of [[0.05, 0.088, 1.0, 0.034], [0.076, 0.066, 0.65, 0.042], [0.092, 0.042, 0.25, 0.044]]) l.push(taperTube([[x * s, y, 0.01], [(x + Math.cos(a) * n * 0.55) * s, y + Math.sin(a) * n * 0.45, 0.014], [(x + Math.cos(a) * n) * s, y + Math.sin(a) * n, 0.01]], 0.009, 0.002, 5, 5));
+    return mergeGeometries(l);
+  })());
+}
+export const KID_SHARED = new Set([lashGeo(-1), lashGeo(1)]);
+/** GAME: girl or boy, small or tall. The whole body is `k` times as big, seen from the feet, but whatever the child sits or
+ *  stands on stays where it is: sitting, the hips keep their place (and only half of the size shows, so hands still reach
+ *  the handlebars and tall heads stay under the roof). Works for every pose, because it looks at the legs by itself. */
+function sized(k, inner, legs) {
+  const g = new THREE.Group(); g.userData.k = k; g.add(inner); if (k === 1) return g;
+  const set = g.updateMatrix; g.updateMatrix = function () {
+    const sit = sstep(0.62, 0.98, -(legs[0].rotation.x + legs[1].rotation.x) / 2), s = 1 + (k - 1) * (1 - sit * 0.5), up = Math.max(0, inner.position.y) * Math.max(0, Math.cos(inner.rotation.x));
+    this.scale.setScalar(s); this.position.y = (1 - s) * (up + 0.95 * sit); set.call(this);
+  };
+  return g;
+}
 export function makeKid(o = {}) {
   const ghost = o.ghost ? new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }) : null;
   const M = (c, x = {}) => ghost || pmat(c, { roughness: 0.7, ...x });
@@ -343,7 +365,7 @@ export function makeKid(o = {}) {
   const shirtTex = o.shirtMap ?? tex(canvas(64, 128, x => { x.fillStyle = hx(sc); x.fillRect(0, 0, 64, 128); x.fillStyle = hx(sc.clone().lerp(new THREE.Color(0xffffff), 0.75)); for (let k = 0; k < 4; k++) x.fillRect(0, 34 + k * 20, 64, 7); x.fillStyle = hx(sc.clone().multiplyScalar(0.7)); for (let k = 0; k < 4; k++) x.fillRect(0, 41 + k * 20, 64, 2); }));
   const skin = M(o.skin ?? 0xffd3b0, { roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color(0xff9a80) }), shirt = M(0xffffff, { ...cloth, map: shirtTex }), sleeve = M(o.shirt ?? 0x3aa0ff, cloth), pants = M(o.pants ?? 0x3b4a8c, cloth), hairM = M(o.hair ?? 0x6b4226, { roughness: 0.45, sheen: 1 });
   const shoeM = M(o.shoes ?? 0xff5a4d, { roughness: 0.45 }), white = M(0xffffff, { roughness: 0.5 }), dark = M(0x2a2238, { roughness: 0.3 }), packM = M(o.pack ?? 0xffc928, cloth);
-  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const g = new THREE.Group(), inner = new THREE.Group(), girl = !!o.girl, tall = o.tall ?? 1;
   const cap = (r, l, m, parent, y) => mesh(new THREE.CapsuleGeometry(r, l, 6, 12), m, parent, 0, y, 0);
   const legs = [], knees = [], arms = [], elbows = [];
   for (const s of [-1, 1]) {
@@ -358,14 +380,15 @@ export function makeKid(o = {}) {
     const lace = mesh(rbox(0.12, 0.03, 0.12, 0.01), white, k, 0, -0.36, 0.14);
     legs.push(p); knees.push(k);
   }
+  const size = sized(tall, inner, legs); g.add(size);
   const hipsM = mesh(G.sph, pants, inner, 0, 0.97, 0); hipsM.scale.set(0.29, 0.2, 0.22);
   const torso = new THREE.Group(); torso.position.y = 0.95; inner.add(torso);
-  const chest = mesh(new THREE.CapsuleGeometry(0.26, 0.26, 8, 16), shirt, torso, 0, 0.33, 0); chest.scale.z = 0.82;
+  const chest = mesh(new THREE.CapsuleGeometry(0.26, 0.26, 8, 16), shirt, torso, 0, 0.33, 0); chest.scale.z = 0.82; if (girl) chest.scale.x = 0.94;
   const neck = mesh(G.cyl, skin, torso, 0, 0.72, 0); neck.scale.set(0.1, 0.16, 0.1);
   const collar = mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 20), sleeve, torso, 0, 0.67, 0); collar.rotation.x = PI / 2;
   const armM = o.arms != null ? M(o.arms, cloth) : skin, handM = o.hands != null ? M(o.hands, cloth) : skin; // GAME: long sleeves and gloves
   for (const s of [-1, 1]) {
-    const p = new THREE.Group(); p.position.set(0.3 * s, 0.55, 0); torso.add(p);
+    const p = new THREE.Group(); p.position.set((girl ? 0.285 : 0.3) * s, 0.55, 0); torso.add(p);
     const shd = mesh(G.sph, sleeve, p); shd.scale.setScalar(0.11);
     cap(0.092, 0.14, sleeve, p, -0.1);
     cap(o.arms != null ? 0.082 : 0.074, 0.2, armM, p, -0.17);
@@ -382,15 +405,15 @@ export function makeKid(o = {}) {
   mesh(rbox(0.34, 0.22, 0.09, 0.04), M(0xffffff, cloth), pack, 0, -0.1, -0.15);
   mesh(rbox(0.52, 0.2, 0.28, 0.09), packM, pack, 0, 0.24, 0);
   // head
-  const head = new THREE.Group(); head.position.set(0, 1.02, 0); head.scale.setScalar(0.8); torso.add(head);
+  const head = new THREE.Group(); head.position.set(0, 1.02, 0); head.scale.setScalar(0.8 * Math.pow(tall, -0.4)); torso.add(head); // small children have bigger heads for their size
   const hd = mesh(G.sph, skin, head); hd.scale.set(0.45, 0.46, 0.43);
   const jaw = mesh(G.sph, skin, head, 0, -0.17, 0.05); jaw.scale.set(0.34, 0.3, 0.34);
   const hair = mesh(new THREE.SphereGeometry(0.485, 24, 16, 0, PI * 2, 0, PI * 0.52), hairM, head); hair.rotation.x = -0.42; hair.visible = o.cap !== false;
   const hr = rng(o.hairSeed ?? 3), tufts = new THREE.Group(); head.add(tufts);
-  if (o.tufts !== false) for (let i = 0; i < 7; i++) { const a = -1.1 + i * 0.37; const tf = mesh(G.sph, hairM, tufts, Math.sin(a) * 0.35, 0.27 + hr() * 0.06, 0.27 * Math.cos(a) + 0.1); tf.scale.set(0.16, 0.11, 0.15); tf.rotation.z = -a * 0.6; }
+  if (o.tufts !== false) for (let i = 0; i < 7; i++) { const a = -1.1 + i * 0.37; const tf = mesh(G.sph, hairM, tufts, Math.sin(a) * 0.35, 0.27 + hr() * 0.06, 0.27 * Math.cos(a) + 0.1); tf.scale.set(0.16, 0.11, 0.15); tf.rotation.z = -a * 0.6; if (girl) { tf.position.set(Math.sin(a) * 0.36, 0.305 - Math.abs(a - 0.3) * 0.075, 0.3 * Math.cos(a) + 0.09); tf.scale.set(0.15, 0.085, 0.09); tf.rotation.z = 0.35 - a * 0.75; } }
   if (o.cap !== false) for (const s of [-1, 1]) { const sb = mesh(G.sph, hairM, head, 0.42 * s, 0.02, -0.02); sb.scale.set(0.09, 0.2, 0.16); }
   if (o.hairTuft) for (let i = 0; i < 4; i++) mesh(taperTube([[0, 0, 0], [0.07 * (i - 1.5), 0.18, 0.02], [0.17 * (i - 1.5), 0.34, 0.1]], 0.075, 0.015, 6, 6), hairM, tufts, 0.03, 0.42, 0.05);
-  else if (o.tufts !== false && o.tip !== false) mesh(taperTube([[0, 0, 0], [0.05, 0.14, -0.02], [0.16, 0.2, -0.06]], 0.06, 0.012, 6, 6), hairM, tufts, -0.05, 0.46, -0.05);
+  else if (!girl && o.tufts !== false && o.tip !== false) mesh(taperTube([[0, 0, 0], [0.05, 0.14, -0.02], [0.16, 0.2, -0.06]], 0.06, 0.012, 6, 6), hairM, tufts, -0.05, 0.46, -0.05);
   const eyeParts = [];
   for (const s of [-1, 1]) {
     const ear = mesh(G.sph, skin, head, 0.45 * s, -0.04, 0); ear.scale.set(0.06, 0.1, 0.08);
@@ -403,13 +426,13 @@ export function makeKid(o = {}) {
     const lidL = mesh(G.sph, skin, eg, 0, -0.17, 0.01); lidL.scale.set(0.095, 0.08, 0.066);
     const arc = mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 14, PI), dark, eg, 0, -0.03, 0.06); arc.castShadow = false;
     if (!ghost) { const hl = mesh(G.sph, EYE_H, eg, 0.02, 0.03, 0.072); hl.scale.setScalar(0.016); hl.castShadow = false; const ck = mesh(G.sph, pmat(0xff8fa0, { roughness: 0.8 }), head, 0.28 * s, -0.13, 0.3); ck.scale.set(0.08, 0.055, 0.03); ck.castShadow = false; }
-    const brow = mesh(rbox(0.15, 0.036, 0.04, 0.015), hairM, head, 0.17 * s, 0.19, 0.4);
-    noShadow(ew, ir, pu, lid, lidL, brow);
-    eyeParts.push({ look, lid, lidL, brow, arc, ew, side: s });
+    const brow = mesh(girl ? rbox(0.135, 0.024, 0.04, 0.012) : rbox(0.15, 0.036, 0.04, 0.015), hairM, head, 0.17 * s, 0.19, 0.4), lash = girl ? mesh(lashGeo(s), dark, eg, 0, 0, 0.055) : null;
+    noShadow(ew, ir, pu, lid, lidL, brow); if (lash) lash.castShadow = false;
+    eyeParts.push({ look, lid, lidL, brow, arc, ew, lash, side: s });
   }
   const nose = mesh(G.sph, skin, head, 0, -0.06, 0.43); nose.scale.set(0.055, 0.05, 0.055);
   const mouth = new THREE.Group(); mouth.position.set(0, -0.2, 0.385); mouth.rotation.x = 0.22; head.add(mouth);
-  const smile = mesh(new THREE.TorusGeometry(0.1, 0.02, 6, 16, PI), dark, mouth, 0, 0.04, 0); smile.rotation.z = PI;
+  const smile = mesh(new THREE.TorusGeometry(0.1, 0.02, 6, 16, PI), girl ? M(0xb23a55, { roughness: 0.45 }) : dark, mouth, 0, 0.04, 0); smile.rotation.z = PI;
   const open = new THREE.Group(); mouth.add(open);
   const cav = mesh(G.sph, ghost || MOUTH, open); cav.scale.set(0.1, 0.085, 0.04);
   const tg = mesh(G.sph, ghost || TONGUE, open, 0, -0.04, 0.015); tg.scale.set(0.06, 0.035, 0.03);
@@ -417,7 +440,7 @@ export function makeKid(o = {}) {
   noShadow(smile, cav, tg, tt);
   const cream = mesh(G.sph, M(0xffffff), head, 0, 0, 0.36); cream.scale.set(0.38, 0.34, 0.16); cream.visible = false; cream.castShadow = false;
   if (ghost) g.traverse(x => { if (x.isMesh) { x.castShadow = false; x.receiveShadow = false; x.renderOrder = 5; } });
-  return { g, inner, torso, legs, knees, arms, elbows, head, pack, tufts, eyeParts, smile, open, cream, seed: (o.hairSeed ?? 3) * 1.3 };
+  return { g, size, inner, torso, legs, knees, arms, elbows, head, pack, tufts, eyeParts, smile, open, cream, seed: (o.hairSeed ?? 3) * 1.3 };
 }
 export function poseKid(k, t, p = {}) {
   k.said = p; // what it was told last (net/pose.ts passes the face on to the others)
@@ -456,7 +479,8 @@ export function poseKid(k, t, p = {}) {
     q.arc.visible = squint; q.ew.visible = q.look.visible = !squint;
     q.lid.position.set(0, lerp(0.15, 0.02, cu), lerp(-0.035, 0.012, Math.min(1, cu * 2.5))); q.lid.rotation.z = q.side * e.ba * 0.3;
     q.lidL.position.set(0, lerp(-0.2, -0.07, cl), lerp(-0.04, 0.012, Math.min(1, cl * 2.5)));
-    q.brow.position.y = 0.19 + e.br * 0.05 - Math.max(0, -e.ba) * 0.02; q.brow.rotation.z = -q.side * (e.ba * 0.5 + 0.1);
+    if (q.lash) q.lash.position.y = squint ? -0.03 : (q.lid.position.y - 0.15) * 0.95; // down with the lid
+    q.brow.position.y = (q.lash ? 0.205 : 0.19) + e.br * 0.05 - Math.max(0, -e.ba) * 0.02; q.brow.rotation.z = -q.side * (e.ba * 0.5 + 0.1);
   }
   const op = Math.max(e.op, (p.talk ?? 0) * (0.35 + 0.65 * Math.abs(Math.sin(t * 12))));
   k.open.visible = op > 0.07; k.smile.visible = !k.open.visible;
