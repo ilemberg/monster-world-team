@@ -17,13 +17,17 @@ import { heightAt } from '../terrain';
 import { oceanAt, seaFloor } from '../ocean';
 // @ts-ignore preview code is plain JS
 import { BLOCKO as SITE } from '../v2/city.js';
+import { HEAD, pack, Rows, unpack, type Said } from './share';
 import { ANKLE, Body, HIP, PALM, PI, SD, SEAT, SHX, SHY, SHIN, STANCE, TAU, THIGH, TOWER, U, V, clamp, ss, wrap } from './body';
 
 type World = InstanceType<R['World']>;
 Object.assign(HOW, {
   blocko: ['W to walk, A and D to turn, hold Space to FLY, F for a surprise', 'Stick to walk and turn, hold ✕ to FLY, △ for a surprise'],
 } as Record<string, [string, string]>);
-export interface BlockoTools extends BeachTools { S: { hold: Hold | null }; nightMats: [THREE.Material, number, number?][]; /** the child is out in the street, on foot or in a car, and nothing else is going on */ free(): boolean; /** the child is on foot */ foot(): boolean; /** the child is out of doors at all (else his time stands still) */ out(): boolean }
+export interface BlockoTools extends BeachTools { S: { hold: Hold | null }; nightMats: [THREE.Material, number, number?][]; /** the child is out in the street, on foot or in a car, and nothing else is going on */ free(): boolean; /** the child is on foot */ foot(): boolean; /** the child is out of doors at all (else his time stands still) */ out(): boolean;
+  /** the friend, when they are out of doors too */ pal(): Pal | null; tell(m: Said): void; now(): number; /** seconds the family has used up (0 = he still sleeps), and a word for everybody when it gets more */ used(): number; use(n: number): void; /** out up there: with the parachute */ chute(p: THREE.Vector3, yaw: number, v: number): void }
+export interface Pal { name: string; pos: THREE.Vector3; kid: THREE.Object3D; foot: boolean; /** our browser puts them somewhere itself */ put(f: (() => void) | null): void }
+const MODES = ['tower', 'change', 'stand', 'up', 'ride', 'home', 'down', 'bye', 'gone'] as const; /** the two sit beside each other */ const SIDE = 0.5 / U; /** how long a driver on his hand waits for the friend */ const WAIT = 8;
 /** seconds he stays, counted from the first time the child climbs on */
 export const TIME = 300; const GONE = 1e6;
 type Mode = 'tower' | 'change' | 'stand' | 'up' | 'ride' | 'home' | 'down' | 'bye' | 'gone';
@@ -41,6 +45,8 @@ export class Blocko {
   readonly body = new Body(); readonly group = new THREE.Group(); mode: Mode = 'tower'; /** seconds of his five minutes that are used up */ secs = 0;
   private k: BlockoTools; private rb: InstanceType<R['RigidBody']>; private wall: InstanceType<R['Collider']>; private boots: InstanceType<R['Collider']>[] = []; private palmBox: InstanceType<R['Collider']>; private ray: InstanceType<R['Ray']>; private t = 0; private modeT = 0; private steps: Step[]; private v = 0; private spin = 0; /** how high his feet fly over the ground they left */ private alt = 0; private vy = 0; private fly = false; private pushT = 0; private landT = 0; private flew = 0;
   private spot = V(); private spotOk = false; private hand = 0; private lookT = 0; private jets = 0; private squash = 0; private sinceSave = 0; private joke = 0; private jokeT = 14; private gag = 0; private gagT = 0; private told = 0; private wasFire = false; private mine: Hold | null = null; private talkT = 0; private wave = 0; private dance = 0; private away = false; private eye = V(); private at = V(); private snap = true; private hopFrom = V(); private hopT = 0; private kidAt = 'none'; private peek = 0;
+  // for two (team world): one browser moves him (`guest` false), the other one shows him; who presses first drives, the friend sits beside them
+  guest = false; private rows = new Rows(); private heardT = 0; private tellT = 0; /** both browsers do the same by themselves: nothing has to be told */ private solo = 0; /** this child goes along with the one who drives */ private rider = false; /** where the friend is: '' on the ground .. 'sit' */ private palAt = ''; private palX = 0; private placed: Pal | null = null; private syncT = 0; private waitT = 0; private cheer = 0;
   private hands = { x: 0, y: 0, push: false, fire: false }; private fires = SD.map(() => makeFire(3.6 * U, 26 * U, true)); private smoke: Smoke; private site = new THREE.Group(); private a = V(); private b = V(); private q = new THREE.Quaternion();
   constructor(scene: THREE.Scene, private RAPIER: R, private world: World, k: BlockoTools, private buildings: { x0: number; x1: number; z0: number; z1: number; H: number }[]) {
     this.k = k; this.group.name = 'blocko'; scene.add(this.group); this.group.add(this.body.g, this.site); for (const f of this.fires) { this.group.add(f.g); f.g.scale.setScalar(1); } this.smoke = new Smoke(this.group, 200, 0xf2f5fb, 0.6, 3, -40); k.nightMats.push([this.body.glass, 1.25, 1]);
@@ -59,18 +65,59 @@ export class Blocko {
   // ---------- the saved game ----------
   /** another child plays, or the game was just opened: he is where this child left him */
   load() { if (this.mine) { this.free(); this.k.player.teleport(SITE.x, 0.3, SITE.z - 38, PI); } // the ride belonged to the other child: this one starts on the street
-    this.smoke.clear(); this.filming = false; const s = this.k.learner()?.p.blocko ?? 0; this.secs = s >= TIME ? GONE : s; this.reset(s >= TIME ? 'gone' : s > 0 ? 'stand' : 'tower'); }
-  private save(n = this.secs) { const l = this.k.learner(); if (!l) return; l.p.blocko = Math.max(l.p.blocko ?? 0, n); l.save(); this.sinceSave = 0; }
+    this.smoke.clear(); this.filming = false; const s = Math.max(this.k.learner()?.p.blocko ?? 0, this.k.used()); this.secs = s >= TIME ? GONE : s; if (s < TIME && s > 0 && this.mode !== 'tower' && this.mode !== 'gone') return; /* he is out there with the friend */ this.guest = false; this.rows.clear(); this.reset(s >= TIME ? 'gone' : s > 0 ? 'stand' : 'tower'); }
+  private save(n = this.secs) { const l = this.k.learner(); if (!l) return; l.p.blocko = Math.max(l.p.blocko ?? 0, n); l.save(); this.sinceSave = 0; if (n > this.k.used()) this.k.use(n); }
+  /** the family's word: he is there once for everybody */
+  used(n: number) { const l = this.k.learner(); if (n <= this.secs && n < TIME) return; if (l && n > (l.p.blocko ?? 0)) { l.p.blocko = n; l.save(); } if (n >= TIME) { if (this.mode !== 'bye' && this.mode !== 'gone' && !this.mine) { this.secs = GONE; this.reset('gone'); } return; } this.secs = n; if (this.mode === 'tower' && n > 0) this.reset('stand'); }
+
+  // ---------- for two ----------
+  private send(m: Said) { if (!this.solo) this.k.tell(m); }
+  hear(m: Said, from: string, me: string) {
+    const what = m[0]; if (what === 'wake') { if (this.mode === 'tower' || (this.mode === 'change' && !this.guest && from < me)) { this.guest = true; if (this.mode === 'tower') { this.solo++; this.wake(true); this.solo--; } } return; }
+    if (what === 'bye') { if (this.mode === 'bye' || this.mode === 'gone') return; if (this.mine) { const P = this.k.player, g = V(); this.beside(g); this.free(); P.teleport(g.x + 1.6, g.y, g.z, wrap(this.body.yaw + PI)); } this.goodbye(true); return; }
+    if (what === 'pal') { this.palAt = m[1]; return; } if (this.mode === 'bye' || this.mode === 'gone' || this.mode === 'change') return;
+    if (what === 'mine') { if (!this.mine || this.rider || from < me) this.yieldTo(); return; }
+    if (what === 'row') { const [, t, name, r] = m; if (!this.guest) { const drives = !!this.mine && !this.rider, they = r[11] > 0; if (drives !== they ? drives : name > me) return; if (drives) this.free(); this.yieldTo(); } if (this.mode === 'tower') this.reset('stand'); this.heardT = 0; this.rows.add(t, r); return; }
+    if (!this.guest) { if (what === 'gag') { if (this.mode === 'ride' && this.gagT <= 0) this.surprise(); } return; }
+    if (what === 'say') { const P = this.k.player.position, b = this.body.pos; if (this.mine || Math.hypot(P.x - b.x, P.z - b.z) < 190) this.tell(m[1], m[2]); } else if (what === 'stomp') this.stomp(V(m[1], m[2], m[3]), m[4]); else if (what === 'gag') { this.gag = m[1]; this.surprise(); } else if (what === 'off') this.blast();
+  }
+  private yieldTo() { this.guest = true; this.rows.clear(); this.heardT = 0; }
+  /** ten times a second while the friend is near, else now and then */
+  private report(dt: number) {
+    if ((this.tellT -= dt) > 0) return; const p = this.k.pal(), b = this.body; if (!p) { this.tellT = 0.5; this.palAt = ''; return; } const near = !!this.palAt || Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) < 700; this.tellT = !near ? 2 : this.mode === 'stand' && Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) > 260 ? 0.5 : 0.1;
+    const s = this.spot; this.k.tell(['row', Math.round(this.k.now()), this.k.learner()?.p.name ?? '', pack(b, [MODES.indexOf(this.mode), this.fly ? 1 : 0, this.secs, this.hand, s.x, s.y, s.z, this.v, this.spin, this.alt, this.jets, this.mine ? 1 : 0])]);
+  }
+  /** the friend moves him: he stands as their browser says */
+  private led(dt: number) {
+    this.heardT += dt; const b = this.body, P = this.k.player, r = this.rows.at(this.k.now() - 200);
+    if (this.heardT > 3 && (this.heardT > 9 || !this.k.pal() || !this.rows.empty)) { this.over(); return; } if (!r) return;
+    const m = MODES[r[0]] as Mode; if (m !== this.mode && m !== 'tower' && m !== 'change' && m !== 'bye' && m !== 'gone') { this.mode = m; this.modeT = 0; }
+    this.fly = r[1] > 0; this.secs = Math.max(this.secs, r[2]); this.hand = r[3]; this.spot.set(r[4], r[5], r[6]); this.v = r[7]; this.spin = r[8]; this.alt = r[9]; this.jets = r[10]; unpack(b, r); b.lid = 0; b.k = 1; b.g.visible = true; this.sinceSave += dt; if (this.sinceSave > 12) this.save();
+    b.solve(this.t); this.fire(dt); this.shoes(); if (!this.mine) return;
+    const flying = this.fly; if (this.kidAt === 'sit') { if (this.mode === 'down') { this.kidAt = 'seat'; this.hopT = 0; this.pal('seat'); } else { this.sit(); this.cheer += ((this.hands.push ? 1 : 0) - this.cheer) * Math.min(1, dt * 8); P.act = { emo: flying || this.hands.push ? 'laugh' : 'happy', cheer: this.cheer }; if (flying) hum('jet', 0.4, 0.8 + this.v * 0.004); const f = this.hands.fire && !this.wasFire; this.wasFire = this.hands.fire; if (f) this.k.tell(['gag', 0]); return; } }
+    this.lift(dt);
+  }
+  /** the friend is gone, or went indoors: from here on this browser moves him */
+  private over() {
+    this.guest = false; this.rows.clear(); this.palAt = ''; const b = this.body; this.steps.forEach((s, i) => { s.on = false; s.to.copy(b.feet[i].p); }); this.landing = false; this.vy = 0; this.lx = b.pos.x; this.ly = b.pos.y; this.lz = b.pos.z; this.spotOk = this.hand > 0.5; this.tellT = 0;
+    if (this.mine) { this.rider = false; this.k.S.hold = this.mine = this.holdOn(); if (this.kidAt === 'sit') { this.kidAt = 'seat'; if (this.mode !== 'home') this.mode = 'ride'; this.modeT = 1; this.k.ui.toast('🤖 Now YOU steer me!', 3); } else if (this.mode === 'stand' || this.mode === 'ride') this.mode = 'up'; } else if (this.mode !== 'stand') this.reset('stand');
+  }
+  private pal(at: string) { this.k.tell(['pal', at]); }
+  /** the friend beside us sits where he is in THIS picture, so nobody slides */
+  private seatPal() {
+    const p = this.k.pal(), up = this.mode === 'ride' || this.mode === 'home', on = !!p && up && (this.guest ? this.rows.at(this.k.now() - 200)?.[11] === 1 : this.palAt === 'sit'); if (this.placed && (!on || this.placed.name !== p!.name)) { this.placed.put(null); this.placed = null; } this.palX += ((this.palAt || this.rider ? 1 : 0) - this.palX) * 0.05; if (!on || this.placed) { if (this.placed) this.placed.kid = p!.kid; return; }
+    const c = V(), q = new THREE.Quaternion(), me = p!; this.placed = me; me.put(() => { const g = me.kid; if (!g) return; this.body.world('chest', c.copy(SEAT).setX(SEAT.x + (this.guest ? -SIDE * this.palX : SIDE))); this.body.turn('chest', q); g.quaternion.copy(q); g.position.copy(c).add(V(0, -0.82, 0).applyQuaternion(q)); });
+  }
   private reset(m: Mode) {
-    const b = this.body; this.mode = m; this.modeT = 0; this.v = this.spin = this.alt = this.vy = this.hand = this.jets = this.squash = this.wave = this.dance = this.gag = 0; this.fly = false; this.spotOk = false; this.told = 0; this.jokeT = 14; b.pos.set(SITE.x, 0, SITE.z); b.yaw = PI; b.hip = HIP; b.lean = b.twist = b.roll = b.sway = b.hipZ = b.headYaw = b.headPitch = 0; b.k = m === 'tower' ? 0 : 1; b.lid = m === 'tower' ? 1 : 0; b.g.scale.setScalar(1); this.plant();
+    const b = this.body; this.mode = m; this.modeT = 0; this.solo = 0; this.v = this.spin = this.alt = this.vy = this.hand = this.jets = this.squash = this.wave = this.dance = this.gag = 0; this.fly = false; this.spotOk = false; this.told = 0; this.jokeT = 14; b.pos.set(SITE.x, 0, SITE.z); b.yaw = PI; b.hip = HIP; b.lean = b.twist = b.roll = b.sway = b.hipZ = b.headYaw = b.headPitch = 0; b.k = m === 'tower' ? 0 : 1; b.lid = m === 'tower' ? 1 : 0; b.g.scale.setScalar(1); this.plant();
     this.body.g.visible = m !== 'gone'; this.site.visible = m !== 'tower'; this.wall.setEnabled(m === 'tower'); this.shoes(); this.rest(1); this.fires.forEach((f) => f.set(0)); if (m !== 'gone') b.solve(this.t);
   }
   /** both feet on the ground beside each other */
   private plant() { const b = this.body, c = Math.cos(b.yaw), s = Math.sin(b.yaw); SD.forEach((d, i) => { const st = this.steps[i], x = b.pos.x + c * d * STANCE * U, z = b.pos.z - s * d * STANCE * U; st.to.set(x, b.pos.y, z); st.on = false; b.feet[i].p.copy(st.to); b.feet[i].yaw = b.yaw; b.feet[i].pitch = 0; }); }
   /** nobody walks through his boots while he stands there */
-  private shoes() { const on = (this.mode === 'stand' || this.mode === 'bye') && this.alt < 1; SD.forEach((_, i) => { const c = this.boots[i], f = this.body.feet[i]; c.setEnabled(on); if (!on) return; c.setTranslation(this.a.set(Math.sin(f.yaw) * 2.6 * U, 4.2 * U, Math.cos(f.yaw) * 2.6 * U).add(f.p)); c.setRotation(this.q.setFromAxisAngle(this.b.set(0, 1, 0), f.yaw)); });
+  private shoes() { const on = (this.mode === 'stand' || this.mode === 'bye') && this.alt < 1; SD.forEach((_, i) => { const c = this.boots[i], f = this.body.feet[i]; if (c.isEnabled() !== on) c.setEnabled(on); if (!on) return; c.setTranslation(this.a.set(Math.sin(f.yaw) * 2.6 * U, 4.2 * U, Math.cos(f.yaw) * 2.6 * U).add(f.p)); c.setRotation(this.q.setFromAxisAngle(this.b.set(0, 1, 0), f.yaw)); });
     const h = this.palmBox, P = this.k.player.position, lies = this.mode === 'stand' && this.hand >= 1; if (!lies) { if (h.isEnabled()) h.setEnabled(false); } else if (!h.isEnabled() && Math.hypot(P.x - this.spot.x, P.z - this.spot.z) > 10) { h.setTranslation(this.a.copy(this.spot).setY(this.spot.y + 2.6 * U)); h.setRotation(this.q.setFromAxisAngle(this.b.set(0, 1, 0), this.body.yaw)); h.setEnabled(true); } }
-  private tell(text: string, secs = 4.5) { void say(text, WHO); this.k.ui.toast(`🤖 ${text}`, secs); this.talkT = Math.min(secs, 1 + text.length * 0.055); }
+  private tell(text: string, secs = 4.5) { if (!this.guest) this.send(['say', text, secs]); void say(text, WHO); this.k.ui.toast(`🤖 ${text}`, secs); this.talkT = Math.min(secs, 1 + text.length * 0.055); }
   /** the child sits on his shoulder, or is on the way there */ get carrying() { return !!this.mine; }
   get here() { return this.mode !== 'gone'; }
 
@@ -100,11 +147,16 @@ export class Blocko {
 
   // ---------- the button ----------
   private u: Usable = { p: V(), reach: 20, verb: () => 'Ride the giant robot', use: () => this.climb() };
-  best(p: THREE.Vector3): { u: Usable; d: number } | null { if (this.mode !== 'stand' || this.hand < 0.97 || !this.k.foot()) return null; const d = Math.hypot(p.x - this.spot.x, p.z - this.spot.z); if (d > 17 || Math.abs(p.y - this.spot.y) > 7) return null; this.u.p.set(p.x + (this.spot.x - p.x) * 0.4, p.y + 2.3, p.z + (this.spot.z - p.z) * 0.4); return { u: this.u, d: 0.5 }; }
+  private u2: Usable = { p: V(), reach: 60, verb: () => `Ride with ${this.k.pal()?.name ?? 'your friend'}`, use: () => this.join() };
+  best(p: THREE.Vector3): { u: Usable; d: number } | null {
+    // the friend is on him already: up on the hand while it lies there, or with a giant hop
+    if (this.guest && !this.mine && this.k.foot() && !this.k.S.hold && (this.mode === 'up' || this.mode === 'ride')) { const b = this.body.pos, d = Math.hypot(p.x - b.x, p.z - b.z), ready = this.mode === 'up' ? this.hand > 0.97 : !this.fly && Math.abs(this.v) < 5; if (!ready || d > 58) return null; this.u2.p.copy(p).setY(p.y + 2.3); return { u: this.u2, d: 0.5 }; }
+    if (this.mode !== 'stand' || this.hand < 0.97 || !this.k.foot()) return null; const d = Math.hypot(p.x - this.spot.x, p.z - this.spot.z); if (d > 17 || Math.abs(p.y - this.spot.y) > 7) return null; this.u.p.set(p.x + (this.spot.x - p.x) * 0.4, p.y + 2.3, p.z + (this.spot.z - p.z) * 0.4); return { u: this.u, d: 0.5 }; }
 
   // ---------- waking up ----------
-  private wake() {
-    const kid = this.k.player.position.clone(), film = this.k.foot(); this.mode = 'change'; this.modeT = 0; this.wall.setEnabled(false); this.site.visible = true; this.save(0.5); this.secs = 0.5; sfx('whine', { at: kid, vol: 1, rate: 0.6 }); this.k.cam.kick(0.2, 1.2); this.k.startle(kid, 60); if (!film) return;
+  private wake(told = false) {
+    if (!told) this.k.tell(['wake']);
+    const kid = this.k.player.position.clone(), film = this.k.foot() && (!told || (this.k.free() && this.k.out() && Math.hypot(kid.x - SITE.x, kid.z - SITE.z) < 150)); this.mode = 'change'; this.modeT = 0; this.wall.setEnabled(false); this.site.visible = true; this.secs = 0.5; this.save(); sfx('whine', { at: V(SITE.x, 20, SITE.z), vol: 1, rate: 0.6 }); this.k.cam.kick(0.2, 1.2); this.k.startle(kid, 60); if (!film) return;
     // the child stands and looks up; whoever stands in the doorway is moved to the sidewalk first
     const dx = kid.x - SITE.x, dz = kid.z - SITE.z; let to: THREE.Vector3 | null = null; if (Math.max(Math.abs(dx), Math.abs(dz)) < 21) { for (let r = 22; r < 34 && !to; r += 3) for (let i = 0; i < 16 && !to; i++) { const a = Math.atan2(dx, dz) + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.35, x = SITE.x + Math.sin(a) * r, z = SITE.z + Math.cos(a) * r, y = this.flat(x, z, 0.8, 0.8, 0, 0.5); if (y != null) to = V(x, y, z); } }
     const P = this.k.player, dir = Math.atan2(-dx, -dz); let moved = false; this.snap = true; this.film({ end: () => { P.act = null; if (this.mode === 'change') this.modeT = Math.max(this.modeT, 14.4); const c = this.k.cam; c.yaw = Math.atan2(P.position.x - SITE.x, P.position.z - SITE.z); c.pitch = 0.06; c.zoom = 1.3; c.snap(P.position, c.yaw); }, step: () => { if (to && !moved && this.modeT > 1.2) { moved = true; P.teleport(to.x, to.y + 0.05, to.z, dir); } P.facing = dir; P.act = this.modeT < 12 ? { emo: 'wow', cheer: this.modeT > 9 ? 0.5 : 0 } : { emo: 'laugh', cheer: 1 }; return this.mode === 'change'; }, shot: () => {
@@ -119,13 +171,25 @@ export class Blocko {
 
   // ---------- up to his shoulder and down again ----------
   private carry(p: THREE.Vector3, yaw: number) { const P = this.k.player; P.seat = null; P.orient = null; P.carry = { x: p.x, y: p.y, z: p.z, facing: yaw }; }
-  private sit() { const P = this.k.player, b = this.body; b.world('chest', this.a.copy(SEAT)); P.carry = null; P.seat = { x: this.a.x, y: this.a.y, z: this.a.z, facing: b.yaw }; P.orient = b.turn('chest', this.q).clone(); }
-  private free() { const P = this.k.player; if (this.k.S.hold === this.mine) this.k.S.hold = null; this.mine = null; P.seat = P.carry = null; P.orient = null; P.act = null; P.setSolid(true); this.kidAt = 'none'; }
+  private sit() { const P = this.k.player, b = this.body; b.world('chest', this.a.copy(SEAT).setX(SEAT.x + (this.rider ? SIDE : -SIDE * this.palX))); P.carry = null; P.seat = { x: this.a.x, y: this.a.y, z: this.a.z, facing: b.yaw }; P.orient = b.turn('chest', this.q).clone(); }
+  private free() { const P = this.k.player; if (this.k.S.hold === this.mine) this.k.S.hold = null; this.mine = null; P.seat = P.carry = null; P.orient = null; P.act = null; P.setSolid(true); this.kidAt = 'none'; if (this.rider) { this.rider = false; this.pal(''); } }
+  /** along with the friend, who drives */
+  private join() {
+    if (!this.guest || this.mine) return; const P = this.k.player; this.rider = true; this.hopT = 0; this.wasFire = true; this.cheer = 0; this.kidAt = this.mode === 'up' && this.hand > 0.9 ? 'ground' : 'leap up'; this.hopFrom.copy(P.position); P.setSolid(false); this.snap = true; this.pal('on'); sfx('whistle', { vol: 0.6 }); void say('Wait for me! I am coming too!', { pitch: 1.5 }); if (this.kidAt === 'leap up') sfx('boing', { vol: 0.9 });
+    const self = this, h: Hold = { get verb() { return self.kidAt === 'sit' && self.mode === 'ride' ? 'Get off' : ''; }, how: 'along', lift: 1.9, step: (dt, _x, _y, push, fire) => { this.hands.push = push; this.hands.fire = !!fire; this.tick(dt); return this.mine === h; }, shot: () => this.shot(), off: () => {
+      if (this.mine !== h) return; if (this.kidAt !== 'sit' || this.mode !== 'ride') { this.k.S.hold = h; return; } const at = P.mesh.position.clone(), yaw = this.body.yaw, v = Math.max(0, this.v); this.free(); at.x += -Math.cos(yaw) * 9; at.z += Math.sin(yaw) * 9; at.y += 2; this.k.chute(at, yaw, v); this.k.cam.snap(at, yaw + PI); } };
+    this.mine = h; this.k.S.hold = h;
+  }
   climb() {
-    if (this.mode !== 'stand') return; const P = this.k.player; if (this.secs < 1) { this.secs = 1; this.save(); } this.mode = 'up'; this.modeT = 0; this.hopT = 0; this.kidAt = 'ground'; this.hopFrom.copy(P.position); this.openWay(); P.setSolid(false); this.snap = true; sfx('whistle', { vol: 0.6 }); this.tell(this.secs < 3 ? 'Going up! Hold on tight, little friend!' : 'Welcome back! Up we go!', 3.5);
+    if (this.mode !== 'stand') return; if (this.guest) { this.over(); this.mode = 'stand'; this.k.tell(['mine']); } this.rider = false; this.waitT = WAIT; const P = this.k.player; if (this.secs < 1) { this.secs = 1; this.save(); } this.mode = 'up'; this.modeT = 0; this.hopT = 0; this.kidAt = 'ground'; this.hopFrom.copy(P.position); this.openWay(); P.setSolid(false); this.snap = true; sfx('whistle', { vol: 0.6 }); this.tell(this.together() ? 'Room for two! Hop on, both of you!' : this.secs < 3 ? 'Going up! Hold on tight, little friend!' : 'Welcome back! Up we go!', 3.5);
+    this.mine = this.k.S.hold = this.holdOn();
+  }
+  /** the friend stands near and could come along */
+  private together() { const p = this.k.pal(), b = this.body.pos; return !!p && p.foot && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < 75; }
+  private holdOn(): Hold {
     const self = this, h: Hold = { get verb() { return self.mode === 'ride' && !self.fly && self.alt < 1 && Math.abs(self.v) < 6 && self.modeT > 1.5 ? 'Climb down' : ''; }, get how() { return self.mode === 'ride' ? 'blocko' : undefined; }, lift: 1.9,
       step: (dt, x, y, push, fire) => { this.hands.x = x; this.hands.y = y; this.hands.push = push; this.hands.fire = !!fire; this.tick(dt); return this.mine === h; }, off: () => { if (this.mine !== h) return; this.k.S.hold = h; /* he never drops the child: Esc and E ask him to put them down */ this.down(); }, shot: () => this.shot() };
-    this.mine = h; this.k.S.hold = h;
+    return h;
   }
   private down() {
     if (this.mode === 'up') { this.mode = 'down'; this.modeT = 0; this.hopT = 0; this.hopFrom.copy(this.k.player.mesh.position); return; } if (this.mode !== 'ride') return; if (this.fly || this.alt > 1) { this.tell('Let go of everything, then I will land first!', 2.5); return; }
@@ -134,11 +198,14 @@ export class Blocko {
   /** where the child stands on the open hand */ private palm(o: THREE.Vector3) { return this.body.world('hand0', o.copy(PALM)); }
   /** the child on the way up or down; `on` = 0 on the ground .. on the hand .. on the shoulder */
   private lift(dt: number) {
-    const P = this.k.player, up = this.mode === 'up', p = this.palm(this.a).clone(), yaw = this.body.yaw; this.hopT += dt; const arc = (from: THREE.Vector3, to: THREE.Vector3, secs: number, high: number) => { const u = Math.min(1, this.hopT / secs); this.carry(this.b.copy(from).lerp(to, u).setY(from.y + (to.y - from.y) * u + Math.sin(u * PI) * high), u < 1 ? Math.atan2(to.x - from.x, to.z - from.z) : yaw); P.act = { emo: 'laugh', cheer: Math.sin(u * PI) }; return u >= 1; };
-    const next = (w: string) => { this.kidAt = w; this.hopT = 0; this.hopFrom.copy(P.mesh.position); };
-    if (this.kidAt === 'ground') { if (up) { if (arc(this.hopFrom, p, 1, 3.5)) { next('hand'); sfx('land', { vol: 0.5 }); } } else { const yb = this.body.yaw, g = this.off; if (this.hopT <= dt) this.beside(g); if (arc(this.hopFrom, g, 1.1, 2.2)) { this.free(); P.teleport(g.x, g.y, g.z, wrap(yb + PI)); this.k.cam.snap(P.position, yb); this.k.cam.pitch = 0.2; this.away = false; this.mode = 'stand'; this.modeT = 0; this.save(); if (this.secs >= TIME) this.goodbye(); } } return; }
-    if (this.kidAt === 'hand') { this.carry(p, yaw); P.act = { emo: 'laugh', cheer: up && this.hopT < 1.5 ? 0.6 : 0.15 }; const want = up ? 0 : 1; this.hand += clamp(want - this.hand, -dt / 4.2, dt / 4.2); if (this.hopT > 0.5) hum('motor', 0.35, 0.7 + (1 - this.hand) * 0.3); if (this.hand === want && this.hopT > 0.6) next(up ? 'seat' : 'ground'); return; }
-    if (this.kidAt === 'seat') { this.body.world('chest', this.b.copy(SEAT)); const to = this.b.clone(); if (up) { to.y -= 0.8; if (arc(this.hopFrom, to, 0.8, 1.6)) { this.sit(); P.act = null; this.mode = 'ride'; this.modeT = 0; this.k.cam.zoom = 1; this.k.cam.manualT = 9; if (this.told < 1) { this.told = 1; this.tell('Now YOU steer me! Walk! And hold the jump button to fly!', 5); } } } else { if (this.hand > 0) this.hand = Math.max(0, this.hand - dt / 1.2); this.sit(); if (this.hopT > 1.2) next('leap'); } return; }
+    const P = this.k.player, up = this.mode === 'up', yaw = this.body.yaw, two = this.rider || !!this.palAt, p = this.palm(this.a).clone(), X = this.rider ? 1.2 : two ? -1.2 : 0; p.x -= Math.cos(yaw) * X; p.z += Math.sin(yaw) * X; this.hopT += dt; const arc = (from: THREE.Vector3, to: THREE.Vector3, secs: number, high: number) => { const u = Math.min(1, this.hopT / secs); this.carry(this.b.copy(from).lerp(to, u).setY(from.y + (to.y - from.y) * u + Math.sin(u * PI) * high), u < 1 ? Math.atan2(to.x - from.x, to.z - from.z) : yaw); P.act = { emo: 'laugh', cheer: Math.sin(u * PI) }; return u >= 1; };
+    const next = (w: string) => { if (this.rider) this.pal(w); this.kidAt = w; this.hopT = 0; this.hopFrom.copy(P.mesh.position); };
+    if (this.kidAt === 'leap up') { const to = this.body.world('chest', this.b.copy(SEAT).setX(SEAT.x + SIDE)).clone(); to.y -= 0.8; if (arc(this.hopFrom, to, 1.8, 14)) { P.act = null; next('sit'); sfx('land', { vol: 0.5 }); } return; }
+    if (this.rider && !up && this.mode !== 'down') { if (this.kidAt !== 'seat') { this.kidAt = 'leap up'; this.hopT = 0; this.hopFrom.copy(P.mesh.position); return; } }
+    if (this.kidAt === 'ground') { if (up || (this.rider && this.mode !== 'down')) { if (arc(this.hopFrom, p, 1, 3.5)) { next('hand'); sfx('land', { vol: 0.5 }); } } else { const yb = this.body.yaw, g = this.off; if (this.hopT <= dt) { this.beside(g); if (this.rider) { g.x += 1.6; } } if (arc(this.hopFrom, g, 1.1, 2.2)) { this.free(); P.teleport(g.x, g.y, g.z, wrap(yb + PI)); this.k.cam.snap(P.position, yb); this.k.cam.pitch = 0.2; if (this.guest) return; this.away = false; this.mode = 'stand'; this.modeT = 0; this.save(); if (this.secs >= TIME) this.goodbye(); } } return; }
+    if (this.kidAt === 'hand') { this.carry(p, yaw); P.act = { emo: 'laugh', cheer: up && this.hopT < 1.5 ? 0.6 : 0.15 }; if (up && !this.guest && this.hand >= 1 && this.waitT > 0) { this.waitT -= dt; if (this.palAt === 'hand') this.waitT = 0; else if (this.palAt ? this.waitT < 0.1 : this.together()) { if (this.palAt) this.waitT = 0.3; if (this.hands.push && this.hopT > 1) this.waitT = 0; return; } else this.waitT = 0; }
+      const want = up ? 0 : 1; if (!this.guest) this.hand += clamp(want - this.hand, -dt / 4.2, dt / 4.2); if (this.hopT > 0.5) hum('motor', 0.35, 0.7 + (1 - this.hand) * 0.3); if (this.hand === want && this.hopT > 0.6) next(up ? 'seat' : 'ground'); return; }
+    if (this.kidAt === 'seat') { this.body.world('chest', this.b.copy(SEAT)); const to = this.b.clone(); if (up) { to.y -= 0.8; if (arc(this.hopFrom, to, 0.8, 1.6)) { if (this.rider) { next('sit'); this.sit(); P.act = null; this.k.cam.zoom = 1; this.k.cam.manualT = 9; return; } this.sit(); P.act = null; this.mode = 'ride'; this.modeT = 0; this.k.cam.zoom = 1; this.k.cam.manualT = 9; if (this.told < 1) { this.told = 1; this.solo++; this.tell('Now YOU steer me! Walk! And hold the jump button to fly!', 5); this.solo--; } } } else { if (this.hand > 0 && !this.guest) this.hand = Math.max(0, this.hand - dt / 1.2); this.sit(); if (this.hopT > 1.2 && (!this.guest || this.hand < 0.05)) next('leap'); } return; }
     if (this.kidAt === 'leap') { if (arc(this.hopFrom, p, 0.8, 1.6)) next('hand'); return; } if (!up) next('seat');
   }
 
@@ -147,8 +214,8 @@ export class Blocko {
   private beside(o: THREE.Vector3) { const y = this.body.yaw, s = this.spot; for (const [a, r] of [[0, 15.5], [-PI / 2, 9.5], [PI / 2, 9.5], [-0.8, 16], [0.8, 16], [-PI / 2, 12], [PI, 15]]) { const x = s.x + Math.sin(y + a) * r, z = s.z + Math.cos(y + a) * r, h = this.top(x, z); if (!this.built(x, z, 0.6) && !oceanAt(x, z) && Math.abs(h - s.y) < 1.6) { o.set(x, h + 0.05, z); return; } } o.copy(s).setY(s.y + 5.4 * U); }
 
   // ---------- goodbye ----------
-  private goodbye() {
-    this.save(GONE); this.secs = GONE; this.mode = 'bye'; this.modeT = 0; this.vy = 0; const P = this.k.player, me = P.position, near = this.k.out() && this.k.foot() && !this.k.S.hold && Math.hypot(me.x - this.body.pos.x, me.z - this.body.pos.z) < 170; if (!near) { this.tell('Goodbye, little friend! I am flying home!', 5); return; }
+  private goodbye(told = false) {
+    if (!told) this.k.tell(['bye']); this.guest = false; this.solo = 1; this.palAt = ''; this.byeY = this.body.pos.y; this.mode = 'bye'; this.modeT = 0; this.secs = GONE; this.save(); this.vy = 0; const P = this.k.player, me = P.position, near = this.k.out() && this.k.foot() && !this.k.S.hold && Math.hypot(me.x - this.body.pos.x, me.z - this.body.pos.z) < 170; if (!near) { this.tell('Goodbye, little friend! I am flying home!', 5); return; }
     this.tell('My five minutes are over. Now I fly home to my star.', 5); this.snap = true; const dir = Math.atan2(this.body.pos.x - me.x, this.body.pos.z - me.z), sn = Math.sin(dir), cs = Math.cos(dir), UP = 2.9; // over the railings of the bridges
     const room = (side: number) => { const w = V(-sn * 12 + cs * side, UP - 1.5, -cs * 12 - sn * side).normalize(); return this.k.cam.probe?.(V(me.x, me.y + 1.5, me.z), w, 13) ?? 13; }, left = room(2.5), right = room(-2.5), side = left >= right ? 2.5 : -2.5, back = Math.max(4, Math.min(12, Math.max(left, right) - 1));
     this.film({ end: () => { P.act = null; if (this.mode === 'bye') this.modeT = Math.max(this.modeT, 11); }, step: () => { P.facing = dir; P.act = { emo: this.modeT < 9 ? 'happy' : 'wow', cheer: this.modeT > 5 ? 0.9 : 0.2 }; return this.mode === 'bye' && this.modeT < 24; }, shot: () => {
@@ -159,7 +226,7 @@ export class Blocko {
     const m = this.modeT, b = this.body, was = m - dt, hit = (s: number) => was < s && m >= s; this.hand = Math.max(0, this.hand - dt); this.wave = m > 1.5 && m < 8 ? 1 : 0; if (m < 8) { const P = this.k.player.position; this.v = 0; this.spin = clamp(wrap(Math.atan2(P.x - b.pos.x, P.z - b.pos.z) - b.yaw) * 1.4, -0.7, 0.7); b.yaw = wrap(b.yaw + this.spin * dt); }
     if (hit(5)) this.tell('Thank you for riding with me. I will never forget you. Goodbye, little friend!', 5.5); if (hit(9)) { sfx('jet', { at: b.pos, vol: 1, near: 90 }); this.k.startle(b.pos, 60); }
     if (m > 9) { this.jets = Math.min(1.5, this.jets + dt * 0.9); if (m > 10.2) { this.vy = Math.min(150, this.vy + dt * (5 + this.alt * 0.28)); this.alt += this.vy * dt; } } else b.hip += (HIP - (m > 8 ? 9 : 0) - b.hip) * Math.min(1, dt * 4);
-    if (this.alt > 1500 || m > 26) { b.world('chest', this.a.set(0, 20, 0)); for (let i = 0; i < 3; i++) this.k.sp.burst(this.a, 26, [0xffffff, 0xfff3b0, 0x9ff4ff], 60, 14, 0); sfx('shimmer', { vol: 1 }); this.reset('gone'); this.group.visible = true; this.k.ui.toast('⭐', 3); const l = this.k.learner(); if (l && !l.p.found?.includes('blocko')) { (l.p.found ??= []).push('blocko'); l.save(); } this.k.pay(10); }
+    if (this.alt > 1500 || m > 26) { b.world('chest', this.a.set(0, 20, 0)); for (let i = 0; i < 3; i++) this.k.sp.burst(this.a, 26, [0xffffff, 0xfff3b0, 0x9ff4ff], 60, 14, 0); sfx('shimmer', { vol: 1 }); this.solo = 0; this.reset('gone'); this.group.visible = true; this.k.ui.toast('⭐', 3); const l = this.k.learner(); if (l && !l.p.found?.includes('blocko')) { (l.p.found ??= []).push('blocko'); l.save(); } this.k.pay(10); }
   }
 
   // ---------- walking and flying ----------
@@ -180,11 +247,13 @@ export class Blocko {
     if (go) { b.pos.x = nx; b.pos.z = nz; }
   }
   private homeLand = false; private landing = false; private landWait = 0;
-  private takeOff(text = '') { this.fly = true; this.landing = false; this.flew = 0; this.vy = 6; this.pushT = 0; sfx('jet', { vol: 0.9 }); this.k.cam.kick(0.12, 0.6); if (text) this.tell(text, 1.6); for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; this.smoke.add(this.a.set(this.body.pos.x + Math.sin(a) * 12, this.body.pos.y + 3, this.body.pos.z + Math.cos(a) * 12), this.b.set(Math.sin(a) * 22, 3, Math.cos(a) * 22), 9, 2.4); } }
+  private takeOff(text = '') { this.fly = true; this.landing = false; this.flew = 0; this.vy = 6; this.pushT = 0; sfx('jet', { vol: 0.9 }); this.k.cam.kick(0.12, 0.6); if (text) this.tell(text, 1.6); this.send(['off']); this.blast(false); }
+  private blast(sound = true) { if (sound) sfx('jet', { at: this.body.pos, vol: 0.9, near: 90 }); for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; this.smoke.add(this.a.set(this.body.pos.x + Math.sin(a) * 12, this.body.pos.y + 3, this.body.pos.z + Math.cos(a) * 12), this.b.set(Math.sin(a) * 22, 3, Math.cos(a) * 22), 9, 2.4); } }
   private canLand() { const b = this.body, c = Math.cos(b.yaw), s = Math.sin(b.yaw); if (this.least(b.pos.x, b.pos.z) || this.never(b.pos.x, b.pos.z)) return false; const p = [V(), V()]; for (const i of [0, 1]) if (!this.foothold(b.pos.x + c * SD[i] * STANCE * U, b.pos.z - s * SD[i] * STANCE * U, b.yaw, p[i])) return false; if (p[0].distanceTo(p[1]) < 14 || Math.abs(p[0].y - p[1].y) > 30) return false; p.forEach((q, i) => { this.steps[i].to.copy(q); this.steps[i].on = false; }); return true; }
   private touch() { const b = this.body; this.fly = this.landing = false; this.vy = this.alt = 0; this.v = 0; b.pos.y = Math.min(this.steps[0].to.y, this.steps[1].to.y); SD.forEach((_, i) => { b.feet[i].p.copy(this.steps[i].to); b.feet[i].yaw = b.yaw; b.feet[i].pitch = 0; this.stomp(this.steps[i].to, 1.6); }); this.squash = 1; }
   /** a foot comes down */
   private stomp(p: THREE.Vector3, k = 1) {
+    if (!this.guest) this.send(['stomp', Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10, k]);
     const eye = this.k.player.mesh.position, near = this.mine ? 1 : clamp(1 - Math.hypot(eye.x - p.x, eye.z - p.z) / 150, 0, 1); sfx('boom', { at: p, vol: 0.75 * k, rate: 0.55, near: 80 }); if (near > 0.02) this.k.cam.kick((this.mine ? 0.05 : 0.2) * near * k, 0.3); const wet = oceanAt(p.x, p.z);
     if (wet) { for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; this.k.fx.splash(this.a.set(p.x + Math.sin(a) * 9, 0, p.z + Math.cos(a) * 9), -1.2, 1.4, false, 7); } this.k.sp.burst(this.a.set(p.x, 0, p.z), 26, [0xffffff, 0xbfe9ff], 16, 0.9, -16); } else for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + Math.random(); this.smoke.add(this.a.set(p.x + Math.sin(a) * 9, p.y + 1, p.z + Math.cos(a) * 11), this.b.set(Math.sin(a) * 9 * k, 1.4, Math.cos(a) * 9 * k), 4.4 * k, 1.3); }
     this.k.startle(p, 24);
@@ -204,8 +273,8 @@ export class Blocko {
 
   // ---------- 60 times a second ----------
   private tick(dt: number) {
-    const b = this.body, k = this.k, t = (this.t += dt), kid = k.player.position; this.modeT += dt; this.talkT = Math.max(0, this.talkT - dt); this.squash = Math.max(0, this.squash - dt * 1.1); this.wave = Math.max(0, this.wave - dt * 0.5); this.dance = Math.max(0, this.dance - dt); b.talk = this.talkT > 0 ? 1 : 0; const M = this.mode; if (M === 'gone') return;
-    if (M === 'tower') { this.sleep(dt, kid); return; } if (M === 'change') { this.change(dt); return; }
+    const b = this.body, k = this.k, t = (this.t += dt), near = this.nearest(), kid = near; this.modeT += dt; this.talkT = Math.max(0, this.talkT - dt); this.squash = Math.max(0, this.squash - dt * 1.1); this.wave = Math.max(0, this.wave - dt * 0.5); this.dance = Math.max(0, this.dance - dt); b.talk = this.talkT > 0 ? 1 : 0; const M = this.mode; if (M === 'gone') return; if ((this.syncT -= dt) < 0) { this.syncT = 5; if (this.secs > this.k.used()) this.k.use(this.secs); }
+    if (M === 'tower') { this.sleep(dt, k.player.position); return; } if (M === 'change') { this.solo++; this.change(dt); this.solo--; return; } if (this.guest && M !== 'bye') { this.led(dt); return; } if (M !== 'bye') this.report(dt);
     if (this.secs >= 1 && this.secs < TIME && k.out()) { this.secs += dt; this.sinceSave += dt; if (this.sinceSave > 12) this.save(); const left = TIME - this.secs; if (left < 60 && this.told < 2) { this.told = 2; this.tell('One more minute, little friend. Then I have to fly home.', 5); } if (left < 12 && this.told < 3) { this.told = 3; this.tell('Almost time to say goodbye!', 3); } }
     let hip = HIP, x = 0, y = 0, jump = false; const H = this.hands, riding = M === 'ride';
     if (riding) {
@@ -222,6 +291,7 @@ export class Blocko {
     this.lx = b.pos.x; this.ly = b.pos.y; this.lz = b.pos.z; this.pose(dt, hip, air); b.solve(t); this.fire(dt); this.shoes();
     if (this.mode === 'up' || this.mode === 'down') this.lift(dt); else if (this.mode === 'ride' || this.mode === 'home') { this.sit(); const P = k.player; P.act = { emo: this.gag || air || this.squash > 0.4 ? 'laugh' : 'happy' }; if (air) hum('jet', 0.4, 0.8 + this.v * 0.004); }
   }
+  /** the child who is nearer to him: his hand goes to them */ private nearest() { const p = this.k.player.position, q = this.k.pal(), b = this.body.pos; return q && this.mode === 'stand' && q.foot && Math.hypot(q.pos.x - b.x, q.pos.z - b.z) < Math.hypot(p.x - b.x, p.z - b.z) ? q.pos : p; }
   private lx = SITE.x; private ly = 0; private lz = SITE.z; private byeY = 0;
   /** asleep, but one eye opens when somebody walks about down there */
   private sleep(dt: number, kid: THREE.Vector3) {
@@ -232,7 +302,7 @@ export class Blocko {
     const b = this.body, m = this.modeT, was = m - dt, hit = (s: number) => was < s && m >= s; b.k = clamp((m - 1.6) / 11, 0, 1); const quake = m < 2.2 ? Math.min(1, m) : 0; b.pos.x = SITE.x + Math.sin(m * 47) * 0.14 * quake; b.pos.z = SITE.z + Math.sin(m * 53) * 0.14 * quake; b.lid = m < 11.2 ? 1 : 1 - ss(11.2, 11.7, m) * (m > 11.95 && m < 12.1 ? 0.3 : 1); b.look.set(0, m < 13 ? 0 : -0.5, 0);
     if (m < 12) hum('motor', 0.8, 0.45 + b.k * 0.3); if (hit(0.3)) this.tell('Hmmm? Who is tickling my toes?', 3); if (hit(1.6)) for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; this.smoke.add(this.a.set(SITE.x + Math.sin(a) * 17, 1.5, SITE.z + Math.cos(a) * 17), this.b.set(Math.sin(a) * 9, 2, Math.cos(a) * 9), 6, 3); }
     const flex = ss(12, 12.6, m) * (1 - ss(13.8, 14.6, m)); this.rest(Math.min(1, dt * 4)); b.arms.forEach((a, i) => { a.to.lerp(this.a.set(SD[i] * 17, 15, 9), flex * Math.min(1, dt * 7)); a.grip += (0.95 * flex) * Math.min(1, dt * 6); }); b.hip = HIP - 3 * Math.sin(ss(11, 12.4, m) * PI); if (hit(12.3)) { sfx('bighonk', { at: b.pos, vol: 1, rate: 0.7, near: 90 }); this.k.cam.kick(0.2, 0.7); for (let i = 0; i < 4; i++) this.k.sp.firework(V(SITE.x + (i - 1.5) * 34, 138 + (i % 2) * 14, SITE.z - 10)); this.tell('Good morning! I am BLOCKO! I am a big friend. Do you want a ride?', 6); }
-    b.solve(this.t); this.fire(dt); if (m >= 15) { this.mode = 'stand'; this.modeT = 0; this.lx = b.pos.x = SITE.x; this.lz = b.pos.z = SITE.z; this.plant(); this.shoes(); }
+    b.solve(this.t); this.fire(dt); if (m >= 15) { this.mode = 'stand'; this.modeT = 0; this.heardT = 0; this.rows.clear(); this.lx = b.pos.x = SITE.x; this.lz = b.pos.z = SITE.z; this.plant(); this.shoes(); }
   }
   /** he stands and waits, with his hand on the ground for a child near him */
   private wait(dt: number, kid: THREE.Vector3) {
@@ -254,8 +324,8 @@ export class Blocko {
   }
   /** F: a different one each time */
   private surprise() {
-    this.gagT = 3.2; const n = this.gag++ % 4, p = this.k.player.mesh.position, f = this.body.yaw; if (n === 0) { this.wave = 3; this.tell('HELLO, EVERYBODY!', 2.5); sfx('bighonk', { vol: 1, rate: 0.7 }); this.k.startle(this.body.pos, 90); }
-    else if (n === 1) { this.tell('Fireworks!', 2); for (let i = 0; i < 6; i++) this.k.sp.firework(V(p.x + Math.sin(f + (i - 2.5) * 0.34) * (34 + (i % 2) * 12), p.y + 8 + (i % 3) * 7, p.z + Math.cos(f + (i - 2.5) * 0.34) * (34 + (i % 2) * 12))); } else if (n === 2) { this.dance = 5; this.tell(this.fly ? 'Wiggle, wiggle!' : 'Robot dance!', 2); sfx('win', { vol: 0.8 }); } else { this.tell('Candy rain!', 2); this.k.sp.rain(p.clone().add(this.a.set(Math.sin(f) * 5, 5, Math.cos(f) * 5)), 160, 9); sfx('cheer', { vol: 0.8 }); }
+    if (!this.guest) this.send(['gag', this.gag]); this.solo++; this.gagT = 3.2; const n = this.gag++ % 4, p = this.k.player.mesh.position, f = this.body.yaw; if (n === 0) { this.wave = 3; this.tell('HELLO, EVERYBODY!', 2.5); sfx('bighonk', { vol: 1, rate: 0.7 }); this.k.startle(this.body.pos, 90); }
+    else if (n === 1) { this.tell('Fireworks!', 2); for (let i = 0; i < 6; i++) this.k.sp.firework(V(p.x + Math.sin(f + (i - 2.5) * 0.34) * (34 + (i % 2) * 12), p.y + 8 + (i % 3) * 7, p.z + Math.cos(f + (i - 2.5) * 0.34) * (34 + (i % 2) * 12))); } else if (n === 2) { this.dance = 5; this.tell(this.fly ? 'Wiggle, wiggle!' : 'Robot dance!', 2); sfx('win', { vol: 0.8 }); } else { this.tell('Candy rain!', 2); this.k.sp.rain(p.clone().add(this.a.set(Math.sin(f) * 5, 5, Math.cos(f) * 5)), 160, 9); sfx('cheer', { vol: 0.8 }); } this.solo--;
   }
   /** what the body does on top of the steps */
   private pose(dt: number, most: number, air: boolean) {
@@ -291,5 +361,5 @@ export class Blocko {
   /** how far round him the shadows have to reach while the child rides, or 0 */ get shade() { return this.mine && this.mode !== 'change' && this.mode !== 'bye' ? 150 : 0; }
 
   /** every frame; `kid` = where the child is (far away while indoors) */
-  update(dt: number) { if (this.k.S.hold && this.k.S.hold === this.mine && this.mode !== 'change' && this.mode !== 'bye') return; /* then the hold does it, in step with the child */ if (this.mode === 'gone') { this.smoke.update(dt); return; } const d = Math.min(dt, 1 / 20); this.tick(d); }
+  update(dt: number) { this.seatPal(); if (this.k.S.hold && this.k.S.hold === this.mine && this.mode !== 'change' && this.mode !== 'bye') return; /* then the hold does it, in step with the child */ if (this.mode === 'gone') { this.smoke.update(dt); return; } const d = Math.min(dt, 1 / 20); this.tick(d); }
 }
