@@ -1,6 +1,7 @@
 // The roof of the child's apartment building: a pool with a spiral slide, sun beds, the
 // elevator hut, and the roller coaster's station. The rooms below (lobby and apartment)
 // are in interiors.ts; main.ts takes the elevator between them and up here.
+import { together } from './park/together';
 import * as THREE from 'three';
 import type { R } from '../engine/physics';
 import { staticBox } from '../engine/physics';
@@ -113,7 +114,7 @@ export class Home {
     this.coaster = new Coaster(scene, y + 0.75, LANE, blocks);
     { const roof = M(0xff4fa3, 0.5), post = M(0xffffff, 0.5); for (const x of [-78, -70.5, -62.5, -55]) add(Cy(0.12, 0.12, 4.6), post, x, 2.3, 76.9); for (let k = 0; k < 13; k++) this.awning.push(add(Bx(1.95, 0.14, 3.9), k % 2 ? post : roof, -78.2 + k * 1.95, 4.7 + (k % 2) * 0.01, 78.3, 0, 0.12));
       const sg = add(new THREE.PlaneGeometry(9, 1.5), new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(canvas(768, 128, (x: CanvasRenderingContext2D) => { x.fillStyle = '#23305a'; x.fillRect(0, 0, 768, 128); x.font = '700 84px Fredoka'; x.textAlign = 'center'; x.textBaseline = 'middle'; const w = 'THE BIG SCREAM'; x.fillStyle = '#ffd23f'; x.fillText(w, 384, 70); })) }), -66, 5.6, 76.3); sg.rotation.y = Math.PI; }
-    this.usables.push({ p: new THREE.Vector3(-68, y + 2.0, 75.6), reach: 2.2, verb: () => (this.ride || this.coaster.running ? '' : 'Ride the roller coaster'), use: () => this.onRide('coaster') });
+    this.usables.push({ p: new THREE.Vector3(-68, y + 2.0, 75.6), reach: 2.2, verb: () => (this.ride || this.coaster.running ? '' : this.coaster.run.verb('Ride the roller coaster')), use: () => { if (this.coaster.run.board() < 0) return; this.late = 0; this.coaster.place(); this.onRide('coaster'); } });
   }
 
   waterAt(x: number, z: number, y: number): number | null { return x > POOL.x0 && x < POOL.x1 && z > POOL.z0 && z < POOL.z1 && y > this.y - 1 && y < this.y + 3 ? this.y + 0.7 : null; }
@@ -124,7 +125,9 @@ export class Home {
   /** where to stand before climbing into the coaster */
   readonly gate = new THREE.Vector3(-68, 0, 75.6);
 
-  begin(kind: 'slide' | 'coaster', player: Player) { this.ride = { kind, t: 0 }; player.setSolid(false); if (kind === 'coaster') this.coaster.start(); this.seat(player); }
+  begin(kind: 'slide' | 'coaster', player: Player) { this.ride = { kind, t: 0 }; player.setSolid(false); if (kind === 'coaster') { this.coaster.run.sit(); this.gone = false; } this.seat(player); }
+  private gone = false; private late = 0;
+  private leave() { const c = this.coaster; c.run.off(); if (c.held && !c.run.coming) c.run.change(() => c.free()); }
 
   /** the child's seat on the slide or the coaster, every physics step */
   private seat(player: Player) {
@@ -137,15 +140,14 @@ export class Home {
   private qs = new THREE.Quaternion();
 
   step(dt: number, player: Player) {
-    this.coaster.step(dt);
-    const r = this.ride; if (!r) return;
+    const c = this.coaster, r = this.ride; c.step(); if (!r) { if (c.run.seat >= 0 && !player.script && (this.late += dt) > 6) this.leave(); return; }
     if (r.kind === 'slide') {
       r.t += dt * (0.16 + r.t * 0.42);
       if (r.t >= 1) { const e = this.slide.getPointAt(1); this.finish(player, e.x - 0.8, this.y + 0.1, e.z); this.onSplash(new THREE.Vector3(e.x - 0.8, this.y + 0.75, e.z)); return; }
-    } else if (!this.coaster.running) { this.finish(player, -68, this.y + 0.05, 75.4); return; }
+    } else if (c.running) this.gone = true; else if (this.gone || !c.run.keep()) { this.finish(player, -68, this.y + 0.05, 75.4); return; } else if (!c.held) c.run.change(() => c.hold()); else if (c.run.leave(together.push)) c.run.change(() => c.start());
     this.seat(player);
   }
-  private finish(player: Player, x: number, y: number, z: number) { this.ride = null; player.seat = null; player.orient = null; player.setSolid(true); player.teleport(x, y, z, Math.PI); }
+  private finish(player: Player, x: number, y: number, z: number) { if (this.ride?.kind === 'coaster') this.leave(); this.ride = null; player.seat = null; player.orient = null; player.setSolid(true); player.teleport(x, y, z, Math.PI); }
 
   /** where the camera should look from while riding */
   view() {
@@ -159,7 +161,7 @@ export class Home {
     this.hutDoors.forEach((d, i) => { const s = i ? 1 : -1, want = 57.6 + s * (0.49 + o * 0.9); d.position.z += (want - d.position.z) * Math.min(1, dt * 8); });
     if (!near) return;
     for (const a of this.awning) a.visible = this.ride?.kind !== 'coaster';
-    this.coaster.animate();
+    this.coaster.animate(dt);
     this.wTex.offset.set(this.t * 0.02, Math.sin(this.t * 0.4) * 0.05);
     const a = (this.water.geometry as THREE.PlaneGeometry).attributes.position as THREE.BufferAttribute; for (let i = 0; i < a.count; i++) { const x = a.getX(i), q = a.getY(i); a.setZ(i, Math.sin(x * 1.3 + this.t * 2) * 0.035 + Math.cos(q * 1.7 - this.t * 1.6) * 0.035); } a.needsUpdate = true;
     for (const p of this.pals) {

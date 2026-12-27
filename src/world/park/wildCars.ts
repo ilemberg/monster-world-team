@@ -16,11 +16,11 @@ function wing(k: Kit, pts: [number, number][], y: number, c: number, s: number, 
 // ---------- MANTA DIVE: everything hangs under the rails (y 0), the riders lie at y -1.75 ----------
 export function mantaCars(n: number) {
   return Array.from({ length: n + 1 }, (_, i) => {
-    const k = new Kit(), first = !i, c = [0x2456d6, 0x7a3ff2, 0x1f9fb8, 0xe0479a][i % 4], d = 0x16307f, w = 0xf3f7ff, X = first ? [0] : [-0.95, 0.95];
-    k.box(1.3, 0.34, 1.5, 0x39405a, 0, -0.3, 0).ball(1, c, 0, -0.86, 0.1, { sx: first ? 1.0 : 1.5, sy: 0.36, sz: 1.85 }).ball(1, w, 0, -0.98, 0.15, { sx: first ? 0.8 : 1.25, sy: 0.3, sz: 1.6 });
+    const k = new Kit(), first = !i, c = [0x2456d6, 0x7a3ff2, 0x1f9fb8, 0xe0479a][i % 4], d = 0x16307f, w = 0xf3f7ff, X = [-0.95, 0.95];
+    k.box(1.3, 0.34, 1.5, 0x39405a, 0, -0.3, 0).ball(1, c, 0, -0.86, 0.1, { sx: 1.5, sy: 0.36, sz: 1.85 }).ball(1, w, 0, -0.98, 0.15, { sx: 1.25, sy: 0.3, sz: 1.6 });
     for (const s of [-1, 1]) {
-      const x0 = first ? 0.6 : 1.1; wing(k, [[x0, 1.3], [x0 + 1.3, 0.7], [x0 + 2.5, -0.5], [x0 + 1.2, -0.45], [x0, -1.2]], -0.85, c, s, (x) => (x - x0) * 0.16); wing(k, [[x0 + 0.9, 0.7], [x0 + 1.35, 0.5], [x0 + 2.45, -0.5], [x0 + 1.5, -0.2]], -0.78, w, s, (x) => (x - x0) * 0.17, 0.09);
-      if (first) k.cyl(0.13, 0.2, 0.9, d, s * 0.42, -0.95, 2.1, { rx: PI / 2 - 0.2, ry: -s * 0.25 }, 8).ball(0.24, 0xffffff, s * 0.86, -0.7, 1.35).ball(0.12, 0x10131f, s * 0.95, -0.68, 1.5);
+      const x0 = 1.1; wing(k, [[x0, 1.3], [x0 + 1.3, 0.7], [x0 + 2.5, -0.5], [x0 + 1.2, -0.45], [x0, -1.2]], -0.85, c, s, (x) => (x - x0) * 0.16); wing(k, [[x0 + 0.9, 0.7], [x0 + 1.35, 0.5], [x0 + 2.45, -0.5], [x0 + 1.5, -0.2]], -0.78, w, s, (x) => (x - x0) * 0.17, 0.09);
+      if (first) k.cyl(0.13, 0.2, 0.9, d, s * 0.62, -0.95, 2.1, { rx: PI / 2 - 0.2, ry: -s * 0.25 }, 8).ball(0.24, 0xffffff, s * 1.26, -0.7, 1.35).ball(0.12, 0x10131f, s * 1.37, -0.68, 1.5);
     }
     // the cradle: a soft mat, straps, and handles in front
     for (const x of X) { k.box(0.72, 0.1, 0.9, 0xffc928, x, -1.32, 0).box(0.76, 0.06, 0.12, 0xff5ca8, x, -1.92, 0.08); for (const s of [-1, 1]) k.box(0.06, 0.62, 0.12, 0xff5ca8, x + s * 0.38, -1.62, 0.08); }

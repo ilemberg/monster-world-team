@@ -1,6 +1,7 @@
 // The four big track rides: SKY SCREAMER (climbs higher than anything and falls), LOOPY LIZARD
 // (shot out of the station into loops and a twist), MOUNTAIN MINER (winds round a mountain and
 // dives through its caves) and SPLASH LOGS (a boat ride with one huge splash at the end).
+import { Run, together } from './together';
 import * as THREE from 'three';
 import { Kit, signTex } from '../kit';
 import { Layout, RideTrack, type TrackSpec } from './track';
@@ -92,36 +93,57 @@ const log = () => { const k = new Kit(), b = 0x9a6236, d = 0x7a4a26, n = 0xe8c08
 
 // ---------- a ride on a track ----------
 /** Sitting differently: lying, hanging, or in seats that turn over by themselves. */
+const X = new THREE.Vector3(1, 0, 0);
 export interface Sit {
   /** where the seats are to the side (the child has the first one of the front car), and how far under the hips a monster's feet are */ xs: number[]; feet: number;
   /** how far the body is tipped forward at metre s, in radians (lying: a quarter turn) */ turn: (s: number) => number; /** parts of the cars that turn along */ flips?: THREE.Object3D[];
   /** arms and legs; `up` = hands in the air, 0..1 */ pose: (kid: any, t: number, up: number) => void;
-  /** the camera: how high over the rails, how far to the side, how far it looks down, and how far back it may go */ y: number; x: number; tip: number; look: number; far: number; /** the child has the front car alone */ alone?: boolean;
+  /** the camera: how high over the rails, how far to the side, how far it looks down, and how far back it may go */ y: number; x: number; tip: number; look: number; far: number;
 }
 export class TrackRide implements ParkRide {
   done = false; readonly track: RideTrack; readonly group = new THREE.Group(); private p = new THREE.Vector3(); fast = 14; /** hears the big moments: 'top', 'drop', 'splash' */ onMoment: (m: string) => void = () => {};
   /** leaning, -1 left .. 1 right, and hands in the air 0..1 */ lean = 0; up = 0; stars: Stars | null = null; private fires: Fire[] = []; private q = new THREE.Quaternion(); private roll = new THREE.Quaternion(); private S = new THREE.Vector3();
-  constructor(parent: THREE.Object3D, public name: string, public verb: string, public at: THREE.Vector3, public out: THREE.Vector3, private o: TrackSpec, private rows: number[], private look: number, private sit: Sit | null = null) { parent.add(this.group); this.track = new RideTrack(this.group, o); this.track.onHome = () => { if (this.track.kid) this.done = true; }; }
+  constructor(parent: THREE.Object3D, public name: string, public verb: string, public at: THREE.Vector3, public out: THREE.Vector3, private o: TrackSpec, private rows: number[], private look: number, private sit: Sit | null = null) { parent.add(this.group); this.track = new RideTrack(this.group, o); this.track.onHome = () => { if (this.track.kid) this.done = true; };
+    this.run = new Run(name.toLowerCase().replace(/ /g, '-'), name, this.track, together); this.run.at.copy(at); this.run.where = (n, q) => { this.seatOf(n, q); return this.seen; }; }
   moment(name: string, m = name, off = 0) { this.track.events.push({ i: this.track.at(name) + off, f: () => { if (this.track.kid) this.onMoment(m); } }); return this; }
   /** rockets that burn while the train is shot off: where they sit on a car (0 is the front one), how wide, how long */
   burners(l: [number, number, number, number, number, number][]) { for (const [c, x, y, z, r, len] of l) { const f = makeFire(r, len, true); f.g.position.set(x, y, z); this.o.cars[c].add(f.g); this.fires.push(f); } return this; }
-  ready() { this.track.call(); return this.track.home; }
-  begin() { this.done = false; this.lean = this.up = 0; this.stars?.reset(); this.track.kid = true; this.track.start(); }
+  // ---------- seats: 0 is the front car's own, 1 is beside it ----------
+  readonly run: Run; private get side() { return this.run.seat === 1 ? -1 : 1; }
+  ready() {
+    const T = this.track, r = this.run; if (T.home) { if (!T.held) r.change(() => T.call()); return true; }
+    if (!T.called) r.change(() => { if (r.friend) T.called = true; else T.call(); }); return false;
+  }
+  begin() { this.done = false; this.gone = false; this.lean = this.up = 0; this.stars?.reset(); if (this.stars) this.stars.flip = this.side; this.track.kid = true; }
+  private gone = false;
+  /** where seat n is, without leaning */
+  seatOf(n: number, o: { p: THREE.Vector3; h: number; q: THREE.Quaternion | null }) {
+    const T = this.track, w = this.sit, s = this.o.seat, q = (o.q ??= new THREE.Quaternion()); T.spot({ p: o.p, q }, n ? -s.x : s.x, s.y, s.z);
+    o.h = T.facing; if (w) q.multiply(this.turned.setFromAxisAngle(X, w.turn(T.s)));
+  }
+  private turned = new THREE.Quaternion(); private own = { p: new THREE.Vector3(), h: 0, q: new THREE.Quaternion() as THREE.Quaternion | null };
   seat(o: Seat) {
-    o.p.copy(this.track.seat); o.h = this.track.facing; o.q = this.track.q; const w = this.sit; if (w) { o.pose = this.pose; o.q = this.tq.copy(this.track.q).multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), w.turn(this.track.s))); } if (!this.stars || !this.track.running) return; const q = this.q.copy(this.track.q);
-    o.p.add(this.S.set(-this.lean * 0.5, this.up * 0.34 - Math.abs(this.lean) * 0.06, 0).applyQuaternion(q)); o.q = q.multiply(this.roll.setFromAxisAngle(this.S.set(0, 0, 1), this.lean * 0.5)); if (w) q.multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), w.turn(this.track.s)));
+    const w = this.sit, c = this.own; this.seatOf(Math.max(0, this.run.seat), c); o.p.copy(c.p); o.h = c.h; o.q = this.q.copy(c.q!); if (w) o.pose = this.pose; if (!this.stars || !this.track.running) return;
+    const car = this.o.cars[0].quaternion; o.p.add(this.S.set(-this.lean * 0.5, this.up * 0.34 - Math.abs(this.lean) * 0.06, 0).applyQuaternion(car));
+    this.q.copy(car).multiply(this.roll.setFromAxisAngle(this.S.set(0, 0, 1), this.lean * 0.5)); if (w) this.q.multiply(this.roll.setFromAxisAngle(X, w.turn(this.track.s)));
   }
-  view(): View { return { p: this.track.seat, h: this.track.facing, v: this.track.speed, far: 0, q: this.track.q, fast: THREE.MathUtils.clamp((this.track.speed - this.fast) / 42, 0, 1), rail: this.rail, tip: this.sit?.tip, turn: this.sit?.look }; }
-  private rail = (b: number) => { const w = this.sit; return w ? this.track.behind(Math.min(b, w.far), w.y, w.x) : this.track.behind(b); }; private tq = new THREE.Quaternion(); private pose = (kid: any, t: number) => this.sit!.pose(kid, t, this.up);
-  step(dt: number, on: boolean, hands?: Hands) {
-    const T = this.track, was = T.s; T.kid = on; const e = Math.min(1, dt * 11); this.lean += ((on && hands ? THREE.MathUtils.clamp(hands.x * 1.3, -1, 1) : 0) - this.lean) * e; this.up += ((on && hands?.push ? 1 : 0) - this.up) * e; T.boost = this.up;
-    T.step(dt, !on); if (on && this.stars && T.running) this.stars.pass(was, T.s, this.lean, this.up); if (T.water) T.water.offset.y -= dt * 0.55;
+  view(): View { const T = this.track, w = this.sit, n = this.run.seat === 1; if (n) { this.seatOf(1, this.own); this.vq.copy(this.o.cars[0].quaternion); } return { p: n ? this.own.p : T.seat, h: T.facing, v: T.speed, far: 0, q: n ? this.vq : T.q, fast: THREE.MathUtils.clamp((T.speed - this.fast) / 42, 0, 1), rail: this.rail, tip: w?.tip, turn: w ? w.look * this.side : undefined }; }
+  private seen = true; private vq = new THREE.Quaternion();
+  private rail = (b: number) => { const w = this.sit; return w ? this.track.behind(Math.min(b, w.far), w.y, w.x * this.side) : this.track.behind(b); }; private pose = (kid: any, t: number) => this.sit!.pose(kid, t, this.up);
+  step(dt: number, on: boolean, hands: Hands, near = true) {
+    const T = this.track, r = this.run, was = T.s, going = T.running; T.kid = on; const e = Math.min(1, dt * 11); this.lean += ((on && hands ? THREE.MathUtils.clamp(hands.x * 1.3, -1, 1) : 0) - this.lean) * e; this.up += ((on && hands?.push ? 1 : 0) - this.up) * e;
+    this.seen = near; r.step(!near); if (near) T.place(); if (T.water) T.water.offset.y -= dt * 0.55; if (!on) return;
+    if (T.running) this.gone = true; else if (this.gone) this.done = true; else if (!T.held) r.change(() => T.call()); else if (r.leave(hands.push)) r.change(() => T.start());
+    if (T.running) { const n = Math.max(0, r.seat), push = hands.push ? 1 : 0; r.press(T.push[n] === push, () => { T.push[n] = push; }); if (this.stars && going) this.stars.pass(was, T.s, this.lean, this.up); }
   }
+  /** the child gets out: nobody holds the button any more */ leftBy(n: number) { const T = this.track; if (T.push[n]) this.run.change(() => { T.push[n] = 0; }); if (T.held && !this.run.coming) this.run.change(() => T.free()); }
   draw(dt: number, r: Riders) {
-    if (this.sit) { const w = this.sit, o = this.o, Q = this.q; o.cars.forEach((c, i) => { const a = w.turn(this.track.s - i * o.gap - (i ? o.lead ?? 0 : 0)); if (w.flips) w.flips[i].rotation.x = a; Q.copy(c.quaternion).multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), a)); this.rows.forEach((z, j) => w.xs.forEach((x, n) => { if (!i && (w.alone || !j && !n && this.track.kid)) return; r.ride(this.look + i * 3 + j * 2 + n, this.p.set(0, -w.feet, 0).applyQuaternion(Q).add(this.S.set(x, o.seat.y, z).applyQuaternion(c.quaternion)).add(c.position), Q, 0.78); })); }); } else
-    this.o.cars.forEach((c, i) => this.rows.forEach((z, j) => { for (const s of [-0.42, 0.42]) { if (!i && !j && s < 0) continue; r.ride(this.look + i * 3 + j * 2 + (s > 0 ? 1 : 0), this.p.set(s, 0.62, z).applyQuaternion(c.quaternion).add(c.position), c.quaternion, 0.78); } }));
-    this.stars?.draw(dt, this.track.kid && this.track.running); if (this.fires.length) { this.heat += ((this.track.burning ? 0.8 + this.up * 0.5 : 0) - this.heat) * Math.min(1, dt * 7); if (this.heat < 0.01) this.heat = 0; if (this.heat) tickFire(dt); for (const f of this.fires) f.set(this.heat); }
+    const kid = [this.run.sits(0), this.run.sits(1)];
+    if (this.sit) { const w = this.sit, o = this.o, Q = this.dq; o.cars.forEach((c, i) => { const a = w.turn(this.track.s - i * o.gap - (i ? o.lead ?? 0 : 0)); if (w.flips) w.flips[i].rotation.x = a; Q.copy(c.quaternion).multiply(this.roll.setFromAxisAngle(this.S.set(1, 0, 0), a)); this.rows.forEach((z, j) => w.xs.forEach((x, n) => { if (!i && !j && kid[n]) return; r.ride(this.look + i * 3 + j * 2 + n, this.p.set(0, -w.feet, 0).applyQuaternion(Q).add(this.S.set(x, o.seat.y, z).applyQuaternion(c.quaternion)).add(c.position), Q, 0.78); })); }); } else
+    this.o.cars.forEach((c, i) => this.rows.forEach((z, j) => { for (const s of [-0.42, 0.42]) { if (!i && !j && (s < 0 || kid[1])) continue; r.ride(this.look + i * 3 + j * 2 + (s > 0 ? 1 : 0), this.p.set(s, 0.62, z).applyQuaternion(c.quaternion).add(c.position), c.quaternion, 0.78); } }));
+    if (this.stars) { this.stars.seat = this.run.seat === 1 ? this.own.p : null; this.stars.draw(dt, this.track.kid && this.track.running); } if (this.fires.length) { this.heat += ((this.track.burning ? 0.8 + this.track.boost * 0.5 : 0) - this.heat) * Math.min(1, dt * 7); if (this.heat < 0.01) this.heat = 0; if (this.heat) tickFire(dt); for (const f of this.fires) f.set(this.heat); }
   }
+  private dq = new THREE.Quaternion();
   private heat = 0;
 }
 
