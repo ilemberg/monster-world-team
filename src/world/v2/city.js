@@ -27,9 +27,10 @@ export const inLot = (x, z, pad = 0) => (Math.abs(x - BLOCKO.x) < BLOCKO.half + 
 // GAME: places outside the city that are built on (src/world/beach, zoo...): x0, z0, x1, z1. No trees grow there.
 export const CLEAR = [[-84, 370, 20, 394], [52, 338, 142, 394], [-213, 330, -124, 394], [326, 164, 338, 285], [336, 218, 530, 340], [10.5, 98.2, 40.5, 128], [-125, -57, -94, -48.5],
   [246, 163, 270, 193], [289, 163, 315, 193], [269, 155, 291, 200], [250, 193, 310, 216], // the homes of Logan and Caleb, src/world/homes
-  [-39.5, 98.5, -23.5, 123.5]]; // the game tables, src/world/tabletop
-/** on the basketball court or the deck of the game tables: no puddles, leaves or snow lie there */
-export const onCourt = (x, z) => (x > 11.5 && x < 38.5 && z > 102.5 && z < 117.5) || (x > -38.8 && x < -24.2 && z > 98.9 && z < 123.1);
+  [-39.5, 98.5, -23.5, 123.5], // the game tables, src/world/tabletop
+  [-44, 263, -6, 303]]; // the pillow castle, src/world/duo
+/** on the basketball court the deck of the game tables or in the pillow castle: no puddles, leaves or snow lie there */
+export const onCourt = (x, z) => (x > 11.5 && x < 38.5 && z > 102.5 && z < 117.5) || (x > -38.8 && x < -24.2 && z > 98.9 && z < 123.1) || Math.hypot(x + 25, z - 282) < 8.2;
 export const isClear = (x, z) => CLEAR.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 const hx = c => '#' + c.getHexString();
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
