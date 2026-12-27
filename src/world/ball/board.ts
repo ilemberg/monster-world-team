@@ -5,10 +5,10 @@ import type { Kit } from '../kit';
 export type Shown = { text: string } | { a: number; b: number; ai: string; bi: string; sum?: string; goal: number } | { rows: { name: string; cells: string[]; sum: string; turn?: boolean }[] };
 export class Board {
   private c = document.createElement('canvas'); private tx: THREE.CanvasTexture; private last = '';
-  constructor(g: THREE.Object3D, k: Kit, x: number, y: number, z: number, w = 8.4) {
-    this.c.width = 1024; this.c.height = 288; this.tx = new THREE.CanvasTexture(this.c); this.tx.colorSpace = THREE.SRGBColorSpace; this.tx.anisotropy = 8; const h = (w * 288) / 1024;
-    for (const s of [-1, 1]) k.cyl(0.13, 0.16, y + h / 2 + 0.3, 0x2b3350, x + s * w * 0.42, (y + h / 2) / 2 - 0.15, z - 0.4); k.box(w + 0.3, h + 0.2, 0.26, 0x2b2350, x, y, z - 0.15).box(w + 0.6, 0.16, 0.4, 0xffc83d, x, y + h / 2 + 0.12, z - 0.1).box(w + 0.6, 0.16, 0.4, 0xffc83d, x, y - h / 2 - 0.12, z - 0.1);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tx, toneMapped: false })); m.position.set(x, y, z); m.userData.noCollide = true; g.add(m);
+  constructor(g: THREE.Object3D, k: Kit, x: number, y: number, z: number, w = 8.4, /** which way it looks (0 = south) */ ry = 0) {
+    this.c.width = 1024; this.c.height = 288; this.tx = new THREE.CanvasTexture(this.c); this.tx.colorSpace = THREE.SRGBColorSpace; this.tx.anisotropy = 8; const h = (w * 288) / 1024, C = Math.cos(ry), S = Math.sin(ry), X = (a: number, b: number) => x + a * C + b * S, Z = (a: number, b: number) => z - a * S + b * C;
+    for (const s of [-1, 1]) k.cyl(0.13, 0.16, y + h / 2 + 0.3, 0x2b3350, X(s * w * 0.42, -0.4), (y + h / 2) / 2 - 0.15, Z(s * w * 0.42, -0.4)); k.box(w + 0.3, h + 0.2, 0.26, 0x2b2350, X(0, -0.15), y, Z(0, -0.15), { ry }).box(w + 0.6, 0.16, 0.4, 0xffc83d, X(0, -0.1), y + h / 2 + 0.12, Z(0, -0.1), { ry }).box(w + 0.6, 0.16, 0.4, 0xffc83d, X(0, -0.1), y - h / 2 - 0.12, Z(0, -0.1), { ry });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tx, toneMapped: false })); m.position.set(x, y, z); m.rotation.y = ry; m.userData.noCollide = true; g.add(m);
   }
   show(b: Shown) {
     const key = JSON.stringify(b); if (key === this.last) return; this.last = key; const c = this.c, x = c.getContext('2d')!, w = c.width, h = c.height; x.fillStyle = '#1b2140'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; const T = (s: string, cx: number, cy: number, px: number, col: string, max = 0) => { x.fillStyle = col; do { x.font = `700 ${px}px Fredoka, system-ui, sans-serif`; px -= 4; } while (max && x.measureText(s).width > max && px > 20); x.fillText(s, cx, cy); };

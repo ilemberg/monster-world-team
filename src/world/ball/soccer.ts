@@ -119,7 +119,7 @@ export class SoccerSim extends Sim {
 const I: Info = {
   id: 'soccer', name: 'Soccer', icon: '⚽', at: [B.x + 3, B.z + W + 3.4, 0], out: [B.x + 3, B.z + W + 6.6, PI], look: { color: 0x59c46b, shape: 'pear', eyes: 2, top: 'none', teeth: 'grin', accColor: 0x2f7fe0, size: 0.95 }, voice: [91, 1], verb: 'Play soccer',
   hello: 'Hello! I am Coach Kick! Do you two play together against monsters, or against each other?', hi: ['Hey you! Want to play soccer?', 'Kick, kick, hooray! We need more feet!', 'My ball is round! Come and see!'],
-  modes: [{ id: 'two', text: 'Together', icon: '👾', what: 'soccer' }, { id: 'one', text: 'Against each other', icon: '⚡', what: 'soccer against you' }],
+  modes: [{ id: 'two', text: 'Together', icon: '👾', what: 'soccer' }, { id: 'one', text: 'Against each other', icon: '⚡', what: 'a soccer duel' }],
   first: ['Who gets the ball first?', '⚽', 'Answer right and you start!'], half: ['Half time!', '🥤', 'Answer right and get a ROCKET SHOT!'], gift: ['⭐ Get the ball and press F: ROCKET SHOT!', '⭐ Get the ball and press △: ROCKET SHOT!'], how: 'soccer',
   cheer: ['GOAL!', 'What a goal!', 'GOOOOAL!', 'Boom! In the net!', 'Nobody can stop you!'], prizes: [[1, 'ball-soccer', '⚽ You got the soccer ball hat! It is in your closet.']],
 };
