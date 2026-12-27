@@ -56,7 +56,7 @@ export class FollowCam {
 
   /** Jump straight to a spot behind the target (after a door or getting out of a car). */
   snap(target: THREE.Vector3, yaw: number) {
-    this.yaw = yaw; this.manualT = 0;
+    this.yaw = yaw; this.manualT = 0; this.side = this.sideTo = 0;
     const { pos, head } = this.want(target, 0);
     this.dist = pos.distanceTo(head);
     this.pos.copy(pos); this.look.copy(head);
@@ -69,7 +69,7 @@ export class FollowCam {
     // zoomed far out the camera rises over the world and looks down on it
     const pitch = this.zoom > 3 ? Math.max(this.pitch, Math.min(1.4, 0.4 + (this.zoom - 3) * 0.035)) : this.pitch;
     const d = base * this.zoom, cp = Math.cos(pitch);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
+    const dir = new THREE.Vector3(Math.sin(this.yaw + this.side) * cp, Math.sin(pitch), Math.cos(this.yaw + this.side) * cp);
     return { head, dir, len: d, pos: head.clone().addScaledVector(dir, d) };
   }
 
@@ -78,13 +78,13 @@ export class FollowCam {
   private fov0 = 0; private rq = new THREE.Quaternion(); private rideOn = false;
   private static TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   /** On the roller coaster: right behind the car, turning over with it, the view stretching with speed. `rail`: a spot on the track so far behind, so that the camera never cuts a corner through the cars. */
-  ride(dt: number, p: THREE.Vector3, q: THREE.Quaternion, fast: number, rail?: (back: number) => THREE.Vector3) {
+  ride(dt: number, p: THREE.Vector3, q: THREE.Quaternion, fast: number, rail?: (back: number) => THREE.Vector3, tip = -0.2, turn = 0) {
     const c = this.camera, want = q.clone().multiply(FollowCam.TURN);
     if (!this.rideOn) { this.rideOn = true; this.rq.copy(c.quaternion); this.fov0 = c.fov; }
     this.rq.slerp(want, 1 - Math.exp(-7 * dt));
     const back = 6.2 * Math.max(0.6, Math.min(2.5, this.zoom)), at = rail?.(back) ?? p.clone().add(new THREE.Vector3(0, 0.42 * back, back).applyQuaternion(this.rq));
     const j = fast * fast * 0.05, t = performance.now() / 1000;
-    this.pos.lerp(at, 1 - Math.exp(-(this.pos.distanceTo(at) > 14 ? 4 : 30) * dt)); c.position.copy(this.pos).add(new THREE.Vector3(Math.sin(t * 43) * j, Math.sin(t * 57) * j, 0)); c.quaternion.copy(this.rq); c.rotateX(-0.2);
+    this.pos.lerp(at, 1 - Math.exp(-(this.pos.distanceTo(at) > 14 ? 4 : 30) * dt)); c.position.copy(this.pos).add(new THREE.Vector3(Math.sin(t * 43) * j, Math.sin(t * 57) * j, 0)); c.quaternion.copy(this.rq); if (turn) c.rotateY(turn); c.rotateX(tip);
     c.fov += (this.fov0 + fast * 20 - c.fov) * Math.min(1, dt * 3); c.updateProjectionMatrix();
     const e = new THREE.Vector3(0, 0, 1).applyQuaternion(want); if (Math.hypot(e.x, e.z) > 0.3) this.yaw = Math.atan2(e.x, e.z); this.look.copy(p); this.dist = back;
   }
@@ -97,8 +97,21 @@ export class FollowCam {
   }
 
   private climbPitch: number | null = null;
+  /** In a narrow alley there is no room behind a climbing child: the camera looks along the wall from the side then. Only the picture turns; `yaw` (where forward is) stays. */
+  private side = 0; private sideTo = 0; private sideT = 0;
+  private aside(dt: number, on: boolean, target: THREE.Vector3) {
+    this.sideT -= dt;
+    if (!on) this.sideTo = 0;
+    else if (this.sideT <= 0 && this.probe) {
+      this.sideT = 0.25; const head = target.clone().add(new THREE.Vector3(0, 1.4, 0)), cp = Math.cos(this.pitch); let best = -1e9, to = 0;
+      for (const o of [0, 0.7, -0.7, 1.05, -1.05, 1.35, -1.35]) { const a = this.yaw + o, h = this.probe(head, new THREE.Vector3(Math.sin(a) * cp, Math.sin(this.pitch), Math.cos(a) * cp), 8), s = Math.min(8, h ?? 8) - Math.abs(o) * 1.6 + (o === this.sideTo ? 1 : 0); if (s > best) { best = s; to = o; } }
+      this.sideTo = to;
+    }
+    this.side += (this.sideTo - this.side) * (1 - Math.exp(-4 * dt)); if (Math.abs(this.side) < 1e-3) this.side = 0;
+  }
   /** On a wall the camera sinks low so the child sees where they are going, and comes back up after. */
-  climb(dt: number, on: boolean) {
+  climb(dt: number, on: boolean, target?: THREE.Vector3) {
+    if (target) this.aside(dt, on, target);
     if (on && this.climbPitch == null) { this.climbPitch = this.pitch; this.manualT = Math.max(this.manualT, 2.6); }
     if (on && this.manualT > 2.5) this.pitch += (0.1 - this.pitch) * (1 - Math.exp(-2.5 * dt));
     if (!on && this.climbPitch != null) { this.pitch += (this.climbPitch - this.pitch) * (1 - Math.exp(-3 * dt)); if (Math.abs(this.climbPitch - this.pitch) < 0.01 || this.manualT < 0.1) this.climbPitch = null; }

@@ -67,6 +67,8 @@ export class Express {
     for (const f of this.lines) { if (f.plane.mine) continue; const at = f.at === 'beach' ? f.beach : f.isle, d = Math.hypot(p.x - at.x, p.z - at.z); if (d > 3.4 || Math.abs(p.y - at.y) > 2.2 || (b && b.d < d)) continue; this.u.p.copy(at).setY(at.y + 2.3); this.u.verb = () => (f.at === 'beach' ? `Fly to ${f.name}` : 'Fly back to the city'); this.u.use = () => this.go(f); b = { u: this.u, d: d - 0.5 }; }
     return b;
   }
+  /** It comes to the beach for the child, wherever it was, and off they go. */
+  call(f: Flight) { f.plane.mine = false; if (f.at !== 'beach' || f.s) this.moor(f, 'beach'); f.plane.flying = true; this.go(f); }
   private go(f: Flight) { this.k.stop(); this.on = f; this.stage = 'board'; const P = this.k.player; P.setSolid(false); f.body.setEnabled(false); this.k.cam.manualT = 0; P.hopTo(this.seatAt(f, V()).add(V(0, -0.8, 0)), 0.85, 2); say(f.at === 'beach' ? f.talk.out : f.talk.back, monsterVoice(f.voice * 7, f.voice)); }
   get held() { return !!this.on; }
   view() { const f = this.on!; return { p: this.k.player.mesh.position, h: f.yaw, v: f.v, far: 10 }; }

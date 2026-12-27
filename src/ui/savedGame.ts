@@ -2,16 +2,16 @@
 // one child over from the very beginning (held down for 3 seconds, never by accident), or bring the
 // old game back.
 import type { LearnUi } from './learnUi';
-import { NAMES, oldGame, readSave, stopSaving, type Kid } from '../learn/save';
+import { everybody, NAMES, oldGame, readSave, stopSaving, type Kid } from '../learn/save';
 import { allSent, familyCode, join, oddWords, pushAll, share, startOver } from '../learn/cloud';
 
-const other = (n: Kid) => NAMES.find((k) => k !== n)!, btn = (i: number, text: string, cls = '') => `<button class="mw-b ${cls}" data-i="${i}">${text}</button>`, row = (...b: string[]) => `<div class="row2">${b.join('')}</div>`;
+const btn = (i: number, text: string, cls = '') => `<button class="mw-b ${cls}" data-i="${i}">${text}</button>`, row = (...b: string[]) => `<div class="row2">${b.join('')}</div>`;
 const again = () => { stopSaving(); location.reload(); };
 const coins = (n: Kid) => `${n} 🪙 ${readSave(n)?.coins ?? 0}`;
 
 export async function savedGame(ui: LearnUi, kid: Kid) {
   if (familyCode()) await Promise.race([pushAll(), new Promise((r) => setTimeout(r, 2500))]);
-  const old = NAMES.filter((n) => oldGame(n)), how = !familyCode() ? 'It saves by itself all the time, on this computer.' : allSent() ? 'It is saved here and online, for all your computers.' : 'It is saved here. It goes online as soon as the internet is back.';
+  const old = everybody().filter((n) => oldGame(n)), how = !familyCode() || !NAMES.includes(kid) ? 'It saves by itself all the time, on this computer.' : allSent() ? 'It is saved here and online, for all your computers.' : 'It is saved here. It goes online as soon as the internet is back.';
   const { i } = await ui.form(`<p class="big">💾 ${kid}'s game is saved</p><p>${how}</p>${row(btn(0, '💻 Play on another computer'), btn(1, '🔄 Start over'), ...(old.length ? [btn(2, '⏪ Bring back an old game')] : []), btn(3, '▶️ Back to the game'))}`, old.length ? 3 : 2);
   if (i === 0) await otherComputer(ui); else if (i === 1) await startAgain(ui); else if (i === 2) await bringBack(ui, old);
 }
@@ -42,8 +42,8 @@ export async function typeCode(ui: LearnUi): Promise<void> {
 
 /** One child back to the very start. Nothing happens by accident: it takes 3 seconds of holding, and the old game is kept. */
 export async function startAgain(ui: LearnUi, kid?: Kid) {
-  if (!kid) { const { i } = await ui.form(`<p class="big">🔄 Who starts over?</p>${row(...NAMES.map((n, k) => btn(k, n)), btn(2, 'Nobody', 'go'))}`, 2); if (i !== 0 && i !== 1) return; kid = NAMES[i]; }
-  const { i } = await ui.form(`<p class="big">🔄 Start ${kid}'s game over?</p><p>Everything ${kid} has goes back to the very start: coins, clothes, pets, missions, treasures and learning.${familyCode() ? ' On all your computers.' : ''}</p><p><b>${other(kid)}'s game stays just as it is.</b></p>${row(btn(0, 'No, keep playing', 'go'), btn(1, `Hold for 3 seconds: start ${kid} over`, 'hold'))}`);
+  if (!kid) { const all = everybody(), { i } = await ui.form(`<p class="big">🔄 Who starts over?</p>${row(...all.map((n, k) => btn(k, n)), btn(all.length, 'Nobody', 'go'))}`, all.length); kid = all[i]; if (!kid) return; }
+  const { i } = await ui.form(`<p class="big">🔄 Start ${kid}'s game over?</p><p>Everything ${kid} has goes back to the very start: coins, clothes, pets, missions, treasures and learning.${familyCode() && NAMES.includes(kid) ? ' On all your computers.' : ''}</p><p><b>Everybody else's game stays just as it is.</b></p>${row(btn(0, 'No, keep playing', 'go'), btn(1, `Hold for 3 seconds: start ${kid} over`, 'hold'))}`);
   if (i !== 1) return; await startOver(kid); localStorage.removeItem('mw.who'); again();
 }
 

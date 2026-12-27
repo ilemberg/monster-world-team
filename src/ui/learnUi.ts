@@ -6,7 +6,7 @@ import { readSave } from '../learn/save';
 import { say as speak, stopVoice } from '../audio/voice';
 import type { Actions } from '../engine/input';
 import type { Asked, Kid } from '../learn/engine';
-import { BIG_XP, GROW_XP, KIDS, progressOf, type Learner } from '../learn/engine';
+import { BIG_XP, GROW_XP, players, progressOf, type Learner } from '../learn/engine';
 import { topicName } from '../learn/skills';
 import { shuffle } from '../learn/topics';
 import { CATALOG, COLOR_SLOTS, EMPTY_SLOTS, SLOT_ICON, SLOT_NAME, isFree, item, type ShopItem, type Slot } from '../actors/outfit';
@@ -32,6 +32,8 @@ const css = `
 #mw-who .mw-b { width: 260px; height: 268px; font-size: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #mw-who .mw-b small { font-size: 24px; font-weight: 500; color: #fff; padding: 4px 16px; border-radius: 99px; }
 #mw-who .face { font-size: 70px; line-height: 1; }
+#mw-who .nm { line-height: 1.05; } #mw-who .nm.long { font-size: .68em; }
+#mw-who:has(.many) { overflow: auto; align-items: safe center; } #mw-who .many { max-width: 1120px; padding: 20px; } #mw-who .many h1 { margin-bottom: 20px; } #mw-who .many .row { flex-wrap: wrap; gap: 20px; } #mw-who .many .mw-b:not(.code) { width: 200px; height: 212px; font-size: 36px; gap: 7px; } #mw-who .many .face { font-size: 50px; } #mw-who .many .mw-b small { font-size: 19px; } #mw-who .many .mw-b em { font-size: 18px; } #mw-who .many .code { margin-top: 6px; }
 #mw-who .mw-b em { font-style: normal; font-size: 22px; opacity: .75; }
 #mw-who .mw-b.code { width: auto; height: auto; font-size: 20px; margin-top: 34px; padding: 10px 22px; background: #ffffff22; color: #fff; box-shadow: none; }
 .mw-form { max-width: 640px; margin: 0 auto; } .mw-form p { font-size: 22px; line-height: 1.35; margin: 8px 0; } .mw-form p.big { font-size: 34px; font-weight: 700; } .mw-form p.bad { color: #d3345a; font-weight: 600; min-height: 30px; }
@@ -142,6 +144,8 @@ const css = `
 #mw-mission { position: fixed; top: 66px; left: 14px; width: 50px; height: 50px; z-index: 12; background: #23305aee; color: #fff; font: 600 25px Fredoka, system-ui, sans-serif; padding: 0; border: 0; border-radius: 50%; box-shadow: 0 4px 14px #0004; display: none; align-items: center; justify-content: center; cursor: pointer; }
 #mw-mission.waits { background: #ff5ca8; box-shadow: 0 0 0 4px #ffd23f, 0 4px 14px #0004; animation: mwcall 2.4s ease-in-out infinite; }
 #mw-mission b { position: absolute; right: -10px; bottom: -8px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; background: #fff; color: #23305a; border-radius: 8px; font-size: 15px; line-height: 24px; box-shadow: 0 2px 0 #0003; }
+#mw-way { position: fixed; top: 66px; left: 74px; min-height: 50px; max-width: min(330px, 30vw); z-index: 11; display: none; align-items: center; gap: 10px; padding: 6px 16px 6px 12px; border: 0; border-radius: 18px; background: #23305ad9; color: #fff; font: 500 17px/1.2 Fredoka, system-ui, sans-serif; text-align: left; box-shadow: 0 4px 14px #0004; cursor: pointer; }
+#mw-way i { flex: none; width: 34px; height: 34px; } #mw-way i svg { width: 100%; height: 100%; display: block; } #mw-way b { font-weight: 600; } #mw-way em { font-style: normal; color: #ffd23f; font-weight: 700; margin-right: 8px; white-space: nowrap; } #mw-way small { display: block; font-size: 15px; color: #ffe9a8; margin-top: 2px; }
 @keyframes mwcall { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-7px) rotate(-8deg); } 80% { transform: none; } 88% { transform: translateY(-4px) rotate(8deg); } }
 .mw-story .pic { font-size: 84px; }
 .mw-story .news { background: #c92a2a; color: #fff; font-weight: 700; letter-spacing: 2px; display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 16px; }
@@ -164,7 +168,7 @@ const css = `
 #mw-shop .it.on { background: #d9f7d0; } #mw-shop .it.on .pr { color: #2f9e44; }
 #mw-shop .it.poor { opacity: .55; }
 /* the dressing room: the child on the left, everything to wear on the right */
-#mw-shop.look { background: none; display: block; } body:has(#mw-shop.look) :is(#mw-badge, #mw-mission) { display: none !important; }
+#mw-shop.look { background: none; display: block; } body:has(#mw-shop.look) :is(#mw-badge, #mw-mission, #mw-way) { display: none !important; }
 #mw-shop.look .mir { position: absolute; inset: 0 52% 0 0; cursor: grab; } #mw-shop.look .mir:active { cursor: grabbing; }
 #mw-shop.look .box { position: absolute; right: 2vw; top: 3vh; bottom: 3vh; width: 50vw; box-sizing: border-box; max-width: none; max-height: none; overflow: hidden; display: flex; flex-direction: column; padding: 16px 18px 12px; }
 #mw-shop.look .head { font-size: 28px; gap: 14px; } #mw-shop.look .head .mw-b { font-size: 20px; padding: 8px 16px; }
@@ -175,6 +179,11 @@ const css = `
 #mw-shop.look .it .sw { position: static; width: 62px; height: 62px; border: 5px solid #fff; box-shadow: 0 2px 0 #0002; } #mw-shop.look .it .pr { font-size: 15px; min-height: 17px; }
 #mw-shop.look .it.try { background: #ffe9a8; } #mw-shop.look .it.try .pr { color: #b35c00; font-weight: 700; }
 #mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; }
+/* the backpack */
+#mw-shop.bag .box { width: 860px; max-width: 94vw; box-sizing: border-box; } #mw-shop.bag .head .x { margin-left: auto; font-size: 22px; padding: 8px 18px; }
+#mw-shop.bag .tabs { display: flex; align-items: stretch; gap: 10px; margin: 12px 0 16px; } #mw-shop.bag .tab { flex: 1; font-size: 20px; padding: 8px 6px; line-height: 1.15; } #mw-shop.bag .tab i { display: block; font-style: normal; font-size: 34px; }
+#mw-shop.bag .lr { align-self: center; background: #23305a; color: #fff; border-radius: 10px; padding: 4px 9px; font-size: 16px; }
+#mw-shop.bag .grid { grid-template-columns: repeat(4, 1fr); min-height: 270px; align-content: start; } #mw-shop.bag .it { font-size: 20px; padding: min(14px, 1.2vh) 6px; } #mw-shop.bag .it .ic { font-size: min(54px, 6.4vh); line-height: 1.15; }
 /* parent peek */
 #mw-peek { background: #0b1020ee; color: #fff; place-items: start center; overflow: auto; padding: 30px; }
 #mw-peek .wrap { max-width: 980px; width: 100%; }
@@ -250,7 +259,7 @@ export class LearnUi {
     const bs = this.buttons(); if (!bs.length) return;
     this.focusI = Math.max(0, Math.min(bs.length - 1, i));
     bs.forEach((b, k) => b.classList.toggle('f', k === this.focusI));
-    if (this.shop.classList.contains('look')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
+    if (this.shop.classList.contains('look') || this.shop.classList.contains('bag') || this.who.classList.contains('on')) bs[this.focusI].scrollIntoView({ block: 'nearest' });
   }
   private focusOn(b: HTMLButtonElement | null) { const i = this.buttons().indexOf(b as HTMLButtonElement); if (i >= 0) this.setFocus(i); }
   private move(dx: number, dy: number) {
@@ -277,6 +286,7 @@ export class LearnUi {
     const choose = usualPad ? a.jump : a.action, again = usualPad ? a.action : a.jump;
     if (choose || (again && !this.onRepeat)) this.buttons()[this.focusI]?.click();
     else if (again) this.onRepeat?.();
+    { const z = Math.sign(a.zoom); if (z && z !== this.tabHeld) this.onTab?.(z); this.tabHeld = z; }
     if (a.help) this.onHelp?.();
     this.padHeld = a.hold;
   }
@@ -285,14 +295,14 @@ export class LearnUi {
   back() { if (this.onQuit) this.onQuit(); else this.onKey?.({ code: 'Escape' } as KeyboardEvent); }
 
   // ---------- who's playing ----------
-  /** 'code' = a grown-up has a family code from another computer (src/ui/savedGame.ts) */
-  pickKid(): Promise<Kid | 'code'> {
-    const coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
-    this.who.innerHTML = `<div><h1>Who's playing?</h1><div class="row">${KIDS.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.name === 'Logan' ? '🧡' : '💚'}</span>${k.name}<small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}</div><div class="row"><button class="mw-b code" data-k="code">🔑 I have a family code</button></div></div>`;
+  /** '#code' = a grown-up has a family code from another computer (src/ui/savedGame.ts), '#new' = a new player (src/ui/newPlayer.ts) */
+  pickKid(): Promise<Kid | '#code' | '#new'> {
+    const all = players(), coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
+    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button></div><div class="row"><button class="mw-b code" data-k="#code">🔑 I have a family code</button></div></div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
-      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k as Kid | 'code'); }));
-      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); if (e.code === 'Digit1') this.buttons()[0].click(); if (e.code === 'Digit2') this.buttons()[1].click(); };
+      this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k!); }));
+      this.onKey = (e) => { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); this.buttons()[this.focusI]?.click(); return; } const d = /^Digit([1-9])$/.exec(e.code); if (d && Number(d[1]) <= all.length) this.buttons()[Number(d[1]) - 1]?.click(); };
     });
   }
   /** Choose your starter monster (plan: Caleb, Logan or Emma). */
@@ -341,7 +351,7 @@ export class LearnUi {
   /** the level on the badge, and how far it is to the next (0 to 1) */
   setLevel(n: number, k: number) { this.lv = { n, k }; const r = this.badge.querySelector<HTMLElement>('.ring'); if (r) { r.style.setProperty('--k', String(k)); r.querySelector('b')!.textContent = String(n); } }
   setBadge(name: string, coins: number) {
-    const k = KIDS.find((x) => x.name === name)!;
+    const k = players().find((x) => x.name === name)!;
     this.badge.style.display = 'flex';
     this.badge.innerHTML = `<span class="ring" style="--k:${this.lv.k}"><span class="dot" style="background:${k.color}">${name[0]}</span><b>${this.lv.n}</b></span><span>🪙 ${coins}</span>`;
   }
@@ -379,6 +389,26 @@ export class LearnUi {
       this.onKey = (e) => { if (leave && !e.repeat && (e.code === 'Escape' || e.code === leave)) { e.stopImmediatePropagation?.(); done(-1); return; } if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); const d = /^Digit([1-4])$/.exec(e.code); if (d) this.buttons()[Number(d[1]) - 1]?.click(); };
     });
   }
+
+  /** The backpack: a few pockets, each with big pictures. The best things for this place are green. `leave`: this key, Esc or ○ closes it. L1 and R1 turn to the next pocket. */
+  bag<T extends { text: string; good?: boolean }>(tabs: { icon: string; name: string; items: T[] }[], speak: string, leave: string, pad: boolean): Promise<T | null> {
+    const sh = this.shop; let tab = 0; sh.classList.add('on', 'bag'); say(speak);
+    return new Promise((res) => {
+      const done = (it: T | null) => { sh.classList.remove('on', 'bag'); this.onKey = this.onTab = null; res(it); };
+      const draw = (onTab = false) => {
+        const side = (s: string) => (pad && tabs.length > 1 ? `<b class="lr">${s}</b>` : '');
+        sh.innerHTML = `<div class="box"><div class="head"><span>🎒</span><button class="mw-b no x">Close</button></div>${tabs.length > 1 ? `<div class="tabs">${side('L1')}${tabs.map((t, i) => `<button class="mw-b tab${i === tab ? ' on' : ''}" data-t="${i}"><i>${t.icon}</i>${t.name}</button>`).join('')}${side('R1')}</div>` : ''}
+          <div class="grid">${tabs[tab].items.map((b, i) => { const k = b.text.indexOf(' '); return `<button class="mw-b it${b.good ? ' on' : ''}" data-i="${i}"><span class="ic">${b.text.slice(0, k)}</span><span class="nm">${b.text.slice(k + 1)}</span></button>`; }).join('')}</div></div>`;
+        sh.querySelector<HTMLElement>('.x')!.onclick = () => done(null);
+        sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => { b.onclick = () => { tab = Number(b.dataset.t); draw(true); }; });
+        sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { b.onclick = () => done(tabs[tab].items[Number(b.dataset.i)]); });
+        this.focusOn(onTab ? sh.querySelector<HTMLButtonElement>('.tab.on') : sh.querySelector<HTMLButtonElement>('.it'));
+      };
+      draw(); this.onTab = (d) => { tab = (tab + d + tabs.length) % tabs.length; draw(); };
+      this.onKey = (e) => { if (e.repeat) return; if (e.code === 'Escape' || e.code === leave) { e.stopImmediatePropagation?.(); done(null); } else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.buttons()[this.focusI]?.click(); };
+    });
+  }
+  /** L1 (-1) or R1 (1) was pressed */ private onTab: ((d: number) => void) | null = null; private tabHeld = 0;
 
   /** A card with its own content: buttons with data-i, maybe a box to type in (Enter presses the green button, 0), and
    *  buttons with the class "hold" that only work when held down for 3 seconds. -1 = closed with Esc or ○. */
@@ -739,7 +769,7 @@ export class LearnUi {
       reading: ['', 'First letter of a word', 'Missing letter in a short word', 'Read a short word', 'Spell a short word', 'Sounds like sh, ch and th', 'Tricky words', 'Short sentences'],
     };
     let html = `<div class="wrap"><h1>Progress</h1><div class="note">Only for grown-ups. Shift+P or Esc closes. Mastered means right without help on 3 different days.</div>`;
-    for (const k of KIDS) {
+    for (const k of players()) {
       const pr = progressOf(k.name);
       html += `<div class="kid"><h2 style="margin-top:0">${k.name} </h2>`;
       if (!pr) { html += `<div class="note">Hasn't played yet.</div></div>`; continue; }

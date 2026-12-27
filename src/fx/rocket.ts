@@ -100,7 +100,7 @@ export class Smoke {
 /** While a film runs the screen is empty: no buttons, no map, no name. */
 let filmOn = false;
 export function filmMode(on: boolean) {
-  if (on === filmOn) return; filmOn = on; if (!document.getElementById('mw-film')) { const st = document.createElement('style'); st.id = 'mw-film'; st.textContent = 'body.film :is(#mw-badge, #mw-mission, #more, #mw-out) { display: none !important; }'; document.head.appendChild(st); } document.body.classList.toggle('film', on);
+  if (on === filmOn) return; filmOn = on; if (!document.getElementById('mw-film')) { const st = document.createElement('style'); st.id = 'mw-film'; st.textContent = 'body.film :is(#mw-badge, #mw-mission, #mw-way, #more, #mw-out) { display: none !important; }'; document.head.appendChild(st); } document.body.classList.toggle('film', on);
 }
 
 // ---------- on the screen: big numbers, and white all over inside a cloud ----------

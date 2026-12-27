@@ -13,8 +13,9 @@ export const coast = (g: Gear, a: number) => g.r + g.tooth * Math.max(-1, Math.m
 /** A bridge from the first gear to another one: the ends stand well on the land, the middle is a little higher. */
 export interface Span { x0: number; z0: number; x1: number; z1: number; len: number; /** along */ dx: number; dz: number; yaw: number; half: number }
 const coast1 = (a: number) => G1.r + 7.5 * Math.max(-1, Math.min(1, Math.sin(a * 10) * 2.2));
-/** both ends lie on flat ground: that begins 15 m behind the coast, also between two teeth */
-const span = (g: Gear): Span => { const a = g.x - G1.x, b = g.z - G1.z, d = Math.hypot(a, b), w = Math.atan2(b, a), on = Math.min(104, coast1(w) - 17), off = Math.min(g.r - 14, coast(g, w + Math.PI) - 17), dx = a / d, dz = b / d, x0 = G1.x + dx * on, z0 = G1.z + dz * on, x1 = g.x - dx * off, z1 = g.z - dz * off; return { x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0), dx, dz, yaw: Math.atan2(dx, dz), half: 4.4 }; };
+/** half as wide as a belt bridge */ export const SPAN_HALF = 7.5;
+/** both ends lie on flat ground: that begins 15 m behind the coast for the middle, 21 m for the outer edges, also between two teeth */
+const span = (g: Gear): Span => { const a = g.x - G1.x, b = g.z - G1.z, d = Math.hypot(a, b), w = Math.atan2(b, a), on = Math.min(98, coast1(w) - 23), off = Math.min(g.r - 20, coast(g, w + Math.PI) - 23), dx = a / d, dz = b / d, x0 = G1.x + dx * on, z0 = G1.z + dz * on, x1 = g.x - dx * off, z1 = g.z - dz * off; return { x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0), dx, dz, yaw: Math.atan2(dx, dz), half: SPAN_HALF }; };
 export const SPANS = [span(BOX), span(RUN)];
 /** how high the bridge is over the plates, t metres from its start */
 export const arch = (s: Span, t: number) => 0.12 + 2.6 * Math.sin(Math.PI * Math.max(0, Math.min(1, t / s.len)));

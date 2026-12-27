@@ -92,7 +92,7 @@ function leave() { for (const n of NAMES) { const r = ready.get(n), s = sync(n);
 /** The free store allows about 2,000 uploads a month, so play is sent every few minutes and when the child leaves. */
 const EVERY = 6 * 60_000; let sent = Date.now() - EVERY + 30_000, hid = 0;
 export function startCloud() {
-  onChange((n) => { if (!familyCode()) return; if (!sync(n).dirty) setSync(n, { dirty: true }); prepare(); });
+  onChange((n) => { if (!familyCode() || !NAMES.includes(n)) return; /* a new player's game stays on this computer */ if (!sync(n).dirty) setSync(n, { dirty: true }); prepare(); });
   setInterval(() => { if (familyCode() && Date.now() - sent > EVERY && NAMES.some((n) => sync(n).dirty)) { sent = Date.now(); void pushAll(); } }, 20_000);
   document.addEventListener('visibilitychange', () => {
     if (!familyCode()) return; if (document.visibilityState === 'hidden') { hid = Date.now(); if (Date.now() - sent > 5_000 && NAMES.some((n) => sync(n).dirty)) { sent = Date.now(); leave(); } return; }
