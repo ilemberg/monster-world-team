@@ -30,7 +30,7 @@ type Mode = 'tower' | 'change' | 'stand' | 'up' | 'ride' | 'home' | 'down' | 'by
 const WHO = { who: 'bigbot', pitch: 0.4, rate: 0.95 } as const;
 const JOKES = ['From up here the cars look like candy!', 'I was a building for a hundred years. My feet fell asleep!', 'Do I have a window open? I feel a breeze in my tummy.', 'I have forty-eight blocks. Four and four and four...', 'Birds used to sit on my nose. I tried so hard not to sneeze.', 'You are very small. And you are very brave.', 'My elevator is broken. That is why I use my hand!', 'Step, step, step. Sorry, street!', 'I like this city. I like you even more.', 'When I laugh, all my windows giggle.'];
 /** where he may not walk: [x0, z0, x1, z1, how high he has to fly there]. The first one is full of slides between the buildings, the next two are the roller coaster. */
-const OVER: [number, number, number, number, number][] = [[-134, -134, 56, 94, 244], [-222, 8, 26, 235, 264], [-222, 235, 62, 346, 264], [232, -474, 474, 28, 45], [322, 160, 534, 344, 40], [-86, 334, 144, 408, 60], [-216, 326, -120, 398, 45]];
+const OVER: [number, number, number, number, number][] = [[-134, -134, 56, 94, 244], [-222, 8, 26, 235, 264], [-222, 235, 62, 346, 264], [232, -474, 474, 28, 45], [322, 160, 534, 344, 40], [-86, 334, 144, 408, 60], [-216, 326, -120, 398, 45], [-4, -308, 44, -258, 48]];
 /** where he may not go at all */
 const NEVER: [number, number, number, number][] = [[470, -970, 1060, -370], [-2100, -620, -1430, 0]];
 const EDGE = { x0: -1400, x1: 1880, z0: -985, z1: 1390 };
