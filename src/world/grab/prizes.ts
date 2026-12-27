@@ -52,12 +52,12 @@ export function give(letter: string, n: number, T: GiveTools): Won | null {
     case 'sack': return coins(15); case 'chest': return coins(40); case 'pig': T.rainbow(); return coins(150, '🐷', 'JACKPOT! 150 coins!');
     case 'duck': case 'rocket': case 'disco': {
       const g = (P.garage ??= []), order = [kind.id, ...Object.keys(CARS).filter((c) => c !== kind.id)], id = order.find((c) => !g.some((q) => q.id === 'grab-' + c)); if (!id || g.filter((c) => !PRIZES.some((p) => p.id === c.id)).length >= OWN_MAX) return coins(30, '🪙', 'You have this car. 30 coins!');
-      g.push({ id: 'grab-' + id, look: { ...CARS[id].look } }); T.garage(); return done(CARS[id].icon, `The ${CARS[id].name}! It is in your garage.`);
+      g.push({ id: 'grab-' + id, look: { ...CARS[id].look } }); T.garage(); return done(CARS[id].icon, `The ${CARS[id].name}! Look in your garage.`);
     }
-    case 'toy': { const have = (P.toys ??= []), t = any(TOYS.filter((q) => !have.includes(q.id))); if (!t) return coins(15); have.push(t.id); return done(t.icon, `${t.name}! It is in your backpack.`); }
+    case 'toy': { const have = (P.toys ??= []), t = any(TOYS.filter((q) => !have.includes(q.id))); if (!t) return coins(15); have.push(t.id); return done(t.icon, `${t.name}! Look in your backpack.`); }
     case 'plush': { const have = (P.plush ??= []), i = any(PLUSH.map((_, q) => q).filter((q) => !have.includes(q))); if (i == null) return coins(10); have.push(i); return done('🧸', `${PLUSH[i][0]}! A cuddly toy for your home.`); }
     case 'pethat': { const have = (P.petHats ??= []), h = P.pet && any(PET_HATS.filter(([id]) => !have.includes(id))); if (!h) return coins(12); have.push(h[0]); return done(h[2], `${h[1]} for ${P.pet!.name}!`); }
     case 'egg': { const id = EGG[n % EGG.length], s = SNACKS.find((q) => q.id === id)!; T.later(id); return done('🥚', `A magic egg! After the game: ${s.does.toLowerCase()}!`); }
-    default: { const it = [kind.id, ...GRAB_GOODS.map((g) => g.id)].find((id) => !P.owned.includes(id)), g = GRAB_GOODS.find((q) => q.id === it); if (!g) return coins(20, '🪙', 'You have them all! 20 coins!'); P.owned.push(g.id); return done(g.icon, `${g.name}! It is in your closet.`); }
+    default: { const it = [kind.id, ...GRAB_GOODS.map((g) => g.id)].find((id) => !P.owned.includes(id)), g = GRAB_GOODS.find((q) => q.id === it); if (!g) return coins(20, '🪙', 'You have them all! 20 coins!'); P.owned.push(g.id); return done(g.icon, `${g.name}! Look in your closet.`); }
   }
 }
