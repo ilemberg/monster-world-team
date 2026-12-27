@@ -47,7 +47,7 @@ export class PongSim extends Sim {
   /** `q` = how good the moment was, `z` = -1..1 where to */
   private hit(m: Body, q: number, z: number, fire: boolean) {
     const serve = !this.str, foe = this.team(m.team ? 0 : 1), zb = B.z + clamp(z, -1, 1) * (TW - 0.3), x0 = m.p.x + side(m.team) * 0.35, z0 = serve ? m.p.z + this.hand(m) * 0.6 : clamp(this.ball.z, m.p.z + this.hand(m) - 0.8, m.p.z + this.hand(m) + 0.8), ze = B.z + clamp(zb - B.z + (zb - z0) * 0.35, -1.9, 1.9), to = this.two ? foe.reduce((a, b) => (Math.abs(ze - B.z - this.lane(b)) < Math.abs(ze - B.z - this.lane(a)) ? b : a)) : foe[0];
-    const d = serve ? 1.4 + (to.kid ? to.kind * 0.2 : 0) : fire ? 0.62 + (to.kid ? 0.16 + to.kind * 0.12 : 0) : (1.24 - 0.32 * q + (to.kid ? to.kind * 0.2 : 0)) * Math.max(0.76, Math.pow(0.985, this.len));
+    const d = serve ? 1.4 + (to.kid ? to.kind * 0.2 : 0) : fire ? 0.62 + (to.kid ? 0.16 + to.kind * 0.12 : 0) : (1.24 - 0.32 * q + (to.kid ? to.kind * 0.2 : 0)) * Math.max(0.45, Math.pow(0.98, this.len));
     this.T.out('st', [this.rally, this.men.indexOf(m), this.men.indexOf(to), r2(x0), r2(serve ? 1.25 : clamp(this.ball.y, 0.8, 1.6)), r2(z0), r2(zb), r2(ze), r2(d), fire ? 1 : 0, r2(q)]); this.fly({ by: m, to, x0, y0: serve ? 1.25 : clamp(this.ball.y, 0.8, 1.6), z0, zb, ze, d, fire, t: 0, plan: -1 }, q);
   }
   private fly(s: Stroke, q: number) {
@@ -97,7 +97,7 @@ export class PongSim extends Sim {
 const I: Info = {
   id: 'pong', name: 'Ping pong', icon: '🏓', at: [B.x, B.z + B.w + 2.6, 0], out: [B.x, B.z + B.w + 5.4, PI], look: { color: 0x5bd0b0, shape: 'pear', eyes: 1, top: 'antenna', teeth: 'one', accColor: 0xe8344e, size: 0.92 }, voice: [83, 0.95], verb: 'Play ping pong',
   hello: 'Ping! Hello! I am Pongo! Pong! Against each other, or together against two monsters?', hi: ['Ping! Pong! Ping! Want to play?', 'My table is as big as a car!', 'Left, right, left, right! Ping pong!'],
-  modes: [{ id: 'one', text: 'Against each other', icon: '⚡', what: 'ping pong against you' }, { id: 'two', text: 'Together', icon: '👾', what: 'ping pong' }],
+  modes: [{ id: 'one', text: 'Against each other', icon: '⚡', what: 'a ping pong duel' }, { id: 'two', text: 'Together', icon: '👾', what: 'ping pong' }],
   first: ['Who begins?', '🏓', 'Answer right and you begin!'], half: ['Half time!', '🥤', 'Answer right and get a FIRE SMASH!'], gift: ['⭐ When the ball comes, press F: FIRE SMASH!', '⭐ When the ball comes, press △: FIRE SMASH!'], how: 'pong',
   cheer: ['Point!', 'What a shot!', 'Ping pong power!', 'Too fast for them!', 'Zoom!'], prizes: [[1, 'ball-paddle', '🏓 You got the giant paddle for your back! It is in your closet.']], near: 18,
 };

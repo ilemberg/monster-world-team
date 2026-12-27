@@ -127,7 +127,7 @@ export class DodgeSim extends Sim {
 const I: Info = {
   id: 'dodge', name: 'Dodgeball', icon: '🤾', at: [B.x, B.z + W + 3.2, 0], out: [B.x, B.z + W + 6.2, PI], look: { color: 0xff8a3d, shape: 'round', eyes: 2, top: 'horns', teeth: 'grin', accColor: 0x23263a, size: 1 }, voice: [97, 1.1], verb: 'Play dodgeball',
   hello: 'Hello! I am Bonky! Throw the balls, and do not get bonked! Together, or against each other?', hi: ['Hey! Want to play dodgeball?', 'Duck! Jump! Bonk! Come and play!', 'I have been bonked nine times today. I love it!'],
-  modes: [{ id: 'two', text: 'Together', icon: '👾', what: 'dodgeball' }, { id: 'one', text: 'Against each other', icon: '⚡', what: 'dodgeball against you' }],
+  modes: [{ id: 'two', text: 'Together', icon: '👾', what: 'dodgeball' }, { id: 'one', text: 'Against each other', icon: '⚡', what: 'a dodgeball duel' }],
   first: ['Who gets the most balls?', '🤾', 'Answer right and your side gets more balls!'], half: ['Half time!', '🥤', 'Answer right and get THE BIG BALL!'], gift: ['⭐ Get a ball and press F: THE BIG BALL!', '⭐ Get a ball and press △: THE BIG BALL!'], how: 'dodge',
   cheer: ['BONK!', 'Got one!', 'What a throw!', 'Right on the belly!', 'Bonk bonk!'], prizes: [[1, 'ball-target', '🎯 You got the target helmet! It is in your closet.']], near: 24,
 };
