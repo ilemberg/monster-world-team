@@ -494,8 +494,8 @@ async function main() {
   }
   await fresh;
   setLive(() => learner?.p ?? null, () => { if (duel.active || mission?.busy || mission2?.busy || saga?.busy) return; mission?.load(); mission2?.load(); saga?.load(); base.load(); if (!blocko?.carrying) blocko?.load(); dress(); }); startCloud();
-  const saved = whoIsPlaying(); if (!saved) await familyDoor(learnUi);
-  if (saved) { learner = new Learner(saved); dress(); void team.enter(saved); ensurePet(); } else choose();
+  const saved = whoIsPlaying(), firstTime = async () => { if (!(window as any).__noLoop) await onScreen; await familyDoor(learnUi); await choose(); }; // (never wait for a card while loading: the loading screen covers it)
+  if (saved) { learner = new Learner(saved); dress(); void team.enter(saved); ensurePet(); } else void firstTime();
   addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.shiftKey && !e.repeat) openCare(); });
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet && !onPet()) care.open(); }
   // the shop: the market stall by the fountain, and the till in every shop

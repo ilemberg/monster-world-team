@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Monster World</title>
+<title>Monster World Teams</title>
 <link rel="icon" href="/favicon.svg" />
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; font-family: Fredoka, system-ui, sans-serif; }
@@ -25,7 +25,7 @@
   #load .eye i { position: absolute; left: 50%; top: 50%; width: 11vh; height: 11vh; margin: -5.5vh; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 14%, #0000 15%), radial-gradient(circle, #15121f 46%, #22c9a0 48%); animation: look 5s infinite; will-change: transform; }
   #load .eye b { position: absolute; inset: -1px; background: #6a3df0; transform: translateY(-101%); animation: blink 3.4s infinite; will-change: transform; }
   #load .horn { position: absolute; top: 24vh; width: 0; height: 0; border-left: 5vh solid #0000; border-right: 5vh solid #0000; border-bottom: 17vh solid #ffd23f; }
-  #load h1 { position: absolute; left: 0; right: 0; bottom: 31vh; margin: 0; text-align: center; font-size: min(11vh, 11vw); font-weight: 700; letter-spacing: .02em; color: #ffe14d; text-shadow: 0 .06em 0 #ff5ca8, 0 .12em 0 #2b1675; }
+  #load h1 { position: absolute; left: 0; right: 0; bottom: 31vh; margin: 0; text-align: center; font-size: min(11vh, 7vw); font-weight: 700; letter-spacing: .02em; color: #ffe14d; text-shadow: 0 .06em 0 #ff5ca8, 0 .12em 0 #2b1675; }
   #load h1 span { display: inline-block; animation: hop 1.5s infinite; will-change: transform; }
   #load .gang { position: absolute; left: 0; right: 0; top: 2vh; height: 26vh; }
   #load .m { position: absolute; bottom: 0; width: 15vh; height: 15vh; margin-left: -7.5vh; animation: bounce .9s infinite cubic-bezier(.3,.1,.6,1) alternate; transform-origin: 50% 100%; will-change: transform; }
@@ -49,12 +49,12 @@
 <body>
 <div id="app"></div>
 <div id="debug"></div>
-<div id="load" role="img" aria-label="Monster World is loading">
+<div id="load" role="img" aria-label="Monster World Teams is loading">
   <div class="jaw down"><div class="teeth"></div><div class="gang" id="gang"></div><div class="bar"><div class="tube"><div class="fill" id="fill"><i></i></div></div><div class="at" id="at"></div></div></div>
   <div class="jaw up">
     <div class="spot" style="left:6%;top:66%;width:12vh;height:12vh"></div><div class="spot" style="left:17%;top:72%;width:6vh;height:6vh"></div>
     <div class="spot" style="right:8%;top:60%;width:14vh;height:14vh"></div><div class="spot" style="right:19%;top:46%;width:7vh;height:7vh"></div>
-    <div class="horn" style="left:12%;transform:rotate(-24deg)"></div><div class="horn" style="right:12%;transform:rotate(24deg)"></div>
+    <div class="horn" style="left:3%;transform:rotate(-24deg)"></div><div class="horn" style="right:3%;transform:rotate(24deg)"></div>
     <h1 id="ttl"></h1>
     <div class="face"><div class="eye" style="left:calc(50% - 13vh)"><i></i><b></b></div><div class="eye" style="left:calc(50% + 13vh)"><i></i><b></b></div></div>
     <div class="teeth"></div>
@@ -63,7 +63,7 @@
 <script>
   (function () {
     var t = document.getElementById('ttl'), g = document.getElementById('gang'), L = document.getElementById('load');
-    'MONSTER WORLD'.split('').forEach(function (c, i) { var s = document.createElement('span'); s.textContent = c === ' ' ? '\u00a0' : c; s.style.animationDelay = i * 0.09 + 's'; t.appendChild(s); });
+    'MONSTER WORLD TEAMS'.split('').forEach(function (c, i) { var s = document.createElement('span'); s.textContent = c === ' ' ? '\u00a0' : c; s.style.animationDelay = i * 0.09 + 's'; t.appendChild(s); });
     // little monsters jumping about on the big one's chin, and one that keeps running past
     function mon(col, eyes, top) {
       var e = '', n = eyes, k;
