@@ -8,6 +8,7 @@ import type { R } from '../../engine/physics';
 import { hum, sfx } from '../../audio/sfx';
 import { say } from '../../audio/voice';
 import { Table } from '../../net/table';
+import type { Mate } from '../../net/friends';
 import type { Team } from '../../net/team';
 import { HOW } from '../../ui/hud';
 import { topCard } from '../../ui/topCard';
@@ -22,7 +23,7 @@ import { give, type Won } from './prizes';
 type World = InstanceType<R['World']>;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)), PI = Math.PI, GRABBO = { who: 'bigbot' };
 Object.assign(HOW, { grab: ['W A S D drives the claw, Space drops it and holds tight, Esc ends the game', 'The stick drives the claw, ✕ drops it and holds tight, ○ ends the game'] } as Record<string, [string, string]>);
-export interface GrabTools { S: Stage; team: Team; /** the garage shows its cars again */ garage(): void; /** eat this now */ snack(id: SnackId): void; /** ask the friend to come: yes, no, or null = this child does not want to play any more */ call(): Promise<boolean | null> }
+export interface GrabTools { S: Stage; team: Team; /** the garage shows its cars again */ garage(): void; /** eat this now */ snack(id: SnackId): void; /** ask the friend to come: yes, no, or null = this child does not want to play any more */ call(): Promise<boolean | null>; /** the friend as this browser shows them */ mate(id: string): Mate | undefined }
 /** how long each part takes, in seconds */
 const SECS = { hello: 2.4, answer: 90, shut: 0.7, let: 0.9, win: 5, end: 3.6 };
 
@@ -66,7 +67,7 @@ export class Grab {
 
   // ---------- the game, worked out by the first player's browser ----------
   private go(s: State, ph: State['ph']) { s.ph = ph; s.t = this.team.now(); this.table.share(s, true); }
-  private next(s: State) { const l = this.table.players.map((p) => p.id); if (!l.length) l.push(this.me); s.n++; s.d = l[s.n % l.length]; s.r = l[(s.n + 1) % l.length]; if (s.r === s.d) s.r = ''; s.a = Object.fromEntries(l.map((i) => [i, -1])); s.pw = 0; s.h = []; s.sl = 0; this.go(s, 'ask'); }
+  private next(s: State) { const l = this.table.players.map((p) => p.id); if (!l.length) l.push(this.me); s.n++; s.d = (s.n && l.find((i) => i !== s.d)) || l[0]; s.r = l.find((i) => i !== s.d) ?? ''; s.a = Object.fromEntries(l.map((i) => [i, -1])); s.pw = 0; s.h = []; s.sl = 0; this.go(s, 'ask'); }
   private act(what: string, by: string) {
     const s = this.state; if (!s) return; if (what === 'drop' && s.ph === 'move' && by === (s.r || s.d) && this.secs(s) > 0.8) this.drop(s); if (what === 'hold' && (s.ph === 'up' || s.ph === 'carry')) s.g = Math.min(1.1, s.g + 0.07);
   }
@@ -81,10 +82,10 @@ export class Grab {
         to(REST.x, REST.z, 9); if (e < SECS.hello) for (const i of ids) s.a[i] ??= -1; const l = Object.values(s.a); if (l.length && e > SECS.hello && (l.every((v) => v >= 0) || e > SECS.answer)) { const r = l.filter((v) => v === 1).length; s.pw = r === l.length ? 2 : r ? 1 : 0; this.go(s, 'move'); } break; }
       case 'move': if (e > MOVE_TIME) this.drop(s); break;
       case 'drop': { const y = stopAt(s.pile, s.x, s.z); s.y = Math.max(y, s.y - 7.5 * dt); if (s.y <= y + 0.02) this.go(s, 'close'); break; }
-      case 'close': if (e > SECS.shut) { for (const i of under(s.pile, s.x, s.z, s.pw === 2 ? 2 : 1)) { s.h.push([i, s.pile[i]]); s.pile = put(s.pile, i, ' '); } s.g = [0.62, 0.85, 1][s.pw]; this.go(s, 'up'); } break;
+      case 'close': if (e > SECS.shut) { for (const i of under(s.pile, s.x, s.z, s.pw === 2 ? 2 : 1)) { s.h.push([i, s.pile[i]]); s.pile = put(s.pile, i, ' '); } s.g = s.sl ? 1 : [0.42, 0.72, 1][s.pw]; this.go(s, 'up'); } break;
       case 'up': case 'carry': {
-        if (s.pw < 2) s.g -= dt * (s.h.some(([, k]) => k === 'c') ? 0.22 : 0.15);
-        if (s.g <= 0 && s.h.length) { for (const [i, k] of s.h) s.pile = put(s.pile, i, k); s.h = []; s.sl++; s.pw = 2; s.y = Math.max(s.y, 14); s.ph = 'move'; s.t = this.team.now() - (MOVE_TIME - 12) * 1000; this.table.share(s, true); break; } // out it slips: once more, and now it holds
+        if (s.pw < 2 && !s.sl) s.g -= dt * (s.h.some(([, k]) => k === 'c') ? 0.26 : 0.2);
+        if (s.g <= 0 && s.h.length) { for (const [i, k] of s.h) s.pile = put(s.pile, i, k); s.h = []; s.sl++; s.y = Math.max(s.y, 14); s.ph = 'move'; s.t = this.team.now() - (MOVE_TIME - 12) * 1000; this.table.share(s, true); break; } // out it slips: once more, and now it holds
         if (s.ph === 'up') { s.y = Math.min(REST.y, s.y + 6 * dt); if (s.y >= REST.y) this.go(s, 'carry'); } else if (to(CHUTE.x + 1, CHUTE.z, 8)) this.go(s, 'let'); break; }
       case 'let': if (e > SECS.let) { s.won += s.h.map(([, k]) => k).join(''); this.go(s, 'win'); } break;
       case 'win': if (e > SECS.win) { s.h = []; if (s.n + 1 >= (ids.length > 1 ? GRABS.two : GRABS.one)) this.go(s, 'end'); else this.next(s); } break;
@@ -113,7 +114,7 @@ export class Grab {
       case 'ask': sfx('ding', { at }); if (this.on) T.title(two ? (drive ? '🕹️ You drive!' : '🪝 You ride the claw!') : `🎁 ${s.n + 1}`); talk(s.n === 0 ? 'I am Grabbo! Hungry for prizes? Give me power!' : two && this.on ? (drive ? 'Change! Now you drive!' : 'Change! Now you ride on the claw!') : 'Again! Again! More power!'); break;
       case 'move': if (slip) { sfx('boing', { at }); talk('Oopsie! It was slippery! Try again, now I hold it tight!'); if (this.on) T.title('Oops! Once more!'); } else { sfx('go', { at }); if (s.pw === 2) { T.sp.burst(at, 90, [0xffe14d, 0xffffff, 0xffa81f], 7, 0.16, -2); if (this.on) T.title('✨ GOLDEN CLAW! ✨'); } talk(s.pw === 2 ? 'Golden claw! Golden claw!' : 'Which one do you want?'); } break;
       case 'drop': sfx('whistle', { at, vol: 0.5 }); talk('Dooown we go!'); break; case 'close': sfx('close', { at }); break;
-      case 'up': sfx('thump', { at }); if (s.pw < 2) talk('Hold it tight! Tight, tight, tight!'); break; case 'let': sfx('open', { at }); talk('Yum!'); break;
+      case 'up': sfx('thump', { at }); if (s.pw < 2 && !s.sl) talk('Hold it tight! Tight, tight, tight!'); break; case 'let': sfx('open', { at }); talk('Yum!'); break;
       case 'win': {
         const o = this.machine.w(OUT.x, 4, OUT.z); this.joy = 1; sfx('win', { at: o }); sfx('cheer', { at: o, vol: 0.7 }); T.sp.burst(o, 110, undefined, 8, 0.16, -3); for (let i = 0; i < 3; i++) T.sp.firework(this.machine.w(OUT.x - 8 + i * 8, 12 + i * 2, OUT.z)); this.got = [];
         if (!this.on) break; s.h.forEach(([i, k]) => { const w = give(k, s.n * 5 + i, { learner: () => T.learner(), pay: (n) => T.pay(n), garage: () => this.T.garage(), later: (id) => { this.egg = id; }, rainbow: () => { T.sp.rainbow(this.machine.w(0, 0, 20), 0, 10, 1.6); T.sp.rain(this.machine.w(OUT.x, 6, OUT.z), 160, 6); } }); if (w) { this.got.push(w); this.won.push(w); } }); talk(`Burp! ${this.got.map((w) => w.text).join(' ')}`); break; }
@@ -125,7 +126,7 @@ export class Grab {
   update(dt: number, p: THREE.Vector3, idle: boolean) {
     this.table.update(); const T = this.S.T, M = this.machine, far = Math.hypot(p.x - AT.x, p.z - AT.z); this.near = far < 60; if (!this.table.players.length) this.state = null; else if (this.on && this.state && this.table.host) this.host(dt);
     if (!this.on && this.egg && idle) { const e = this.egg; this.egg = null; this.T.snack(e); }
-    M.full = far < 240; if (far > 260 && !this.on) { this.seen = ''; this.pile = ''; return; } this.t += dt; const s = this.state, e = s ? this.secs(s) : 0, c = this.c; this.joy = Math.max(0, this.joy - dt * 0.25); this.pressT -= dt;
+    this.friend(dt); M.full = far < 240; if (far > 260 && !this.on) { this.seen = ''; this.pile = ''; return; } this.t += dt; const s = this.state, e = s ? this.secs(s) : 0, c = this.c; this.joy = Math.max(0, this.joy - dt * 0.25); this.pressT -= dt;
     // the heap: what is new in it falls down from the roof, what slipped falls out of the claw
     const word = this.team.get('claw:pile'), pile = s ? s.pile : goodPile(word) ? word : this.idle; if (pile !== this.pile) { if (this.pile) for (let i = 0; i < pile.length; i++) if (pile[i] !== ' ' && this.pile[i] === ' ') { const q = SLOTS[i]; this.fall.set(i, s ? { p: V(c.x, c.y - HANG, c.z), t: 0, d: 0 } : { p: V(q.x, TOP - 2, q.z), t: 0, d: 0.6 + Math.random() * 1.6 }); } this.pile = pile; }
     const slip = !!s && s.sl > this.slips, key = s ? `${s.n}${s.ph}${s.sl}` : ''; if (key !== this.seen) { if (s && (this.near || this.on)) this.begins(s, slip); this.seen = key; } this.slips = s?.sl ?? 0;
@@ -137,7 +138,7 @@ export class Grab {
     // prizes that are on their way
     const loose: Loose[] = [], off = new Set<number>(); for (const [i, f] of this.fall) { f.d -= dt; if (f.d > 0) { off.add(i); continue; } f.t += dt; const q = SLOTS[i], u = Math.min(1, (f.t / 0.75) ** 2); off.add(i); loose.push({ k: pile[i], p: f.p.clone().lerp(V(q.x, q.y, q.z), u), rx: q.tilt + (1 - u) * 2, ry: q.ry + (1 - u) * 3, s: 1 }); if (u >= 1) { this.fall.delete(i); if (this.near && Math.random() < 0.4) sfx('thump', { at: M.w(q.x, q.y, q.z), vol: 0.3 }); } }
     if (s) s.h.forEach(([, k2], i) => {
-      const side = s.h.length > 1 ? (i ? 1 : -1) : 0, shake = s.pw < 2 ? Math.max(0, 0.7 - s.g) * 0.35 : 0; if (s.ph === 'up' || s.ph === 'carry') loose.push({ k: k2, p: V(c.x + side * 1.1 + Math.sin(this.t * 31) * shake, c.y - HANG, c.z + Math.cos(this.t * 27) * shake), rx: Math.sin(this.t * 2) * 0.1, ry: i * 2 + this.t * 0.4, s: 1 });
+      const side = s.h.length > 1 ? (i ? 1 : -1) : 0, shake = s.pw < 2 && !s.sl ? Math.max(0, 0.7 - s.g) * 0.35 : 0; if (s.ph === 'up' || s.ph === 'carry') loose.push({ k: k2, p: V(c.x + side * 1.1 + Math.sin(this.t * 31) * shake, c.y - HANG, c.z + Math.cos(this.t * 27) * shake), rx: Math.sin(this.t * 2) * 0.1, ry: i * 2 + this.t * 0.4, s: 1 });
       if (s.ph === 'let') { const y = c.y - HANG - Math.max(0, e - 0.1) ** 2 * 26; if (y > 1) loose.push({ k: k2, p: V(CHUTE.x + side * 0.9, y, CHUTE.z), rx: e * 3, ry: i * 2, s: 1 }); }
       if (s.ph === 'win') { const u = clamp((e - 0.15) / 0.8, 0, 1), gone = clamp((SECS.win - 0.3 - e) / 0.4, 0, 1); loose.push({ k: k2, p: V(OUT.x + side * 1.9 * u, 1.6 + (OUT.y + 0.4) * u + Math.sin(u * PI) * 1.6 + (u >= 1 ? Math.abs(Math.sin(e * 5)) * 0.35 : 0), 9 + (OUT.z - 9) * u), rx: (1 - u) * -4, ry: e * 1.7, s: (0.7 + 0.3 * u) * gone }); }
     }); M.prizes(pile, off, loose, aim, this.t);
@@ -146,6 +147,12 @@ export class Grab {
     if (!this.on || !s) return; if (s.ph === 'end' && e > SECS.end) { this.leave(); return; }
     if (s.ph === 'ask' && e > SECS.hello && this.asked !== s.n && s.a[this.me] === -1 && !T.ui.open) void this.question(s);
     this.child(dt, s); this.words(s, e); this.camera(dt, s);
+  }
+  /** a friend on the claw sits exactly on this browser's claw, not where they were a moment ago */
+  private rider = ''; private riderT = 0; private sits = (m: Mate) => { m.kid?.g.position.copy(this.machine.w(this.c.x, this.c.y - 0.07, this.c.z)); };
+  private friend(dt: number) {
+    const s = this.state, r = s && s.r !== this.me && s.ph !== 'win' && s.ph !== 'end' ? s.r : ''; if (r !== this.rider) { const m = this.T.mate(this.rider); if (m?.place === this.sits) m.place = null; this.rider = r; this.riderT = 0; } if (!r) return;
+    this.riderT += dt; const m = this.T.mate(r); if (m && this.riderT > 1.2 && !m.place) m.place = this.sits;
   }
   /** where the child is: on the chair, on the claw, or beside the prize */
   private child(dt: number, s: State) {
@@ -164,7 +171,7 @@ export class Grab {
       case 'ask': topCard.show(s.a[this.me] >= 0 && two ? `🤔 ${this.name(drive ? s.r : s.d)} is thinking...` : null, n); break;
       case 'move': topCard.show(!two ? `🕹️ Drive! ${key} = DROP` : drive ? `🕹️ Drive! ${this.name(s.r)} drops it` : `🪝 ${key} = DROP!`, `⏱ ${left} · ${n}`); break;
       case 'drop': topCard.show(dropper ? '👈 Lean to the best one! 👉' : `👀 ${this.name(s.r)} aims!`); break;
-      case 'up': case 'carry': topCard.show(s.pw === 2 ? '✨ GOLDEN CLAW! ✨' : `Hold tight! ${key} ${key} ${key}!`, s.pw === 2 ? null : `💪 ${'🟩'.repeat(clamp(Math.ceil(s.g * 8), 0, 8))}${'⬜'.repeat(8 - clamp(Math.ceil(s.g * 8), 0, 8))}`); break;
+      case 'up': case 'carry': topCard.show(s.pw === 2 ? '✨ GOLDEN CLAW! ✨' : s.sl ? '💪 Now it holds!' : `Hold tight! ${key} ${key} ${key}!`, s.pw === 2 || s.sl ? null : `💪 ${'🟩'.repeat(clamp(Math.ceil(s.g * 8), 0, 8))}${'⬜'.repeat(8 - clamp(Math.ceil(s.g * 8), 0, 8))}`); break;
       case 'win': topCard.show(e > 0.9 && this.got.length ? this.got.map((w) => `<div>${w.icon} ${w.text}</div>`).join('') : null); break;
       case 'end': break; default: topCard.clear();
     }
@@ -172,8 +179,8 @@ export class Grab {
   private camera(dt: number, s: State) {
     const c = this.c, ride = s.r === this.me, eye = V(), at = V(); let fov = 48, q = 4;
     if (s.ph === 'win' || s.ph === 'end') { eye.set(OUT.x + 1, 5.6, OUT.z + 14.5); at.set(OUT.x, 3.4, OUT.z); fov = 46; q = 5; }
-    else if (ride) { const low = s.ph === 'drop' || s.ph === 'close' || s.ph === 'up'; eye.set(c.x, c.y + (low ? 5 : 4.4), Math.min(c.z + 9.5, D + 6)); at.set(c.x, c.y - (low ? 3 : 4.6), c.z - 1.6); fov = 60; q = 7; }
-    else if (s.ph === 'ask' || s.ph === 'move') { eye.set(c.x * 0.45, 23.4, D + 21); at.set(c.x * 0.55, FLOOR + 5.5, c.z * 0.4 - 0.5); }
+    else if (ride) { const low = s.ph === 'drop' || s.ph === 'close' || s.ph === 'up'; eye.set(c.x, c.y + (low ? 5.4 : 5), Math.min(c.z + 10.5, D + 7)); at.set(c.x, c.y - (low ? 2 : 3.2), c.z - 1.6); fov = 62; q = 7; }
+    else if (s.ph === 'ask' || s.ph === 'move') { eye.set(c.x * 0.45, 24, D + 21.5); at.set(c.x * 0.55, FLOOR + 7.6, c.z * 0.4 - 0.5); fov = 54; }
     else { eye.set(c.x * 0.7, clamp(c.y + 3, 14, 22), D + 17); at.set(c.x * 0.92, c.y - 2.4, c.z); fov = 46; }
     eye.x += AT.x; eye.y += AT.y; eye.z += AT.z; at.x += AT.x; at.y += AT.y; at.z += AT.z; if (this.cut) { this.eye.copy(eye); this.at.copy(at); this.fov = fov; this.cut = false; } const k = 1 - Math.exp(-q * dt); this.eye.lerp(eye, k); this.at.lerp(at, k); this.fov += (fov - this.fov) * k; this.film.fov = this.fov;
   }

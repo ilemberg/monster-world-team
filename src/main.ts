@@ -2199,7 +2199,7 @@ async function main() {
     free: () => !!learner && !busy && !learnUi.open && !duel.active && !care.active && !arcade.open && !worldMap.open && !onRide() && !fests.on && !tales?.stage.on && !saga?.stage.on && !saga?.away && !invasion?.film && !base.fly && !flight && !onTrain && !jetRide && !player.sky && !player.jetFlying && !lots!.jobs.cur && !(room as { exit?: unknown } | null)?.exit,
   });
   // ---------- THE BIG GRAB: the giant claw machine north of the city (src/world/grab) ----------
-  const bigGrab = new Grab(scene, RAPIER, world, { S: seaside.S, team, garage: () => lots!.garage.load(learner), snack: (id) => snacks!.eat(id), call: () => invite.friend ? invite.call('grab', 'the giant claw machine') : Promise.resolve(false) }), grabPlace: Place = { name: 'Giant claw machine', icon: '🕹️', p: V(24, -263), at: V(20, -285) };
+  const bigGrab = new Grab(scene, RAPIER, world, { S: seaside.S, team, garage: () => lots!.garage.load(learner), snack: (id) => snacks!.eat(id), call: () => invite.friend ? invite.call('grab', 'the giant claw machine') : Promise.resolve(false), mate: (id) => mates.mates.get(id) }), grabPlace: Place = { name: 'Giant claw machine', icon: '🕹️', p: V(24, -263), at: V(20, -285) };
   seaside.more.push(bigGrab); culler.zone(bigGrab.machine.group, bigGrab.machine.box, 420, Infinity); bigGrab.machine.lights((kind, x, y, z, c) => night.put(kind, x, y, z, c));
   mapPlaces.push(grabPlace); invite.add('grab', { place: grabPlace, come: () => bigGrab.start() });
   /** the same child began to play in another window: this one rests */

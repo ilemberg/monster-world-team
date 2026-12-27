@@ -49,7 +49,7 @@ export function give(letter: string, n: number, T: GiveTools): Won | null {
   const l = T.learner(), kind = KINDS[letter]; if (!l || !kind) return null; const P = l.p, found = (P.found ??= []), mark = `grab:${kind.id.replace('grab-', '')}`; if (!found.includes(mark)) found.push(mark);
   const coins = (c: number, icon = '🪙', text = `${c} coins!`): Won => { T.pay(c); l.save(); return { icon, text, coins: c, fresh: false }; }, done = (icon: string, text: string): Won => { l.save(); return { icon, text, coins: 0, fresh: true }; }, any = <X,>(list: X[]) => list[(Math.random() * list.length) | 0];
   switch (kind.id) {
-    case 'sack': return coins(12); case 'chest': return coins(25); case 'pig': T.rainbow(); return coins(100, '🐷', 'JACKPOT! 100 coins!');
+    case 'sack': return coins(15); case 'chest': return coins(40); case 'pig': T.rainbow(); return coins(150, '🐷', 'JACKPOT! 150 coins!');
     case 'duck': case 'rocket': case 'disco': {
       const g = (P.garage ??= []), order = [kind.id, ...Object.keys(CARS).filter((c) => c !== kind.id)], id = order.find((c) => !g.some((q) => q.id === 'grab-' + c)); if (!id || g.filter((c) => !PRIZES.some((p) => p.id === c.id)).length >= OWN_MAX) return coins(30, '🪙', 'You have this car. 30 coins!');
       g.push({ id: 'grab-' + id, look: { ...CARS[id].look } }); T.garage(); return done(CARS[id].icon, `The ${CARS[id].name}! It is in your garage.`);
