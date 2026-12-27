@@ -75,31 +75,32 @@ export class Giant extends Power {
   }
   /** the ground shakes and everybody small hops */
   stomp(at: THREE.Vector3, k: number) { const d = at.distanceTo(this.p); if (d > 40) return; this.k.cam.kick(0.035 * k * (1 - d / 45), 0.22); sfx('thump', { at, vol: 0.6 }); this.near(at, 7 + k * 3, (w) => { if (w.silly?.kind === 'bounce') return; this.silly(w, 'bounce', 0.9); this.line(w, ['A giant! A nice giant!', 'Mind my toes!', 'Hello up there!', 'Whoa! The ground is hopping!']); }); }
+  /** small again, not at once */ end() { this.on = false; sfx('pop'); }
   stop() { if (this.size !== 1 || this.on) this.k.player.power = null; this.on = false; this.size = 1; }
 }
 
-const NB = 10, SOAP = [0xd9f6ff, 0xffffff, 0xffc4f0], FLOAT = 11;
+const NB = 10, SOAP = [0xd9f6ff, 0xffffff, 0xffc4f0], /** nobody floats longer than this */ FLOAT = 40;
 export class Bubble extends Power {
   private balls: THREE.InstancedMesh; private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private s = V(); private a = V(); private t = 0; private cool = 0;
-  private up: { w: Walker; t: number }[] = []; /** this child floats in one: whose, and since when */ mine: { t: number; y: number; by: string } | null = null; /** other players who float in one */ others = new Map<string, number>();
+  private up: { w: Walker; t: number }[] = []; /** this child floats in one: whose, and since when */ mine: { t: number; y: number; by: string; /** a friend's bubble pops after so many seconds; the own one with the magic */ max: number } | null = null; /** other players who float in one */ others = new Map<string, number>();
   constructor(...a: ConstructorParameters<typeof Power>) {
     super(...a); this.balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 26, 18), new THREE.MeshPhysicalMaterial({ color: 0xe0faff, transparent: true, opacity: 0.34, roughness: 0.05, metalness: 0, iridescence: 1, iridescenceIOR: 1.4, depthWrite: false, emissive: 0x7ad8e8, emissiveIntensity: 0.14 }), NB); this.balls.count = 0; this.balls.frustumCulled = false; this.balls.renderOrder = 6; this.group.add(airy(this.balls));
-    this.k.team.on('pw:blow', ([x, y, z]: number[], f) => { const at = V(x, y, z); this.blow(at); const P = this.k.player; if (this.may && !this.mine && P.position.distanceTo(at) < 15) this.into(f.name); });
+    this.k.team.on('pw:blow', ([x, y, z, secs]: number[], f) => { const at = V(x, y, z); this.blow(at); const P = this.k.player; if (this.may && !this.mine && P.position.distanceTo(at) < 15) this.into(f.name, secs); });
     this.k.team.on('pw:float', (on: boolean, f) => { const m = this.k.mates.mates.get(f.id); if (on) this.others.set(f.id, 0); else if (this.others.delete(f.id) && m) this.pop(m.pos); });
   }
   /** this child stands free outside and can be lifted */ may = false; /** told when a friend's bubble takes this child */ onGuest: () => void = () => {};
   step(_dt: number, h: Hand) {
-    if (this.mine) return; this.on = false; const p = this.p; if (h.press && this.cool <= 0) { this.cool = 0.8; this.blow(p); this.k.team.tell('pw:blow', [p.x, p.y, p.z].map((v) => Math.round(v * 10) / 10)); } if (h.held > 0.4) this.into('');
+    if (this.mine) return; this.on = false; const p = this.p; if (h.press && this.cool <= 0) { this.cool = 0.8; this.cost = 0.25; this.blow(p); this.k.team.tell('pw:blow', [p.x, p.y, p.z, this.secs].map((v) => Math.round(v * 10) / 10)); } if (h.held > 0.4) this.into('', FLOAT);
   }
   private pop(p: THREE.Vector3) { sfx('pop', { at: p }); this.k.sp.burst(V(p.x, p.y + 0.9, p.z), 40, SOAP, 4, 0.13, -1); }
   /** monsters close to the one who blows float up too */
   private blow(at: THREE.Vector3) { this.k.sp.burst(V(at.x, at.y + 1.2, at.z), 40, SOAP, 5, 0.14, 1.4); let n = 0; this.near(at, 14, (w) => { if (this.up.length > NB - 4 || this.up.some((q) => q.w === w)) return; this.up.push({ w, t: -0.14 * n }); if (!n++) this.line(w, ['I am flying! Hee hee!', 'Whoa! Where is the floor?', 'I am a balloon!', 'Look at me! Up, up, up!']); }); }
-  private into(by: string) { if (by) this.onGuest(); const P = this.k.player; this.k.stopRides(); this.mine = { t: 0, y: P.position.y, by }; P.bounce(P.swimming ? 9 : 5); this.k.team.tell('pw:float', true); if (by) { this.k.ui.toast(this.k.pad() ? `🫧 ${by} put you in a bubble! ✕ pops it` : `🫧 ${by} put you in a bubble! Space pops it`, 3); } say(pick(['Wheee!', 'I am floating!', 'Up I go!']), KID); }
+  private into(by: string, max: number) { if (by) this.onGuest(); const P = this.k.player; this.k.stopRides(); this.mine = { t: 0, y: P.position.y, by, max }; P.bounce(P.swimming ? 9 : 5); this.k.team.tell('pw:float', true); if (by) { this.k.ui.toast(this.k.pad() ? `🫧 ${by} put you in a bubble! ✕ pops it` : `🫧 ${by} put you in a bubble! Space pops it`, 3); } say(pick(['Wheee!', 'I am floating!', 'Up I go!']), KID); }
   /** once a frame while the child is in a bubble; `pops` = a new push of jump or the power button */
   float(dt: number, pops: boolean) {
     const b = this.mine!, P = this.k.player, p = P.position; b.t += dt; this.on = !b.by; const top = Math.max(this.k.below(p.x, p.y + 0.5, p.z), this.k.water(p.x, p.z) ?? -99) + 9;
     P.power = { speed: 1.3, jump: 0, more: 0, size: 1, fly: 1 }; P.floatV = cl((Math.max(b.y + 3, top) - p.y) * 1.5, -2.5, 4.6) + Math.sin(this.t * 2) * 0.35; airPose(P.kid, this.t, 0);
-    if (pops && b.t > 0.7 || b.t > FLOAT) this.out();
+    if (pops && b.t > 0.7 || b.t > b.max) this.out();
   }
   /** it pops, and the child floats down softly (`soft` in index.ts) */
   out() { if (!this.mine) return; this.mine = null; this.on = false; this.cool = 0.5; const P = this.k.player; P.floatV = null; P.power = null; this.k.team.tell('pw:float', false); this.pop(P.position); this.onOut(); } onOut: () => void = () => {};

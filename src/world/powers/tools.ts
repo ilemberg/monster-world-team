@@ -20,7 +20,7 @@ export interface PowerTools {
   RAPIER: R; world: InstanceType<R['World']>; scene: THREE.Scene; team: Team; mates: Friends; things: Things; player: Player; cam: FollowCam; ui: LearnUi; sp: Sparkles; crowd: Walker[]; learner: () => Learner | null;
   /** what holds a child outside (shared with the beach) */ S: Stage; cars: Car[]; wild: Wild;
   /** the first solid thing below */ below: (x: number, y: number, z: number) => number; /** the top of the water here, or null */ water: (x: number, z: number) => number | null;
-  /** off the skateboard, the bike and so on */ stopRides: () => void; pad: () => boolean;
+  /** off the skateboard, the bike and so on */ stopRides: () => void; /** down from the animal the child rides */ offAnimal: () => void; pad: () => boolean;
 }
 /** what the buttons say in this frame */
 export interface Hand { press: boolean; /** F / △ is down, for how long */ fire: boolean; held: number; /** Space / ✕ */ up: boolean; /** Shift / R2 */ down: boolean }
@@ -29,6 +29,8 @@ export abstract class Power {
   /** it is doing something right now */ on = false;
   constructor(protected k: PowerTools, protected fx: Breath, readonly group: THREE.Group) {}
   /** once a frame while the child has this power, stands free outside and may use it */ abstract step(dt: number, h: Hand): void;
+  /** how many seconds the magic lasts now (set before each `step`) */ secs = 10; /** what was just done used up this much of it (0..1); what goes on (`on`) uses it by itself */ cost = 0;
+  /** the magic is used up */ end() { this.stop(); }
   /** everything that has to do with this child stops */ stop() { this.on = false; }
   /** once a frame, whoever has it: what lies about in the world */ always(_dt: number) {}
   protected get p() { return this.k.player.position; }
