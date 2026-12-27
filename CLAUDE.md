@@ -27,6 +27,10 @@ No server of our own and no boss. `team` (`team.ts`) in main.ts is all a feature
 - A room is `roomKey()` in main.ts (all rooms stand on one spot, so never compare positions of players in different rooms).
 - `link.ts` = direct line (WebRTC) with Supabase standing in; `family.ts` = everything is locked with the family code. Never show, log or commit the code. `server.ts` = the store (`supabase/migrations`).
 - Random things that everybody must see the same: work them out from a number that was sent, not from `Math.random()` in each browser.
+### Girl or boy, five heights (ilya, 2026-12-27)
+- `wear.body` (`body-girl`, `body-boy`) and `wear.tall` (`tall-1` to `tall-5`) in `actors/outfit.ts`, so they are saved and reach the other player by themselves. A player without `wear.body` sees "Who are you?" once at the start (`ui/pickMe.ts`, `whoAmI()` in main.ts); later it is the first tab of the closet, "Me". Change the body only through `asBody(wear, body)`: hair that was never changed goes along.
+- Height is only the picture: speed, jumps and the collider are the same for everybody. `kid.size` (`sized` in `v2/actors.js`) makes the child taller from the feet up and keeps the hips on the seat when sitting, so a ride needs nothing for it. `kid.size.userData.k` = how tall (0.84 to 1.16), for things over the head or on the back.
+- Tests: `__noLoop` skips the question, `window.__me = true` before load asks it. Scripts `me.mjs`, `kidpics.mjs`, `kidride.mjs`.
 ### Tests with two games
 `/mnt/project-files/dev/test-scripts/two-player/team/`: start `node standin.mjs` (copy it to a folder with `npm i ws`; plays Supabase on port 9900) and `npx vite --port 5199`, then `two.mjs`: `const g = await games(['Logan', 'Caleb'])`, `g[0].E(() => game...)`, `await g.run(ms, act0, act1)`, `await g.shot(0, file)`, `await g.end()`.
 ### Several builders at once

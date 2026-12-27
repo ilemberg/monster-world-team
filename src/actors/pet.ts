@@ -139,8 +139,8 @@ export class Pet {
 
   /** Where it sits on the child's back. */
   packSpot(p: Player, out = new THREE.Vector3()) {
-    const ry = p.facing, k = p.mesh.position;
-    return out.set(k.x - Math.sin(ry) * 0.5, k.y + 1.12, k.z - Math.cos(ry) * 0.5);
+    const ry = p.facing, k = p.mesh.position, z = p.kid.size as THREE.Object3D, s = z.scale.x, back = 0.5 * s; // (a small child has a low back)
+    return out.set(k.x - Math.sin(ry) * back, k.y + z.position.y + 1.12 * s, k.z - Math.cos(ry) * back);
   }
 
   /** `cam`: a big pet never stands right in front of the camera; `snug`: no room for a big one (a room, a film) */

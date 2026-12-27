@@ -90,6 +90,7 @@ import { topicQueue } from './learn/topics';
 import { Mission, BABIES, CREW, TV_POS, PHASE } from './world/mission';
 import { CATALOG, DEFAULT_WEAR, item } from './actors/outfit';
 import { DressingRoom } from './ui/dressing';
+import { pickMe } from './ui/pickMe';
 import { filmMode } from './fx/rocket';
 import { buildFacades } from './world/facades';
 import { SpaceBase, BASE } from './world/spaceBase';
@@ -101,7 +102,7 @@ import { buildHall, buildOffice, type TowerTools } from './world/tower';
 import { Culler, TINY, SMALL, updateMatrices } from './engine/cull';
 import { Quality } from './engine/quality';
 import { buildPrograms, keepPrograms, sendAll } from './engine/warm';
-import { loaded, step } from './ui/loading';
+import { loaded, onScreen, step } from './ui/loading';
 import { Home } from './world/home';
 import { Cabin } from './world/cabin';
 import { buildCaves } from './world/caves/caves';
@@ -424,10 +425,17 @@ async function main() {
     const y0 = player.position.y + 2.4; downRay.origin = { x, y: y0, z }; const h = world.castRay(downRay, 5, true); return h ? y0 - h.timeOfImpact : null;
   };
   const petBodies = (): THREE.Object3D[] => [pet, pet2, pet3].flatMap((q) => (q ? [q.m.g] : []));
+  // ---------- who am I: girl or boy, how tall, which hair (ui/pickMe.ts), once before the first game ----------
+  async function whoAmI() {
+    const L = learner; if (!L || L.p.wear.body || (window as any).__noLoop && !(window as any).__me) return; await onScreen; if (learner !== L) return;
+    dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null); shopping = true;
+    const w = await pickMe(learnUi, dressing, L.p.wear, L.p.name, L.p.track === 'reading' ? 'tall-2' : 'tall-4'); shopping = false; Object.assign(L.p.wear, w); L.save(); if (learner === L) dress();
+  }
   const onPet = () => pet?.mode === 'ride' && !!mounted; // (in this order: the first pet is made before `mounted` exists)
   async function ensurePet() {
     if (!learner) return;
     if (onPet()) { mounted!.ridden = false; mounted = null; wild.riding = null; player.mount = null; } // the other child plays: this pet goes home
+    if (!learner.p.wear.body) { await whoAmI(); if (!learner) return; }
     const first = !learner.p.pet;
     if (first) { const name = await learnUi.pickPet(learner.p.name); learner.choosePet(name); }
     pet?.dispose();
