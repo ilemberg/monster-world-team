@@ -13,6 +13,8 @@ I made it by directing a team of AI coding agents. [How that worked](#how-it-was
 > **Desktop computers only.** The game does not work on phones or tablets. See [what you need to play](#what-you-need-to-play).
 >
 > **Work in progress.** We have not yet tested and played through all the missions ourselves, so expect some bugs.
+>
+> **Not yet accessible.** The game has not been made accessible for people with disabilities.
 
 ## If you have two minutes
 
@@ -64,14 +66,6 @@ Turn-taking is dull for whoever is waiting. In a team duel, both children get a 
 *One monster, two browsers. The left player gets 8 × 4, the right player gets rhymes.*
 
 The [learning engine](src/learn/engine.ts) decides what comes next. A missed question returns within a few turns. A skill counts as learned only after right answers on three or four separate days, and is checked again a month later. New material pauses when a child is struggling. The reading track never asks for a word that uses a letter the child has not met.
-
-### Private worlds in a public repo
-
-Each family picks a name and a password, and gets a world of its own. There are no email addresses or accounts. Since anyone can read this code, it must not contain anything that opens a family's world:
-
-- The browser never sends the password, only a [proof derived from it](src/net/family.ts) with PBKDF2.
-- [Postgres functions](supabase/migrations/20261228165525_families.sql) check that proof, limit wrong guesses and release the family's random secret only when it matches.
-- Saves are encrypted in the browser with AES-GCM, using a key made from that secret. Row-level security keeps families apart in the database.
 
 ### Smooth before pretty
 
