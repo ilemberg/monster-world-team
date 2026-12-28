@@ -57,6 +57,7 @@ export interface Profile {
   runs?: Partial<Record<Sub, number>>;   // new things right first time in a row, per subject
   placed: boolean;      // placement check done
   session: number;
+  /** seconds played, counted until the first magical power comes (world/powers) */ played?: number;
   lastActive: number;
   turn: number;
   items: Record<string, ItemState>;

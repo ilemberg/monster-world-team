@@ -178,7 +178,8 @@ const css = `
 #mw-shop.look .it { padding: 6px 4px 7px; font-size: 15px; line-height: 1.1; gap: 3px; min-height: 0; border-radius: 18px; } #mw-shop.look .it canvas { width: 100%; aspect-ratio: 1; border-radius: 13px; background: #cfe4ff; }
 #mw-shop.look .it .sw { position: static; width: 62px; height: 62px; border: 5px solid #fff; box-shadow: 0 2px 0 #0002; } #mw-shop.look .it .pr { font-size: 15px; min-height: 17px; }
 #mw-shop.look .it.try { background: #ffe9a8; } #mw-shop.look .it.try .pr { color: #b35c00; font-weight: 700; }
-#mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; }
+#mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; background: #ffc928; }
+#mw-shop.look .low .x { margin-top: 8px; font-size: min(34px, 4.6vh); padding: 1.3vh 44px; border-radius: 22px; animation: mw-go 1.1s ease-in-out infinite; } @keyframes mw-go { 50% { transform: scale(1.035); filter: brightness(1.12); } }
 /* half a screen wide (both children side by side on one computer): cards go to the bottom, lines get a place of their own */
 body:has(#mw-shop.look.on) #mw-toast { display: none; }
 @media (max-aspect-ratio: 5/4) {
@@ -657,7 +658,7 @@ export class LearnUi {
   // ---------- the dressing room: closet and shops ----------
   /** Change the look: the child stands on a stage on the left (dressing.ts), everything it can wear is on
    *  the right. The first press tries something on; what is not yours yet asks for its coins on the second. */
-  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop', /** only the things of this one shop, or with a + in front: those too */ only?: string): Promise<void> {
+  openShop(L: Learner, name: string, room: DressingRoom, onChange: () => void, mode: 'shop' | 'closet' = 'shop', /** only the things of this one shop, or with a + in front: those too */ only?: string, /** the very first time: the focus is on Done, so one press goes on */ first = false): Promise<void> {
     const plus = only?.startsWith('+') ? only.slice(1) : null, sh = this.shop, p = L.p, w = p.wear as Wear; if (plus) only = undefined; sh.classList.add('on', 'look');
     const tabs: Slot[] = ['suit', 'style', 'hair', 'face', 'eyes', 'skin', 'hat', 'glasses', 'shirt', 'print', 'legs', 'pants', 'shoes', 'back', 'pack']; if (only) tabs.splice(0, tabs.length, ...tabs.filter((t) => CATALOG.some((i) => i.slot === t && i.shop === only))); if (mode === 'shop' && only !== 'hero') tabs.push('food'); if (mode === 'closet') tabs.unshift('body'); // girl or boy and the five heights, on one page
     let tab: Slot = only ? tabs[0] : mode === 'shop' ? 'suit' : 'style', trying: ShopItem | null = null, msg = '';
@@ -695,14 +696,14 @@ export class LearnUi {
       const surprise = () => { trying = null; msg = ''; for (const s of tabs) { if (s === 'skin' || s === 'food' || s === 'body') continue; const own = CATALOG.filter((i) => i.slot === s && has(i.id)), odds = s === 'suit' ? 0.2 : EMPTY_SLOTS.includes(s) ? 0.5 : 1; if (own.length && Math.random() < odds) w[s] = own[(Math.random() * own.length) | 0].id; else if (EMPTY_SLOTS.includes(s)) delete w[s]; } L.save(); room.show({ ...w }, true); paint(); };
       const build = () => {
         const col = COLOR_SLOTS.includes(tab), items = list();
-        sh.innerHTML = `<div class="mir"></div><div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins"></span><button class="mw-b rnd">🎲 Surprise!</button><button class="mw-b go x">Done</button></div>
+        sh.innerHTML = `<div class="mir"></div><div class="box"><div class="head"><span>${mode === 'shop' ? '🛍️' : '👕'} ${name}</span><span class="coins"></span><button class="mw-b rnd">🎲 Surprise!</button></div>
           <div class="tabs"${tabs.length < 8 ? ` style="grid-template-columns:repeat(${Math.max(4, tabs.length)},minmax(0,1fr))"` : ''}>${tabs.map((t) => `<button class="mw-b tab${t === tab ? ' on' : ''}" data-tab="${t}"><i>${SLOT_ICON[t]}</i>${SLOT_NAME[t]}</button>`).join('')}</div>
           <div class="grid${col ? ' cols' : ''}">${items.map((it) => `<button class="mw-b it" data-id="${it.id}">${col ? `<span class="sw" style="background:${css(it.color!)}"></span>` : tab === 'food' ? `<span class="ic">${it.icon}</span>` : '<canvas width="150" height="150"></canvas>'}<span class="nm">${it.name}</span><span class="pr"></span></button>`).join('')}</div>
-          <div class="low"><span class="msg"></span><button class="mw-b go buy"></button></div></div>`;
+          <div class="low"><span class="msg"></span><button class="mw-b buy"></button><button class="mw-b go x">✔ Done!</button></div></div>`;
         $('.x').onclick = close; $('.rnd').onclick = surprise; $('.buy').onclick = () => { if (trying) press(trying); };
         sh.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => { b.onclick = () => { tab = b.dataset.tab as Slot; trying = null; msg = ''; room.part(tab); mirror(); build(); this.focusOn($(`[data-tab="${tab}"]`)); }; });
         sh.querySelectorAll<HTMLButtonElement>('.it').forEach((b) => { const it = item(b.dataset.id)!; b.onclick = () => { this.focusOn(b); press(it); }; const c = b.querySelector('canvas'); if (c) room.picture(c, withIt(it, it.slot), it.slot); });
-        paint(); this.focusOn(sh.querySelector<HTMLButtonElement>('.it.on') ?? $('.it'));
+        paint(); this.focusOn(first ? $('.x') : sh.querySelector<HTMLButtonElement>('.it.on') ?? $('.it')); first = false;
       };
       // drag the child round with the mouse
       let from: number | null = null; sh.onpointerdown = (e) => { if ((e.target as HTMLElement).classList.contains('mir')) { from = e.clientX; (e.target as HTMLElement).setPointerCapture(e.pointerId); } }; sh.onpointermove = (e) => { if (from != null) { room.turn((e.clientX - from) * 0.012); from = e.clientX; } }; sh.onpointerup = () => { from = null; };
