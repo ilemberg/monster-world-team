@@ -4,6 +4,7 @@
 // (`EVERY`), only while the child is on foot outside with nothing else going on. They are played on the
 // stage of the mini adventures (tales/stage.ts), so everything that waits for those waits for these too.
 // Nobody can lose: what was stolen always comes back, and whoever does not want to play walks away.
+import { own } from '../net/home';
 import * as THREE from 'three';
 import { thin } from '../engine/thin';
 import { sfx } from '../audio/sfx';
@@ -116,7 +117,7 @@ export class Surprises {
   // ---------- when ----------
   /** none for at least this many minutes (something else big just happened) */
   hush(minutes: number) { this.left = Math.max(this.left, minutes * 60); }
-  private key() { return `mw.surprise.${this.who}`; }
+  private key() { return own(`mw.surprise.${this.who}`); }
   private save() { this.saveT = 10; if (QUICK) return; try { localStorage.setItem(this.key(), JSON.stringify({ left: Math.round(this.left), bag: this.bag })); } catch { /* then it only counts until the game is closed */ } }
   private load(name: string) { this.who = name; this.left = this.again(); this.bag = []; if (QUICK) return; try { const q = JSON.parse(localStorage.getItem(this.key()) ?? 'null'); if (q && q.left >= 0) { this.left = Math.min(EVERY[1] * 60, Math.max(120, q.left)); this.bag = (q.bag ?? []).filter((b: SurpriseId) => ALL.includes(b)); } } catch { /* a new count */ } }
   private again() { return QUICK ? 30 : rand(EVERY[0], EVERY[1]) * 60; }

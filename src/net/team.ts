@@ -6,6 +6,8 @@
 //   now           one clock for everybody
 //   lead          the one who has been here longest, for things one browser has to work out for all
 import { homeLock, seal, unseal, type Lock } from './family';
+import { own } from './home';
+import { tidyName } from '../learn/save';
 import { Meeting, type Hello, type Link } from './link';
 import * as server from './server';
 
@@ -15,7 +17,7 @@ export const BUILT = typeof __BUILT__ === 'undefined' ? 0 : __BUILT__;
 export interface Friend { id: string; name: string; born: number; build: number; link: Link; /** the window is hidden or closed: the child sleeps */ asleep: boolean; /** how far their clock is from ours (ms), once it was measured */ ahead: number | null; best: number }
 interface Word { v: unknown; t: number; by: string }
 type Msg = { m: string; d?: unknown };
-const WORLD = 'mw.world', SHIFT = 'mw.clock';
+const WORLD = own('mw.world'), SHIFT = own('mw.clock');
 
 export class Team {
   readonly me: Hello;
@@ -67,7 +69,8 @@ export class Team {
   }
   leaveWorld() { this.meet?.close(); this.meet = null; }
   private joined(l: Link) {
-    const h = l.hello; if (h.name === this.me.name) { if (h.born > this.me.born || h.born === this.me.born && h.id > this.me.id) { this.replaced = true; this.leaveWorld(); this.onReplaced(); } return; } // (the older window goes away by itself)
+    const h = l.hello; if (typeof h.name !== 'string' || !h.name || tidyName(h.name) !== h.name) return; // (names are put into the page)
+    if (h.name === this.me.name) { if (h.born > this.me.born || h.born === this.me.born && h.id > this.me.id) { this.replaced = true; this.leaveWorld(); this.onReplaced(); } return; } // (the older window goes away by itself)
     const f: Friend = { id: h.id, name: h.name, born: h.born, build: h.build, link: l, asleep: false, ahead: null, best: 1e4 }; this.friends.set(f.id, f);
     this.tell('all', { words: [...this.words], have: [...this.have].filter(([, w]) => w.by === this.me.id).map(([k, w]) => [k, w.t]), asleep: this.asleep }, f);
     if (h.build > this.me.build && this.me.build) this.onNewer(); this.pingT = 0; this.onJoin(f);
@@ -97,11 +100,14 @@ export class Team {
   private worldT: ReturnType<typeof setTimeout> | null = null; private worldV = 0;
   private async fetchWorld() { try { const l = this.lock!, r = await server.read(l.fam, await l.id('/world')); this.worldV = r?.v ?? 0; const all = r?.body ? await unseal<[string, Word][]>(l, r.body) : []; for (const [k, w] of all) this.hear(k, w, false); this.known = true;
     const there = new Map(all); if ([...this.words].some(([k, w]) => (there.get(k)?.t ?? 0) < w.t)) this.sendWorld(); /* said while there was no internet, or before this browser was in the family's world */ return true; } catch { return false; } }
-  private sendWorld() {
-    if (this.worldT || !this.lock || !server.online) return; this.worldT = setTimeout(async () => {
-      this.worldT = null; const l = this.lock!; try { for (let i = 0; i < 3; i++) { const v = await server.write(l.fam, await l.id('/world'), this.worldV, await seal(l, [...this.words])); if (v) { this.worldV = v; return; } if (!(await this.fetchWorld())) return; } } catch { /* the next change takes it along */ }
-    }, 4000);
+  private sendWorld() { this.untold = true; if (this.worldT || !this.lock || !server.online) return; this.worldT = setTimeout(() => void this.writeWorld(), 4000); }
+  /** True when all of it is online (when not, the next change takes it along). */
+  private async writeWorld() {
+    if (this.worldT) clearTimeout(this.worldT); this.worldT = null; const l = this.lock; if (!l) return false; this.untold = false;
+    try { for (let i = 0; i < 3; i++) { const v = await server.write(l.fam, await l.id('/world'), this.worldV, await seal(l, [...this.words])); if (v) { this.worldV = v; return true; } if (!(await this.fetchWorld())) break; } } catch { /* no internet */ } this.untold = true; return false;
   }
+  /** Before this browser quits the family: what the world is like goes online now. */
+  async allTold() { return !this.untold || this.writeWorld(); } private untold = false;
 
   // ---------- what only one can have ----------
   /** Take it (a car, a seat). False when somebody has it. */

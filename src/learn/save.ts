@@ -2,6 +2,7 @@
 // copy in case the first is ever damaged. `cloud.ts` takes it from here to the family's other browsers.
 // There is no starting over: the world always goes on, and a fresh start is a new player.
 import type { Profile } from './engine';
+import { own } from '../net/home';
 
 /** a player is known by the name: Logan, Caleb, or the name somebody typed under "New player" */
 export type Kid = string;
@@ -9,7 +10,7 @@ export type Kid = string;
 export const NAMES: Kid[] = ['Logan', 'Caleb'];
 /** the players made with "New player" */
 export interface Made { name: Kid; track: 'math' | 'reading' }
-const MADE = 'mw.players';
+const MADE = own('mw.players');
 export const made = (): Made[] => { try { const l = JSON.parse(localStorage.getItem(MADE) ?? '[]'); return Array.isArray(l) ? l.filter((p) => typeof p?.name === 'string' && (p.track === 'math' || p.track === 'reading')) : []; } catch { return []; } };
 export const everybody = (): Kid[] => [...NAMES, ...made().map((p) => p.name)];
 /** a typed name, tidied up: letters, numbers, spaces, - and ' only (it is put into the page and the save's key) */
@@ -17,7 +18,7 @@ export const tidyName = (s: string) => s.normalize('NFC').replace(/[\u2018\u2019
 export const nameTaken = (n: string) => everybody().some((k) => k.toLowerCase() === n.toLowerCase());
 /** false when the browser has no room for another player */
 export const addPlayer = (p: Made) => { try { localStorage.setItem(MADE, JSON.stringify([...made(), p])); return true; } catch { return false; } };
-const KEY = (n: Kid) => `mw.profile.${n}`, SAFE = (n: Kid) => `mw.safe.${n}`;
+const KEY = (n: Kid) => own(`mw.profile.${n}`), SAFE = (n: Kid) => own(`mw.safe.${n}`);
 
 /** Set when this page must not write any more: it is about to load again, or this player plays on in another window. */
 let shut = false; export const stopSaving = () => { shut = true; };
