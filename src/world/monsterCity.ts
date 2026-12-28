@@ -1,4 +1,4 @@
-// The monster city from preview video v2, running live.
+// The monster city: puts the parts in v2/ together and runs them.
 // World geometry comes straight from the preview code in ./v2; this file adds
 // the renderer pipeline, the day/night clock, the crowd, and physics colliders.
 import * as THREE from 'three';
