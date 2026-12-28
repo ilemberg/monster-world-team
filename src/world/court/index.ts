@@ -91,7 +91,7 @@ export class Court {
   }
   private firstT: 0 | 1 = 0;
   /** Everybody at the table gets a question of their own at the same moment. The ones who were right, the fastest first. */
-  private async quiz(kind: 'first' | 'half', ids: string[]) { this.answers.clear(); const order: string[] = []; this.quizOn = (id) => { if (this.answers.get(id)) order.push(id); }; this.table.tell('quiz', kind); void this.question(kind); const t0 = performance.now(); while (performance.now() - t0 < 60_000 && this.table.players.some((p) => ids.includes(p.id) && !this.answers.has(p.id))) await new Promise((r) => setTimeout(r, 100)); this.quizOn = null; this.table.tell('late'); this.late(); return order; }
+  private async quiz(kind: 'first' | 'half', ids: string[]) { this.answers.clear(); const order: string[] = []; this.quizOn = (id) => { if (this.answers.get(id)) order.push(id); }; this.table.tell('quiz', kind); void this.question(kind); const t0 = performance.now(); while (performance.now() - t0 < 60_000 && this.table.players.some((p) => ids.includes(p.id) && !this.answers.has(p.id) && !(p.friend ?? this.team).asleep)) await new Promise((r) => setTimeout(r, 100)); this.quizOn = null; this.table.tell('late'); this.late(); return order; }
   private asking = false;
   /** everybody waited long enough: the game goes on without the last answer */
   private late() { if (this.asking) this.S.T.ui.onQuit?.(); }

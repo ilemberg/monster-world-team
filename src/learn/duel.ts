@@ -38,7 +38,7 @@ export interface DuelOpts {
 /** The friend in the same game (net/street.ts tells what they do). Right answers of both add up. */
 export interface Partner { name: string; rights: number; asked: number; /** where the friend's child is now */ at: () => THREE.Vector3 }
 /** right answers that win: alone, and for two (5 and 8; both have to give at least `EACH`) */
-const forTwo = (n: number) => Math.ceil(n * 1.6), EACH = 2, ENOUGH = 8;
+const forTwo = (n: number) => Math.ceil(n * 1.6), EACH = 2, ENOUGH = 8, /** seconds without an answer: that child does nothing */ IDLE = 35;
 type Spell = 'tiny' | 'giant' | 'spin' | 'float' | 'flip' | 'pancake';
 type Surprise = 'gold' | 'rainbow' | 'fireworks' | 'candy' | 'backflip';
 const LINES = {
@@ -147,20 +147,23 @@ export class Duel {
   get score() { return { rights: this.rights, asked: this.asked }; }
   private get need() { const n = this.o.rights ?? WIN_R; return this.partner ? forTwo(n) : n; }
   private get sum() { return this.rights + (this.partner?.rights ?? 0); }
-  /** enough right answers, and both gave some of them (who was asked eight times has done their part) */
-  private get won() { const q = this.partner; return this.sum >= this.need && (!q || (this.rights >= EACH || this.asked >= ENOUGH) && (q.rights >= EACH || q.asked >= ENOUGH)); }
+  /** when this child and the friend answered last (`t`): who does nothing for so long is not waited for any more */ private mineAt = 0; private theirsAt = 0;
+  /** enough right answers, and both gave some of them (who was asked eight times, or went away from the computer, has done their part) */
+  private get won() { const q = this.partner, done = (r: number, n: number, at: number) => r >= EACH || n >= ENOUGH || this.t - at > IDLE; return this.sum >= this.need && (!q || done(this.rights, this.asked, this.mineAt) && done(q.rights, q.asked, this.theirsAt)); }
+  /** they won while a card is still open: it goes away */ private cut() { if (!this.asking || !this.cardFail || this.quitting || !this.won || this.asking === 'read' && this.t - this.mineAt < IDLE) return; stopVoice(); this.cardFail(); this.cardFail = null; }
   /** The friend joined, answered, or left (null). */
   mate(p: Partner | null, right = false) {
+    if (!p && this.playing && this.partner && this.sum >= this.need && this.t - this.mineAt > IDLE * 0.7) this.mineAt = -1e9; // (this child does nothing, and the friend has just won for both)
     if (!p && this.playing && this.partner && this.won) return; // they won together and the friend is out first
-    const was = this.partner; if (!this.playing || this.quitting) { this.partner = p; return; } this.partner = p; const w = this.w;
+    const was = this.partner; if (p && (!was || p.asked !== was.asked)) this.theirsAt = this.t; if (!this.playing || this.quitting) { this.partner = p; return; } this.partner = p; const w = this.w;
     if (p && !was) { this.ui.toast(`🙌 ${p.name} plays with you!`, 2.6); if (!isSpeaking()) say(pick(TEAM.join(p.name)), this.voice); }
     if (p && right && w) { // the friend's pie comes flying, too
       this.ui.toast(TEAM.hit(p.name), 1.6); const from = p.at().add(new THREE.Vector3(0, 1.3, 0)), to = this.monFace(w), done = () => { if (!this.playing) return; this.sp?.burst(to, 18, [0xfffaf0, 0xffe14d, 0xff9ecb], 3, 0.08, -4); sfx('splat', { at: to, vol: 0.7 }); };
       if (this.kind === 'duel') this.throwPie(() => from, () => to, 1).then(done, () => {}); else done();
     }
-    this.ui.meter(this.sum / this.need); if (this.won && this.asking) { stopVoice(); this.cardFail?.(); this.cardFail = null; }
+    this.ui.meter(this.sum / this.need); this.cut();
   }
-  /** a question is on the screen: it goes away when the friend gave the last right answer */ private asking = false;
+  /** a question is on the screen: it goes away when the friend gave the last right answer. A card to read (a lesson, what went wrong) only when this child does nothing. */ private asking: 'question' | 'read' | null = null;
   private quitting = false;
   private anims: { t: number; dur: number; fn: (u: number) => void; done: () => void; fail: (e: unknown) => void }[] = [];
   private t = 0;
@@ -324,7 +327,7 @@ export class Duel {
         const yes = await this.ui.invite(w.name, inv[0], inv[1]);
         if (!yes) { stopVoice(); this.stop(); return false; }
       }
-      this.playing = true; this.onTell('on');
+      this.playing = true; this.mineAt = this.theirsAt = this.t; this.onTell('on');
       this.ui.onQuit = () => this.quit();
       L.startGame();
       await this.petOut();
@@ -386,14 +389,14 @@ export class Duel {
         this.mPose.waveR = 0.3;
       }
       let a = L.next({ mixed: this.o.mixed }); this.cur = a;
-      if (a.isNew) await this.card(this.ui.example(a, reading));
+      if (a.isNew) { this.asking = 'read'; try { await this.card(this.ui.example(a, reading)); } catch (e) { if (e === WON) break; throw e; } finally { this.asking = null; } }
       if (kind === 'balloon') {
         a = { ...a, q: asChoices(a.q) }; this.cur = a;
         await this.showBalloons(a);
       }
-      this.asking = true; let ans: Awaited<ReturnType<LearnUi['ask']>>; try { ans = await this.card(this.ui.ask(a, reading, note, kind === 'balloon')); } catch (e) { if (e === WON) break; throw e; } finally { this.asking = false; }
+      this.asking = 'question'; let ans: Awaited<ReturnType<LearnUi['ask']>>; try { ans = await this.card(this.ui.ask(a, reading, note, kind === 'balloon')); } catch (e) { if (e === WON) break; throw e; } finally { this.asking = null; }
       note = '';
-      this.asked++;
+      this.asked++; this.mineAt = this.t;
       const res = L.answer(a, ans.right, ans.helped, ans.ms, ans.think);
       if (ans.right) {
         this.rights++; streak++;
@@ -422,7 +425,7 @@ export class Duel {
         if (kind === 'race') { how = 'race'; monAt = Math.min(RACE_LEN - 1.5, monAt + 2.5); this.talk(pick(LINES.raceMon), false); await this.dash(false, monAt); }
         if (kind === 'balloon') { how = 'water'; await this.popBalloon(a, ans.given, false); }
         if (kind === 'spell') { how = 'zap'; await this.zapKid(w); }
-        await this.card(this.ui.splat(a, ans.given, reading, how, w.name));
+        this.asking = 'read'; try { await this.card(this.ui.splat(a, ans.given, reading, how, w.name)); } catch (e) { if (e === WON) break; throw e; } finally { this.asking = null; }
         this.player.act = { emo: 'happy', cream: 0 };
         if (kind === 'spell') await this.anim(0.4, (u) => { this.player.act!.scale = 0.5 + 0.5 * u; });
         this.player.act = { emo: 'happy', cream: 0 };
@@ -722,7 +725,7 @@ export class Duel {
   }
 
   stop() {
-    if (this.playing) this.onTell('off'); this.partner = null; this.asking = false;
+    if (this.playing) this.onTell('off'); this.partner = null; this.asking = null;
     this.petReady = false; this.playing = false; this.quitting = false; this.trail = false;
     this.anims = []; this.cardFail = null;
     this.ui.endDuel();
@@ -746,7 +749,7 @@ export class Duel {
   /** Every frame while active: animations, the monster's pose, the camera. */
   tick(dt: number) {
     if (!this.active || !this.w) return;
-    this.t += dt;
+    this.t += dt; this.cut();
     for (const a of [...this.anims]) {
       a.t += dt; a.fn(Math.min(1, a.t / a.dur));
       if (a.t >= a.dur) { const i = this.anims.indexOf(a); if (i >= 0) this.anims.splice(i, 1); a.done(); }
