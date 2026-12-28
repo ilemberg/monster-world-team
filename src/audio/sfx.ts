@@ -6,10 +6,17 @@
 // (engines, rain, the sea) and the child's own feet are watched in foley.ts.
 import { voiceLoud } from './voice';
 
-const KEY = 'mw.sounds', /** all of them together (ilya, 2026-12-25: 0.6 was too loud) */ MASTER = 0.26, /** what goes on for a while stays under the music */ UNDER = 0.7, MOST = 22;
+const KEY = 'mw.sounds', /** all of them together (ilya: 0.6 was too loud on 2026-12-25, 0.26 on 2026-12-28) */ MASTER = 0.15, /** what goes on for a while stays under the music */ UNDER = 0.5, MOST = 22;
 export interface SfxOpts { at?: { x: number; y: number; z: number }; vol?: number; /** pitch, 1 = as made */ rate?: number; /** heard from this far away at full loudness, in meters */ near?: number; /** seconds from now */ wait?: number }
-/** the same sound again only after this many seconds; everything else: 0.05 */
-const REST: Record<string, number> = { sparkle: 0.28, shimmer: 1.2, harp: 2, splash1: 0.12, splash2: 0.16, splash3: 0.25, puff: 0.08, thump: 0.3, boom: 0.14, whistle: 0.2, toot: 0.18, cheer: 1.6, coin: 0.06, click: 0.04, right: 0.4, wrong: 0.4, find: 1.5, win: 2.5, level: 2.5, open: 0.25, close: 0.25, crash: 0.35, land: 0.15, boing: 0.12, zap: 0.12, bubble: 0.2, ball: 0.09, till: 0.4, pop: 0.05, bird: 0.5 };
+/** The same sound again only after this many seconds (everything else: 0.12). Few and quiet (ilya, 2026-12-28: "a lot less of them"):
+ *  what only decorates rests long, what tells the child something in a game (a ball, a right answer) may come again soon. */
+const REST: Record<string, number> = {
+  sparkle: 5, shimmer: 6, harp: 6, zap: 0.6, puff: 6, swish: 1.2, boing: 1.2, jump: 1.5, hop: 1, pop: 0.35, toot: 1.5, whistle: 3, boom: 1.2, thump: 0.7, land: 1, flap: 1.8, chute: 1, cheer: 5,
+  splash1: 1.5, splash2: 1.2, splash3: 1, mud: 1, splat: 0.4, bubble: 2, crash: 1, honk: 0.5, whine: 1, jet: 1.5,
+  coin: 0.25, till: 1, tap: 0.4, open: 0.5, close: 0.5, ball: 0.12, blip: 0.12, right: 0.4, wrong: 0.4, find: 3, win: 3, level: 4,
+};
+/** something far away that would hardly be heard is left out */
+const FAINT = 0.1;
 /** cheerful notes: they step back where the music is the show (the party) */
 const NOTES = new Set(['sparkle', 'shimmer', 'harp', 'find', 'coin']);
 
@@ -30,8 +37,6 @@ export function startSounds() {
   // sound is allowed once something was pressed; while the game is not to be seen it is silent
   const wake = () => { if (ctx && on && !document.hidden && ctx.state !== 'running') void ctx.resume(); }; for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake); addEventListener('gamepadconnected', wake);
   document.addEventListener('visibilitychange', () => { if (document.hidden) void ctx?.suspend(); else wake(); });
-  // every button in every menu
-  document.addEventListener('click', (e) => { if ((e.target as Element | null)?.closest?.('button')) sfx('click'); }, true);
   void (async () => {
     try {
       const c = ctx = new AudioContext({ latencyHint: 'interactive' }), press = c.createDynamicsCompressor(); press.threshold.value = -9; press.knee.value = 6; press.ratio.value = 12; press.attack.value = 0.003; press.release.value = 0.2; out = c.createGain(); out.gain.value = MASTER; out.connect(press); press.connect(c.destination);
@@ -56,8 +61,8 @@ function hear(at: SfxOpts['at'], near: number) {
 
 /** Play a sound once. */
 export function sfx(name: string, o: SfxOpts = {}) {
-  if (!on || !loading) return; const t = performance.now() / 1000, wait = o.wait ?? 0; if (t + wait - (last[name] ?? -9) < (REST[name] ?? 0.05)) return;
-  const { k, pan } = hear(o.at, o.near ?? 7), vol = (o.vol ?? 1) * k; if (vol < 0.02) return;
+  if (!on || !loading) return; const t = performance.now() / 1000, wait = o.wait ?? 0; if (t + wait - (last[name] ?? -9) < (REST[name] ?? 0.12)) return;
+  const { k, pan } = hear(o.at, o.near ?? 7), vol = (o.vol ?? 1) * k; if (vol < (o.at ? FAINT : 0.02)) return;
   last[name] = t + wait; if (BANGS.has(name) && k > 0.3) bangAt = t; if (sfxLog.on) sfxLog.list.push(name);
   if (!sound || !ctx || ctx.state !== 'running' || playing >= MOST) return;
   const all = kinds[name]; if (!all) { console.warn('No such sound:', name); return; } let v = all[(Math.random() * all.length) | 0]; if (all.length > 1 && v === lately[name]) v = all[(all.indexOf(v) + 1) % all.length]; lately[name] = v;
@@ -102,4 +107,4 @@ export function soundFrame(dt: number, x: number, y: number, z: number, rx: numb
 
 /** The picture shakes: something heavy came down (one shake), or something rumbles (a shake every frame). */
 let shook = -9;
-export function shake(k: number) { const t = performance.now() / 1000, on = t - shook < 0.12; shook = t; if (on) hum('fire', Math.min(0.8, k * 4), 0.55); else if (k >= 0.05 && !justBanged()) sfx('thump', { vol: Math.min(1, 0.25 + k * 4) }); }
+export function shake(k: number) { const t = performance.now() / 1000, on = t - shook < 0.12; shook = t; if (on) hum('fire', Math.min(0.8, k * 4), 0.55); else if (k >= 0.1 && !justBanged()) /* a small bump is only seen */ sfx('thump', { vol: Math.min(1, 0.25 + k * 4) }); }

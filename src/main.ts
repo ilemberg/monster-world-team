@@ -302,8 +302,9 @@ async function main() {
     return true;
   };
   const TOOTS = ['Pfffft!', 'Toot toot!', 'Oops! Excuse me!', 'Hee hee, pardon me!', 'Brrrrap!', 'That one was me!', 'Phew, stinky!'];
+  let tootAt = 0; // it happens all the time: heard about once a minute, seen always
   crowd.onFart = (w, at) => {
-    sfx('toot', { at, near: 5, vol: 0.8, rate: 1.25 / (0.6 + 0.65 * w.m.size) });
+    if (performance.now() > tootAt) { tootAt = performance.now() + 60000; sfx('toot', { at, near: 5, vol: 0.8, rate: 1.25 / (0.6 + 0.65 * w.m.size) }); }
     fx.dust(at, 0.9, 0x9be15d); fx.dust(at, 0.6, 0xd4f5a0);
     crowd.startle(at, 3.2);
     const p = player.position;
@@ -2358,7 +2359,7 @@ async function main() {
       fly: f ? { kind: flyKind(), speed: f.speed, vy: f.vy, flap: f.flapT, turbo: actions.turbo && !f.landing, fire: !!f.dragon && actions.fire && !f.landing && !learnUi.open } : null, guest: jetRide || !!express!.on,
       train: { pos: train.cars[0].position, speed: room ? 0 : train.speed, on: onTrain && !!ride, stopped: !!train.at },
       rails: park.busy && park.riding && !!park.view().rail || home.ride?.kind === 'coaster', carried: park.riding || !!held?.view || !!ski.sleigh.on || drakes!.held, slide: home.ride?.kind === 'slide' || sky.ride === 'slide',
-      race: race!.held ? race!.sound : null, hoof: !!mounted && !onPet(), reel: fishing.on && fishing.phase === 'reel' && fishing.hands.hold, grass: GRASSY(p), snowy: !room && weather.snow > 0.3, night: city.S.skyK?.night ?? 0,
+      race: race!.held ? race!.sound : null, reel: fishing.on && fishing.phase === 'reel' && fishing.hands.hold, grass: GRASSY(p), night: city.S.skyK?.night ?? 0,
       rain: weather.rain, snow: weather.snowy, storm: weather.storm, party: room ? 0 : music.party, cold: room ? 0 : coldAt(p.x, p.z), diving: under || !!deepRoom() && player.swimming, away: arcade.open, sea: oceanAt, fresh: (x, z) => waterAt(x, z) != null || wildWater(x, z) != null,
     });
   }
