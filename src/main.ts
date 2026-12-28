@@ -466,7 +466,7 @@ async function main() {
     const ps = learner.p.pet!;
     pet = new Pet(ps.name, ps.stage, room ? room.scene : scene);
     pet.spot = petSpot; pet.pos.copy(player.position); pet.mood = learner.petMood; pet.wear(learner.p.petHat);
-    if (first) void openShop('Make your look!', 'closet');
+    if (first) void openShop('Make your look!', 'closet', undefined, true);
   }
   // team world: one pet walks along. The babies from the missions live at the child's home (world/homes/nursery.ts); a new one stays for a moment first
   const ONE_PET = true as boolean; let nursery: Nursery | null = null, babyT = 0;
@@ -503,11 +503,11 @@ async function main() {
   function openCare() { if (!busy && !duel.active && !drive && !learnUi.open && !care.active && pet && !onPet()) care.open(); }
   // the shop: the market stall by the fountain, and the till in every shop
   let shopping = false, dressing: DressingRoom | null = null;
-  async function openShop(name: string, mode: 'shop' | 'closet' = 'shop', only?: string) {
+  async function openShop(name: string, mode: 'shop' | 'closet' = 'shop', only?: string, first = false) {
     if (!learner || shopping) return;
     shopping = true;
     dressing ??= new DressingRoom(renderer, () => scene.environment as THREE.Texture | null);
-    await learnUi.openShop(learner, name, dressing, dress, mode, only);
+    await learnUi.openShop(learner, name, dressing, dress, mode, only, first);
     shopping = false;
   }
   const openCloset = () => { if (!busy && !duel.active && !drive && !learnUi.open && !care.active) openShop('My closet', 'closet'); };
@@ -2338,7 +2338,7 @@ async function main() {
 
   // ---------- the magical powers: Logan and Caleb each have one of eight (world/powers) ----------
   const powers = new Powers({ RAPIER, world, scene, team, mates, things, player, cam, ui: learnUi, sp: sparkles, crowd: crowd.all, learner: () => learner, S: seaside!.S, cars: cars.cars, wild, pad: () => input.usingPad, stopRides: () => rides.stop(), offAnimal: () => getOffAnimal(), below: (x, y, z) => { downRay.origin = { x, y, z }; const h = world.castRay(downRay, 600, true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, player.collider); return h ? y - h.timeOfImpact : heightAt(x, z); }, water: (x, z) => oceanAt(x, z) ? OCEAN_Y : waterAt(x, z) ?? wildWater(x, z) });
-  seaside!.more.splice(1, 0, powers); /* (the answer to a handshake goes first) */ { const was = rides.more; rides.more = () => [{ tab: 'fun' as const, text: `${powers.icon} My power`, use: () => void powers.choose() }, ...was()]; }
+  seaside!.more.splice(1, 0, powers); /* (the answer to a handshake goes first) */ { const was = rides.more; rides.more = () => [...(powers.earned ? [{ tab: 'fun' as const, text: `${powers.icon} My power`, use: () => void powers.choose() }] : []), ...was()]; }
   /** each frame, before the friends hear what this child does */
   const powersStep = (dt: number) => { const story = !!tales?.stage.on || !!saga?.stage.on || !!mission?.busy || !!mission2?.busy || !!fests.on || !!lots?.jobs.cur || !!race?.phase || !!base.fly || !!invasion?.film, free = !!learner && !busy && !shopping && !learnUi.open && !duel.active && !care.active && !worldMap.open && !binoc.on;
     const out = !room && !busy && !duel.active && !care.active && !player.sky && !drive && !flight && !boat && !mounted && !onTrain && !jetRide && !ride && !onRide() && !player.holding && !seaside!.inside && !player.diving && !player.jetFlying && !desert.playing && !giantI!.big && !suits!.live && !heroes!.live && !toys!.live && !snacks!.on && !magic.on && !saga?.away;

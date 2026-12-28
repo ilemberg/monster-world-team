@@ -3,7 +3,7 @@
 // (`team.tell('pw:...')`). F or △ outside, on foot or on top of the water; a suit, toy, snack or giant's magic that is
 // in use has the button first. The other player can go along: by the hand, on the shoulder, behind the lightning.
 import * as THREE from 'three';
-import { POWERS, REST, kindOf, secsOf, type Own, type PowerId } from './kinds';
+import { EARN, POWERS, REST, kindOf, secsOf, type Own, type PowerId } from './kinds';
 import { V, cl, type Hand, type Power, type PowerTools } from './tools';
 import { Bubble, Fly, Giant, Speed } from './move';
 import { Ice, Rainbow } from './make';
@@ -11,7 +11,7 @@ import { Hands, place, ridePose, type With } from './carry';
 import { Animals } from './animals';
 import { Breath } from '../drake/breath';
 import { NAMES } from '../../learn/save';
-import { missionsDone } from '../../learn/awards';
+import { levelOf, missionsDone, starsOf } from '../../learn/awards';
 import { Meter } from './meter';
 import { sfx } from '../../audio/sfx';
 import type { Mate } from '../../net/friends';
@@ -35,6 +35,15 @@ export class Powers {
     k.team.on('pw:do', (id: PowerId | null, f) => { if (id) this.doing.set(f.id, { id, t: 0 }); else this.doing.delete(f.id); }); k.team.on('pw:with', (how: With | null, f) => { const m = k.mates.mates.get(f.id); this.rider = how && m ? { m, how } : null; }); k.team.on('pw:free', () => A.hands.letGo());
     for (const n of NAMES) k.team.word<Own>(KEY(n), () => this.settle());
   }
+  // ---------- magic has to be earned first: some minutes of play or a few levels (EARN in kinds.ts) ----------
+  private ripe = false; private level = 1; private saveT = 20;
+  /** this child may have a power (who has one already keeps it) */ get earned() { return this.ripe || !!this.id; }
+  /** `played` = seconds in the world after the first cards; written down every 20 seconds */
+  private play(dt: number) {
+    const L = this.k.learner(), p = L?.p; if (!L || !p?.pet || !p.wear.body) { this.ripe = false; return; } const t = p.played ?? 0;
+    if (t < EARN.secs) { p.played = Math.min(EARN.secs, t + dt); if ((this.saveT -= dt) <= 0 || p.played >= EARN.secs) { this.saveT = 20; L.save(); } }
+    this.ripe = p.played! >= EARN.secs || this.level >= EARN.level;
+  }
   // ---------- whose is which ----------
   private get name() { return this.k.learner()?.p.name ?? ''; }
   of(name: string): PowerId | null { return kindOf(this.k.team.get<Own | null>(KEY(name))?.id)?.id ?? null; }
@@ -49,16 +58,16 @@ export class Powers {
   set(id: PowerId) { if (this.owner(id)) return false; this.mine?.stop(); this.k.team.put(KEY(this.name), { id, t: this.k.team.now() } satisfies Own); return true; }
   /** the card with all of them; what the other player has is not on it */
   async choose() {
-    if (this.asking || !this.name) return; this.asking = true; const ui = this.k.ui, other = NAMES.find((n) => n !== this.name)!; let first = true;
+    if (this.asking || !this.name || !this.earned) return; this.asking = true; const ui = this.k.ui, other = NAMES.find((n) => n !== this.name)!; let first = true;
     try { for (;;) {
-      this.count(1); const now = this.id, his = this.of(other), list = POWERS.filter((p) => !this.owner(p.id)), i = await ui.story('✨', `<p style="font-size:30px;font-weight:700;margin:6px 0">${now ? 'Which power do you want now?' : 'Pick your magical power!'}</p>${his ? `<p style="margin:0 0 6px">${other}: ${kindOf(his)!.icon} ${kindOf(his)!.name}</p>` : ''}`, list.map((p) => ({ text: p.name, face: p.icon, color: '#' + p.color.toString(16).padStart(6, '0'), good: p.id === now })), first ? `${now ? 'Which power do you want now?' : 'Pick your magical power!'} ${list.map((p) => p.name).join(', ')}.` : '', 'Escape');
+      this.count(1); const now = this.id, his = this.of(other), list = POWERS.filter((p) => !this.owner(p.id)), i = await ui.story('✨', `<p style="font-size:30px;font-weight:700;margin:6px 0">${now ? 'Which power do you want now?' : 'You earned magic! Pick your power!'}</p>${his ? `<p style="margin:0 0 6px">${other}: ${kindOf(his)!.icon} ${kindOf(his)!.name}</p>` : ''}`, list.map((p) => ({ text: p.name, face: p.icon, color: '#' + p.color.toString(16).padStart(6, '0'), good: p.id === now })), first ? `${now ? 'Which power do you want now?' : 'You earned magic! Pick your power!'} ${list.map((p) => p.name).join(', ')}.` : '', 'Escape');
       first = false; if (i < 0) return; const p = list[i], help = p.help.replace('%', other), how = p.how[this.k.pad() ? 1 : 0], secs = this.secs(p.id), more = this.missions < 12, j = await ui.story(p.icon, `<p style="font-size:32px;font-weight:700;margin:6px 0">${p.name}</p><p style="font-size:22px;margin:4px 0">${p.tell} ${help}</p><p style="font-size:20px;margin:8px 0;opacity:.8">${how}</p><p style="font-size:22px;margin:4px 0">⏱️ ${secs} seconds${more ? '. Finish missions and it gets longer!' : ''}</p>`, [{ text: '✅ I want this one!', good: true }, { text: '↩️ Show me the others' }], `${p.tell} ${help} The magic lasts ${secs} seconds.${more ? ' Finish missions and it gets longer!' : ''}`, 'Escape'); if (j) continue;
       if (!this.set(p.id)) { ui.toast(`${p.icon} ${other} was faster! Pick another one.`, 3); continue; } stopVoice(); say(`${p.name}! That is your power now.`); const q = this.k.player.mesh.position; this.k.sp.burst(V(q.x, q.y + 1.2, q.z), 80, [p.color, 0xffffff, 0xffe14d], 6, 0.16, -2); ui.toast(`${p.icon} ${how}`, 7); return;
     } } finally { this.asking = false; this.later = 420; }
   }
 
   get icon() { return kindOf(this.id)?.icon ?? '✨'; }
-  /** another child plays now */ quit() { if (this.with) this.k.S.hold?.off(); this.mine?.stop(); this.all.bubble.stop(); this.live = false; this.later = 0; this.juice = 1; this.empty = false; this.who = ''; }
+  /** another child plays now */ quit() { if (this.with) this.k.S.hold?.off(); this.mine?.stop(); this.all.bubble.stop(); this.live = false; this.later = 0; this.juice = 1; this.empty = false; this.who = ''; this.level = 1; this.ripe = false; }
 
   // ---------- each frame ----------
   /** how big the child is drawn (the camera steps back) */ get size() { return this.all.giant.size; }
@@ -78,11 +87,11 @@ export class Powers {
     if (this.soft > 0) { this.soft -= dt; if (this.soft <= 0 || P.grounded && this.soft < 29.7 || P.swimming || P.seat || P.carry || mine?.on || !out) { this.soft = 0; if (!mine?.on && !A.bubble.mine) P.floatV = null; } else P.floatV = -7; }
     // the others hear what is going on, and hear it again now and then (somebody may just have come)
     const now = mine?.on && !this.with ? id! : ''; if (now !== this.told || now && (this.tellT -= dt) <= 0) { this.told = now; this.tellT = 3; k.team.tell('pw:do', now || null); }
-    this.later -= dt; this.calm = mayAsk && free && P.grounded ? this.calm + dt : 0; if (!id && this.name && this.calm > 5 && this.later <= 0 && !this.asking) void this.choose();
+    this.later -= dt; this.calm = mayAsk && free && P.grounded ? this.calm + dt : 0; if (!id && this.ripe && this.calm > 5 && this.later <= 0 && !this.asking) void this.choose();
   }
   /** Magic comes back while nothing is on; while it rests the button only says so. */
   private magic(dt: number, h: Hand, mine: Power | null) {
-    this.count(dt); if (!h.fire) this.stuck = false; const id = this.id; if (mine && id) mine.secs = this.secs(id);
+    this.count(dt); this.play(dt); if (!h.fire) this.stuck = false; const id = this.id; if (mine && id) mine.secs = this.secs(id);
     if (!mine?.on) { this.juice = Math.min(1, this.juice + dt / REST); this.warned = false; if (this.juice >= 1 && this.empty) { this.empty = false; sfx('shimmer', { vol: 0.4 }); } if (h.press && mine && this.live && (this.empty || this.juice < 0.25)) { this.stuck = true; sfx('puff', { vol: 0.5 }); this.k.ui.toast(`${this.icon} Your magic is resting. ${Math.max(1, Math.ceil(((this.empty ? 1 : 0.25) - this.juice) * REST))} more seconds!`, 2); } }
     if (this.stuck) { h.press = h.fire = false; h.held = 0; } this.meter.show(mine && this.live && (mine.on || this.juice < 1) ? this.icon : '', this.juice, !!mine?.on && this.juice * mine.secs < 2.5, this.empty);
   }
@@ -93,7 +102,7 @@ export class Powers {
   }
   /** finished missions, looked up once a second; one more makes the magic longer */
   private count(dt: number) {
-    if ((this.missT -= dt) > 0 && this.who === this.name) return; this.missT = 1; const L = this.k.learner(); if (!L) return; const n = missionsDone(L.p), id = this.id, k = kindOf(id); if (this.who === L.p.name && n > this.missions && k && secsOf(k, n) > secsOf(k, this.missions)) { this.k.ui.toast(`${k.icon} Your magic is stronger now: ${secsOf(k, n)} seconds!`, 5); say('Your magic is stronger now. It lasts longer!'); this.juice = 1; this.empty = false; } this.missions = n; this.who = L.p.name;
+    if ((this.missT -= dt) > 0 && this.who === this.name) return; this.missT = 1; const L = this.k.learner(); if (!L) return; this.level = levelOf(starsOf(L.p)); const n = missionsDone(L.p), id = this.id, k = kindOf(id); if (this.who === L.p.name && n > this.missions && k && secsOf(k, n) > secsOf(k, this.missions)) { this.k.ui.toast(`${k.icon} Your magic is stronger now: ${secsOf(k, n)} seconds!`, 5); say('Your magic is stronger now. It lasts longer!'); this.juice = 1; this.empty = false; } this.missions = n; this.who = L.p.name;
   }
   /** a friend who is a giant makes the ground shake here too */ private foot = 1;
   private steps(dt: number) { for (const m of this.k.mates.near) if (this.doing.get(m.f.id)?.id === 'giant' && m.kid && m.kid.g.scale.y > 3 && m.speed > 2 && this.with?.m !== m) { this.foot -= dt * Math.min(2.4, 0.6 + m.speed / 9); if (this.foot <= 0) { this.foot = 1; this.all.giant.stomp(m.pos, 1); } } }

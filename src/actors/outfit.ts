@@ -104,6 +104,18 @@ export function asBody<W extends Partial<Record<Slot, string>>>(wear: W, body: s
   const first = !wear.style || Object.entries(FIRST_HAIR).some(([b, s]) => s === wear.style && b === (wear.body ?? 'body-boy'));
   return { ...wear, body, ...(first ? { style: FIRST_HAIR[body] } : {}) };
 }
+/** Hair and pants or skirt out of the free ones, for a girl or a boy. */
+const FIRST_STYLES: Record<string, string[]> = { 'body-girl': ['style-long', 'style-bob', 'style-pony', 'style-pigtails', 'style-curly'], 'body-boy': ['style-swoop', 'style-spiky', 'style-curly'] };
+const FIRST_LEGS: Record<string, string[]> = { 'body-girl': ['legs-long', 'legs-shorts', 'legs-skirt'], 'body-boy': ['legs-long', 'legs-shorts'] };
+const oneOf = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
+export const firstCut = (body: string) => ({ style: oneOf(FIRST_STYLES[body]), legs: oneOf(FIRST_LEGS[body]) });
+/** nothing was ever changed: still exactly what everybody starts with */
+export const isNew = (wear: Partial<Record<Slot, string>>) => Object.entries(wear).every(([s, id]) => DEFAULT_WEAR[s as Slot] === id);
+/** A new player starts in random clothes (ilya, 2026-12-28), all of them free ones. Girl or boy, height and skin stay as they are. */
+export function randomWear<W extends Partial<Record<Slot, string>>>(wear: W): W {
+  const o: Partial<Record<Slot, string>> = {}; for (const s of ['hair', 'eyes', 'shirt', 'print', 'pants', 'shoes', 'pack'] as Slot[]) o[s] = oneOf(CATALOG.filter((i) => i.slot === s && !i.price && !i.shop)).id;
+  return { ...wear, ...o };
+}
 export const isFree = (id: string) => (CATALOG.find((i) => i.id === id)?.price ?? 1) === 0;
 export const item = (id?: string) => CATALOG.find((i) => i.id === id);
 

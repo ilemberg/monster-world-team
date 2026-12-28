@@ -61,7 +61,7 @@ export function merge(a: Profile, b: Profile): Profile {
   const [n, o] = a.lastActive >= b.lastActive ? [a, b] : [b, a], out: Profile = structuredClone(n), max = (x?: number, y?: number) => Math.max(x ?? 0, y ?? 0);
   const all = <T,>(x?: T[], y?: T[]) => (x || y ? [...new Set([...(x ?? []), ...(y ?? [])])] : undefined);
   const each = <T,>(x: Record<string, T> | undefined, y: Record<string, T> | undefined, f: (p: T, q: T) => T) => { if (!x || !y) return x ?? y; const r = { ...y, ...x }; for (const k of Object.keys(x)) if (k in y) r[k] = f(x[k], y[k]); return r; };
-  out.coins = max(n.coins, o.coins); out.level = max(n.level, o.level); out.session = max(n.session, o.session); out.turn = max(n.turn, o.turn); out.placed = n.placed || o.placed;
+  out.coins = max(n.coins, o.coins); out.level = max(n.level, o.level); out.session = max(n.session, o.session); out.turn = max(n.turn, o.turn); out.placed = n.placed || o.placed; if (n.played || o.played) out.played = max(n.played, o.played);
   out.levels = each(n.levels as Record<string, number>, o.levels as Record<string, number>, Math.max); out.intro = each(n.intro, o.intro, Math.min) ?? {};
   out.items = each(n.items, o.items, (p, q) => { const r = q.right + q.wrong > p.right + p.wrong ? q : p; return (p.once || q.once) && !r.once ? { ...r, once: true } : r; }) ?? {}; out.log = each(n.log, o.log, (p, q) => (q.q > p.q ? q : p)) ?? {};
   out.owned = all(n.owned, o.owned) ?? []; for (const k of ['found', 'spotted', 'treasure', 'gear', 'plush', 'toys', 'petHats', 'playroom', 'dragons', 'horses', 'bots', 'books', 'racers', 'myFish', 'pets'] as const) (out as unknown as Record<string, unknown>)[k] = all(n[k] as unknown[], o[k] as unknown[]);

@@ -20,6 +20,7 @@ export const POWERS: Kind[] = [
 ];
 /** seconds the magic lasts after `missions` finished ones */
 export const secsOf = (k: Kind, missions: number) => Math.round(k.secs[0] + (k.secs[1] - k.secs[0]) * Math.min(1, missions / 12));
+/** The first power comes after this many seconds of play or at this level, whatever is first (ilya, 2026-12-28; everybody starts at level 1). */ export const EARN = { secs: 600, level: 3 };
 /** seconds until all of it is back */ export const REST = 20;
 export const kindOf = (id: PowerId | null | undefined) => POWERS.find((k) => k.id === id) ?? null;
 /** what is kept in the family's world under `power:<name>` */
