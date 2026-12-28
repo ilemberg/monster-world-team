@@ -10,6 +10,8 @@ I made it by directing a team of AI coding agents. [How that worked](#how-it-was
 
 `TypeScript` · `Three.js` · `Rapier physics` · `WebRTC` · `Supabase` · `ONNX Runtime Web` · `Vite`
 
+> **Desktop computers only.** The game does not work on phones or tablets. See [what you need to play](#what-you-need-to-play).
+
 ## If you have two minutes
 
 - **Peer-to-peer multiplayer with no game server.** Two browsers keep one world in step over WebRTC. Supabase introduces them, stores saves and relays messages when a direct line fails.
@@ -102,9 +104,25 @@ The change from a single-player game to a shared world landed in one day, across
 - **Split up `main.ts`.** At nearly 2,800 lines it does too much of the wiring.
 - **Fix the edge cases from the last playtest.** For example, two invitations sent at the same instant cancel each other.
 
+## What you need to play
+
+**Phones and tablets are not supported.** There are no touch controls for moving around, and the world needs more memory than most phones give a browser tab. In a test of an earlier build, it used about 2 GB of memory plus nearly 3 GB of graphics memory.
+
+| | Recommended |
+|---|---|
+| Computer | Desktop or gaming laptop |
+| Browser | Current desktop version of Chrome |
+| Processor | Recent and fast, 8 cores or more. This matters most, because the processor is usually the limit |
+| Graphics | Dedicated card with 8 GB of memory or more |
+| Memory | 16 GB for one player, 32 GB for two games on one computer |
+| Screen | 1080p or larger |
+| Controls | Keyboard and mouse, or a PlayStation or Xbox controller |
+
+These are recommendations, not tested minimums. Development and play happen on a high-end PC with an RTX 4080 Super and 64 GB of memory. For two players, two computers are the smoother choice.
+
 ## Run it
 
-You need Node 22.12 or newer and desktop Chrome. A full clone is close to 300 MB because the voice model and music are included.
+You need Node 22.12 or newer and a computer like the one [described above](#what-you-need-to-play). A full clone is close to 300 MB because the voice model and music are included.
 
 ```bash
 git clone https://github.com/ilemberg/monster-world-team.git
