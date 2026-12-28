@@ -72,10 +72,11 @@ export class Bout {
   /** a child picked and answered (also this one) */
   answer(kind: number, right: boolean) { if (this.table.host) this.answered(this.team.me.id, kind, right); else this.table.tell('ok', [kind, right]); }
   private answered(id: string, kind: number, right: boolean) { const s = this.s; if (!s || !this.table.host || s.phase !== 'ready' && s.phase !== 'half' || s.ok.includes(id)) return; this.say({ ...s, ok: [...s.ok, id], men: s.men.map((r) => (r[0] === id ? [r[0], r[1], kind, r[3], right ? 1 : r[4], r[5]] : r)) }); this.check(); }
-  private check() { const s = this.s!; if ((s.phase === 'ready' || s.phase === 'half') && s.men.every((r) => r[0].startsWith('m:') || s.ok.includes(r[0]))) this.go('count'); }
+  private check() { const s = this.s!; if ((s.phase === 'ready' || s.phase === 'half') && s.men.every((r) => r[0].startsWith('m:') || s.ok.includes(r[0]) || this.since > 6 && this.dozes(r[0]))) this.go('count'); }
+  /** the window of this player is covered: nobody waits for an answer from there */ private dozes(id: string) { return id === this.team.me.id ? this.team.asleep : !!this.team.friends.get(id)?.asleep; }
   private rule(dt: number) {
     const s = this.s!, up = (side: number) => s.men.filter((r) => r[1] === side && r[3] > 0).length;
-    if ((s.phase === 'ready' || s.phase === 'half') && this.since > 75) return this.go('count'); if (s.phase === 'count' && this.since > 3) return this.go('fight', { men: s.men.map((r) => [r[0], r[1], r[2], r[3], 0, r[5]] as Row) }); if (s.phase !== 'fight') return;
+    if (s.phase === 'ready' || s.phase === 'half') { if (this.since > 75) return this.go('count'); this.check(); if (this.s !== s) return; } if (s.phase === 'count' && this.since > 3) return this.go('fight', { men: s.men.map((r) => [r[0], r[1], r[2], r[3], 0, r[5]] as Row) }); if (s.phase !== 'fight') return;
     if (s.mode === 'versus') { const l = s.men.find((r) => r[3] <= 0); if (l) return this.go('over', { win: 1 - l[1] }); if (!s.mid && s.men.some((r) => r[3] <= Math.ceil(this.K.pieces / 2) - 1)) return this.go('half', { mid: true, ok: [] }); return; }
     // the children get up again after a moment: nobody is out
     for (const m of this.men.values()) if (m.kid && m.left <= 0 && (m.rest += dt) > 3.5) { m.rest = 0; return this.say({ ...s, men: s.men.map((r) => (r[0] === m.who ? [r[0], r[1], r[2], 3, r[4], r[5]] : r)) }); }

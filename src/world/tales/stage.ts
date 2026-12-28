@@ -138,7 +138,7 @@ export class Stage {
   get L() { return this.k.learner()!; } /** the older child, with more maths; the younger one is learning to read */ get math() { return this.k.learner()?.track !== 'reading'; } get kid() { return this.k.player.position; }
 
   // ---------- time ----------
-  private live<T>(p: Promise<T>): Promise<T> { const tok = this.tok; return p.then((v) => { if (tok !== this.tok) throw STOP; return v; }); }
+  private live<T>(p: Promise<T>): Promise<T> { const tok = this.tok; return p.then(async (v) => { while (this.paused && tok === this.tok) await new Promise((r) => setTimeout(r, 100)); /* (somebody walked to the end meanwhile: the story still waits) */ if (tok !== this.tok) throw STOP; return v; }); }
   until(f: (dt: number) => boolean) { return this.live(new Promise<void>((r) => { this.waits.push({ f, r }); })); }
   wait(s: number) { let t = 0; return this.until((dt) => (t += dt) >= s); }
   /** every frame until the story ends (or until the function given back is called) */

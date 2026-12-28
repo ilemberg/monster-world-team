@@ -114,6 +114,7 @@ export class Team {
   take(key: string) { const w = this.have.get(key); if (w && w.by !== this.me.id) return false; if (!w) { const t = this.now(); this.have.set(key, { by: this.me.id, t }); this.tell('take', [key, t]); } return true; }
   leave(key: string) { if (this.have.get(key)?.by !== this.me.id) return; this.have.delete(key); this.tell('drop', key); }
   /** this browser has it */ mine(key: string) { return this.have.get(key)?.by === this.me.id; }
+  /** at a table (net/table.ts): this child, or with `both` this child and somebody else at the same one */ sits(both = false) { const l = [...this.have].filter(([k]) => k.startsWith('play:')), key = (k: string) => k.slice(0, k.lastIndexOf(':')); return l.some(([k, w]) => w.by === this.me.id && (!both || l.some(([q, v]) => v.by !== w.by && key(q) === key(k)))); }
   /** who has something of this kind, the first one first */ holders(pre: string) { return [...this.have].filter(([k]) => k.startsWith(pre)).map(([key, w]) => ({ key, by: w.by, t: w.t })).sort((a, b) => a.t - b.t || (a.by < b.by ? -1 : 1)); }
   /** the friend who has it */
   whose(key: string) { const w = this.have.get(key); return w && w.by !== this.me.id ? this.friends.get(w.by) ?? null : null; }
