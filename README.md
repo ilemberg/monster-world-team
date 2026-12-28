@@ -66,7 +66,7 @@ The [learning engine](src/learn/engine.ts) decides what comes next. A missed que
 Each family picks a name and a password, and gets a world of its own. There are no email addresses or accounts. Since anyone can read this code, it must not contain anything that opens a family's world:
 
 - The browser never sends the password, only a [proof derived from it](src/net/family.ts) with PBKDF2.
-- [Postgres functions](supabase/migrations/20261228170000_families.sql) check that proof, limit wrong guesses and release the family's random secret only when it matches.
+- [Postgres functions](supabase/migrations/20261228165525_families.sql) check that proof, limit wrong guesses and release the family's random secret only when it matches.
 - Saves are encrypted in the browser with AES-GCM, using a key made from that secret. Row-level security keeps families apart in the database.
 
 ### Smooth before pretty
