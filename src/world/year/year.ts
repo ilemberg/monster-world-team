@@ -2,12 +2,13 @@
 // the Year Wheel on the plaza turns it on by hand. The first month is the real one, so the game
 // starts in the season it is outside. When a month changes, leaves change colour, snow falls or
 // melts, the river freezes over or thaws and the decorations are swapped, all while you watch.
+import { own } from '../../net/home';
 import * as THREE from 'three';
 import { year as look } from '../groundFx';
 import { Air } from './air';
 import { MONTHS, type Month } from './months';
 
-const KEY = 'mw.year', LONG = 1200;
+const KEY = own('mw.year'), LONG = 1200;
 export interface YearWorld { scene: THREE.Scene; S: any; groundAt(x: number, z: number): number | null; free(x: number, z: number): boolean; city: { tint: { top: THREE.Color; bot: THREE.Color; sun: THREE.Color; k: number } }; weather: { kinds: ('rain' | 'snow' | 'storm')[] } }
 
 export class Year {

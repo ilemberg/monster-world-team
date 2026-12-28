@@ -71,9 +71,10 @@ import { Music } from './audio/music';
 import { Pet } from './actors/pet';
 import { Care } from './learn/care';
 import { Learner, whoIsPlaying, setWho, players, type Profile } from './learn/engine';
+import { home as signedIn } from './net/home';
 import { freshen, setLive, startCloud } from './learn/cloud';
 import { guardSaves, stopSaving, writeSave } from './learn/save';
-import { savedGame, takeOut } from './ui/savedGame';
+import { quitFamily, savedGame, takeOut } from './ui/savedGame';
 import { newPlayer } from './ui/newPlayer';
 import { Awards } from './ui/awards';
 import { Tales } from './world/tales/tales';
@@ -484,7 +485,7 @@ async function main() {
   }
   const dress = () => { if (learner) { for (const [k, v] of Object.entries(DEFAULT_WEAR)) learner.p.wear[k] ??= v as string; const suit = suits?.look ?? trying; player.restyle((suit ? { ...learner.p.wear, suit } : learner.p.wear) as any); learnUi.setBadge(learner.p.name, learner.p.coins); } };
   async function choose() {
-    let k = await learnUi.pickKid(); while (k[0] === '#') { k = await newPlayer(learnUi) ?? await learnUi.pickKid(); }
+    let k = await learnUi.pickKid(); while (k[0] === '#') { if (k === '#quit') { if (await quitFamily(learnUi, () => team.allTold())) return; k = await learnUi.pickKid(); } else k = await newPlayer(learnUi) ?? await learnUi.pickKid(); }
     if (learner && k !== learner.p.name) { // what the other child was in the middle of ends here: its questions, prizes and borrowed things are not for this one
       tales?.stage.end(); invasion?.stop(); if (fests.on) fests.end(); if (lots?.jobs.cur) lots.jobs.stop(); trying = null; suits?.wear(null); toys?.take(null); magic.take(null); slides?.stop(); powers?.quit();
     }
@@ -519,8 +520,8 @@ async function main() {
   // the name in the corner: change the look, or let the other kid play
   learnUi.badge.addEventListener('click', async () => {
     if (duel.active || learnUi.open || busy || !learner) return;
-    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'My trophies', face: '🏆', color: '#ffe08a' }, { text: 'Change my look', face: '👕', color: '#ffb8d8' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Saved game', face: '💾', color: '#d9c8ff' }, { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
-    if (i === 0) void awards?.open(); else if (i === 1) openCloset(); else if (i === 2) choose(); else if (i === 3) void savedGame(learnUi, learner.p.name);
+    const i = await learnUi.story('', `<p style="font-size:34px;font-weight:700">Hi ${learner.p.name}!</p>`, [{ text: 'My trophies', face: '🏆', color: '#ffe08a' }, { text: 'Change my look', face: '👕', color: '#ffb8d8' }, { text: 'Someone else plays', face: '👋', color: '#8fd8ff' }, { text: 'Saved game', face: '💾', color: '#d9c8ff' }, ...(signedIn() ? [{ text: 'Quit our family', face: '🚪', color: '#ffc9b0' }] : []), { text: 'Back to the game', face: '▶️', color: '#b8f0a8' }]);
+    if (i === 0) void awards?.open(); else if (i === 1) openCloset(); else if (i === 2) choose(); else if (i === 3) void savedGame(learnUi, learner.p.name); else if (i === 4 && signedIn()) { writeSave(learner.p); void quitFamily(learnUi, () => team.allTold()); }
   });
   learnUi.onRemove = (n) => { if (!busy && !duel.active) void takeOut(learnUi, n); };
 

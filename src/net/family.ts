@@ -1,15 +1,18 @@
-// The family's world. There is one, and everybody who opens the game is in it: nothing to type (ilya, 2026-12-27: no
-// family code, only the family has the link). From its name come a key that locks everything before it is sent (saved
+// The keys to a family's world. Every family has a random secret, made with the family and given out by the server for
+// the right password only (supabase/migrations). From it come a key that locks everything before it is sent (saved
 // games, the letters two browsers write to find each other), a scrambled name for the world and one for each player.
-const HOME = 'monster-world-teams home 1';
-export const homeLock = () => lockOf(HOME);
-/** The first days had a code of five words. A browser that still has one takes its games along once (learn/cloud.ts). */
-const CODE = 'mw.family';
-export const oldCode = () => localStorage.getItem(CODE);
-export const dropCode = () => localStorage.removeItem(CODE);
+import { TEST, home } from './home';
+export const homeLock = () => lockOf((home() ?? TEST).secret);
 
 const enc = new TextEncoder(), dec = new TextDecoder(), hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((v) => v.toString(16).padStart(2, '0')).join('');
 export interface Lock { key: CryptoKey; /** the family's scrambled name */ fam: string; /** the scrambled name of the family's meeting place */ room: string; /** the scrambled name of one of its files */ id: (name: string) => Promise<string> }
+/** a new family's secret */
+export const newSecret = () => hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+/** What is sent instead of the password. The family's id is in it, so the same password looks different for each family. */
+export async function proofOf(id: string, password: string) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFC').trim()), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(`monster-world family ${id}`), iterations: 600_000 }, base, 256));
+}
 const locks = new Map<string, Promise<Lock>>();
 export function lockOf(code: string) {
   let l = locks.get(code); if (!l) locks.set(code, (l = (async () => {

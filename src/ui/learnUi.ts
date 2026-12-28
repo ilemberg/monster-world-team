@@ -1,6 +1,7 @@
 // Screens for the learning side: who's playing, the duel card (question, number pad,
 // picture choices, letter tiles, help), the pie splat, and the hidden parent peek.
 // Everything works with the mouse, the keyboard, or a gamepad (stick + one button).
+import { home } from '../net/home';
 import { LOOKS, itemOf, keyOf, type CarLook, type LookSlot } from '../world/carLook';
 import { NAMES, readSave } from '../learn/save';
 import { say as speak, stopVoice } from '../audio/voice';
@@ -31,6 +32,7 @@ const css = `
 #mw-who .row { display: flex; gap: 40px; justify-content: center; }
 #mw-who .mw-b { width: 260px; height: 268px; font-size: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #mw-who .mw-b small { font-size: 24px; font-weight: 500; color: #fff; padding: 4px 16px; border-radius: 99px; }
+#mw-who .mw-b.quit { width: auto; height: auto; font-size: 22px; flex-direction: row; margin: 26px auto 0; padding: 10px 22px; }
 #mw-who .face { font-size: 70px; line-height: 1; }
 #mw-who .nm { line-height: 1.05; } #mw-who .nm.long { font-size: .68em; }
 #mw-who:has(.many) { overflow: auto; align-items: safe center; } #mw-who .many { max-width: 1120px; padding: 20px; } #mw-who .many h1 { margin-bottom: 20px; } #mw-who .many .row { flex-wrap: wrap; gap: 20px; } #mw-who .many .mw-b { width: 200px; height: 212px; font-size: 36px; gap: 7px; } #mw-who .many .face { font-size: 50px; } #mw-who .many .mw-b small { font-size: 19px; } #mw-who .many .mw-b em { font-size: 18px; } #mw-who .many .code { margin-top: 6px; }
@@ -302,10 +304,10 @@ export class LearnUi {
   back() { if (this.onQuit) this.onQuit(); else this.onKey?.({ code: 'Escape' } as KeyboardEvent); }
 
   // ---------- who's playing ----------
-  /** '#new' = a new player (src/ui/newPlayer.ts) */
-  pickKid(): Promise<Kid | '#new'> {
+  /** '#new' = a new player (src/ui/newPlayer.ts), '#quit' = another family */
+  pickKid(): Promise<Kid | '#new' | '#quit'> {
     const all = players(), coins = (n: Kid) => { const p = readSave(n); return p?.lastActive ? `🪙 ${p.coins}` : 'New game'; };
-    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}${MORE ? '<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button>' : ''}</div></div>`;
+    this.who.innerHTML = `<div class="${all.length > 2 ? 'many' : ''}"><h1>Who's playing?</h1><div class="row">${all.map((k) => `<button class="mw-b" data-k="${k.name}"><span class="face">${k.face}</span><span class="nm${k.name.length > 7 ? ' long' : ''}">${k.name}</span><small style="background:${k.color}">${k.blurb}</small><em>${coins(k.name)}</em></button>`).join('')}${MORE ? '<button class="mw-b" data-k="#new"><span class="face">➕</span><span class="nm">New player</span></button>' : ''}</div>${home() ? '<button class="mw-b quit" data-k="#quit">🚪 Quit our family</button>' : ''}</div>`;
     this.who.classList.add('on'); this.setFocus(0);
     return new Promise((res) => {
       this.who.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.who.classList.remove('on'); this.onKey = null; res(b.dataset.k!); }));

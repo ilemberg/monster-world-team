@@ -3,12 +3,13 @@
 // family's key (net/family.ts). Two places that both went on by themselves become the best of both (`merge`).
 import type { Profile } from './engine';
 import { NAMES, type Kid, addPlayer, everybody, forget, made, merge, onChange, placeSave, pour, readSave, stopSaving } from './save';
-import { dropCode, homeLock, lockOf, oldCode, seal, unseal, type Lock } from '../net/family';
+import { homeLock, seal, unseal, type Lock } from '../net/family';
+import { own, signOut } from '../net/home';
 import * as server from '../net/server';
 
 /** what this browser knows of the online copy: its version (0 = none), and whether something here is newer */
 interface Sync { v: number; dirty: boolean }
-const SYNC = (n: Kid) => `mw.sync.${n}`;
+const SYNC = (n: Kid) => own(`mw.sync.${n}`);
 const sync = (n: Kid): Sync => { try { return { v: 0, dirty: false, ...JSON.parse(localStorage.getItem(SYNC(n)) ?? '{}') }; } catch { return { v: 0, dirty: false }; } };
 const setSync = (n: Kid, s: Partial<Sync>) => localStorage.setItem(SYNC(n), JSON.stringify({ ...sync(n), ...s }));
 /** the profile the game is using right now, so that news from elsewhere reaches it too */
@@ -18,16 +19,8 @@ let busy: Promise<void> = Promise.resolve();
 const queue = (f: () => Promise<unknown>) => (busy = busy.then(f, f).then(() => {}, () => {}));
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** A browser from the days of the family code: its games, and what the others did under that code, come along into the
- *  one world (best of both). Throws when the store cannot be reached: then nothing goes online yet, and the next try does it. */
-async function moveIn() {
-  const c = oldCode(); if (!c) return; const l = await lockOf(c), rows = await server.list(l.fam), got: Profile[] = [];
-  for (const n of NAMES) { const id = await l.id(n); if (rows.some((r) => r.id === id && !r.gone)) { const r = await server.read(l.fam, id); if (r?.body) got.push(await unseal<Profile>(l, r.body)); } }
-  for (const p of got) { const mine = now(p.name), both = mine ? merge(mine, p) : p; if (both === mine) continue; if (mine && live()?.name === p.name) { pour(mine, structuredClone(both)); news(); } placeSave(both); }
-  for (const n of everybody()) setSync(n, { v: 0, dirty: !!readSave(n) }); dropCode(); // (the versions counted for the old place)
-}
-/** The key to the family's world, only to be asked for in the queue. */
-const lock = async () => { await moveIn(); return homeLock(); };
+/** The key to the family's world. */
+const lock = homeLock;
 
 /** Take in what is online for one player. True when the game that is on right now is out of date: the page must load again. */
 function takeIn(n: Kid, p: Profile, v: number): boolean {
@@ -36,7 +29,8 @@ function takeIn(n: Kid, p: Profile, v: number): boolean {
 }
 /** Everything new from the family: games played elsewhere, new players, players a grown-up took out. */
 async function pullAll(l: Lock): Promise<boolean> {
-  const rows = await server.list(l.fam), ids = new Map<string, Kid>(); for (const n of everybody()) ids.set(await l.id(n), n); const world = await l.id('/world'); let old = false;
+  const rows = await server.list(l.fam); if (!rows.length && !(await server.familyHere(l.fam))) { stopSaving(); signOut(true); location.reload(); return false; } // the family was deleted
+  const ids = new Map<string, Kid>(); for (const n of everybody()) ids.set(await l.id(n), n); const world = await l.id('/world'); let old = false;
   for (const r of rows) {
     if (r.id === world) continue; const n = ids.get(r.id);
     if (r.gone) { if (n && !NAMES.includes(n) && sync(n).v && sync(n).v < r.v) { if (live()?.name === n) { stopSaving(); old = true; } forget(n); localStorage.removeItem(SYNC(n)); } continue; }
@@ -76,7 +70,7 @@ export async function removePlayer(n: Kid): Promise<boolean> {
 // ---------- when it goes ----------
 /** The last save, already locked: when the page closes there is no time left to do it then. */
 const ready = new Map<Kid, { body: string; id: string; fam: string }>(); let prepT: ReturnType<typeof setTimeout> | null = null;
-const prepare = () => { if (prepT) return; prepT = setTimeout(async () => { prepT = null; if (oldCode()) return; const l = await homeLock(); for (const n of everybody()) { const p = now(n); if (p && sync(n).dirty) ready.set(n, { body: await seal(l, p), id: await l.id(n), fam: l.fam }); } }, 1500); };
+const prepare = () => { if (prepT) return; prepT = setTimeout(async () => { prepT = null; const l = await homeLock(); for (const n of everybody()) { const p = now(n); if (p && sync(n).dirty) ready.set(n, { body: await seal(l, p), id: await l.id(n), fam: l.fam }); } }, 1500); };
 /** The child leaves: send what is ready, at once. */
 function leave() { for (const [n, r] of [...ready]) { const s = sync(n); ready.delete(n); if (!s.dirty) continue; setSync(n, { dirty: false }); server.write(r.fam, r.id, s.v, r.body, false, r.body.length < 60_000).then((v) => setSync(n, v ? { v } : { dirty: true }), () => setSync(n, { dirty: true })); } }
 const EVERY = 60_000; let sent = Date.now() - EVERY + 20_000, hid = 0;
