@@ -11,6 +11,8 @@ I made it by directing a team of AI coding agents. [How that worked](#how-it-was
 `TypeScript` · `Three.js` · `Rapier physics` · `WebRTC` · `Supabase` · `ONNX Runtime Web` · `Vite`
 
 > **Desktop computers only.** The game does not work on phones or tablets. See [what you need to play](#what-you-need-to-play).
+>
+> **Work in progress.** We have not yet tested and played through all the missions ourselves, so expect some bugs.
 
 ## If you have two minutes
 
@@ -99,6 +101,7 @@ The change from a single-player game to a shared world landed in one day, across
 
 ## What I would improve next
 
+- **Play every mission through.** Bots have run the missions, but we have not yet tested and played all of them ourselves.
 - **Measure frame rate on more hardware.** The target is 60 fps at 1080p on a strong PC. I have not benchmarked a range of machines, so I do not claim it.
 - **Bring the tests into the repo.** The two-browser test scripts live outside it today, and there is no CI yet.
 - **Split up `main.ts`.** At nearly 2,800 lines it does too much of the wiring.
