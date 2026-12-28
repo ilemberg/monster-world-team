@@ -128,6 +128,7 @@ import { Rides, type Land } from './world/rides';
 import { BUILT, Team } from './net/team';
 import { together } from './world/park/together';
 import { Invite } from './net/invite';
+import { keepGoing } from './net/awake';
 import { Friends as Mates, type Mate } from './net/friends';
 import { Powers } from './world/powers';
 import { SharedSky } from './net/sky';
@@ -2292,8 +2293,9 @@ async function main() {
   worldMap.onMate = (pl) => hop(pl);
   // ---------- "Come and play!": calling the friend to a game (net/invite.ts) ----------
   const invite = new Invite(team, {
-    ui: learnUi, hop: (pl) => hop(pl), far: (pl) => room ? Infinity : player.position.distanceTo(pl.p),
-    free: () => !!learner && !busy && !learnUi.open && !duel.active && !care.active && !arcade.open && !worldMap.open && !onRide() && !fests.on && !tales?.stage.on && !saga?.stage.on && !saga?.away && !invasion?.film && !base.fly && !flight && !onTrain && !jetRide && !player.sky && !player.jetFlying && !lots!.jobs.cur && !(room as { exit?: unknown } | null)?.exit,
+    ui: learnUi, hop: (pl) => hop(pl), plays: () => onRide() || learnUi.open || !!race?.phase, far: (pl) => room ? Infinity : player.position.distanceTo(pl.p),
+    // (a mission or a mini adventure waits meanwhile, see `invite.away`; only not in the middle of one of its games, and no second adventure)
+    free: (id) => !!learner && !busy && !learnUi.open && !duel.active && !care.active && !arcade.open && !worldMap.open && !onRide() && !fests.on && !surprises?.now && !(tales?.stage.on && id.startsWith('tale:')) && ![tales?.stage, saga?.stage].some((s) => s?.on && !s.paused && (player.carry || s.alone && Math.hypot(player.position.x - s.alone.at.x, player.position.z - s.alone.at.z) < s.alone.r)) && !saga?.away && !invasion?.film && !base.fly && !flight && !onTrain && !jetRide && !player.sky && !player.jetFlying && !lots!.jobs.cur && !(room as { exit?: unknown } | null)?.exit,
   });
   // ---------- THE BIG GRAB: the giant claw machine north of the city (src/world/grab) ----------
   const bigGrab = new Grab(scene, RAPIER, world, { S: seaside.S, team, garage: () => lots!.garage.load(learner), snack: (id) => snacks!.eat(id), call: () => invite.friend ? invite.call('grab', 'the giant claw machine') : Promise.resolve(false), mate: (id) => mates.mates.get(id) }), grabPlace: Place = { name: 'Giant claw machine', icon: '🕹️', p: V(24, -263), at: V(20, -285) };
@@ -2580,7 +2582,7 @@ async function main() {
     base.update(dt, focus, !room && !drive && !flight?.plane && !boat && !onTrain && !jetRide && !onRide() && !busy);
     if (!room) blocko!.update(dt); city.S.shade = blocko!.shade;
     seaside!.update(dt, performance.now() / 1000, room ? FAR : focus, city.S.skyK?.night ?? 0); homes.update(dt, performance.now() / 1000, room ? FAR : focus, city.S.skyK?.night ?? 0); if (!room) { aqua!.update(dt, performance.now() / 1000, focus); zoo!.update(dt, performance.now() / 1000, focus); horses!.update(dt, performance.now() / 1000, focus); if (actions.fire && !learnUi.open) horses!.power(); }
-    tales!.stage.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open; tales!.update(dt, !room); surprises!.update(dt, quiet()); saga!.stage.hidden = tales!.stage.hidden; saga!.update(dt, !room, !!tales!.stage.on);
+    tales!.stage.hidden = duel.active || learnUi.open || care.active || !!room || worldMap.open; tales!.stage.pause(invite.away && !surprises!.now); tales!.update(dt, !room); surprises!.update(dt, quiet()); saga!.stage.hidden = tales!.stage.hidden; saga!.update(dt, !room, !!tales!.stage.on || invite.away);
     { const story = !!tales!.busy || !!tales!.stage.on || !!saga!.busy || !!saga!.away || !!mission?.busy || !!mission2?.busy || !!fests.on || !!lots!.jobs.cur || !!race?.phase || !!base.fly, play = !!learner && !busy && !duel.active && !learnUi.open && !care.active && !worldMap.open && !binoc.on;
       invasion!.update(dt, { out: !room, story, play, calm: play && !story && !trouble.busy && !friends.busy && !desert.playing && !desert.dancing && !fishing.on && !toys!.live && !snacks!.on && (handsFree() || !!drive && !drive.flying && !seaside!.S.hold) }); }
     if (!room) seaRide.update(dt, focus === FAR ? player.position : focus, camera);
@@ -2724,6 +2726,8 @@ async function main() {
   const STEP = 1 / 60;
   let frames = 0, acc = 0, last = performance.now(), lastReal = last, fps = 60;
   let actions: Actions = input.read();
+  // a covered window: the game of this child goes on for the friend, without a picture; the child itself stands still (net/awake.ts)
+  keepGoing(() => !!learner && (frames >= 4 || !!(window as any).__noLoop) && team.sits(true), (dt) => { last = lastReal = performance.now(); actions = { ...actions, moveX: 0, moveY: 0, lookX: 0, lookY: 0, zoom: 0, run: false, turbo: false, boost: false, hold: false, fire: false, jump: false, action: false, map: false, tool: 0, mission: false, wings: false, back: false, rain: false, help: false, pause: false }; simulate(dt); });
   function frame(now: number) {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = Math.max(last, now);
     quality.frame(now - lastReal); lastReal = now;
