@@ -179,7 +179,7 @@ const css = `
 #mw-shop.look .it .sw { position: static; width: 62px; height: 62px; border: 5px solid #fff; box-shadow: 0 2px 0 #0002; } #mw-shop.look .it .pr { font-size: 15px; min-height: 17px; }
 #mw-shop.look .it.try { background: #ffe9a8; } #mw-shop.look .it.try .pr { color: #b35c00; font-weight: 700; }
 #mw-shop.look .low { display: flex; align-items: center; gap: 12px; min-height: 48px; } #mw-shop.look .msg { flex: 1; font-size: 19px; margin: 0; min-height: 0; } #mw-shop.look .buy { font-size: 21px; padding: 9px 18px; background: #ffc928; }
-#mw-shop.look .low .x { margin-top: 8px; font-size: min(34px, 4.6vh); padding: 1.3vh 44px; border-radius: 22px; animation: mw-go 1.1s ease-in-out infinite; } @keyframes mw-go { 50% { transform: scale(1.035); filter: brightness(1.12); } }
+#mw-shop.look .low .x { margin-top: 8px; font-size: min(34px, 4.6vh); padding: 1.3vh 34px; border-radius: 22px; white-space: nowrap; animation: mw-go 1.1s ease-in-out infinite; } @keyframes mw-go { 50% { transform: scale(1.035); filter: brightness(1.12); } }
 /* half a screen wide (both children side by side on one computer): cards go to the bottom, lines get a place of their own */
 body:has(#mw-shop.look.on) #mw-toast { display: none; }
 @media (max-aspect-ratio: 5/4) {
