@@ -135,4 +135,6 @@ Open the address it prints. On `localhost` the game runs offline as a single pla
 
 ## About me
 
-I'm [Ilya Lemberg](https://github.com/ilemberg), an engineering leader with 15+ years of scaling SaaS platforms and launching AI-powered software and hardware products. If you want to talk about building real products with AI agents, open an issue or reach me through my GitHub profile.
+I'm [Ilya Lemberg](https://www.linkedin.com/in/ilyalemberg/), an engineering leader with 15+ years of scaling SaaS platforms and launching AI-powered software and hardware products. If you want to talk about building real products with AI agents, [connect with me on LinkedIn](https://www.linkedin.com/in/ilyalemberg/).
+
+I also make music as ilzworld, including the songs in this game. You can [listen on Spotify](https://open.spotify.com/artist/2I9yuzxB5QtGRHA5TJl0wh).
