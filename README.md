@@ -93,14 +93,6 @@ What made it work was mostly engineering management:
 
 The change from a single-player game to a shared world landed in one day, across 40 pull requests.
 
-## What I would improve next
-
-- **Play every mission through.** Bots have run the missions, but we have not yet tested and played all of them ourselves.
-- **Measure frame rate on more hardware.** The target is 60 fps at 1080p on a strong PC. I have not benchmarked a range of machines, so I do not claim it.
-- **Bring the tests into the repo.** The two-browser test scripts live outside it today, and there is no CI yet.
-- **Split up `main.ts`.** At nearly 2,800 lines it does too much of the wiring.
-- **Fix the edge cases from the last playtest.** For example, two invitations sent at the same instant cancel each other.
-
 ## What you need to play
 
 **Phones and tablets are not supported.** There are no touch controls for moving around, and the world needs more memory than most phones give a browser tab. In a test of an earlier build, it used about 2 GB of memory plus nearly 3 GB of graphics memory.
