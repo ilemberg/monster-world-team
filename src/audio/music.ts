@@ -5,7 +5,7 @@
 // tracks.json also has each song's tempo and where its first beat falls, so the party dances in time.
 const KEY = 'mw.music';
 import { voiceLoud } from './voice';
-const CITY_VOL = 0.2, GAME_VOL = 0.09, PARTY_VOL = 0.55;
+const /** ilya, 2026-12-28: a little quieter (it was 0.2, 0.09, 0.55) */ CITY_VOL = 0.14, GAME_VOL = 0.065, PARTY_VOL = 0.4;
 /** "i-want-you-to-stay.ogg" -> "I Want You To Stay" */
 export const songName = (f: string) => f.replace(/\.ogg$/, '').replace(/dont/, "don't").split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 

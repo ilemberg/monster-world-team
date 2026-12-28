@@ -20,7 +20,7 @@ export interface Scene {
   train: { pos: P3; speed: number; on: boolean; stopped: boolean };
   /** a roller coaster or another ride on rails; any other thing that carries the child */ rails: boolean; carried: boolean; slide: boolean;
   race: { v: number; phase: string | null; boost: boolean } | null;
-  hoof: boolean; /** reeling in a fish */ reel: boolean; grass: boolean; snowy: boolean;
+  /** reeling in a fish */ reel: boolean; grass: boolean;
   /** 0..1 */ night: number; rain: number; snow: boolean; storm: boolean; party: number; cold: number; diving: boolean;
   /** an arcade game covers the picture */ away: boolean;
   sea(x: number, z: number): boolean; fresh(x: number, z: number): boolean;
@@ -30,7 +30,7 @@ const HEAVY: Record<string, number> = { bus: 0.72, truck: 0.7, fire: 0.72, monst
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 export class Foley {
-  private way = 0; private air = false; private fall = 0; private side = 1; private strokeT = 0; private wet = false;
+  private way = 0; private air = false; private fall = 0; private strokeT = 0; private wet = false;
   private eye = { x: 0, y: 0, z: 0 }; private rush = 0; private honk = false; private bumped = false; private hopped = false; private turbo = false; private flapT = 0; private trick = false; private chute = false; private phase: string | null = null; private stopped = true; private boosted = false;
   private lookT = 0; private sea = 0; private seaAt: P3 = { x: 0, y: 0, z: 0 }; private brook = 0; private brookAt: P3 = { x: 0, y: 0, z: 0 }; private birdT = 3; private dripT = 2;
   private who: Profile | null = null; private coins = 0; private found = 0; private done = 0;
@@ -50,7 +50,7 @@ export class Foley {
     const found = p?.found?.length ?? 0, done = Object.values(p?.story ?? {}).filter((v) => v === 99).length;
     if (p !== this.who) { this.who = p; this.coins = p?.coins ?? 0; this.found = found; this.done = done; return; } if (!p) return;
     const n = p.coins - this.coins; this.coins = p.coins;
-    if (n > 0) for (let i = 0, k = Math.min(6, n); i < k; i++) sfx('coin', { wait: 0.18 + i * 0.09, rate: 1 + i * 0.03, vol: 0.9 }); else if (n < 0) sfx('till');
+    if (n > 0) sfx('coin', { wait: 0.18, vol: 0.9 }); else if (n < 0) sfx('till');
     if (done > this.done) sfx('level'); else if (found > this.found) { const id = p.found![found - 1]; if (id.startsWith('trophy:')) sfx('win'); else if (!id.startsWith('place:')) sfx('find', { vol: 0.8 }); }
     this.found = found; this.done = done;
   }
@@ -59,19 +59,17 @@ export class Foley {
   private feet(dt: number, s: Scene, P: Player) {
     const v = P.vel, hs = Math.hypot(v.x, v.z), free = !P.seat && !P.carry && !s.car && !s.boat && !s.fly, swim = P.swimming;
     if (free && !swim && !P.climbing && !P.sky && !P.jetFlying) {
-      if (!P.grounded) { this.fall = Math.max(this.fall * 0.98, -v.y); if (!this.air && v.y > 3 && !justBanged(0.1)) sfx(s.hoof ? 'swish' : 'jump', { vol: P.wheels ? 0.6 : 0.8 }); this.air = true; }
+      if (!P.grounded) { this.fall = Math.max(this.fall * 0.98, -v.y); this.air = true; }
       else {
-        if (this.air && this.fall > 4 && P.wade < 0.05) sfx('land', { vol: clamp(this.fall / 16, 0.25, 1) }); this.air = false; this.fall = 0;
-        if (hs > 0.8 && !P.wheels && P.wade < 0.05) {
-          this.way += hs * dt; const big = P.power && P.power.size > 2.6;
-          if (this.way > (s.hoof ? 1.05 : 0.8 + hs * 0.13) * (big ? 5 : 1)) { this.way = 0; this.side = -this.side; if (big) sfx('thump', { vol: 0.5 }); else sfx(s.hoof ? 'hoof' : P.onSnow || s.snowy ? 'snow' : s.room && !s.cave ? 'floor' : s.grass || s.cave ? 'grass' : 'step', { vol: s.hoof ? 0.7 : clamp(0.55 + hs / 16), rate: 1 + this.side * 0.04 }); }
+        if (this.air && this.fall > 12 && P.wade < 0.05) sfx('land', { vol: clamp(this.fall / 16, 0.25, 1) }); this.air = false; this.fall = 0;
+        if (P.power && P.power.size > 2.6 && hs > 0.8 && !P.wheels && P.wade < 0.05) { // only a giant's steps are heard
+          this.way += hs * dt; if (this.way > (0.8 + hs * 0.13) * 5) { this.way = 0; sfx('thump', { vol: 0.5 }); }
         } else if (hs < 0.3) this.way = 0.6; // the first step sounds at once
       }
     } else { this.air = false; this.fall = 0; }
-    if (P.climbing && Math.hypot(v.x, v.y, v.z) > 0.6 && (this.strokeT -= dt) <= 0) { this.strokeT = 0.36; sfx('grass', { vol: 0.8, rate: 0.8 }); }
     // under water
     const wet = swim && P.diving || s.diving; if (wet !== this.wet) { this.wet = wet; sfx(wet ? 'splash2' : 'splash1', { vol: 0.7, rate: wet ? 0.7 : 1 }); }
-    if (wet) { hum('under', 0.9); if ((this.strokeT -= dt) <= 0) { this.strokeT = 1 + Math.random() * 1.8; sfx('bubble', { vol: 0.7 }); } }
+    if (wet) { hum('under', 0.9); if ((this.strokeT -= dt) <= 0) { this.strokeT = 5 + Math.random() * 6; sfx('bubble', { vol: 0.7 }); } }
     // in the air
     if (P.jetFlying) hum('fire', 0.35 + 0.45 * P.jetThrust, 1.15 + 0.35 * P.jetThrust);
     const open = !!P.sky?.open; if (open && !this.chute) sfx('chute'); this.chute = open; if (P.sky) hum('wind', open ? 0.45 : 1, open ? 1 : 1.5);
@@ -131,7 +129,7 @@ export class Foley {
 
   // ---------- weather, water, animals ----------
   private world(dt: number, s: Scene, P: Player) {
-    if (s.cave && !s.diving) { hum('wind', 0.22, 0.6); if ((this.dripT -= dt) <= 0) { this.dripT = 1.2 + Math.random() * 4; const a = Math.random() * 6.28, p = P.mesh.position; sfx('drip', { at: { x: p.x + Math.sin(a) * 12, y: p.y + 2, z: p.z + Math.cos(a) * 12 }, near: 9 }); } }
+    if (s.cave && !s.diving) { hum('wind', 0.22, 0.6); if ((this.dripT -= dt) <= 0) { this.dripT = 8 + Math.random() * 14; const a = Math.random() * 6.28, p = P.mesh.position; sfx('drip', { at: { x: p.x + Math.sin(a) * 12, y: p.y + 2, z: p.z + Math.cos(a) * 12 }, near: 9 }); } }
     if (s.room || s.space) return; const p = s.car?.position ?? s.boat?.pos ?? P.mesh.position, high = clamp((p.y - 14) / 60), calm = 1 - high;
     if ((this.lookT -= dt) <= 0) { // where is the nearest water? (twice a second)
       this.lookT = 0.5; let sea = 0, fresh = 0, sx = 0, sz = 0, bx = 0, bz = 0; for (let i = 0; i < 24; i++) { const r = [0, 14, 34][(i / 8) | 0], a = (i % 8) * Math.PI / 4; if (!r && i) continue; const x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, k = r === 0 ? 3 : r === 14 ? 2 : 1; if (s.sea(x, z)) { sea += k; sx += x * k; sz += z * k; } else if (r < 30 && s.fresh(x, z)) { fresh += k; bx += x * k; bz += z * k; } }
@@ -140,10 +138,10 @@ export class Foley {
     const wet = s.diving || P.swimming && P.diving; if (wet) return;
     if (s.rain > 0.05 && !s.snow) hum('rain', clamp(s.rain) * 0.75);
     if (this.sea > 0) hum('waves', (0.25 + 0.55 * this.sea) * calm, 1, this.seaAt, 30); if (this.brook > 0) hum('stream', 0.6 * this.brook * calm, 1, this.brookAt, 12);
-    hum('wind', Math.max(high * 0.5, s.cold * 0.4, s.storm ? s.rain * 0.4 : 0, 0.07), 0.9);
-    const quiet = calm * (1 - s.party) * (1 - clamp(s.rain)) * (1 - s.cold * 0.7); if (s.night > 0.6 && this.sea < 0.6) hum('crickets', 0.8 * quiet);
+    hum('wind', Math.max(high * 0.5, s.cold * 0.4, s.storm ? s.rain * 0.4 : 0), 0.9);
+    const quiet = calm * (1 - s.party) * (1 - clamp(s.rain)) * (1 - s.cold * 0.7); if (s.night > 0.6 && this.sea < 0.6) hum('crickets', 0.35 * quiet);
     if ((this.birdT -= dt) <= 0) {
-      this.birdT = 2.5 + Math.random() * 6; if (quiet < 0.3) return; const a = Math.random() * 6.28, at = { x: p.x + Math.sin(a) * 14, y: p.y + 7, z: p.z + Math.cos(a) * 14 };
+      this.birdT = 25 + Math.random() * 35; if (quiet < 0.3) return; const a = Math.random() * 6.28, at = { x: p.x + Math.sin(a) * 14, y: p.y + 7, z: p.z + Math.cos(a) * 14 };
       if (s.night > 0.6) { if (Math.random() < 0.18 && this.sea < 0.3) sfx('owl', { at, near: 14, vol: 0.8 }); } else if (this.sea > 0.35) { if (Math.random() < 0.4) sfx('gull', { at, near: 13, vol: 0.8 }); } else sfx('bird', { at, near: 11, vol: quiet * (s.grass ? 1 : 0.6) });
     }
   }

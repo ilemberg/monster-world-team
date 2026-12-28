@@ -217,7 +217,7 @@ export class Player {
   }
 
   /** Launch upward, as off a bed or a trampoline. */
-  bounce(v: number) { sfx(v > 7 ? 'boing' : 'jump', { at: this.mesh.position, rate: v > 7 ? 1 : 1.2 }); this.vel.y = v; this.grounded = false; this.squash = Math.max(this.squash, 0.9); this.airTime = COYOTE; }
+  bounce(v: number) { if (v > 7) sfx('boing', { at: this.mesh.position }); this.vel.y = v; this.grounded = false; this.squash = Math.max(this.squash, 0.9); this.airTime = COYOTE; }
 
   /** outdoors the child hops over low things by itself (main.ts turns it off in rooms) */ hopLow = false; private lowT = 0; private wetT = 0; private noGo = 0;
   /** Pushing against something low that a jump would clear anyway (the river's wall, a railing, a fence, a rock): hop over it,
@@ -255,12 +255,12 @@ export class Player {
   }
 
   /** A shove from bumping into something. */
-  knock(x: number, z: number) { if (Math.hypot(x, z) > 2) sfx('puff', { at: this.mesh.position, vol: 0.7 }); this.push.x += x; this.push.z += z; this.squash = Math.max(this.squash, 0.6); }
+  knock(x: number, z: number) { this.push.x += x; this.push.z += z; this.squash = Math.max(this.squash, 0.6); }
 
   /** Walk straight to a point, ignoring walls (for doorways). Done when script is null again. */
   walkTo(x: number, z: number, speed = WALK) { this.script = { kind: 'walk', x, z, speed }; }
   /** Jump in an arc from here to a point (into or out of a car seat). */
-  hopTo(to: THREE.Vector3, dur = 0.55, h = 0.9) { sfx('jump', { at: this.mesh.position, vol: 0.7 }); this.script = { kind: 'hop', from: this.position, to: to.clone(), t: 0, dur, h }; }
+  hopTo(to: THREE.Vector3, dur = 0.55, h = 0.9) { this.script = { kind: 'hop', from: this.position, to: to.clone(), t: 0, dur, h }; }
 
   private runScript(dt: number) {
     const sc = this.script!, t = this.body.translation();
